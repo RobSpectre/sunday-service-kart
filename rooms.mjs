@@ -2,6 +2,9 @@ import { venues } from "./catalog.js";
 import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
 
+// These clients share garage messages but simulate different race physics.
+const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5"]);
+
 // Browser clients play on the host serving the game. Proxies which rewrite
 // Host can pin the public scheme, hostname and port with GAME_ORIGIN.
 function allowed(request, gameOrigin) {
@@ -105,7 +108,7 @@ export function attachRooms(
         `HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
       );
     }
-    const garage = request.url === "/race-v3" || request.url === "/race-v4";
+    const garage = garageRoutes.has(request.url);
     const native = garage || request.url === "/race-v2";
     if (!native && request.url !== "/race") {
       // Leave Vite's hot reload socket to Vite during development.

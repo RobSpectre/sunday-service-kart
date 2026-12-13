@@ -236,22 +236,32 @@ const stopGarage = attachRooms(garageServer, { exclusive: true });
 garageServer.listen(0, "127.0.0.1");
 await once(garageServer, "listening");
 try {
-  const host = await open(undefined, "/race-v4", garageServer);
-  const guest = await open(undefined, "/race-v4", garageServer);
-  const previous = await open(undefined, "/race-v3", garageServer);
-  const old = await open(undefined, "/race-v2", garageServer);
+  const host = await open(undefined, "/race-v5", garageServer);
+  const guest = await open(undefined, "/race-v5", garageServer);
   const pick = async (socket, type, fields = {}) => {
     const response = message(socket, "lobby");
     send(socket, type, fields);
     return response;
   };
   const {code} = await pick(host,"create",{drivers:[3,1],where:0});
-  send(previous,"join",{code,drivers:[0]});
-  assert.match((await message(previous,"error")).message,/not found/);
-  const previousLobby = await pick(previous,"create",{drivers:[4,5],where:8});
-  assert.deepEqual(previousLobby.stages,[0,0]);
-  send(old,"join",{code,drivers:[0]});
-  assert.match((await message(old,"error")).message,/not found/);
+  // Old clients can still play one another without joining a different
+  // simulation, even when the lobby and input formats match exactly.
+  const newerRooms = [code];
+  for (const path of ["/race-v4", "/race-v3", "/race-v2", "/race"]) {
+    const previous = await open(undefined, path, garageServer);
+    for (const newer of newerRooms) {
+      send(previous, "join", { code: newer, drivers: [0] });
+      assert.match((await message(previous, "error")).message, /not found/);
+    }
+    if (path === "/race-v4" || path === "/race-v3") {
+      const lobby = await pick(previous, "create", { drivers: [4, 5], where: 8 });
+      assert.deepEqual(lobby.stages, [0, 0]);
+      newerRooms.push(lobby.code);
+      const peer = await open(undefined, path, garageServer);
+      const joined = await pick(peer, "join", { code: lobby.code, drivers: [0] });
+      assert.deepEqual(joined.drivers, [4, 5, 0]);
+    }
+  }
   const arrival = message(host,"lobby");
   await pick(guest,"join",{code,drivers:[4]});
   assert.deepEqual((await arrival).stages,[0,0,0]);
