@@ -236,8 +236,9 @@ const stopGarage = attachRooms(garageServer, { exclusive: true });
 garageServer.listen(0, "127.0.0.1");
 await once(garageServer, "listening");
 try {
-  const host = await open(undefined, "/race-v3", garageServer);
-  const guest = await open(undefined, "/race-v3", garageServer);
+  const host = await open(undefined, "/race-v4", garageServer);
+  const guest = await open(undefined, "/race-v4", garageServer);
+  const previous = await open(undefined, "/race-v3", garageServer);
   const old = await open(undefined, "/race-v2", garageServer);
   const pick = async (socket, type, fields = {}) => {
     const response = message(socket, "lobby");
@@ -245,6 +246,10 @@ try {
     return response;
   };
   const {code} = await pick(host,"create",{drivers:[3,1],where:0});
+  send(previous,"join",{code,drivers:[0]});
+  assert.match((await message(previous,"error")).message,/not found/);
+  const previousLobby = await pick(previous,"create",{drivers:[4,5],where:8});
+  assert.deepEqual(previousLobby.stages,[0,0]);
   send(old,"join",{code,drivers:[0]});
   assert.match((await message(old,"error")).message,/not found/);
   const arrival = message(host,"lobby");

@@ -105,7 +105,7 @@ export function attachRooms(
         `HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
       );
     }
-    const garage = request.url === "/race-v3";
+    const garage = request.url === "/race-v3" || request.url === "/race-v4";
     const native = garage || request.url === "/race-v2";
     if (!native && request.url !== "/race") {
       // Leave Vite's hot reload socket to Vite during development.
@@ -118,7 +118,7 @@ export function attachRooms(
     if (wss.clients.size >= maxClients)
       return reject("503 Service Unavailable");
     wss.handleUpgrade(request, socket, head, (client) =>
-      wss.emit("connection", client, native, garage),
+      wss.emit("connection", client, native, garage, request.url),
     );
   });
   function send(p, data) {
@@ -162,7 +162,7 @@ export function attachRooms(
     }
     if (room.phase === "race" && room.people.every((p) => p.back)) lobby(room);
   }
-  wss.on("connection", (p, native, garage) => {
+  wss.on("connection", (p, native, garage, protocol) => {
     let room;
     const pending = setTimeout(
       () => p.close(1008, "Join timed out"),
@@ -224,12 +224,13 @@ export function attachRooms(
             native && Number.isInteger(m.where) && venues[m.where]
               ? m.where
               : 0;
-          room = { code, where, people: [], native, garage, rocketRest: 0 };
+          room = { code, where, people: [], native, garage, protocol, rocketRest: 0 };
           rooms.set(code, room);
         } else {
           const candidate = rooms.get(m.code);
-          const target = candidate?.native === native && candidate.garage === garage
-            ? candidate : null;
+          // Clients simulate collisions locally. Even a single different
+          // roadside event can change race results with identical inputs.
+          const target = candidate?.protocol === protocol ? candidate : null;
           if (
             !target ||
             target.phase !== "lobby" ||
