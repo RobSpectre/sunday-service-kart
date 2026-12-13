@@ -32,7 +32,7 @@ static partial class SimulationTests
                 parked.Exploring = true;
                 parked.Y = f.Y;
                 sim.Step(packet);
-                Check(!parked.Running && parked.Find < 0 && f.Ready <= sim.Time, where + " accepted a kart");
+                Check(!parked.Running && parked.Find < 0 && sim.NearestFind(parked) == null && f.Ready <= sim.Time, where + " accepted a kart");
 
                 // Park at the edge of the pavement, dismount, face outwards
                 // and actually walk across the shoulder and into the opening.
@@ -41,11 +41,16 @@ static partial class SimulationTests
                 packet[0] = ToggleCar;
                 sim.Step(packet);
                 Check(k.Walking && k.Find == -1, where + " parking");
+                Check(sim.NearestFind(k) == f, where + " missing pickup guide");
+                f.Ready = sim.Time + 1;
+                Check(sim.NearestFind(k) != null && sim.NearestFind(k) != f, where + " pointed at empty spot");
+                f.Ready = sim.Time;
                 k.Motion = k.Heading = f.Yaw + (float)Math.PI;
                 packet[0] = 1;
                 for (int tick = 0; tick < 125 && k.Find < 0; tick++) sim.Step(packet);
                 Check(k.Walking && k.Exploring && k.Find == f.Kind && k.FoundAt == sim.Time,
                     where + " inaccessible from the road");
+                Check(sim.NearestFind(k) == null, where + " marker hid collected item");
                 Check(k.Uses == BadgeStock[f.Kind] && f.Ready == sim.Time + 16, where + " award");
                 Check(Math.Abs(k.Distance - f.Distance) < 1, where + " gave free course progress");
                 if (id == 0 && i == 0)
@@ -60,6 +65,17 @@ static partial class SimulationTests
                     Check(k.FoundAt == sim.Time && f.Ready == sim.Time + 16, "Pickup failed to respawn");
                 }
             }
+            var grid = new SimRace(track, new[] {0}, 72);
+            Step(grid, 0, 181);
+            Step(grid, ToggleCar);
+            var walker = grid.Karts[0];
+            var nearest = grid.NearestFind(walker);
+            Check(nearest != null, "Missing guidance at grid " + id);
+            if (id == 0)
+                Check(nearest == grid.Finds[0] && nearest.Distance == 70 && nearest.Lane == 25,
+                    "Sharon starting grid points to wrong barn");
+            foreach (var site in grid.Finds) site.Ready = grid.Time + 1;
+            Check(grid.NearestFind(walker) == null, "No active site at grid " + id);
             Check(inside == 6 && Array.TrueForAll(kinds, n => n == 2), "Unbalanced hideouts on " + id);
         }
     }

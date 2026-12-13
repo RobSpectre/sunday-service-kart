@@ -31,6 +31,7 @@ namespace SundayServiceKart
         CrossingView crossings;
         HecklerView hecklers;
         Camera[] cameras;
+        internal Camera View(int seat)=>cameras[seat];
         float[] direction,surge,rise,prevHit,prevBoost;
         int[] prevLevel,prevCoins,prevJump,prevChain;
         bool[] launched;

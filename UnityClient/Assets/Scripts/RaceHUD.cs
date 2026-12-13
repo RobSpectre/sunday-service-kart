@@ -18,7 +18,7 @@ namespace SundayServiceKart
         readonly Color[] paint = new Color[6];
         readonly GUIStyle block = Face("bungee"), race = Face("racing-sans-one"), condensed = Face("barlow-condensed");
         readonly GUIContent content = new GUIContent();
-        readonly Texture2D map, plate;
+        readonly Texture2D map, plate, star;
         readonly Texture2D[] guides = new Texture2D[3];
         readonly Vector2[] pins = new Vector2[6], dots = new Vector2[6];
         readonly Vector2[,] displacement = new Vector2[4,6];
@@ -40,9 +40,11 @@ namespace SundayServiceKart
         }
 
         readonly Controls controls;
-        public RaceHUD(SimTrack track, Roster roster, Controls input)
+        readonly RaceWorld world;
+        public RaceHUD(SimTrack track, Roster roster, Controls input, RaceWorld world)
         {
             controls=input;
+            this.world=world;
             this.roster = roster;
             for (int i = 0; i < drivers.Length; i++)
             {
@@ -61,6 +63,7 @@ namespace SundayServiceKart
             center = (min + max) / 2;
             mapScale = MapSize * .79f / Mathf.Max(max.x - min.x, max.y - min.y, 1);
             map = BakeMap(track);
+            star = StarPin();
             // Slanted, glossed number plates, shared by every driver and callout.
             var pixels = new Color32[128 * 48];
             for (int y = 0; y < 48; y++)
@@ -169,6 +172,7 @@ namespace SundayServiceKart
         public void Dispose()
         {
             UnityEngine.Object.Destroy(map);
+            UnityEngine.Object.Destroy(star);
             UnityEngine.Object.Destroy(plate);
             foreach (var texture in guides) UnityEngine.Object.Destroy(texture);
         }
@@ -530,7 +534,7 @@ namespace SundayServiceKart
                 Label(race,number,x,y,(155+35*punch)*s,Gold,9*s);
                 return;
             }
-            if(time-k.TossedAt<SimRace.TossDuration||time-k.SeizedAt<SimRace.GrabDuration||k.Find>=0||time-k.PulseAt<1)y=pane.y+pane.height*.166f;
+            if(k.Running||time-k.SeizedAt<SimRace.GrabDuration||time-k.PulseAt<1)y=pane.y+pane.height*.166f;
             if (k.Finished >= 0)
             {
                 Tag(x-183*s,y-40*s,366*s,80*s,Ink);
@@ -570,6 +574,55 @@ namespace SundayServiceKart
             float ty=y+148*s;
             Badge(target.Id,new Vector2(x+25*s,ty),27*s,false);
             DamagePips(x+61*s,ty-8*s,s,target.Damage);
+        }
+
+        static Texture2D StarPin()
+        {
+            // Five-point silhouette with a dark stroke, gold rim and lit face.
+            // Bake once per race and reuse the same texture for all four views.
+            const int size=96;
+            const float sector=Mathf.PI*2/5;
+            var pixels=new Color32[size*size];
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+            {
+                float dx=x-47.5f,dy=y-44;
+                float angle=Mathf.Abs(Mathf.Repeat(Mathf.Atan2(dx,dy)+sector*.5f,sector)-sector*.5f);
+                float radius=Mathf.Sqrt(dx*dx+dy*dy);
+                Vector2 q=new Vector2(Mathf.Sin(angle)*radius,Mathf.Cos(angle)*radius-39);
+                var edge=new Vector2(19*Mathf.Sin(sector*.5f),19*Mathf.Cos(sector*.5f)-39);
+                float dist=(q-edge*Mathf.Clamp01(Vector2.Dot(q,edge)/edge.sqrMagnitude)).magnitude;
+                if(q.x*edge.y>q.y*edge.x)dist=-dist;
+                if(dist>7)continue;
+                pixels[y*size+x]=dist>2?Ink:dist>0?White:dist> -4||dy< -6?RGB(0xff9909):Gold;
+            }
+            return Bake(pixels,size,size);
+        }
+
+        void PickupMarker(SimRace sim,SimKart k,int index,Rect pane,float s)
+        {
+            var pickup=sim.NearestFind(k);
+            if(pickup==null)return;
+            Camera camera=world.View(index);
+            var destination=new Vector3(pickup.X,pickup.Y+(pickup.Indoor?6.1f:3.5f),pickup.Z);
+            var view=camera.WorldToViewportPoint(destination);
+            float dx=pickup.X-k.X,dz=pickup.Z-k.Z;
+            float meters=Mathf.Sqrt(dx*dx+dz*dz);
+            float edge=112*s;
+            float offset=(view.x-.5f)*pane.width;
+            bool outside=view.z<=0||Mathf.Abs(offset)>pane.width*.5f-edge;
+            float direction=Mathf.Sign(view.z<0?-offset:offset);
+            float x=outside?pane.center.x+direction*(pane.width*.5f-edge):pane.center.x+offset;
+            float y=outside?pane.center.y:Mathf.Clamp(pane.yMax-pane.height*view.y-90*s,
+                pane.y+139*s,pane.center.y);
+            // Keep the marker below the map/clock in narrow split views.
+            if(x>pane.xMax-326*s)y=Mathf.Max(y,pane.y+325*s);
+            y+=4*s*Mathf.Sin(sim.Time*4);
+            float size=65*s;
+            GUI.DrawTexture(new Rect(x-size/2,y-size/2,size,size),star);
+            if(outside)
+                Label(block,direction<0?"<":">",x+direction*56*s,y,40*s,Gold,3*s);
+            Tag(x-91*s,y+31*s,182*s,43*s,Ink);
+            Label(condensed,"PICKUP  "+Mathf.CeilToInt(meters)+" m",x,y+51*s,29*s,Gold);
         }
 
         void OnFoot(SimRace sim,SimKart k,int index,float x,float y,float s)
@@ -669,6 +722,7 @@ namespace SundayServiceKart
             Tag(right-227*s,bottom-11*s,227*s,11*s,Ink);
             Tag(right-225*s,bottom-9*s,223*s*Mathf.Clamp01(k.Speed/k.TopSpeed),7*s,boost ? Spark[1] : color);
 
+            if(!waiting && k.Running && k.Find<0 && k.Finished<0)PickupMarker(sim,k,index,pane,s);
             if(!waiting && k.Walking && k.Finished<0)OnFoot(sim,k,index,pane.center.x,bottom-26*s,s);
             else if(!waiting)
             {

@@ -90,6 +90,43 @@ namespace SundayServiceKart
             return area > 0 ? u >= 0 && v >= 0 && t >= 0 : u <= 0 && v <= 0 && t <= 0;
         }
 
+        // A detour can meet a road far from the last valid timing point.
+        // Tyres use the pavement under the wheels, never the frozen station
+        // and never the wider apron that keeps water off the bridge deck.
+        bool OnPavement(SimKart k, out int cut, out float station)
+        {
+            cut = k.Cut;
+            station = Wrap(k.Distance);
+            if (!k.Exploring && Math.Abs(k.Lane) <= (cut < 0 ? Pavement : CutPavement)) return true;
+            if (k.CPU) return false;
+            Cell cell = At(k.X,k.Z);
+            if (cell == null) return false;
+            float best = float.MaxValue;
+            foreach (Edge edge in cell.Roads)
+            {
+                float width = edge.Line == 0 ? Pavement : CutPavement;
+                float d2 = SegmentDistance(edge,k.X,k.Z,out float d,out _,out _);
+                if (d2 >= width*width || d2 >= best) continue;
+                best = d2;
+                station = d;
+                cut = edge.Line-1;
+            }
+            return best < float.MaxValue;
+        }
+
+        float SegmentDistance(Edge edge, float x, float z, out float station, out float px, out float pz)
+        {
+            Line line = lines[edge.Line];
+            int i = edge.Start;
+            SimPoint a = line.Path[i], b = line.Path[i+1];
+            float dx = b.X-a.X, dz = b.Z-a.Z;
+            px = x-a.X; pz = z-a.Z;
+            float u = Clamp((px*dx + pz*dz) / Math.Max(.000001f, dx*dx+dz*dz), 0,1);
+            station = line.Start + (i+u)*line.Step;
+            px -= u*dx; pz -= u*dz;
+            return px*px + pz*pz;
+        }
+
         // Query rendered road coverage independently of timed race progress.
         // A bridge, another arm of a bend, or a shortcut can cover water.
         float RoadEdge(Cell cell, float x, float z, out SimPose nearest)
@@ -99,15 +136,8 @@ namespace SundayServiceKart
             if (cell == null) return best;
             foreach (Edge edge in cell.Roads)
             {
-                Line line = lines[edge.Line];
-                int i = edge.Start;
-                SimPoint a = line.Path[i], b = line.Path[i+1];
-                float dx = b.X-a.X, dz = b.Z-a.Z, px = x-a.X, pz = z-a.Z;
-                float u = Clamp((px*dx + pz*dz) / Math.Max(.000001f, dx*dx+dz*dz), 0, 1);
-                px -= u*dx; pz -= u*dz;
-                float d2 = px*px + pz*pz;
+                float d2 = SegmentDistance(edge,x,z,out float station,out float px,out float pz);
                 if (d2 > 18*18) continue;
-                float station = line.Start + (i+u)*line.Step;
                 float width = edge.Line != 0 ? 4.9f : Math.Abs(station-BridgeStation) <= 42 ? 15.205f : 14.4f;
                 float gap = (float)Math.Sqrt(d2) - width;
                 if (gap >= best) continue;

@@ -41,7 +41,7 @@ namespace SundayServiceKart
         RaceWorld race;
         KartSound sound;
         Ghost ghost;
-        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v6";
+        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v7";
         const string Hex="0123456789ABCDEF";
         float Age => Time.unscaledTime-opened;
         int Cup => roster.Courses[course].Cup;
@@ -54,6 +54,7 @@ namespace SundayServiceKart
         void Awake()
         {
             Application.runInBackground=true;
+            Debug.Log("Sunday Service Kart v"+Application.version);
             QualitySettings.vSyncCount=1;
             Application.targetFrameRate=120;
             backdrop=gameObject.AddComponent<Camera>();backdrop.clearFlags=CameraClearFlags.SolidColor;
@@ -177,6 +178,7 @@ namespace SundayServiceKart
                 var path=Path.Combine(Application.streamingAssetsPath,"Routes",course+".json");
                 var track=JsonUtility.FromJson<SimTrack>(File.ReadAllText(path));
                 sim=new SimRace(track,launchGrid,seed,mode==Mode.Trial,launchVehicles,rocketSeat);
+                Debug.Log($"Course {track.Id} • {mode} • {sim.Finds.Length} on-foot pickups");
                 packet=new int[count];locals=new SimKart[count];localSeats=new int[count];
                 rest=0;pb="";
                 for(int i=0;i<count;i++)

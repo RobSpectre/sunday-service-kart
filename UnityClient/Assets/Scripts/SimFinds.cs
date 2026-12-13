@@ -56,6 +56,26 @@ namespace SundayServiceKart
             }
         }
 
+        // Guidance is local to a runner. Don't reveal the contents or point
+        // at a stop that another racer has already emptied.
+        public SimFind NearestFind(SimKart k)
+        {
+            if (!k.Running || k.Find >= 0 || k.Finished >= 0 || Complete ||
+                Time < k.TossedAt + TossDuration) return null;
+            SimFind result = null;
+            float best = float.PositiveInfinity;
+            foreach (var f in Finds)
+            {
+                if (f.Ready > Time) continue;
+                float dx = f.X-k.X, dz = f.Z-k.Z;
+                float distance = dx*dx+dz*dz;
+                if (distance >= best) continue;
+                best = distance;
+                result = f;
+            }
+            return result;
+        }
+
         public SimKart BadgeTarget(SimKart k)
         {
             if (!k.Running || k.Find < 0 || k.Uses == 0 || k.Finished >= 0) return null;

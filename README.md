@@ -14,7 +14,7 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 Open **? Controls** from the desktop garage with View / Select, F1 or a click. [See the new opening and racing controls](UnityClient/README.md#opening-lap-and-controller-guide). Hold jump while driving straight to charge three levels, chain tricks, or click the right stick to get out and explore. On foot, B or Left Ctrl lets you grab another kart.
 
-Leave the road to hunt for [hidden badges](UnityClient/README.md#on-foot-and-off-course). Look inside the star-marked barns and service bays. Six marks eject a driver and leave their kart up for grabs. Only water and the edge of the map send you back automatically.
+Leave the road to hunt for [hidden badges](UnityClient/README.md#on-foot-and-off-course). On foot, follow the [gold pickup star](docs/sharon-pickup.jpg) to a barn, service bay or outdoor hiding spot. Six marks eject a driver and leave their kart up for grabs. Only water and the edge of the map send you back automatically.
 
 In the desktop garage, use up and down as well as left and right. Try a small steering input as you hop, hold through the bend, then release for a turbo. Look for [Traffas’s backwards cap](docs/desktop-traffas.png) and the [Sharon water rally](docs/sharon-rally.png).
 

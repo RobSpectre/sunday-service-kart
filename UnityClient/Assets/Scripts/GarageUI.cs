@@ -7,7 +7,7 @@ namespace SundayServiceKart
     public sealed partial class ServiceKart
     {
         RaceHUD raceHUD;
-        void MapBuild(SimTrack track) { raceHUD=new RaceHUD(track,roster,input); }
+        void MapBuild(SimTrack track) { raceHUD=new RaceHUD(track,roster,input,race); }
         int pendingChoice=-1, pendingDirection;
         float copyUntil;
         static readonly string[] Modes={"Single race","Grand Prix","Time trial","Host online","Join online"};
@@ -249,6 +249,7 @@ namespace SundayServiceKart
             float start=width/2-515;
             for(int i=0;i<4;i++)
                 Bar(i,new Rect(start+i*260,790-(i==focus?7:0),247,69),Titles[i],null,true);
+            Text("v"+Application.version,new Rect(width-204,849,176,42),24,Foam,block,TextAnchor.MiddleRight);
             ReplayPrompt();
         }
         void CourseArt(Rect r,int id)
@@ -348,6 +349,7 @@ namespace SundayServiceKart
             if(page==Page.Pause)
             {
                 Text(room==null?"Pit stop":"Race still live",new Rect(x,202,680,95),69,Sun);
+                Text("v"+Application.version,new Rect(x,292,680,34),22,Teal,block);
                 Bar(0,new Rect(x,354,680,81),"Resume",null,true);
                 Bar(1,new Rect(x,460,680,81),"Options");
                 Bar(2,new Rect(x,566,680,81),"Leave race");

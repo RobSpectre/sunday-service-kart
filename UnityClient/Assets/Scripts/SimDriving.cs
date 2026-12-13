@@ -199,9 +199,9 @@ namespace SundayServiceKart
                     wheel = r.Slide * arc;
                     grip = into < 0 ? 11 : 6.9f;
                 }
-                if (!rough && !r.Running && r.Air <= 0 && r.Cut < 0 && Track.Surfaces != null)
+                if (!rough && !r.Running && r.Air <= 0 && Track.Surfaces != null &&
+                    OnPavement(r,out int localCut,out float station) && localCut < 0)
                 {
-                    float station = Wrap(r.Distance);
                     foreach (var patch in Track.Surfaces)
                         if (station >= patch.Start && station < patch.End) { grip *= patch.Grip; break; }
                 }
@@ -259,8 +259,7 @@ namespace SundayServiceKart
                 else if (r.Distance < r.RampStart - 0.1f) { r.OnRamp = false; r.Height = 0; }
             }
             if (r.Air > 0) Flight(r, road, held, steer);
-            r.Offroad = r.Air <= 0 && r.Wall == 0 && !r.Rail &&
-                (r.Exploring || Math.Abs(r.Lane) > (r.Cut < 0 ? Pavement : CutPavement));
+            r.Offroad = r.Air <= 0 && r.Wall == 0 && !r.Rail && !OnPavement(r,out _,out _);
             if (r.CPU)
             {
                 float outside = Math.Abs(r.Lane) - (r.Cut < 0 ? Shoulder : CutShoulder);
@@ -354,7 +353,7 @@ namespace SundayServiceKart
                 CommitSlide(r, Math.Sign(steer));
             else if (r.Slide != 0)
             {
-                float bend = Angle(Sample(r.Distance + 5, 0, r.Cut).Yaw - road.Yaw) * r.Slide;
+                float bend = r.Exploring ? 0 : Angle(Sample(r.Distance + 5, 0, r.Cut).Yaw - road.Yaw) * r.Slide;
                 r.Charge += Dt * (0.91f + 0.09f * steer * r.Slide) * (1 + Clamp(bend * 4.5f, 0, 0.65f));
                 while (r.Level < 4 && r.Charge >= SparkThreshold(r.Level + 1)) r.Level++;
             }

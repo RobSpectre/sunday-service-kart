@@ -12,7 +12,7 @@ The Linux build targets x86-64. Allow 1 GB of free space for the player, an upda
 
 ## Linux startup updates
 
-Keep the game in its own writable folder. The launcher checks this project's GitHub desktop releases on startup, including desktop previews. A newer Linux archive must have a valid Ed25519 signature over the version, filename, size and SHA-256 digest. The launcher verifies the download and its contents before swapping folders. The previous game stays beside the new one with its version number in the folder name. Preferences and ghosts live outside these folders.
+The title and pause screens show the running version. Quit all running copies before you relaunch to install an update. Keep the game in its own writable folder. The launcher checks this project's GitHub desktop releases on startup, including desktop previews. A newer Linux archive must have a valid Ed25519 signature over the version, filename, size and SHA-256 digest. The launcher verifies the download and its contents before swapping folders. The previous game stays beside the new one with its version number in the folder name. Preferences and ghosts live outside these folders.
 
 If the check fails or the machine is offline, the installed game still starts. Use `./sunday-service-kart --no-update` to skip one check, `--version` to print the installed version, `--check-update` to check without installing or `--update-only` to install without starting the game. Set `SSK_AUTO_UPDATE=0` to disable startup checks. Updating uses Python 3.9+, OpenSSL 3 and a Linux filesystem supporting atomic directory exchange. Windows and macOS players update manually.
 
@@ -67,7 +67,9 @@ Click **R3**, press **E** or use **Delete** on the arrow layout to hop out. Walk
 
 On foot, tap **B**, **Left Ctrl** or **Right Ctrl** on the arrow layout within nine metres of a rival. Catch the door, pull the driver out and swing into the seat while the kart brakes. An empty kart is ready to drive immediately. You keep your race progress and get the new kart's handling. A displaced racer can grab another ride or wait five seconds for a replacement.
 
-Explore on foot to find eight hidden badges per course. Six are inside open barns or service bays marked with a star. Two are outdoors. Each spot restocks after 16 seconds. The badge replaces your on-foot action until it runs out or you get in a kart. Your regular item stays separate.
+On foot, follow the gold **PICKUP** star and its distance to the nearest available badge. The side arrow tells you which way to turn when it’s out of view. Your kart has a separate return arrow. On Sharon, look for the barn on the right 70 metres past the starting line.
+
+There are eight hidden badges per course. Six are inside open barns or service bays marked with a star. Two are outdoors. Each spot restocks after 16 seconds. The badge replaces your on-foot action until it runs out or you get in a kart. Your regular item stays separate.
 
 Face a rival and hold **LB**, **F** or **Enter** to send a stream of cartoon stars. The portrait shows who is selected. White BB gun badges are a prank. Blue SMG, orange shotgun and purple assault rifle badges add one, three and two marks respectively. Six marks pop the driver out and leave the kart parked. Get back in after landing, or grab someone else's ride. A shield blocks marks.
 
@@ -77,7 +79,7 @@ Face a rival and hold **LB**, **F** or **Enter** to send a stream of cartoon sta
 
 ## Out on the course
 
-* The main road is 18 metres wide, with room to race four abreast. Shortcuts are tighter. Go over the edge and the motor sputters as you lose grip and speed. Drive or walk as far as you want on dry land. Water and the edge of the map trigger automatic recovery. Bridges and roads over water are safe. To continue a timed lap, return to the same section of road within 64 metres of where you left or use **Recover**. Long detours keep your last earned race position.
+* The main road is 18 metres wide, with room to race four abreast. Shortcuts are tighter. Go over the edge and the motor sputters as you lose grip and speed. Drive or walk as far as you want on dry land. Water and the edge of the map trigger automatic recovery. Bridges and roads over water are safe. To continue a timed lap, return to the same section of road within 64 metres of where you left or use **Recover**. Long detours keep your last earned race position. Getting back onto a paved section restores road handling immediately, even if you still need to return to the **Rejoin** marker for lap credit.
 * The ground rises and falls gently in Barber County, with steeper grades in the cities. Watch your line when the surface changes beneath the tires. In Sharon, a crowd campaigning against the data center blocks most of the road. Follow the arrow to pass through the opening.
 * In Wichita, change lanes when the thief calls out, hop over him or use a shield. A clean dodge earns a boost. If he takes your ride, keep accelerating and steering on foot. Your kart comes back after seven seconds.
 * At the **Boeing Plant**, yellow hard hats wave you on. Workers in red MAGA caps throw spinning wrenches. Watch the landing mark and change lanes. On one randomly chosen lap, seven picketers form a line, chant “Scab!” and leave one side open. Follow the yellow arrow, hop over the line or use a shield. Contact briefly slows you down.

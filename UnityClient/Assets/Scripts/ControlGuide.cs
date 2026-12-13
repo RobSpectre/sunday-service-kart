@@ -113,7 +113,7 @@ namespace SundayServiceKart
             Tip(1,"Walk","Use the left stick, WASD or the arrows. Pull back to reverse.",Teal);
             Tip(2,"Get back in","Walk to your parked kart and click R3 or press the exit key again.",Teal);
             Tip(3,"Carjack a rival","Get close, then tap B, Left Ctrl or Right Ctrl on the arrow layout.",Sun);
-            Tip(4,"Hidden badges","Walk inside open barns and service bays. Look for floating stars.",Teal);
+            Tip(4,"Find a pickup","Follow the gold star to a pickup. The yellow needle points to your kart.",Teal);
             Tip(5,"Tag a rival","Face a kart and hold LB, F or Enter. White BBs just go pfft!",Sun);
             Tip(6,"Six marks","Ejected? Get back in after landing. Stolen rides return in five seconds.",Teal);
             Tip(7,"Roam freely","Water and map edges reset you. View, R or Backspace returns to the road.",Frost);

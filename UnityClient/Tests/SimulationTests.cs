@@ -356,6 +356,80 @@ static partial class SimulationTests
         Check(s.Cut == 0 && !s.Offroad && s.Lane == 0 && s.X == 4, "Shortcut recovery jumped to main road");
     }
 
+    static void RemountSurface()
+    {
+        int wrong = 0, count = 0;
+        for (int id = 0; id < 12; id++)
+        {
+            var sim = new SimRace(Track(id), new[] { 0,1,2,3,4,5 });
+            var packet = new int[6];
+            for (int tick = 0; tick < 180; tick++) sim.Step(packet);
+            var r = sim.Karts[0];
+            // Both verges. First a normal stop, then the real road and both
+            // branches after a cross-country detour beyond the rejoin window.
+            foreach (int side in new[] { -1,1 })
+            for (int variant = 0; variant < 4; variant++)
+            {
+                int cut = Math.Max(-1,variant-2);
+                bool roaming = variant != 0;
+                float d = cut < 0 ? 315 : (sim.Track.Cuts[cut].Start + sim.Track.Cuts[cut].End) * .5f;
+                Warp(sim,r,d,side*(cut < 0 ? 6 : 1),0,cut);
+                r.Exploring = roaming;
+                if (roaming) { r.Distance = d+200; r.Cut = -1; }
+                float station = r.Distance;
+                packet[0] = 0;
+                sim.Step(packet);
+                packet[0] = ToggleCar;
+                sim.Step(packet);
+                Check(r.Walking && sim.CanRemount(r), "Cannot remount course " + id);
+                var parked = r.Parked;
+                bool rough = r.Offroad;
+                sim.Step(packet);
+                Check(!r.Running && r.Exploring == roaming && Math.Abs(r.X-parked.X)+Math.Abs(r.Z-parked.Z)<.1f,
+                    "Remount moved vehicle " + id);
+                if (roaming) Check(r.Distance == station && r.Cut == -1, "Remount awarded shortcut progress");
+                if (rough || r.Offroad) wrong++;
+                count++;
+            }
+        }
+        Check(wrong == 0, "False off-road after remount: " + wrong + " of " + count);
+        Console.WriteLine("All " + count + " real-road and shortcut remounts passed on both sides.");
+
+        foreach (int side in new[] { -1,1 })
+        {
+            var sim = WalkingGrid();
+            var r = sim.Karts[3];
+            var keys = new int[6];
+            Warp(sim, r, 120, side*20, 24);
+            keys[3] = 1;
+            for (int tick = 0; tick < 480; tick++) sim.Step(keys);
+            Check(r.Offroad && r.Exploring && r.Z > 250 && r.Distance == 120, "Long drive over grass");
+            r.Heading = r.Motion = -side*(float)Math.PI/2;
+            for (int tick = 0; tick < 60 && Math.Abs(r.X) > 3; tick++) sim.Step(keys);
+            Check(!r.Offroad && r.Exploring && Math.Abs(r.X) < 4, "Returned to tarmac but kept grass grip");
+            r.Heading = r.Motion = 0;
+            keys[3] = ToggleCar;
+            sim.Step(keys);
+            Check(r.Walking && !r.Offroad && sim.CanRemount(r), "Walking on a distant road");
+            keys[3] = 0;
+            sim.Step(keys);
+            keys[3] = ToggleCar;
+            sim.Step(keys);
+            Check(!r.Running && !r.Offroad && r.Exploring && r.Distance == 120, "Remount after real detour");
+
+            var coin = sim.Coins[0];
+            coin.Distance = r.Z + 10; coin.Lane = r.X;
+            sim.Track.Pads = new[] { new SimPad { Type = 0, D = r.Z + 14 } };
+            keys[3] = 1;
+            for (int tick = 0; tick < 150; tick++) sim.Step(keys);
+            Check(r.Speed > 50 && !r.Offroad && r.Z > coin.Distance + 25 && r.Distance == 120 &&
+                coin.Active && r.Coins == 0 && r.Item == -1, "Asphalt speed, pickups or race credit after remount");
+            keys[3] = RecoverCar;
+            sim.Step(keys);
+            Check(!r.Exploring && !r.Offroad && r.Z == 120 && r.Distance == 120, "Roadside recovery point changed");
+        }
+    }
+
     static void Exploration()
     {
         // Drive alongside the straight, then turn back in. Both wheel travel
@@ -1164,6 +1238,7 @@ static partial class SimulationTests
         TheftTests.Run();
         VehicleChoice();
         Shoulders();
+        RemountSurface();
         Exploration();
         RocketDraws();
         FootRace();
