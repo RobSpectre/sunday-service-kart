@@ -7,11 +7,13 @@ namespace SundayServiceKart
     public sealed class SimParked
     {
         public readonly int Vehicle, Cut;
+        public readonly bool Exploring;
         public readonly float X, Y, Z, Distance, Lane, Yaw, Pitch, Roll;
 
         internal SimParked(SimKart k)
         {
             Vehicle = k.Vehicle;
+            Exploring = k.Exploring;
             Cut = k.Cut;
             Distance = k.Distance;
             Lane = k.Lane;
@@ -29,7 +31,7 @@ namespace SundayServiceKart
             for (int i = 0; i < Humans; i++)
             {
                 SimKart k = Karts[i];
-                if (k.CPU || k.HijackedAt == Time) continue;
+                if (k.CPU || k.HijackedAt == Time || Time < k.TossedAt + TossDuration || Time < k.SeizedAt + GrabDuration) continue;
                 int edges = Read(controls, i) >> 5;
                 if ((edges & 128) != 0) continue;
                 if ((edges & 8) != 0)
@@ -42,8 +44,7 @@ namespace SundayServiceKart
                     else if (CanRemount(k))
                     {
                         SimParked p = k.Parked;
-                        if (k.Exploring) { k.Distance = p.Distance; k.Cut = p.Cut; }
-                        Mount(k, p.Distance, p.Lane, p.Yaw, 0);
+                        Mount(k, p, 0);
                         Say(k, "Back in!");
                     }
                     else if (k.Walking) Say(k, "Get closer!");
@@ -60,14 +61,14 @@ namespace SundayServiceKart
         bool CanBoard(SimKart k)
         {
             return k.Walking && k.Hit <= Time && k.Air <= 0 &&
-                k.Finished < 0 && !Complete && Time >= k.HijackedAt + .55f;
+                k.Finished < 0 && !Complete && Time >= k.HijackedAt + .55f && Time >= k.TossedAt + TossDuration;
         }
 
         // Both physical proximity and race station must match. Never grab a
         // car on an overpass, the opposite arm of a hairpin or a shortcut.
-        float RangeSquared(SimKart k, int cut, float distance, float x, float y, float z)
+        float RangeSquared(SimKart k, int cut, float distance, float x, float y, float z, bool roaming = false)
         {
-            if (cut != k.Cut || Math.Abs(Gap(distance - k.Distance)) > (GrabRadius + 1) * Ratio(cut) ||
+            if ((!(k.Exploring && roaming) && (cut != k.Cut || Math.Abs(Gap(distance - k.Distance)) > (GrabRadius + 1) * Ratio(cut))) ||
                 Math.Abs(k.Y - y) > 2.5f) return float.PositiveInfinity;
             float dx = k.X - x, dz = k.Z - z;
             return dx * dx + dz * dz;
@@ -77,7 +78,7 @@ namespace SundayServiceKart
         {
             if (!CanBoard(k)) return false;
             SimParked p = k.Parked;
-            if (k.Exploring)
+            if (k.Exploring || p.Exploring)
             {
                 // A detour through a field can end back at the parked car.
                 // Rejoin at its earned station, never at a rival's, and never
@@ -91,7 +92,7 @@ namespace SundayServiceKart
 
         public SimKart HijackTarget(SimKart k)
         {
-            if (!CanBoard(k) || k.Exploring) return null;
+            if (!CanBoard(k)) return null;
             SimKart target = null;
             float best = GrabRadius * GrabRadius;
             foreach (SimKart other in Karts)
@@ -99,8 +100,10 @@ namespace SundayServiceKart
                 if (other == k || other.Finished >= 0 || other.ProtectedUntil > Time) continue;
                 SimParked p = other.Parked;
                 if (p == null && !InVehicle(other)) continue;
-                float d = p != null ? RangeSquared(k, p.Cut, p.Distance, p.X, p.Y, p.Z)
-                    : RangeSquared(k, other.Cut, other.Distance, other.X, other.Y, other.Z);
+                // When both players are roaming, keep the thief’s last
+                // timing point. A field is never a way to skip a lap.
+                float d = p != null ? RangeSquared(k, p.Cut, p.Distance, p.X, p.Y, p.Z, p.Exploring)
+                    : RangeSquared(k, other.Cut, other.Distance, other.X, other.Y, other.Z, other.Exploring);
                 if (d > best || (d == best && target != null)) continue;
                 target = other;
                 best = d;
@@ -108,7 +111,7 @@ namespace SundayServiceKart
             return target;
         }
 
-        void LeaveSeat(SimKart k, SimParked parked)
+        void LeaveSeat(SimKart k, SimParked parked, float shift = 0)
         {
             k.Parked = parked;
             if (k.Running) return; // An already empty car changed hands.
@@ -118,8 +121,11 @@ namespace SundayServiceKart
             k.Charge = k.DriftYaw = k.Bank = k.BeyondShoulder = 0;
             k.Level = k.Slide = k.JumpLevel = k.JumpTicks = k.Preload = 0;
             k.PreloadExpiry = -1;
-            k.Lane += k.Lane > 0 ? -1.85f : 1.85f;
-            SimPose p = Sample(k.Distance, k.Lane, k.Cut);
+            if (shift == 0) shift = k.Lane > 0 ? -1.85f : 1.85f;
+            float x = k.X + Cos(k.Heading) * shift, z = k.Z - Sin(k.Heading) * shift;
+            if (k.Exploring && !DryLand(x, z)) { x = k.X; z = k.Z; shift = 0; }
+            k.Lane += shift;
+            SimPose p = k.Exploring ? TerrainPose(x, z, k.Heading) : Sample(k.Distance, k.Lane, k.Cut);
             k.X = p.X; k.Y = p.Y; k.Z = p.Z;
             k.Motion = k.Heading;
         }
@@ -127,23 +133,36 @@ namespace SundayServiceKart
         void Board(SimKart k)
         {
             k.Parked = null;
+            k.Find = -1; k.Uses = 0;
             k.Running = k.Exploring = k.Reversing = false;
             k.ReturnAt = -1;
             k.TopSpeed = Mph[k.Vehicle] * MpsPerMph;
         }
 
-        void Mount(SimKart k, float distance, float lane, float heading, float speed)
+        void Mount(SimKart k, SimParked seat, float speed)
         {
             // Only move the few metres to the actual seat. A lapped car can
             // never donate a lap, and the final timing beam must be driven.
-            k.Distance = Math.Min(3 * Length - .02f, k.Distance + Gap(distance - k.Distance));
+            if (!seat.Exploring)
+            {
+                k.Cut = seat.Cut;
+                k.Distance += Gap(seat.Distance - k.Distance);
+            }
+            bool pastFlag = k.Distance >= 3 * Length;
+            if (pastFlag) k.Distance = 3 * Length - .25f;
             k.Lap = Math.Max(1, 1 + (int)Math.Floor(k.Distance / Length));
             Board(k);
             Reset(k);
-            k.Lane = lane;
-            SimPose p = Sample(k.Distance, lane, k.Cut);
-            k.X = p.X; k.Y = p.Y; k.Z = p.Z;
-            k.Motion = k.Heading = heading;
+            k.Exploring = k.Offroad = seat.Exploring;
+            k.Lane = seat.Lane;
+            k.X = seat.X; k.Y = seat.Y; k.Z = seat.Z;
+            if (pastFlag)
+            {
+                var p = Sample(k.Distance, seat.Lane, k.Cut);
+                k.X = p.X; k.Y = p.Y; k.Z = p.Z;
+                speed = 0;
+            }
+            k.Motion = k.Heading = seat.Yaw;
             k.Speed = Math.Min(speed, k.TopSpeed);
         }
 
@@ -160,9 +179,22 @@ namespace SundayServiceKart
             int chassis = k.Chassis;
             AssignVehicle(k, other.Vehicle, other.Chassis);
             AssignVehicle(other, replacement.Vehicle, chassis);
-            if (parked == null) Mount(k, other.Distance, other.Lane, other.Heading, other.Speed);
-            else Mount(k, parked.Distance, parked.Lane, parked.Yaw, 0);
-            LeaveSeat(other, replacement);
+            if (parked == null)
+            {
+                k.SeizedAt = Time;
+                k.GrabX = k.X; k.GrabY = k.Y; k.GrabZ = k.Z;
+                float side = (k.X - other.X) * Cos(other.Heading) - (k.Z - other.Z) * Sin(other.Heading);
+                k.GrabSide = side < 0 ? -1 : 1;
+                // The thief catches the door as the brakes bite. The seat
+                // change is atomic even if two rivals press B together.
+                Mount(k, new SimParked(other), Math.Min(18, other.Speed * .53f));
+                Toss(other, replacement, k.Seat, k.GrabSide);
+            }
+            else
+            {
+                Mount(k, parked, 0);
+                LeaveSeat(other, replacement);
+            }
             // One chassis per seat even when several drivers picked the same
             // model. The victim can grab another or wait for their replacement.
             other.HijackedAt = Time;
@@ -173,9 +205,18 @@ namespace SundayServiceKart
             Say(k, parked == null ? "Got your ride!" : "Finders keepers!", 1.2f);
         }
 
+        void Toss(SimKart k, SimParked parked, int thief, int side)
+        {
+            k.TossedAt = Time;
+            k.PulledBy = thief;
+            k.GrabSide = side;
+            k.Damage = 0;
+            LeaveSeat(k, parked, side * 3.6f);
+        }
+
         void Walk(SimKart k, bool forward, bool reverse, float steer, int edges, bool held)
         {
-            SimPose road = Sample(k.Distance, k.Lane, k.Cut);
+            SimPose road = Underfoot(k);
             HandleJump(k, road, edges, held, steer);
             if (k.Hit > Time) { forward = reverse = false; steer = 0; }
             k.Braking = reverse;
@@ -191,31 +232,10 @@ namespace SundayServiceKart
             k.X += Sin(k.Heading) * speed * PaceScale * Dt;
             k.Z += Cos(k.Heading) * speed * PaceScale * Dt;
 
-            // Outside the shoulder keep the last valid station and branch.
-            // Only reattach near that station. Walking across the infield to
-            // a different part of the lap cannot teleport race progress.
-            float station = k.Distance;
-            int cut = k.Cut;
-            SimPose anchor = Sample(station, 0, cut);
-            float along = (k.X - anchor.X) * anchor.DX + (k.Z - anchor.Z) * anchor.DZ;
-            if (!k.Exploring || Math.Abs(along) < 1.5f)
-            {
-                road = Locate(k, station);
-                k.Exploring = Math.Abs(k.Lane) > (k.Cut < 0 ? Shoulder : CutShoulder) ||
-                    Math.Abs(k.Distance - station) > 2 * Math.Max(Ratio(cut), Ratio(k.Cut));
-            }
-            if (k.Exploring)
-            {
-                k.Distance = station;
-                k.Cut = cut;
-                k.Lane = (k.X - anchor.X) * anchor.DZ - (k.Z - anchor.Z) * anchor.DX;
-                road = anchor;
-                road.Y += CrossRise(road, k.Lane, cut);
-                float blend = Smooth((Math.Max(Math.Abs(k.Lane), Math.Abs(along)) - (cut < 0 ? Shoulder : CutShoulder)) / 4);
-                if (Track.Terrain != null) road.Y += blend * (Track.Ground(k.X, k.Z) - road.Y);
-            }
-            else road.Y += CrossRise(road, k.Lane, k.Cut);
+            road = FollowGround(k, k.Distance, k.GroundSpeed * Dt);
+            road.Y += CrossRise(road, k.Lane, k.Cut);
             if (k.Air > 0) Flight(k, road, false, 0);
+            if (Rescue(k)) return;
             k.Offroad = k.Exploring || Math.Abs(k.Lane) > (k.Cut < 0 ? Pavement : CutPavement);
             k.Y = road.Y + k.Height;
             k.RoadYaw = road.Yaw;

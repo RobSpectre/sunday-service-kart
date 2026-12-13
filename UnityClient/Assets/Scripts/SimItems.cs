@@ -129,6 +129,7 @@ namespace SundayServiceKart
 
         void Use(SimKart r)
         {
+            if (r.Running && (r.Find >= 0 || r.PulseAt == Time)) return;
             if (r.Item < 0 || Time < r.Ready || r.Finished >= 0) return;
             int type = r.Item;
             if ((!Trial && type != 9) || --r.Peppers <= 0) r.Item = -1;
@@ -231,7 +232,7 @@ namespace SundayServiceKart
 
         bool Hit(SimKart r, string text, float seconds, float loss)
         {
-            if (r.Exploring || r.Hit > Time || r.Shield > Time || r.Finished >= 0 || r.Wall != 0 || r.Rail || r.Air > 0) return false;
+            if (Time < r.TossedAt + TossDuration || Time < r.SeizedAt + GrabDuration || r.Exploring || r.Hit > Time || r.Shield > Time || r.Finished >= 0 || r.Wall != 0 || r.Rail || r.Air > 0) return false;
             r.Hit = Time + seconds;
             r.LastHit = Time;
             r.Boost = r.Turbo = 0;

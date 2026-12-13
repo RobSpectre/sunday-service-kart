@@ -3,7 +3,7 @@ using System.IO;
 using System.Text.Json;
 using SundayServiceKart;
 
-static class SimulationTests
+static partial class SimulationTests
 {
     static void Check(bool ok, string issue)
     {
@@ -327,7 +327,7 @@ static class SimulationTests
         Step(sim, 1, 18);
         Check(r.Lane > SimRace.Shoulder && r.Offroad, "No opportunity to recover outside shoulder");
         Step(sim, 1, 28);
-        Check(!r.Offroad && r.Lane == 0 && r.Speed < 10, "Automatic roadside rescue");
+        Check(r.Exploring && r.Offroad && r.Lane > SimRace.Shoulder && r.Speed > 10, "Forced roadside rescue");
 
         // A two-sided slope catches reversed bank signs and centreline-only
         // kart or projectile heights, even on the narrower shortcut.
@@ -354,6 +354,98 @@ static class SimulationTests
         Check(s.Cut == 0 && s.Offroad && s.Y > .75f && s.Lane > 4.9f && s.Speed < 34, "Shortcut shoulder");
         Step(sloped, 128 << 5);
         Check(s.Cut == 0 && !s.Offroad && s.Lane == 0 && s.X == 4, "Shortcut recovery jumped to main road");
+    }
+
+    static void Exploration()
+    {
+        // Drive alongside the straight, then turn back in. Both wheel travel
+        // and a local projection onto the original ribbon are required.
+        foreach (int ticks in new[] { 72, 480 })
+        {
+            var sim = Trial(Runway());
+            var car = sim.Karts[0];
+            Warp(sim, car, 120, 20, 24);
+            Step(sim, 1, ticks);
+            Check(car.Exploring && car.Offroad && car.Distance == 120 && car.Z > 139, "Grass reset or free race progress");
+            car.Motion = car.Heading = -(float)Math.PI / 2;
+            Step(sim, 1, 30);
+            Check(car.X < SimRace.Shoulder, "Cannot drive back onto the road");
+            if (ticks < 100)
+                Check(!car.Exploring && Math.Abs(car.Distance - car.Z) < .03f, "Short excursion lost rejoin");
+            else
+            {
+                Check(car.Exploring && car.Distance == 120 && car.Z > 230, "Long field hop skipped the circuit");
+                Step(sim, RecoverCar);
+                Check(!car.Exploring && car.X == 0 && car.Z == 120, "Recover awarded field distance");
+            }
+        }
+        var line = Trial(Runway());
+        var racer = line.Karts[0];
+        Warp(line, racer, 3 * line.Length - 6, 19, 24);
+        Step(line, 1, 42);
+        racer.Motion = racer.Heading = -(float)Math.PI / 2;
+        Step(line, 1, 30);
+        Check(!line.Complete && racer.Exploring && racer.Finished < 0 && racer.Distance < 3 * line.Length,
+            "Finish awarded outside the timing line");
+
+        var map = Runway();
+        map.GroundTiles = new[] { -1,-1, 0,-1, -1,0, 0,0, -1,1 };
+        map.Water = new float[] { 17,24, 35,24, 35,55, 17,55 };
+        var test = Trial(map);
+        Check(test.DryLand(-1,157) && !test.DryLand(1,157) && test.DryLand(36,40) &&
+            !test.DryLand(19,43) && !test.DryLand(32,31), "Tile holes or wrong water triangle");
+        var driver = test.Karts[0];
+        Warp(test, driver, 40, 19, 0);
+        Step(test, 0);
+        Check(driver.X == 0 && !driver.Exploring && driver.Message == "Splash!", "Water recovery");
+        Warp(test, driver, 40, 130, 0);
+        Step(test, 0);
+        Check(driver.X == 0 && !driver.Exploring && driver.Message == "Map edge!", "Missing tile recovery");
+        Warp(test, driver, 40, 19, 0);
+        Step(test, 32);
+        Step(test, 0, 8);
+        Check(driver.Exploring && driver.Air > 0 && driver.X > 15, "Jump over water was rescued in midair");
+        Step(test, 0, 12);
+        Check(!driver.Exploring && driver.X == 0, "Landing in water did not recover");
+
+        var walk = new SimRace(map, new[] { 0,1,2,3,4,5 });
+        var keys = new int[6];
+        for (int i = 0; i < 180; i++) walk.Step(keys);
+        var hiker = walk.Karts[0];
+        Warp(walk, hiker, 40, 0, 0);
+        keys[0] = ToggleCar;
+        walk.Step(keys);
+        keys[0] = 0;
+        foreach (int side in new[] { 19, -136 })
+        {
+            Warp(walk, hiker, 40, side, 0);
+            walk.Step(keys);
+            Check(hiker.Walking && !hiker.Exploring && hiker.X == 0 && walk.CanRemount(hiker),
+                "Walker not safely returned from water or tile edge");
+        }
+
+        foreach (int id in new[] { 0,1,4,5,6,9,11 })
+        {
+            var sim = Trial(Track(id));
+            bool bridge = id < 6;
+            float d = id == 0 ? 3920 : id == 1 ? 290 : id == 4 ? 2420 : id == 5 ? 525 : 250;
+            var road = sim.Sample(d, bridge ? 15 : 9);
+            var water = sim.Sample(d, id == 11 ? -35 : 35);
+            Check(sim.DryLand(road.X,road.Z), "Water covers deck " + id);
+            Check(!sim.DryLand(water.X,water.Z), "Missing exported river " + id);
+            if (bridge)
+            {
+                var centre = sim.Sample(d);
+                float x = centre.X + 35 * (centre.DZ + centre.DX);
+                float z = centre.Z + 35 * (centre.DZ - centre.DX);
+                float bankY = sim.TerrainPose(x,z,centre.Yaw).Y;
+                Check(sim.DryLand(x,z) && bankY < sim.Track.Ground(x,z) - .35f &&
+                    bankY > centre.Y - 4.3f, "Dry bank not graded toward river " + id);
+                Check(Math.Abs(sim.TerrainPose(road.X,road.Z,centre.Yaw).Y - road.Y) < .15f,
+                    "Fell through bridge " + id);
+            }
+        }
+        Console.WriteLine("Free driving, short rejoin, timing gates, exported bridges, water and tile edges passed.");
     }
 
     static void RocketDraws()
@@ -534,6 +626,9 @@ static class SimulationTests
 
     static void CarSwaps()
     {
+        MovingGrab();
+        FieldParking();
+        ShoulderGrab();
         foreach (bool empty in new[] { false, true })
         {
             var sim = WalkingGrid();
@@ -626,6 +721,98 @@ static class SimulationTests
             }
         }
         Console.WriteLine("Parking, walking, recovery, live/empty grabs, concurrent seats, CPU and rocket transfers passed.");
+    }
+
+    static void MovingGrab()
+    {
+        var sim = WalkingGrid();
+        var thief = sim.Karts[0];
+        var rider = sim.Karts[1];
+        Warp(sim, thief, 240, -3, 0);
+        Warp(sim, rider, 241, 1, 68);
+        int[] keys = { ToggleCar, 1, 0, 0, 0, 0 };
+        sim.Step(keys);
+        keys[0] = GrabCar;
+        sim.Step(keys);
+        Check(thief.Braking && thief.Speed < 18 && thief.Speed > 14 && thief.SeizedAt == sim.Time &&
+            rider.Walking && rider.TossedAt == sim.Time && rider.PulledBy == 0,
+            "Moving grab did not slow the vehicle and throw the previous driver");
+        float x = rider.X, z = rider.Z, speed = thief.Speed;
+        for (int i = 1; i < 60; i++)
+        {
+            keys[0] = i < 50 ? 1 | ToggleCar : 1;
+            keys[1] = 1 | ToggleCar;
+            sim.Step(keys);
+            Check(rider.Walking && rider.X == x && rider.Z == z && !sim.CanRemount(rider),
+                "Ejected driver moved or remounted before landing at tick " + i);
+            if (i < 50) Check(!thief.Walking && thief.Braking && thief.Speed <= speed, "Grab brake interrupted");
+            else Check(!thief.Braking && thief.Speed > speed, "Grab brake stuck");
+            speed = thief.Speed;
+        }
+        keys[1] = 1;
+        for (int tick = 0; tick < 4; tick++) sim.Step(keys);
+        Check(rider.Walking && rider.Z > z, "Ejection held the driver after landing");
+        keys[0] = ToggleCar;
+        sim.Step(keys);
+        Check(thief.Walking, "Could not exit after grab animation");
+    }
+
+    static void ShoulderGrab()
+    {
+        var sim = WalkingGrid();
+        var k = sim.Karts[0];
+        var rider = sim.Karts[1];
+        var keys = new int[6];
+        Warp(sim, k, 140, 17, 0);
+        Warp(sim, rider, 140, 11, 0);
+        sim.Step(keys);
+        keys[0] = ToggleCar;
+        sim.Step(keys);
+        Check(k.Exploring && !rider.Exploring && sim.HijackTarget(k) == rider,
+            "Shoulder blocked a nearby kart");
+        k.Distance = 90;
+        Check(sim.HijackTarget(k) == null, "Walk from distant station gave free progress");
+        k.Distance = 140;
+        keys[0] = GrabCar;
+        sim.Step(keys);
+        Check(!k.Exploring && !k.Walking && k.Vehicle == 1 && k.Distance < 141 && rider.Walking,
+            "Shoulder grab did not take the seat at the same station");
+    }
+
+    static void FieldParking()
+    {
+        var sim = WalkingGrid();
+        var k = sim.Karts[0];
+        int[] keys = new int[6];
+        Warp(sim, k, 140, 30, 23);
+        keys[0] = 1;
+        for (int i = 0; i < 210; i++) sim.Step(keys);
+        float x = k.X, z = k.Z;
+        Check(k.Exploring && z > 185 && k.Distance == 140, "No off-course driving");
+        keys[0] = ToggleCar;
+        sim.Step(keys);
+        Check(k.Walking && k.Parked.Exploring && k.Parked.X == x && k.Parked.Z == z &&
+            Math.Abs(k.Z-z) < .1f && sim.CanRemount(k), "Dismount snapped to road");
+        sim.Step(keys);
+        Check(!k.Running && k.Exploring && k.X == x && k.Z == z && k.Distance == 140, "Field remount moved car");
+        sim.Step(keys);
+        keys[0] = RecoverCar;
+        sim.Step(keys);
+        Check(!k.Running && !k.Exploring && k.X == 0 && k.Z == 140, "Recover after field parking");
+
+        // The rival has just begun lap two and is physically nearby. The
+        // car itself may change hands, but it cannot donate a timing beam.
+        float finish = sim.Length * 3;
+        Warp(sim, k, finish-3, -2, 0);
+        Warp(sim, sim.Karts[1], sim.Length+2, 1, 0);
+        keys[0] = ToggleCar;
+        sim.Step(keys);
+        keys[0] = GrabCar;
+        sim.Step(keys);
+        Check(!k.Running && k.Vehicle == 1 && k.Distance < finish && k.Finished < 0, "Grab claimed a free finish");
+        keys[0] = 1;
+        for (int tick = 0; tick < 90 && k.Finished < 0; tick++) sim.Step(keys);
+        Check(k.Finished > k.SeizedAt + SimRace.GrabDuration, "Manual finish blocked after car change");
     }
 
     static void Pickups()
@@ -977,10 +1164,12 @@ static class SimulationTests
         TheftTests.Run();
         VehicleChoice();
         Shoulders();
+        Exploration();
         RocketDraws();
         FootRace();
         Walking();
         CarSwaps();
+        Finds();
         Drive();
         DriftControl();
         ChargedJumps();

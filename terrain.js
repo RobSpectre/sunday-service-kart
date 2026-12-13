@@ -2,14 +2,25 @@ import * as T from "three";
 
 // Only tile the corridor visible from the circuit. Each tile can be culled
 // independently, and neighbours sample exactly the same edge vertices.
+export function terrainTiles(route, tile) {
+  const size = 128, visited = new Set();
+  for (let d = 0; d < route.length; d += 48) {
+    const p = route.point(d);
+    const ix = Math.floor(p.x / size),
+      iz = Math.floor(p.z / size);
+    for (let x = ix - 2; x <= ix + 2; x++)
+      for (let z = iz - 2; z <= iz + 2; z++) {
+        const key = x + "/" + z;
+        if (visited.has(key)) continue;
+        visited.add(key);
+        tile(x, z, size);
+      }
+  }
+}
+
 export function makeTerrain(world, route, material, river) {
-  const size = 128,
-    grid = 32,
-    visited = new Set();
-  function tile(tx, tz) {
-    const key = tx + "/" + tz;
-    if (visited.has(key)) return;
-    visited.add(key);
+  const grid = 32;
+  terrainTiles(route, (tx, tz, size) => {
     const plane = new T.PlaneGeometry(size, size, grid, grid);
     plane.rotateX(-Math.PI / 2);
     const { position: p, uv } = plane.attributes;
@@ -26,14 +37,7 @@ export function makeTerrain(world, route, material, river) {
     const ground = new T.Mesh(plane, material);
     ground.position.set(cx, 0, cz);
     world.add(ground);
-  }
-  for (let d = 0; d < route.length; d += 48) {
-    const p = route.point(d);
-    const ix = Math.floor(p.x / size),
-      iz = Math.floor(p.z / size);
-    for (let x = ix - 2; x <= ix + 2; x++)
-      for (let z = iz - 2; z <= iz + 2; z++) tile(x, z);
-  }
+  });
 }
 
 // A continuous road or river ribbon. Sample across as well as along the
@@ -83,6 +87,7 @@ export function ribbon(
     }
   }
   const geo = new T.BufferGeometry();
+  if (water) geo.userData.rowSize = columns + 1;
   geo.setIndex(indices);
   geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));

@@ -41,7 +41,7 @@ namespace SundayServiceKart
         RaceWorld race;
         KartSound sound;
         Ghost ghost;
-        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v5";
+        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v6";
         const string Hex="0123456789ABCDEF";
         float Age => Time.unscaledTime-opened;
         int Cup => roster.Courses[course].Cup;
@@ -221,7 +221,7 @@ namespace SundayServiceKart
         void Drive()
         {
             for(int i=0;i<count;i++)
-                packet[i]=input.Read(i,autoGas&&room==null,count==1,locals[i].Walking)|(packet[i]&Controls.Edges);
+                packet[i]=input.Read(i,autoGas&&room==null,count==1,locals[i].Walking,locals[i].Running&&locals[i].Find>=0)|(packet[i]&Controls.Edges);
             if(room!=null)
             {
                 room.Input(packet);ClearEdges(packet);

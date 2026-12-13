@@ -103,7 +103,7 @@ namespace SundayServiceKart
             lastX=x;lastY=y;
         }
 
-        public int Read(int i,bool autoGas,bool solo,bool walking=false)
+        public int Read(int i,bool autoGas,bool solo,bool walking=false,bool badge=false)
         {
             int device=Devices[i];
             if(solo && Keyboard.current is Keyboard keys)
@@ -131,7 +131,8 @@ namespace SundayServiceKart
                 steer=((arrows?k.rightArrowKey:k.dKey).isPressed?1:0)-((arrows?k.leftArrowKey:k.aKey).isPressed?1:0);
                 var hop=arrows?k.rightShiftKey:k.spaceKey;
                 hold=hop.isPressed;jump=hop.wasPressedThisFrame;
-                item=(arrows?k.enterKey:k.fKey).wasPressedThisFrame;
+                var use=arrows?k.enterKey:k.fKey;
+                item=use.wasPressedThisFrame||(badge&&use.isPressed);
                 reset=(arrows?k.backspaceKey:k.rKey).wasPressedThisFrame;
                 zoom=(arrows?k.periodKey:k.vKey).wasPressedThisFrame;
                 exit=(arrows?k.deleteKey:k.eKey).wasPressedThisFrame;
@@ -179,6 +180,7 @@ namespace SundayServiceKart
                     take=pad.buttonEast.wasPressedThisFrame;
                     if(Layout==2)item=pad.leftShoulder.wasPressedThisFrame;
                 }
+                if(badge)item|=pad.leftShoulder.isPressed||(Layout!=2&&pad.leftTrigger.isPressed);
                 reset=pad.selectButton.wasPressedThisFrame;
             }
             if(zoom)Zoom[i]=(Zoom[i]+1)%3;

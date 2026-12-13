@@ -1,0 +1,415 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace SundayServiceKart
+{
+    // All dimensions are in metres. +Z is the open side facing the road.
+    // No colliders or particle simulation. The pickup clock comes from the room.
+    sealed class HideoutView : IDisposable
+    {
+        const int Ink=0x182039, Navy=0x293657, Steel=0x70869d, Silver=0xbcd4d9, Ivory=0xfff9e9;
+        const int Gold=0xffc235, Mint=0x34f7cf, Rust=0x922938, Red=0xe84838, Ochre=0xbb6c35;
+        const float Tau=2*Mathf.PI;
+        static readonly int[] Both={-1,1};
+        static readonly int[] Power={Ivory,0x24c7ff,0xff8b26,0xb368ff};
+        static readonly int[] Light={0xffffff,0xaaefff,0xffde74,0xf6b8ff};
+        static readonly int[] Shade={0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad};
+        readonly SimRace sim;
+        readonly SimKart[] players;
+        readonly Transform root;
+        readonly Material enamel, jewel, glow;
+        readonly List<Mesh> meshes=new List<Mesh>();
+        readonly View[] views;
+
+        sealed class View
+        {
+            public Transform site, canopy, left, right, active, badge, rays, twinkles;
+        }
+
+        public HideoutView(Transform props, SimRace simulation, SimKart[] local)
+        {
+            sim=simulation;
+            players=local;
+            root=Group("Hidden stops",props);
+            enamel=Paint("Workshop enamel",.12f,.15f);
+            jewel=Paint("Prismatic enamel",.42f,.56f);
+            glow=new Material(Resources.Load<Shader>("RaceGlow")){name="Prize lights"};
+            views=new View[sim.Finds.Length];
+            if(views.Length==0)return;
+
+            int id=sim.Track.Id;
+            bool barn=id==0||id==1||id==4||id==5;
+            int trim=barn?Red:id==8?0x197ec8:id==7?0xaa4edd:id==3||id>=9?0x168486:0xec6641;
+            int accent=barn?Gold:id==8?Gold:id==7?0xff57b0:id==10?0xffba42:Mint;
+            // Reuse one mesh per rigid part across the whole course.
+            Floor(barn,trim);
+            var floor=Bake("Walk-in floor");
+            Wall(barn,trim,accent,-1);
+            var left=Bake("West siding");
+            Wall(barn,trim,accent,1);
+            var right=Bake("East siding");
+            Shelter(barn,trim,accent);
+            var canopy=Bake(barn?"Prairie loft":"Service arcade");
+            Plinth();
+            var plinth=Bake("Prize socket");
+            var icons=new Mesh[4];
+            var glints=new Mesh[4];
+            var beams=new Mesh[4];
+            for(int i=0;i<views.Length;i++)
+            {
+                var p=sim.Finds[i];
+                int kind=p.Kind;
+                if(!icons[kind])
+                {
+                    if(kind==0)Pearl();else Star(kind,.94f,Vector3.zero);
+                    icons[kind]=Bake(kind==0?"BB pearl":"Power star");
+                    Twinkles(kind);
+                    glints[kind]=Bake("Orbiting glints");
+                    Rays(kind);
+                    beams[kind]=Bake("Light well");
+                }
+                var v=views[i]=new View();
+                v.site=Group("Side trip "+(i+1),root);
+                v.site.SetPositionAndRotation(V(p.X,p.Y,p.Z),Quaternion.Euler(0,p.Yaw*Mathf.Rad2Deg,0));
+                if(p.Indoor)
+                {
+                    Part(v.site,floor,enamel);
+                    v.canopy=Part(v.site,canopy,enamel);
+                    v.left=Part(v.site,left,enamel);
+                    v.right=Part(v.site,right,enamel);
+                }
+                Part(v.site,plinth,enamel);
+                v.active=Group("Available",v.site);
+                v.badge=Part(v.active,icons[kind],jewel);
+                v.twinkles=Part(v.active,glints[kind],jewel);
+                v.rays=Part(v.active,beams[kind],glow);
+                v.rays.localPosition=V(0,.245f,0);
+            }
+            Draw(null);
+        }
+
+        public void Draw(Camera[] cameras)
+        {
+            for(int i=0;i<views.Length;i++)
+            {
+                var p=sim.Finds[i];
+                var v=views[i];
+                if(v.canopy)
+                {
+                    // Keep the sides of the building visible through the
+                    // doorway. Only cut away a wall between a camera and driver.
+                    bool roof=true,left=true,right=true;
+                    for(int seat=0;seat<players.Length;seat++)
+                    {
+                        var k=players[seat];
+                        var at=v.site.InverseTransformPoint(V(k.X,k.Y,k.Z));
+                        if(Mathf.Abs(at.x)>17||Mathf.Abs(at.z)>17||cameras==null)continue;
+                        var eye=v.site.InverseTransformPoint(cameras[seat].transform.position);
+                        for(int j=0;j<=8;j++)
+                        {
+                            var q=Vector3.Lerp(at,eye,j*.125f);
+                            if(Mathf.Abs(q.x)>4.25f||Mathf.Abs(q.z)>3.75f)continue;
+                            roof=false;
+                            if(q.x< -2.85f)left=false;
+                            if(q.x>2.85f)right=false;
+                        }
+                    }
+                    if(v.canopy.gameObject.activeSelf!=roof)v.canopy.gameObject.SetActive(roof);
+                    if(v.left.gameObject.activeSelf!=left)v.left.gameObject.SetActive(left);
+                    if(v.right.gameObject.activeSelf!=right)v.right.gameObject.SetActive(right);
+                }
+                bool live=sim.Time>=p.Ready;
+                if(v.active.gameObject.activeSelf!=live)v.active.gameObject.SetActive(live);
+                if(!live)continue;
+                float time=sim.Time+i*1.419f;
+                float hop=Mathf.Sin(time*3.1f);
+                float turn=1.28f*time;
+                // Linger on each face, then pass quickly through the thin edge.
+                float angle=(turn-.31f*Mathf.Sin(2*turn))*Mathf.Rad2Deg;
+                v.badge.localPosition=V(0,1.67f+hop*.16f,0);
+                v.badge.localRotation=Quaternion.Euler(4*hop,angle,Mathf.Cos(time*2.4f)*7);
+                float pop=Mathf.Clamp01((sim.Time-p.Ready)*3.5f);
+                v.badge.localScale=Vector3.one*(pop+.25f*Mathf.Sin(Mathf.PI*pop));
+                v.twinkles.localPosition=v.badge.localPosition;
+                v.twinkles.localRotation=Quaternion.Euler(12*hop,-time*67,9);
+                v.twinkles.localScale=Vector3.one*(1+.13f*Mathf.Cos(time*4.3f));
+                v.rays.localRotation=Quaternion.Euler(0,time*46,0);
+                v.rays.localScale=V(1,1+hop*.12f,1);
+            }
+        }
+
+        public void Dispose()
+        {
+            if(root)Object.Destroy(root.gameObject);
+            foreach(var mesh in meshes)Object.Destroy(mesh);
+            Object.Destroy(enamel);Object.Destroy(jewel);Object.Destroy(glow);
+        }
+
+        // A drive-through opening on both ends. The raised curb and painted
+        // lead-in stay clear of the approach even with a low chase camera.
+        void Floor(bool barn,int trim)
+        {
+            Box(Ink,0,-.34f,0,7,.75f,6);
+            Box(barn?Ochre:Steel,0,.04f,0,6.94f,.055f,5.94f);
+            if(barn)for(int j=-6;j<=6;j++)
+                Box(0x80452c,j*.5f,.069f,0,.022f,.009f,5.93f);
+            foreach(int s in Both)
+            {
+                Box(Navy,3.37f*s,.42f,0,.25f,.79f,6);
+                Box(trim,3.37f*s,.85f,0,.29f,.12f,6.06f);
+                Box(Ivory,2.13f*s,.075f,0,.08f,.017f,5.8f);
+                for(int j=0;j<2;j++)
+                    Box(Gold,.35f*s,.076f,2.23f+.38f*j,.82f,.018f,.123f,0,-s*24);
+                foreach(int z in Both)
+                {
+                    Box(Steel,3.34f*s,.55f,2.82f*z,.44f,1.13f,.48f);
+                    Box(Ink,3.34f*s,.93f,2.82f*z,.47f,.32f,.5f);
+                    Box(Gold,3.34f*s,.98f,2.82f*z,.48f,.12f,.51f);
+                }
+            }
+        }
+
+        void Wall(bool barn,int trim,int light,int s)
+        {
+            int beam=barn?Ivory:Steel;
+            // Ribbed sheet siding with a glazed clerestory, both sides
+            // finished so the inside reads as a separate space.
+            Box(barn?Rust:Navy,3.4f*s,1.66f,0,.14f,1.72f,5.68f);
+            for(int i=-5;i<=5;i++)
+                Box(trim,3.4f*s,1.63f,i*.505f,.24f,1.54f,.45f);
+            Box(beam,3.4f*s,2.44f,0,.28f,.14f,5.7f);
+            Box(0x295076,3.4f*s,3.08f,0,.08f,1.16f,5.52f);
+            for(int i=-2;i<=2;i++)
+            {
+                Box(i%2==0?0x9ce6ee:0x77bfdb,3.4f*s,3.06f,i*1.08f,.12f,.87f,.94f);
+                Box(beam,3.4f*s,3.06f,i*1.08f+.54f,.2f,1.13f,.065f);
+            }
+            Box(beam,3.4f*s,3.65f,0,.3f,.2f,6);
+            Box(Ink,3.4f*s,4.07f,0,.36f,.63f,6.11f);
+            Box(light,3.4f*s,4.07f,0,.39f,.12f,6.12f);
+            foreach(int z in Both)
+            {
+                Box(beam,3.34f*s,2.45f,2.82f*z,.32f,2.86f,.33f);
+                Box(Ink,3.34f*s,2.1f,3.01f*z,.185f,1.39f,.1f);
+                Box(light,3.34f*s,2.1f,3.01f*z,.1f,1.26f,.12f);
+                Box(beam,2.97f*s,3.22f,2.82f*z,.16f,1.3f,.22f,s*42);
+            }
+        }
+
+        void Shelter(bool barn,int trim,int light)
+        {
+            int beam=barn?Ivory:Steel;
+            foreach(int s in Both)
+            {
+                Box(Ink,0,4.08f,2.9f*s,7.35f,.87f,.42f);
+                Box(trim,0,4.11f,3.12f*s,7.26f,.65f,.08f);
+                Box(light,0,3.68f,3.13f*s,7.27f,.085f,.1f);
+                Box(Ivory,0,3.62f,2.89f*s,4,.065f,.2f);
+                if(barn)
+                {
+                    // Deep pitched eaves with exposed wood trusses.
+                    Box(Navy,s*1.94f,5.05f,0,4.21f,.23f,6.73f,-s*21);
+                    for(int j=-4;j<=4;j++)
+                        Box(Steel,s*1.94f,5.18f,j*.775f,4.21f,.059f,.087f,-s*21);
+                    foreach(int z in Both)
+                    {
+                        Box(Ivory,s*1.94f,5.05f,z*3.37f,4.21f,.19f,.16f,-s*21);
+                        Box(Ochre,s*.83f,4.89f,z*2.89f,1.76f,.13f,.18f,-s*35);
+                    }
+                }
+                else
+                {
+                    Box(trim,s*3.62f,4.58f,0,.17f,.4f,6.56f);
+                    Box(Steel,1.93f*s,4.82f,-1.38f,1.39f,.66f,1.98f);
+                    for(int j=-2;j<=2;j++)
+                        Box(Ink,1.93f*s,4.83f+.095f*j,-.38f,1.14f,.052f,.06f);
+                }
+                for(int i=0;i<8;i++)for(int j=0;j<2;j++)
+                    Box((i+j)%2==0?Ivory:Ink,s*(1.09f+i*.31f),3.96f+j*.305f,3.17f,.31f,.307f,.037f);
+            }
+            if(barn)
+            {
+                Box(Rust,0,5.83f,0,.33f,.24f,6.88f);
+                foreach(int z in Both)Box(beam,0,5.04f,z*2.9f,.15f,1.38f,.23f);
+            }
+            else Box(Navy,0,4.45f,0,7.41f,.23f,6.55f);
+            // The same crest marks every entrance without revealing the prize.
+            Box(Ink,0,4.16f,3.25f,1.49f,1.49f,.21f,45);
+            Box(Gold,0,4.16f,3.37f,1.35f,1.35f,.08f,45);
+            Box(Navy,0,4.16f,3.43f,1.25f,1.25f,.08f,45);
+            Star(1,.79f,V(0,4.16f,3.68f));
+        }
+
+        void Plinth()
+        {
+            Ring(Ink,1.19f,-.35f,.15f);
+            Ring(Silver,1.1f,.15f,.2f);
+            Ring(Navy,1.02f,.2f,.225f);
+            for(int i=0;i<12;i++)
+                Box(i%3==0?Gold:Ivory,0,.232f,0,.21f,.02f,.11f,0,30*i,.91f);
+        }
+
+        void Ring(int color,float r,float bottom,float top)
+        {
+            var center=V(0,top,0);
+            for(int i=0;i<24;i++)
+            {
+                Vector3 a=Radial(i*Tau/24,r),b=Radial((i+1)*Tau/24,r);
+                Face(color,center,center+b,center+a);
+                Face(color,center+a,center+b,b+V(0,bottom,0),a+V(0,bottom,0));
+            }
+        }
+
+        // A white pearl stamped BB, with a broad specular stripe and two
+        // mirrored monograms so the dud is legible throughout its rotation.
+        void Pearl()
+        {
+            for(int y=0;y<16;y++)
+            {
+                float a=(y-8)*Mathf.PI/16,b=(y-7)*Mathf.PI/16;
+                int tint=y<3?Steel:y<6?Shade[0]:y<8?Silver:y==11?0xffffff:Ivory;
+                for(int j=0;j<24;j++)
+                {
+                    float u=j*Tau/24,v=(j+1)*Tau/24;
+                    Face(tint,Point(a,u),Point(b,u),Point(b,v),Point(a,v));
+                }
+            }
+            foreach(int side in Both)foreach(int letter in Both)
+            {
+                float x=letter*.15f,z=side*.69f;
+                Box(Navy,x-side*.094f,0,z,.065f,.39f,.07f);
+                foreach(int s in Both)
+                    Box(Navy,x+side*.095f,s*.088f,z,.065f,.127f,.07f);
+                for(int y=-1;y<=1;y++)Box(Navy,x-side*.015f,y*.163f,z,.2f,.064f,.07f);
+            }
+        }
+        static Vector3 Point(float latitude,float longitude)=>
+            .71f*(Radial(longitude,Mathf.Cos(latitude))+Vector3.up*Mathf.Sin(latitude));
+
+        // Each tier adds a point to the beveled silhouette. Facets alternate
+        // in value, with a raised dark charge mark on both faces.
+        void Star(int kind,float scale,Vector3 center)
+        {
+            int n=2*(kind+3);
+            Vector3 Edge(int i)
+            {
+                float a=i*Tau/n;
+                return V(Mathf.Sin(a),Mathf.Cos(a),0)*(i%2==0?scale:.58f*scale);
+            }
+            for(int i=0;i<n;i++)
+            {
+                var a=Edge(i);var b=Edge(i+1);
+                var rim=V(0,0,scale*.106f);
+                Face(Ink,center+a+rim,center+b+rim,center+b-rim,center+a-rim);
+                foreach(int s in Both)
+                {
+                    var top=center+rim*s;
+                    var inner=top+rim*s*.64f;
+                    Face(i%2==0?Ivory:Gold,top+a,top+b,inner+b*.91f,inner+a*.91f);
+                    Face(Shade[kind],inner+a*.91f,inner+b*.91f,inner+b*.83f,inner+a*.83f);
+                    Face(i%2==0?Light[kind]:Power[kind],inner+a*.83f,inner+b*.83f,inner+rim*s*.94f);
+                }
+            }
+            foreach(int s in Both)
+            {
+                Vector3 Tip(float x,float y)=>center+V(x*s,y,.286f*s)*scale;
+                Face(Ink,Tip(-.07f,.406f),Tip(.214f,.406f),Tip(.06f,.092f),Tip(-.31f,-.05f));
+                Face(Ink,Tip(-.31f,-.05f),Tip(.06f,.092f),Tip(.294f,.092f),Tip(-.079f,-.05f));
+                Face(Ink,Tip(-.079f,-.05f),Tip(.294f,.092f),Tip(-.22f,-.43f));
+            }
+        }
+
+        void Twinkles(int kind)
+        {
+            for(int i=0;i<7;i++)
+            {
+                float angle=i*Tau/7;
+                Vector3 center=Radial(angle,1.14f)+V(0,Mathf.Sin(angle*3)*.74f,0);
+                float h=i%3==0?.202f:.13f;
+                for(int j=0;j<4;j++)
+                {
+                    var a=center+Radial(j*Tau/4,h*.37f);
+                    var b=center+Radial((j+1)*Tau/4,h*.37f);
+                    Face(Ivory,a,b,center+Vector3.up*h);
+                    Face(Light[kind],b,a,center-Vector3.up*h);
+                }
+            }
+        }
+
+        void Rays(int kind)
+        {
+            for(int i=0;i<32;i++)
+            {
+                float a=i*Tau/32,b=(i+1)*Tau/32;
+                Face(Power[kind],Radial(a,.69f),Radial(b,.69f),
+                    Radial(b,.769f),Radial(a,.769f),233,233);
+                float h=i%5==0?2.34f:.84f;
+                Face(Power[kind],Radial(a,.69f),Radial(b,.69f),
+                    V(0,h,0)+Radial(b,.92f),V(0,h,0)+Radial(a,.92f),i%5==0?(byte)140:(byte)78,0);
+            }
+        }
+
+        // Bake flat-shaded vertex colors once. No colliders, individual
+        // detail objects or per-frame mesh updates.
+        readonly List<Vector3> vertices=new List<Vector3>();
+        readonly List<Color32> colors=new List<Color32>();
+        readonly List<int> triangles=new List<int>();
+        static Vector3 V(float x,float y,float z)=>new Vector3(x,y,z);
+        static Vector3 Radial(float a,float r)=>V(Mathf.Sin(a)*r,0,Mathf.Cos(a)*r);
+        static Color32 Tint(int c,byte alpha=255)=>new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,alpha);
+        void Face(int color,Vector3 a,Vector3 b,Vector3 c,Vector3? d=null,byte bottom=255,byte top=255)
+        {
+            int index=vertices.Count;
+            vertices.Add(a);vertices.Add(b);vertices.Add(c);
+            colors.Add(Tint(color,bottom));colors.Add(Tint(color,bottom));colors.Add(Tint(color,top));
+            triangles.Add(index);triangles.Add(index+1);triangles.Add(index+2);
+            if(!d.HasValue)return;
+            vertices.Add(d.Value);colors.Add(Tint(color,top));
+            triangles.Add(index);triangles.Add(index+2);triangles.Add(index+3);
+        }
+        void Box(int c,float x,float y,float z,float w,float h,float d,float roll=0,float yaw=0,float radius=0)
+        {
+            var q=Quaternion.Euler(0,yaw,roll);
+            var p=V(x,y,z)+q*V(0,0,radius);
+            var a=q*V(w*.5f,0,0);var b=q*V(0,h*.5f,0);var e=q*V(0,0,d*.5f);
+            var l=p-a-b;var r=p+a-b;var u=p-a+b;var v=p+a+b;
+            Face(c,l+e,r+e,v+e,u+e);Face(c,r-e,l-e,u-e,v-e);
+            Face(c,u+e,v+e,v-e,u-e);Face(c,l-e,r-e,r+e,l+e);
+            Face(c,r+e,r-e,v-e,v+e);Face(c,l-e,l+e,u+e,u-e);
+        }
+        Mesh Bake(string name)
+        {
+            var mesh=new Mesh{name=name};
+            mesh.SetVertices(vertices);mesh.SetColors(colors);mesh.SetTriangles(triangles,0);
+            mesh.RecalculateNormals();mesh.UploadMeshData(true);
+            vertices.Clear();colors.Clear();triangles.Clear();
+            meshes.Add(mesh);
+            return mesh;
+        }
+        static Material Paint(string name,float gloss,float fill)
+        {
+            var paint=new Material(Resources.Load<Shader>("KartArt")){name=name};
+            paint.SetFloat("_Gloss",gloss);paint.SetFloat("_Unlit",fill);paint.SetFloat("_Cull",0);
+            return paint;
+        }
+        static Transform Group(string name,Transform parent)
+        {
+            var t=new GameObject(name).transform;t.SetParent(parent,false);
+            return t;
+        }
+        static Transform Part(Transform parent,Mesh mesh,Material material)
+        {
+            var node=Group(mesh.name,parent);
+            node.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+            var r=node.gameObject.AddComponent<MeshRenderer>();
+            r.sharedMaterial=material;
+            r.shadowCastingMode=ShadowCastingMode.Off;
+            r.lightProbeUsage=LightProbeUsage.Off;
+            r.reflectionProbeUsage=ReflectionProbeUsage.Off;
+            return node;
+        }
+    }
+}

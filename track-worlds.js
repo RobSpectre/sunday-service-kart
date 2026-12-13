@@ -1052,13 +1052,17 @@ function landmark(a, s, name, sign, i, poster) {
 
 // Generate each bank from the same samples as the road. Distances and x
 // offsets therefore use the same signs as the steering and wall-ride code.
-function bank(world, route, st, s, id) {
-  const geo = ribbon(route, st.start, st.end, {
+export function bankGeometry(route, st, id, strip = ribbon) {
+  const s = st.water;
+  return strip(route, st.start, st.end, {
     left: s * 9.41,
     right: s * (id === 6 ? 115 : 183),
     water: true,
     lift: -0.065,
   });
+}
+function bank(world, route, st, id) {
+  const geo = bankGeometry(route, st, id);
   const mat = new T.MeshBasicMaterial({
     map: surface("water"),
     color: id === 11 ? 0x867792 : id === 9 ? 0x27afcb : 0x4da7be,
@@ -1163,7 +1167,7 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
   if (id === 4) waterTower(at(81, -32), sign);
   for (const [k, st] of streets.entries()) {
     const w = st.water;
-    if (w) bank(world, route, st, w, id);
+    if (w) bank(world, route, st, id);
     const l = st.end - st.start;
     const n = Math.max(1, Math.round(l / 21));
     const inside = id === 7 && k >= 3 && k <= 7;

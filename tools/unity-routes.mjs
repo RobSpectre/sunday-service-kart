@@ -3,6 +3,11 @@ import { writeFileSync, mkdirSync, copyFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { courseCurve } from '../routes.js';
 import { relief, roadSections } from './unity-relief.js';
+import { ribbon } from './unity-art-roads.js';
+import { terrainTiles } from '../terrain.js';
+import { bridges } from '../elevation.js';
+import { riverChannel } from '../river.js';
+import { bankGeometry } from '../track-worlds.js';
 import { venues, circuits, cups } from '../catalog.js';
 import { names, cars, handling, colors, MPS_PER_MPH } from '../models.js';
 import { palettes } from '../lighting-presets.js';
@@ -14,6 +19,55 @@ const assets=root+'Resources/Ported/';
 mkdirSync(routeDir,{recursive:true});
 mkdirSync(assets,{recursive:true});
 function round(n) {assert(Number.isFinite(n));return +n.toFixed(4)}
+
+// A sequence of quads in Unity XZ coordinates. Take the actual widened
+// waterfront mesh edges, including strips that wrap across the start line.
+function waterQuads(route,id) {
+  const quads=[];
+  for(const st of route.streets) {
+    if(!st.water) continue;
+    const mesh=bankGeometry(route,st,id,ribbon);
+    const p=mesh.getAttribute('position'), stride=mesh.userData.rowSize;
+    const vertex=i=>[p.getX(i),-p.getZ(i)];
+    assert.equal(p.count%stride,0);
+    // At a sharp bend the two rows can cross before reaching the far bank.
+    // Split only those folded quads and retain the original triangle diagonal.
+    function band(i,j) {
+      const a=vertex(i), b=vertex(j), c=vertex(j+stride), d=vertex(i+stride);
+      const side=([x,z])=>(d[0]-b[0])*(z-b[1])-(d[1]-b[1])*(x-b[0]);
+      if(j>i+1 && side(a)*side(c)>0) {
+        const m=Math.floor((i+j)/2);
+        band(i,m);
+        band(m,j);
+      } else quads.push(...b,...c,...d,...a);
+    }
+    for(let i=0;i<p.count-stride;i+=stride) band(i,i+stride-1);
+    mesh.dispose();
+  }
+  if(bridges[id]) {
+    const {pos,side,f,bed,level,rows}=riverChannel(route,bridges[id]);
+    // Water extends underneath the sloping banks. Intersect each row with
+    // the riverbed so dry land beside the bridge stays walkable.
+    const edges=rows.map(({u,middle,span})=>[-1,1].map(sign=>{
+      function point(offset) {
+        const v=middle+sign*offset;
+        return [pos.x+u*side.x+v*f.x,pos.z+u*side.z+v*f.z];
+      }
+      let lo=0, hi=span;
+      for(let i=0;i<12;i++) {
+        const mid=(lo+hi)/2, [x,z]=point(mid);
+        if(bed(x,z,route.height(x,z)-.16)<level) lo=mid;
+        else hi=mid;
+      }
+      const [x,z]=point(lo);
+      return [x,-z];
+    }));
+    for(let i=1;i<edges.length;i++)
+      quads.push(...edges[i-1][0],...edges[i-1][1],...edges[i][1],...edges[i][0]);
+  }
+  return quads.map(round);
+}
+
 for(const [id,name] of venues.entries()){
   const r=relief(courseCurve(id),id);
   function path(start,end,cut=null) {
@@ -59,8 +113,16 @@ for(const [id,name] of venues.entries()){
   const Terrain=[];
   for(let row=0;row<GroundRows;row++)
     for(let x=0;x<GroundColumns;x++) Terrain.push(+r.height(GroundX+12*x,-GroundZ-12*row).toFixed(3));
+  const GroundTiles=[],Water=waterQuads(r,id);
+  terrainTiles(r,(x,z,size)=>{
+    assert.equal(size,128);
+    // Mirroring Z for Unity flips each tile about its far edge.
+    GroundTiles.push(x,-z-1);
+  });
+  assert(GroundTiles.length>0);
+  assert.equal(Water.length>0,!!bridges[id]||r.streets.some(st=>st.water));
   const result={Id:id,Length:round(r.length),CrossSlope:true,Path,Cuts,Walls,Pads,Surfaces,
-    GroundX,GroundZ,GroundColumns,GroundRows,Terrain};
+    GroundX,GroundZ,GroundColumns,GroundRows,Terrain,GroundTiles,Water};
   writeFileSync(routeDir+id+'.json',JSON.stringify(result));
   console.log(name,Math.round(r.length)+' m',Cuts.length+' shortcuts',Pads.length+' pads');
 }

@@ -132,8 +132,41 @@ namespace SundayServiceKart
             if (driver) driver.Animate(steer, spin, cheer, pace);
         }
 
+        internal Transform Seat => driver.transform.parent;
+        bool staged;
+
+        // Stage both actors in world space after suspension and steering.
+        // The same arm and leg chains work for every driver/chassis pairing.
+        internal void Stunt(Vector3 pivot,Quaternion rotation,bool legs,float reach,float flail)
+        {
+            var d=driver;
+            d.staged=true;
+            d.transform.SetPositionAndRotation(pivot,rotation);
+            d.left.thigh.gameObject.SetActive(legs);
+            d.right.thigh.gameObject.SetActive(legs);
+            d.left.arm.localRotation=Quaternion.Euler(-18*reach-63*flail,14*reach-55*flail,17*flail);
+            d.right.arm.localRotation=Quaternion.Euler(-20*reach-48*flail,-14*reach+59*flail,-20*flail);
+            d.left.arm.localScale=d.right.arm.localScale=new Vector3(1,1,1+.44f*reach);
+            d.left.elbow.localRotation=d.right.elbow.localRotation=Quaternion.Euler(-12*reach-35*flail,0,0);
+            d.left.thigh.localRotation=Quaternion.Euler(-40*reach-46*flail,0,-17*flail);
+            d.right.thigh.localRotation=Quaternion.Euler(18*reach+29*flail,0,17*flail);
+            d.left.shin.localRotation=Quaternion.Euler(72*reach+61*flail,0,0);
+            d.right.shin.localRotation=Quaternion.Euler(32*reach+40*flail,0,0);
+            d.head.localRotation=Quaternion.Euler(20*reach-30*flail,6*flail,12*flail);
+        }
+
         void Animate(float steer, float spin, float cheer, float pace)
         {
+            if(staged)
+            {
+                transform.localPosition=Vector3.zero;
+                transform.localRotation=Quaternion.identity;
+                left.thigh.gameObject.SetActive(running);
+                right.thigh.gameObject.SetActive(running);
+                left.arm.localScale=right.arm.localScale=Vector3.one;
+                left.elbow.localRotation=Quaternion.identity;
+                staged=false;
+            }
             float beat = Time.time * 6f + neck.y;
             float wave = Mathf.Sin(beat * 1.8f);
             float nod = 3f * Mathf.Sin(beat) - 14f * cheer;

@@ -51,6 +51,7 @@ The desktop and browser versions use the same room service. They have separate r
 | Get out / get in | E | Delete | Right stick click |
 | Walk and turn | WASD | Arrow keys | Left stick |
 | Carjack while on foot | Left Ctrl | Right Ctrl | B |
+| Use a hidden badge on foot | Hold F | Hold Enter | Hold LB |
 | Recover | R | Backspace | View |
 | Pause | Esc or P | Esc or P | Menu |
 
@@ -60,7 +61,15 @@ Hop and hold while steering to drift. A light turn at takeoff locks in your dire
 
 **Tricks.** Tap jump again in the air for a 360 or a nose grab on a short hop. Add left or right for a kickflip or heelflip. Hold brake while tapping to backflip, or combine brake with left or right for a corkscrew or rodeo. Chain up to three moves. Repeating a command can add a big spin, a 720 or a hardflip. Varied, harder moves earn bigger landing boosts.
 
-**Walking.** Exit a grounded kart and use the stick or movement keys to explore. Walk back within 5.5 metres and use the same button to get in. On foot, tap the carjack button within nine metres of another eligible racer or empty kart on the same road. Your driver keeps their race progress and takes the new kart's handling. The displaced driver can take another ride or wait five seconds for a replacement. Walking across the infield cannot advance laps. Use Recover to return to the road. The exit action is disabled in time trials, during a rocket failure and during the Wichita thief event.
+### On foot and off course
+
+Click **R3**, press **E** or use **Delete** on the arrow layout to hop out. Walk back within 5.5 metres of your parked kart and use the same button to get in. Time trials, rocket failures and the Wichita thief have separate exit rules.
+
+On foot, tap **B**, **Left Ctrl** or **Right Ctrl** on the arrow layout within nine metres of a rival. Catch the door, pull the driver out and swing into the seat while the kart brakes. An empty kart is ready to drive immediately. You keep your race progress and get the new kart's handling. A displaced racer can grab another ride or wait five seconds for a replacement.
+
+Explore on foot to find eight hidden badges per course. Six are inside open barns or service bays marked with a star. Two are outdoors. Each spot restocks after 16 seconds. The badge replaces your on-foot action until it runs out or you get in a kart. Your regular item stays separate.
+
+Face a rival and hold **LB**, **F** or **Enter** to send a stream of cartoon stars. The portrait shows who is selected. White BB gun badges are a prank. Blue SMG, orange shotgun and purple assault rifle badges add one, three and two marks respectively. Six marks pop the driver out and leave the kart parked. Get back in after landing, or grab someone else's ride. A shield blocks marks.
 
 **Roadside hazards.** On the Kansas courses outside the plant, the red warning points to a crying heckler. Change lanes after the windup to dodge the can.
 
@@ -68,7 +77,7 @@ Hop and hold while steering to drift. A light turn at takeoff locks in your dire
 
 ## Out on the course
 
-* The main road is 18 metres wide, with room to race four abreast. Shortcuts are tighter. Go over the edge and the motor sputters as you lose grip and speed. Steer back or use **Recover**. Stray far enough and the game brings you back automatically.
+* The main road is 18 metres wide, with room to race four abreast. Shortcuts are tighter. Go over the edge and the motor sputters as you lose grip and speed. Drive or walk as far as you want on dry land. Water and the edge of the map trigger automatic recovery. Bridges and roads over water are safe. To continue a timed lap, return to the same section of road within 64 metres of where you left or use **Recover**. Long detours keep your last earned race position.
 * The ground rises and falls gently in Barber County, with steeper grades in the cities. Watch your line when the surface changes beneath the tires. In Sharon, a crowd campaigning against the data center blocks most of the road. Follow the arrow to pass through the opening.
 * In Wichita, change lanes when the thief calls out, hop over him or use a shield. A clean dodge earns a boost. If he takes your ride, keep accelerating and steering on foot. Your kart comes back after seven seconds.
 * At the **Boeing Plant**, yellow hard hats wave you on. Workers in red MAGA caps throw spinning wrenches. Watch the landing mark and change lanes. On one randomly chosen lap, seven picketers form a line, chant “Scab!” and leave one side open. Follow the yellow arrow, hop over the line or use a shield. Contact briefly slows you down.

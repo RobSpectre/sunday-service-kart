@@ -5,7 +5,7 @@ using Object=UnityEngine.Object;
 
 namespace SundayServiceKart
 {
-    sealed class RaceWorld : IDisposable
+    sealed partial class RaceWorld : IDisposable
     {
         const float Rad=Mathf.Rad2Deg;
         readonly GameObject world=new GameObject("Sunday race");
@@ -70,6 +70,7 @@ namespace SundayServiceKart
             Debug.Log($"Course {id} spans {bounds}, {close} of {tiles} tiles near the start at {Position(local[0])}");
             props=Parent(new GameObject("Pickups"),world.transform);
             sky=new KartSky(world.transform,id,info.Sky,info.Zenith,info.Sun,info.Night);
+            hideouts=new HideoutView(props,sim,local);
             scenery=new CourseScenery(world.transform,sim);
             crossings=new CrossingView(props,sim,id);
             hecklers=new HecklerView(props,sim,audio);
@@ -81,6 +82,7 @@ namespace SundayServiceKart
             parked=new GameObject[k];displayed=new int[k];leftBehind=new SimParked[k];
             dismount=new float[k];exitPoint=new Vector3[k];
             lastEncore=new float[n];nextRattle=new float[n];
+            bursts=new Burst[k];
             sparks=new ParticleSystem[k];trails=new TrailRenderer[k][];
             for(int i=0;i<k;i++)
             {
@@ -106,6 +108,7 @@ namespace SundayServiceKart
                     trail.minVertexDistance=.14f;
                 }
                 sparks[i]=Particles(kart.transform,false);
+                bursts[i]=new Burst();
             }
             cameras=new Camera[n];direction=new float[n];surge=new float[n];rise=new float[n];
             prevHit=new float[n];prevBoost=new float[n];prevLevel=new int[n];prevCoins=new int[n];
@@ -249,7 +252,7 @@ namespace SundayServiceKart
                 for(int seat=0;seat<local.Length;seat++)
                 {
                     if(local[seat]!=k)continue;
-                    if(k.Walking&&k.ReturnAt<0){audio.JumpTone(0);controls.Rumble(seat,.28f,.12f);}
+                    if(k.Walking&&k.ReturnAt<0&&sim.Time-k.TossedAt>=SimRace.TossDuration){audio.JumpTone(0);controls.Rumble(seat,.28f,.12f);}
                     else if(k.Running){audio.Impact(boom);controls.Rumble(seat,.94f,.45f);}
                     else audio.Tone(6);
                 }
@@ -272,7 +275,7 @@ namespace SundayServiceKart
             }
             if(k.Running)
             {
-                float arc=k.Walking?Mathf.Clamp01((sim.Time-dismount[i])/.36f):1;
+                float arc=k.Walking&&sim.Time-k.TossedAt>=SimRace.TossDuration?Mathf.Clamp01((sim.Time-dismount[i])/.36f):1;
                 if(arc<1)
                 {
                     Vector3 airborne=Vector3.Lerp(exitPoint[i],pos,arc)+Vector3.up*((1-arc)*.74f+4.4f*arc*(1-arc));
@@ -300,7 +303,7 @@ namespace SundayServiceKart
                 vehicle.transform.SetPositionAndRotation(pos,attitude);
                 pos=Position(k);
                 shadow[i].transform.SetPositionAndRotation(pos+Vector3.up*(.094f-k.Height),
-                    Quaternion.Euler(-Mathf.Atan(sim.Sample(k.Distance,k.Lane,k.Cut).Grade)*Rad,k.RoadYaw*Rad,0));
+                    Quaternion.Euler(k.Exploring?k.Pitch*Rad:-Mathf.Atan(sim.Sample(k.Distance,k.Lane,k.Cut).Grade)*Rad,k.RoadYaw*Rad,0));
                 Dress(i,k,pos,dt);
                 bool hot=t>=0&&k.Boost>t,shield=t>=0&&k.Shield>t;
                 Color tint=shield?Color.HSVToRGB(Mathf.Repeat(t*2,1),.93f,1):k.Level>0?charges[k.Level]:new Color(1,.63f,.03f);
@@ -318,7 +321,7 @@ namespace SundayServiceKart
                     var start=sparks[i].main;start.startColor=tint;
                     if(dt>0)sparks[i].Emit(Mathf.Clamp(Mathf.RoundToInt(dt*(60+20*k.Level)),1,6));
                 }
-                int id=k.Item>=0 && t>=k.Ready?k.Item:-1;
+                int id=!k.Walking && k.Item>=0 && t>=k.Ready?k.Item:-1;
                 if(heldId[i]!=id)
                 {
                     if(carried[i])Object.Destroy(carried[i]);
@@ -342,6 +345,7 @@ namespace SundayServiceKart
                 p.t.localPosition=p.start+Vector3.up*(.13f*Mathf.Sin(t*3+p.d));
                 p.t.localRotation=Quaternion.Euler(8,t*55+p.d,6);
             }
+            DrawStunts();
             DrawItems();
             scenery.Draw(local,t);
             crossings.Draw(sim,local);hecklers.Draw(sim,local);ghost?.Draw(t);
@@ -397,6 +401,7 @@ namespace SundayServiceKart
                     alarm=a.TargetSeat;
             if(alarm!=-1&&alarm!=lastAlarm)audio.Tone(2);
             lastAlarm=alarm;
+            hideouts.Draw(cameras);
             audio.Engines(local,t);
         }
 
@@ -437,7 +442,7 @@ namespace SundayServiceKart
             float speed=Mathf.Clamp01(k.Speed/81);
             float facing=Mathf.LerpAngle(k.RoadYaw*Rad,k.Motion*Rad,.72f);
             facing=Mathf.LerpAngle(facing,k.Heading*Rad,.21f);
-            if(k.Walking)facing=k.Heading*Rad;
+            if(k.Walking||k.Exploring)facing=k.Heading*Rad;
             direction[i]=dt==0?facing:Mathf.LerpAngle(direction[i],facing,1-Mathf.Exp(-dt*12));
             surge[i]=Mathf.Lerp(surge[i],sim.Time>=0 && k.Boost>sim.Time?1:0,1-Mathf.Exp(-dt*10));
             rise[i]=Mathf.Lerp(rise[i],k.Height,1-Mathf.Exp(-dt*14));
@@ -446,18 +451,25 @@ namespace SundayServiceKart
             var f=rotation*Vector3.forward;var right=rotation*Vector3.right;
             float zoom=controls.Zoom[i]==0?0:controls.Zoom[i]==1?2.7f:-1.34f;
             float back=7.52f+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f;
-            float slope=k.Walking?0:sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
+            float slope=k.Walking?0:k.Exploring?-Mathf.Tan(k.Pitch):sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
             float kick=sim.Time-k.Landed;
             float bob=kick>0&&kick<.38f?.21f*Mathf.Sin(kick*19)*Mathf.Exp(-kick*8):0;
             Vector3 pos=Position(k)+Vector3.up*(rise[i]*.65f-k.Height);
+            if(k.Walking)
+            {
+                // Leave the middle of the doorway and the kart ahead in view.
+                float stride=Mathf.Clamp01((sim.Time-dismount[k.Seat])/.36f);
+                pos+=right*(1.27f*stride)+Vector3.up*(.45f*stride);
+            }
             camera.transform.position=pos-f*(back*sign)+Vector3.up*(4.7f-speed*.55f+.45f*zoom-slope*sign*back-bob)
                 -right*(k.Turn*.55f+k.Wall*1.8f);
-            camera.transform.LookAt(pos+f*(sign*6)+Vector3.up*(.92f+slope*sign*6)-right*(k.Walking?0:k.Lane*.13f));
+            camera.transform.LookAt(pos+f*(sign*6)+Vector3.up*(.92f+slope*sign*6)-right*(k.Walking||k.Exploring?0:k.Lane*.13f));
             camera.transform.Rotate(0,0,-k.Turn*.95f-k.DriftYaw*3.4f);
             float impact=Mathf.Clamp01(1-(sim.Time-k.ExplodedAt)*1.65f);
             float vibration=impact*.18f+(onDirt[k.Seat]?.028f:0);
             camera.transform.position+=right*(Mathf.Sin(sim.Time*41)*vibration)+Vector3.up*(Mathf.Sin(sim.Time*54)*vibration);
             camera.fieldOfView=58+speed*6+surge[i]*8+impact*10;
+            StuntCamera(k,camera,f,right,sign);
         }
 
         public void Finish()
@@ -491,7 +503,7 @@ namespace SundayServiceKart
         }
         public void Dispose()
         {
-            scenery?.Dispose();crossings?.Dispose();hecklers?.Dispose();ghost?.Dispose();sky?.Dispose();
+            hideouts?.Dispose();scenery?.Dispose();crossings?.Dispose();hecklers?.Dispose();ghost?.Dispose();sky?.Dispose();
             // Unity can destroy the world before the game controller on application exit.
             if(world){world.SetActive(false);Object.Destroy(world);}
             if(glow)Object.Destroy(glow);if(ellipse)Object.Destroy(ellipse);

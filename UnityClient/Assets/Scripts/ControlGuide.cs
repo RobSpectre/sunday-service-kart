@@ -113,10 +113,10 @@ namespace SundayServiceKart
             Tip(1,"Walk","Use the left stick, WASD or the arrows. Pull back to reverse.",Teal);
             Tip(2,"Get back in","Walk to your parked kart and click R3 or press the exit key again.",Teal);
             Tip(3,"Carjack a rival","Get close, then tap B, Left Ctrl or Right Ctrl on the arrow layout.",Sun);
-            Tip(4,"New wheels","Keep your driver. Handling and top speed follow the kart you take.",Teal);
-            Tip(5,"Lost your kart?","Grab another ride or wait five seconds for a replacement.",Teal);
-            Tip(6,"Recover","Press View, R or Backspace to return to the road.",Teal);
-            Tip(7,"Race rules","Time trials, rocket failures and the Wichita thief have separate rules.",Frost);
+            Tip(4,"Hidden badges","Walk inside open barns and service bays. Look for floating stars.",Teal);
+            Tip(5,"Tag a rival","Face a kart and hold LB, F or Enter. White BBs just go pfft!",Sun);
+            Tip(6,"Six marks","Ejected? Get back in after landing. Stolen rides return in five seconds.",Teal);
+            Tip(7,"Roam freely","Water and map edges reset you. View, R or Backspace returns to the road.",Frost);
         }
         void Unused()
         {

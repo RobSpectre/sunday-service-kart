@@ -21,7 +21,12 @@ export function riverChannel(route, bridge) {
       (1 - T.MathUtils.smoothstep(Math.abs(u), 164, 194));
     return T.MathUtils.lerp(h, level - 2.2, influence);
   }
-  return { pos, side, f, level, bend, width, bed };
+  // Both the surface mesh and the native shoreline use these cross sections.
+  const rows = Array.from({ length: 97 }, (_, i) => {
+    const u = i * 4 - 192;
+    return { u, middle: bend(u), span: width(u) + 10 };
+  });
+  return { pos, side, f, level, bend, width, bed, rows };
 }
 
 export function riverCrossing(context, river) {
@@ -53,10 +58,9 @@ export function riverCrossing(context, river) {
   const vertices = [],
     uv = [],
     idx = [];
-  for (let i = 0; i <= 96; i++) {
-    const u = i * 4 - 192;
+  for (const [i, {u, middle, span}] of river.rows.entries()) {
     for (const s of [-1, 1]) {
-      const v = bend(u) + s * (width(u) + 10);
+      const v = middle + s * span;
       vertices.push(
         pos.x + u * side.x + v * f.x,
         level,

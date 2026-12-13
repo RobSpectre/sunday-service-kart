@@ -17,7 +17,14 @@ namespace SundayServiceKart
         public float HijackedAt = -100, ReturnAt = -1;
         internal int Chassis;
         internal float ProtectedUntil;
-        internal bool Exploring;
+        public bool Exploring;
+        public float SeizedAt = -100, TossedAt = -100;
+        public int PulledBy = -1, GrabSide;
+        public float GrabX, GrabY, GrabZ;
+        public int Find = -1, Uses, Damage;
+        public float PulseAt = -100, TaggedAt = -100, FoundAt = -100;
+        public int PulseType, PulseTarget = -1;
+        public float PulseX, PulseY, PulseZ;
         public float GroundSpeed { get { return Speed * SimRace.PaceScale; } }
         public int TurboLevel;
         internal float TurboDuration;
@@ -48,6 +55,7 @@ namespace SundayServiceKart
         public const float PaceScale = 0.74f;
         public const float Pavement = 9, Shoulder = 13, CutPavement = 4.25f, CutShoulder = 6.5f;
         public const float TheftDuration = 7;
+        public const float TossDuration = 1f, GrabDuration = .82f;
         const float WallLane = 8.45f, RunSpeed = 29;
         public readonly SimKart[] Karts;
         public readonly int[] Order;
@@ -133,6 +141,7 @@ namespace SundayServiceKart
             Rank();
             BuildCoins();
             BuildActors();
+            BuildFinds();
         }
 
         static uint Next(uint x) { return unchecked(1664525u * x + 1013904223u); }
@@ -204,14 +213,21 @@ namespace SundayServiceKart
             }
             // Resolve the whole grid before anybody moves. A packet that
             // contains two grabs for one chassis has a stable seat-order tie.
-            if (!Trial) VehicleActions(controls);
+            if (!Trial) { VehicleActions(controls); UpdateFinds(controls); }
             foreach (SimKart r in Karts)
             {
                 float old = r.Distance;
-                Drive(r, Read(controls, r.Seat));
+                bool roaming = r.Exploring;
+                if (Time >= r.TossedAt + TossDuration)
+                {
+                    // A grab is resolved in seat order. Brake through the pull,
+                    // then give control back as the new driver settles in.
+                    bool grabbing = Time < r.SeizedAt + GrabDuration;
+                    Drive(r, grabbing ? 2 : Read(controls, r.Seat));
+                }
                 if (r.Distance > old && r.Finished < 0)
                 {
-                    Collect(r, old);
+                    if (!roaming && !r.Exploring && Time >= r.SeizedAt + GrabDuration) Collect(r, old);
                     if (r.Distance >= 3 * Length)
                     {
                         r.Finished = Time - Dt * Clamp((r.Distance - 3 * Length) / (r.Distance - old), 0, 1);
@@ -250,7 +266,7 @@ namespace SundayServiceKart
 
         void Draft(SimKart r)
         {
-            if (r.Walking || r.Speed < 14 || r.Boost > Time || r.Hit > Time || r.Air > 0 || r.Rail || r.Wall != 0 || r.Finished >= 0)
+            if (r.Exploring || r.Walking || r.Speed < 14 || r.Boost > Time || r.Hit > Time || r.Air > 0 || r.Rail || r.Wall != 0 || r.Finished >= 0)
             {
                 r.Draft = 0;
                 return;
@@ -258,7 +274,7 @@ namespace SundayServiceKart
             bool wake = false;
             foreach (SimKart lead in Karts)
             {
-                if (lead == r || lead.Walking || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Wall != 0 || lead.Finished >= 0) continue;
+                if (lead == r || lead.Exploring || lead.Walking || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Wall != 0 || lead.Finished >= 0) continue;
                 float gap = (lead.Distance - r.Distance) / Ratio(r.Cut);
                 if (gap > 3.1f && gap < 30 && Math.Abs(lead.Lane - r.Lane) < 1.65f + gap * 0.032f)
                 {
@@ -275,7 +291,7 @@ namespace SundayServiceKart
 
         void Contact(SimKart a, SimKart b)
         {
-            if (a.Walking || b.Walking || a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
+            if (a.Exploring || b.Exploring || a.Walking || b.Walking || a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
                 a.Wall != 0 || b.Wall != 0 || Math.Abs(a.Y - b.Y) > 1.05f || a.Finished >= 0 || b.Finished >= 0) return;
             float gap = Gap(a.Distance - b.Distance) / Ratio(a.Cut);
             float side = a.Lane - b.Lane;

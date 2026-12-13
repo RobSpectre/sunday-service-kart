@@ -16,9 +16,13 @@ namespace SundayServiceKart
         public SimSurface[] Surfaces;
         public int GroundX, GroundZ, GroundColumns, GroundRows;
         public float[] Terrain;
+        // The exported terrain mesh is irregular. Each pair is a 128 m
+        // tile in Unity coordinates. Water stores XZ quads (ABC and ACD).
+        public int[] GroundTiles;
+        public float[] Water;
 
-        // Coarse sampling for scenery only. Karts always use the denser route
-        // data and its two independently sampled edge heights.
+        // Scenery and free movement share this grid. The road has its own
+        // denser centreline with independently sampled edge heights.
         public float Ground(float x, float z)
         {
             if (Terrain == null || GroundColumns < 2 || GroundRows < 2) return 0;
@@ -150,12 +154,12 @@ namespace SundayServiceKart
 
         // Physics integrates freely in XZ. Only project onto neighbouring
         // segments, so two sides of a hairpin cannot steal a lap or a fork.
-        float Project(SimKart r)
+        float Project(SimKart r, float reach = 5)
         {
             Line line = lines[r.Cut + 1];
             float local = Wrap(r.Distance) - line.Start;
             int center = (int)(local / line.Step);
-            int radius = Math.Min(line.Count, 2 + (int)(5 * line.Ratio / line.Step));
+            int radius = Math.Min(line.Count, 2 + (int)(reach * line.Ratio / line.Step));
             float best = float.MaxValue, along = local;
             for (int n = center - radius; n <= center + radius; n++)
             {

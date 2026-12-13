@@ -227,6 +227,8 @@ namespace SundayServiceKart
                 var k = sim.Karts[i];
                 Vector2 p = Project(k.X,k.Z);
                 p.y = MapSize - p.y;
+                p.x = Mathf.Clamp(p.x,39,MapSize-39);
+                p.y = Mathf.Clamp(p.y,39,MapSize-39);
                 pins[i] = p;
                 dots[i] = p + (k == player ? Vector2.zero : displacement[index,i] * .82f);
             }
@@ -470,7 +472,7 @@ namespace SundayServiceKart
         void Guide(SimRace sim, SimKart k, bool rear, float x, float y, float s)
         {
             if (rear) { Label(block,"REAR",x,y+26*s,29*s,White,3*s); return; }
-            if (k.Cut >= 0 || sim.Time < 0 || k.Finished >= 0) return;
+            if (k.Exploring || k.Cut >= 0 || sim.Time < 0 || k.Finished >= 0) return;
             // The next wall is just past the picket. Show the safe side first.
             if (sim.Track.Id == 8 || sim.Track.Id == 0) foreach (var a in sim.Actors)
             {
@@ -528,6 +530,7 @@ namespace SundayServiceKart
                 Label(race,number,x,y,(155+35*punch)*s,Gold,9*s);
                 return;
             }
+            if(time-k.TossedAt<SimRace.TossDuration||time-k.SeizedAt<SimRace.GrabDuration||k.Find>=0||time-k.PulseAt<1)y=pane.y+pane.height*.166f;
             if (k.Finished >= 0)
             {
                 Tag(x-183*s,y-40*s,366*s,80*s,Ink);
@@ -543,8 +546,35 @@ namespace SundayServiceKart
             Label(block,"FINAL SPRINT  " + left + "s",x,y+70*s,26*s,left <= 5 ? RGB(0xff7554) : White,3*s);
         }
 
+        void DamagePips(float x,float y,float s,int marks)
+        {
+            for(int j=0;j<SimRace.EjectAt;j++)
+            {
+                Tag(x+j*36*s,y,38*s,19*s,Ink);
+                Tag(x+(4+j*36)*s,y+4*s,30*s,11*s,j<marks?Red:RGB(0x475779));
+            }
+        }
+        void BadgePanel(SimRace sim,SimKart k,int index,float x,float y,float s)
+        {
+            int device=controls.ActiveDevice[index];
+            string use=device>0?"LB":device==Controls.Arrows?"ENTER":"F";
+            var color=RaceWorld.BadgePaint[k.Find];
+            Tag(x,y,301*s,64*s,Ink);
+            Tag(x+4*s,y+4*s,8*s,56*s,color);
+            Label(condensed,SimRace.FindNames[k.Find].ToUpperInvariant(),x+121*s,y+30*s,34*s,color);
+            Label(race,"×"+k.Uses,x+255*s,y+31*s,33*s,White);
+            Tag(x,y+65*s,146*s,37*s,color);
+            Label(block,"HOLD "+use,x+72*s,y+83*s,19*s,Ink);
+            var target=sim.BadgeTarget(k);
+            if(target==null)return;
+            float ty=y+148*s;
+            Badge(target.Id,new Vector2(x+25*s,ty),27*s,false);
+            DamagePips(x+61*s,ty-8*s,s,target.Damage);
+        }
+
         void OnFoot(SimRace sim,SimKart k,int index,float x,float y,float s)
         {
+            if(sim.Time-k.TossedAt<SimRace.TossDuration)return;
             var target=sim.HijackTarget(k);
             int device=controls.ActiveDevice[index];
             string key=device>0?"B":device==Controls.Arrows?"R CTRL":"L CTRL";
@@ -562,17 +592,21 @@ namespace SundayServiceKart
             else if(target==null)
             {
                 var p=k.Parked;
-                float dx=p.X-k.X,dz=p.Z-k.Z;
-                float heading=Mathf.Atan2(dx,dz)-k.Heading;
-                float meters=Mathf.Sqrt(dx*dx+dz*dz);
-                // A rotating needle remains useful even where map pins overlap.
-                var centre=new Vector2(x-108*s,y-30*s);
-                var old=GUI.matrix;
-                GUIUtility.RotateAroundPivot(heading*Mathf.Rad2Deg,centre);
-                Label(block,"^",centre.x,centre.y+4*s,42*s,Gold,3*s);
-                GUI.matrix=old;
-                Label(race,"Kart   "+Mathf.RoundToInt(meters)+" m",x+18*s,y-31*s,34*s,White,3*s);
+                Needle("Kart",p.X-k.X,p.Z-k.Z,k.Heading,x,y,s);
             }
+        }
+
+        void Needle(string label,float dx,float dz,float headingRad,float x,float y,float s)
+        {
+            float heading=Mathf.Atan2(dx,dz)-headingRad;
+            float meters=Mathf.Sqrt(dx*dx+dz*dz);
+            // A rotating needle remains useful even where map pins overlap.
+            var centre=new Vector2(x-108*s,y-30*s);
+            var old=GUI.matrix;
+            GUIUtility.RotateAroundPivot(heading*Mathf.Rad2Deg,centre);
+            Label(block,"^",centre.x,centre.y+4*s,42*s,Gold,3*s);
+            GUI.matrix=old;
+            Label(race,label+"   "+Mathf.RoundToInt(meters)+" m",x+18*s,y-31*s,34*s,White,3*s);
         }
 
         void Panel(SimRace sim, SimKart k, int index, int seats, bool rear, bool waiting, Rect pane)
@@ -605,7 +639,8 @@ namespace SundayServiceKart
                 float size = s * 275;
                 Map(sim,k,index,right-size,top-10*s,size);
             }
-            Reel(k,sim.Time,seats == 3 ? right-135*s : x+11*s,top + (seats == 3 ? 8 : 84)*s,s);
+            if(k.Running&&k.Find>=0)BadgePanel(sim,k,index,x+11*s,top+84*s,s);
+            else if(!k.Walking)Reel(k,sim.Time,seats == 3 ? right-135*s : x+11*s,top + (seats == 3 ? 8 : 84)*s,s);
 
             if (!sim.Trial)
             {
@@ -625,6 +660,7 @@ namespace SundayServiceKart
                 Tag(right-225*s,bottom-153*s,224*s,44*s,Ink);
                 Label(block,status,right-113*s,bottom-131*s,22*s,k.Running?Gold:RGB(0xff9854));
             }
+            if(k.Damage>0)DamagePips(right-221*s,bottom-(k.Running||k.Offroad?182:133)*s,s,k.Damage);
             bool boost = sim.Time >= 0 && k.Boost > sim.Time && !k.Braking;
             int mph = Mathf.RoundToInt(k.Speed / SimRace.MpsPerMph);
             Color speed = boost ? Spark[1] : k.Offroad ? RGB(0xff9954) : White;
@@ -636,7 +672,14 @@ namespace SundayServiceKart
             if(!waiting && k.Walking && k.Finished<0)OnFoot(sim,k,index,pane.center.x,bottom-26*s,s);
             else if(!waiting)
             {
-                if(k.Finished<0)Charge(k,sim.Time,pane.center.x,bottom-26*s,s);
+                if(k.Exploring&&k.Finished<0)
+                {
+                    var exit=sim.Sample(k.Distance,0,k.Cut);
+                    float dx=exit.X-k.X,dz=exit.Z-k.Z;
+                    if(dx*dx+dz*dz>45*45)
+                        Needle("Rejoin",dx,dz,k.Heading,pane.center.x,bottom-26*s,s);
+                }
+                else if(k.Finished<0)Charge(k,sim.Time,pane.center.x,bottom-26*s,s);
                 Guide(sim,k,rear,pane.center.x,top,s);
             }
             Call(sim,k,waiting,pane,s);

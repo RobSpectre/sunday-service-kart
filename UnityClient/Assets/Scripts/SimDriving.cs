@@ -22,7 +22,7 @@ namespace SundayServiceKart
 
         internal bool CanSteal(SimKart r)
         {
-            return InVehicle(r) && r.Cut < 0 && Time >= r.ProtectedUntil && Time >= r.StolenAt + 20;
+            return !r.Exploring && InVehicle(r) && r.Cut < 0 && Time >= r.ProtectedUntil && Time >= r.StolenAt + 20;
         }
 
         public void LoseVehicle(SimKart r, bool explode)
@@ -54,8 +54,10 @@ namespace SundayServiceKart
             {
                 if (r.ReturnAt >= 0 ? Time >= r.ReturnAt : r.CPU)
                 {
+                    bool exploring = r.Exploring;
                     Board(r);
-                    Reset(r);
+                    if (r.CPU) Reset(r);
+                    else r.Exploring = exploring;
                     Say(r, "Wheels back!");
                 }
             }
@@ -63,6 +65,7 @@ namespace SundayServiceKart
             {
                 if (r.ExplodedAt >= 0 || Time < r.StolenAt + TheftDuration) return;
                 r.Running = false;
+                r.Find = -1; r.Uses = 0;
                 r.TopSpeed = Mph[r.Vehicle] * MpsPerMph;
                 Say(r, "Wheels back!");
             }
@@ -104,7 +107,9 @@ namespace SundayServiceKart
 
         void Drive(SimKart r, int input)
         {
-            SimPose road = Sample(r.Distance, r.Lane, r.Cut);
+            // A remote seat can be handed to a CPU while outside the circuit.
+            if (r.CPU && r.Exploring) Reset(r);
+            SimPose road = Underfoot(r);
             bool brake, gas, held = false;
             float steer;
             int edges = 0;
@@ -138,7 +143,7 @@ namespace SundayServiceKart
                 return;
             }
             HandleJump(r, road, edges, held, steer);
-            if ((edges & 64) != 0) Use(r);
+            if ((edges & 64) != 0 && !r.Exploring) Use(r);
 
             if (r.Hit > Time) { steer = 0; held = false; }
             r.Braking = brake;
@@ -214,8 +219,8 @@ namespace SundayServiceKart
                 }
                 r.X += Sin(r.Motion) * travel + road.DZ * shift;
                 r.Z += Cos(r.Motion) * travel - road.DX * shift;
-                road = Locate(r, old);
-                WallContact(r, road);
+                road = r.CPU ? Locate(r, old) : FollowGround(r, old, travel);
+                if (!r.Exploring) WallContact(r, road);
             }
 
             // Projection and the wall guide both return centreline poses.
@@ -254,14 +259,15 @@ namespace SundayServiceKart
                 else if (r.Distance < r.RampStart - 0.1f) { r.OnRamp = false; r.Height = 0; }
             }
             if (r.Air > 0) Flight(r, road, held, steer);
-            r.Offroad = r.Air <= 0 && r.Wall == 0 && !r.Rail && Math.Abs(r.Lane) > (r.Cut < 0 ? Pavement : CutPavement);
-            float outside = Math.Abs(r.Lane) - (r.Cut < 0 ? Shoulder : CutShoulder);
-            r.BeyondShoulder = r.Offroad && outside > 0 ? r.BeyondShoulder + Dt : 0;
-            if (r.BeyondShoulder > .72f || (r.Offroad && outside > 4.5f))
+            r.Offroad = r.Air <= 0 && r.Wall == 0 && !r.Rail &&
+                (r.Exploring || Math.Abs(r.Lane) > (r.Cut < 0 ? Pavement : CutPavement));
+            if (r.CPU)
             {
-                Reset(r);
-                return;
+                float outside = Math.Abs(r.Lane) - (r.Cut < 0 ? Shoulder : CutShoulder);
+                r.BeyondShoulder = r.Offroad && outside > 0 ? r.BeyondShoulder + Dt : 0;
+                if (r.BeyondShoulder > .72f || (r.Offroad && outside > 4.5f)) { Reset(r); return; }
             }
+            else if (Rescue(r)) return;
             r.Y = road.Y + r.Height;
             r.RoadYaw = road.Yaw;
             r.RoadRoll = road.Roll;
@@ -270,6 +276,7 @@ namespace SundayServiceKart
 
         static float ShoulderDepth(SimKart r)
         {
+            if (r.Exploring) return 1;
             float infield = r.Cut < 0 ? Pavement : CutPavement;
             float outer = r.Cut < 0 ? Shoulder : CutShoulder;
             return Clamp((Math.Abs(r.Lane) - infield) / (outer - infield), 0, 1);
