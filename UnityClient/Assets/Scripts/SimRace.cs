@@ -11,14 +11,24 @@ namespace SundayServiceKart
         // Absolute race-clock times. Air, unlike these timers, is remaining flight time.
         public float Boost, Hit, Shield, Ready, Finished = -1, Magnet, Turbo, MessageUntil;
         public float ExplodedAt = -100, StolenAt = -100;
-        public bool Running;
+        public bool Running, Reversing;
+        public SimParked Parked;
+        public bool Walking => Running && Parked != null;
+        public float HijackedAt = -100, ReturnAt = -1;
+        internal int Chassis;
+        internal float ProtectedUntil;
+        internal bool Exploring;
         public float GroundSpeed { get { return Speed * SimRace.PaceScale; } }
         public int TurboLevel;
         internal float TurboDuration;
+        public int JumpLevel, TrickScore, LastTrickScore, LastChain;
+        public bool ChargingJump => JumpTicks != 0;
+        public float JumpCharge => Math.Min(1f, JumpTicks / (3f * SimRace.JumpTierTicks));
+        public string LastCombo = "";
         public bool Rail, Hopping, Braking, Armed, Offroad;
         public string Message = "", Trick = "";
 
-        internal int Seat, SideHop, Preload, QueuedTrick;
+        internal int Seat, SideHop, Preload, QueuedTrick, JumpTicks;
         internal int BagLeft, DrawCount, Last = -1;
         internal int[] Bag = new int[13];
         internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace, UseAt;
@@ -27,7 +37,7 @@ namespace SundayServiceKart
         internal float ResetTimer, BeyondShoulder, RoadRoll;
         internal bool OnRamp, GrabRail, FromWall, GasDown, CPU;
         internal readonly int[] Tricks = new int[3];
-        internal readonly float[] TrickTimes = new float[3];
+        internal float TrickProgress;
     }
 
     public sealed partial class SimRace
@@ -105,7 +115,7 @@ namespace SundayServiceKart
                 int vehicle = i < Humans && vehicles != null ? vehicles[i] : id;
                 if (vehicle < 0 || vehicle >= Mph.Length) throw new ArgumentException("Invalid vehicle ID.");
                 var r = new SimKart {
-                    Id = id, Vehicle = vehicle, Seat = i, TopSpeed = Mph[vehicle] * MpsPerMph,
+                    Id = id, Vehicle = vehicle, Seat = i, Chassis = i, TopSpeed = Mph[vehicle] * MpsPerMph,
                     Distance = -15 + 6 * (i / 2), Lane = trial ? 0 : i % 2 == 0 ? -2.6f : 2.6f,
                     Item = trial ? 3 : -1, Peppers = trial ? 3 : 0
                 };
@@ -191,8 +201,14 @@ namespace SundayServiceKart
                 r.CPU = bits < 0 || r.Finished >= 0;
                 if (r.MessageUntil <= Time) r.Message = "";
                 VehicleEvents(r);
+            }
+            // Resolve the whole grid before anybody moves. A packet that
+            // contains two grabs for one chassis has a stable seat-order tie.
+            if (!Trial) VehicleActions(controls);
+            foreach (SimKart r in Karts)
+            {
                 float old = r.Distance;
-                Drive(r, bits);
+                Drive(r, Read(controls, r.Seat));
                 if (r.Distance > old && r.Finished < 0)
                 {
                     Collect(r, old);
@@ -234,7 +250,7 @@ namespace SundayServiceKart
 
         void Draft(SimKart r)
         {
-            if (r.Speed < 14 || r.Boost > Time || r.Hit > Time || r.Air > 0 || r.Rail || r.Wall != 0 || r.Finished >= 0)
+            if (r.Walking || r.Speed < 14 || r.Boost > Time || r.Hit > Time || r.Air > 0 || r.Rail || r.Wall != 0 || r.Finished >= 0)
             {
                 r.Draft = 0;
                 return;
@@ -242,7 +258,7 @@ namespace SundayServiceKart
             bool wake = false;
             foreach (SimKart lead in Karts)
             {
-                if (lead == r || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Wall != 0 || lead.Finished >= 0) continue;
+                if (lead == r || lead.Walking || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Wall != 0 || lead.Finished >= 0) continue;
                 float gap = (lead.Distance - r.Distance) / Ratio(r.Cut);
                 if (gap > 3.1f && gap < 30 && Math.Abs(lead.Lane - r.Lane) < 1.65f + gap * 0.032f)
                 {
@@ -259,7 +275,7 @@ namespace SundayServiceKart
 
         void Contact(SimKart a, SimKart b)
         {
-            if (a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
+            if (a.Walking || b.Walking || a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
                 a.Wall != 0 || b.Wall != 0 || Math.Abs(a.Y - b.Y) > 1.05f || a.Finished >= 0 || b.Finished >= 0) return;
             float gap = Gap(a.Distance - b.Distance) / Ratio(a.Cut);
             float side = a.Lane - b.Lane;

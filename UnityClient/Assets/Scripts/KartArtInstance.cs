@@ -36,7 +36,8 @@ namespace SundayServiceKart
             lift=Mathf.Lerp(lift,k.Air>0?.055f:0,ease);
             transform.localRotation=Quaternion.Euler((load+bump*.016f*Mathf.Cos(k.Travel*2))*Mathf.Rad2Deg,
                 0,(lateral+bump*.028f*Mathf.Sin(k.Travel*1.7f))*Mathf.Rad2Deg);
-            transform.localPosition=new Vector3(0,lift-.144f*hit+.054f*bump*Mathf.Abs(Mathf.Sin(k.Travel*2.4f)),0);
+            float compression=k.JumpCharge*(.167f+.016f*Mathf.Sin(time*53));
+            transform.localPosition=new Vector3(0,lift-compression-.144f*hit+.054f*bump*Mathf.Abs(Mathf.Sin(k.Travel*2.4f)),0);
             var untilt=Quaternion.Inverse(transform.localRotation);
             for(int i=0;i<count;i++)
             {

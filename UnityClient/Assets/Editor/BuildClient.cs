@@ -57,6 +57,8 @@ namespace SundayServiceKart
         public static void Validate()
         {
             string assets = Application.streamingAssetsPath;
+            foreach (string stem in new [] { "Call", "Credit", "Drive" })
+                RequireFile(Path.Combine(Application.dataPath, "Resources", "Opening", stem + ".wav"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "Plant", "Scab.wav"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "Plant", "Water.wav"));
             foreach (int course in new [] { 2, 6, 7, 8 })

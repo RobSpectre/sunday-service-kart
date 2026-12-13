@@ -56,7 +56,7 @@ namespace SundayServiceKart
             var endpoint = new UriBuilder(address)
             {
                 Scheme = address.Scheme == "https" || address.Scheme == "wss" ? "wss" : "ws",
-                Path = "/race-v4", Query = "", Fragment = ""
+                Path = "/race-v5", Query = "", Fragment = ""
             };
             held = new int[drivers.Length];
             code = (code ?? "").Trim().ToUpperInvariant();

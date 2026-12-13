@@ -133,7 +133,7 @@ namespace SundayServiceKart
             float eta = seconds;
             foreach (SimKart r in Karts)
             {
-                if (r.Finished >= 0 || r.Speed < 7 || r.Cut >= 0) continue;
+                if (r.Exploring || r.Reversing || r.Finished >= 0 || r.Speed < 7 || r.Cut >= 0) continue;
                 float travel = Wrap(d - r.Distance) / (r.Speed * PaceScale);
                 if (travel >= eta || travel < 0.36f) continue;
                 eta = travel;
@@ -212,7 +212,7 @@ namespace SundayServiceKart
             float fly = 0;
             foreach (SimKart r in Karts)
             {
-                if (r.Cut >= 0) continue;
+                if (r.Exploring || r.Cut >= 0) continue;
                 float gap = Math.Abs(Gap(r.Distance - a.Distance));
                 float near = Smooth((28 - gap) / 18) * Smooth((7 - Math.Abs(r.Lane - a.Lane)) / 4);
                 fly = Math.Max(fly, near * (4.9f + r.Height));

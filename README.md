@@ -10,6 +10,10 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 [Download the desktop preview](https://github.com/RobSpectre/sunday-service-kart/releases) or [build the Unity project](UnityClient/README.md). Pick a driver and a kart separately. Once everyone is ready, choose from all twelve illustrated tracks. The desktop game supports solo ghosts, up to four local racers and six-seat online rooms. Try the wider roads, dodge a Wichita kart thief or chase an Encore boost in New York. If New Shepard blows up, you’ll have to run to the finish.
 
+[Opening lap](docs/desktop-opening.jpg) · [Controller guide](docs/desktop-controls.jpg) · [Rodeo](docs/desktop-rodeo.jpg) · [On foot](docs/desktop-on-foot.jpg)
+
+Open **? Controls** from the desktop garage with View / Select, F1 or a click. [See the new opening and racing controls](UnityClient/README.md#opening-lap-and-controller-guide). Hold jump while driving straight to charge three levels, chain tricks, or click the right stick to get out and explore. On foot, B or Left Ctrl lets you grab another kart.
+
 In the desktop garage, use up and down as well as left and right. Try a small steering input as you hop, hold through the bend, then release for a turbo. Look for [Traffas’s backwards cap](docs/desktop-traffas.png) and the [Sharon water rally](docs/sharon-rally.png).
 
 At the Boeing Plant, watch the [wrench landing marks](docs/boeing-wrench.png) and find the gap in the [union picket line](docs/boeing-picket.png). On Linux, run `./sunday-service-kart` to check for signed updates at launch. [Linux launcher options](UnityClient/README.md#linux-startup-updates) include offline play.

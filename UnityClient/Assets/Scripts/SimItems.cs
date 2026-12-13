@@ -64,7 +64,7 @@ namespace SundayServiceKart
 
         void Collect(SimKart r, float old)
         {
-            if (r.Wall != 0 || r.Height > 1.7f) return;
+            if (r.Walking || r.Wall != 0 || r.Height > 1.7f) return;
             float moved = r.Distance - old;
             foreach (SimCoin coin in Coins)
             {
@@ -212,7 +212,7 @@ namespace SundayServiceKart
                 float goal = item.Lane;
                 foreach (SimKart other in Karts)
                 {
-                    if (other.Seat == item.Owner || other.Cut != item.Cut || other.Finished >= 0 || other.Shield > Time) continue;
+                    if (other.Exploring || other.Seat == item.Owner || other.Cut != item.Cut || other.Finished >= 0 || other.Shield > Time) continue;
                     float gap = Wrap(direction * (other.Distance - item.Distance)) / Ratio(item.Cut);
                     if (gap >= closest) continue;
                     closest = gap;
@@ -231,13 +231,14 @@ namespace SundayServiceKart
 
         bool Hit(SimKart r, string text, float seconds, float loss)
         {
-            if (r.Hit > Time || r.Shield > Time || r.Finished >= 0 || r.Wall != 0 || r.Rail || r.Air > 0) return false;
+            if (r.Exploring || r.Hit > Time || r.Shield > Time || r.Finished >= 0 || r.Wall != 0 || r.Rail || r.Air > 0) return false;
             r.Hit = Time + seconds;
             r.LastHit = Time;
             r.Boost = r.Turbo = 0;
             r.Speed *= loss;
             r.Coins = Math.Max(0, r.Coins - 2);
             r.Slide = r.Level = 0;
+            r.JumpTicks = r.JumpLevel = 0;
             r.Charge = 0;
             Say(r, text);
             return true;

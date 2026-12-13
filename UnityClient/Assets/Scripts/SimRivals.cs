@@ -35,7 +35,7 @@ namespace SundayServiceKart
                 foreach (SimKart other in Karts)
                 {
                     float gap = other.Distance - r.Distance;
-                    if (other.Cut < 0 && gap > 0 && gap < 14 && other.Speed < speed && Math.Abs(lane - other.Lane) < 2.3f)
+                    if (!other.Exploring && other.Cut < 0 && gap > 0 && gap < 14 && other.Speed < speed && Math.Abs(lane - other.Lane) < 2.3f)
                         lane = other.Lane + (other.Lane > 0 ? -3.2f : 3.2f);
                 }
                 foreach (SimActor actor in Actors)

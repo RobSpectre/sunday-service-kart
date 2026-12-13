@@ -39,8 +39,10 @@ namespace SundayServiceKart
             };
         }
 
-        public RaceHUD(SimTrack track, Roster roster)
+        readonly Controls controls;
+        public RaceHUD(SimTrack track, Roster roster, Controls input)
         {
+            controls=input;
             this.roster = roster;
             for (int i = 0; i < drivers.Length; i++)
             {
@@ -372,6 +374,45 @@ namespace SundayServiceKart
             }
         }
 
+        static readonly string[] Spring = { "CHARGE", "HOP  1", "JUMP  2", "SUPER  3" };
+        static readonly Color[] JumpPaint = { White, Spark[1], Spark[3], Gold };
+
+        void JumpMeter(SimKart k,float x,float y,float s)
+        {
+            int level=k.JumpLevel;
+            float pop=Mathf.Clamp01(1-(k.JumpTicks%SimRace.JumpTierTicks)/6f);
+            Label(block,Spring[level],x,y-35*s,(32+5*pop)*s,JumpPaint[level],3*s);
+            for(int i=0;i<3;i++)
+            {
+                float dx=x+(i-1.5f)*78*s, dy=y-(i<level?pop*4*s:0);
+                Tag(dx,dy,83*s,24*s,Ink);
+                float fraction=Mathf.Clamp01(k.JumpCharge*3-i);
+                if(fraction>0)Tag(dx+4*s,dy+4*s,75*s*fraction,16*s,JumpPaint[i+1]);
+            }
+        }
+
+        void Combo(SimKart k,float x,float y,float s,float time,bool landed)
+        {
+            int chain=landed?k.LastChain:k.Chain;
+            float age=time-(landed?k.Landed:k.LastTrick);
+            float kick=1-Mathf.Clamp01(age*5);
+            float size=s*(1+.15f*kick);
+            float lift=landed?Mathf.SmoothStep(0,1,(age-.86f)/.4f):0;
+            y+=(lift*180-14*kick)*s;
+            Color c=landed?Gold:JumpPaint[chain];
+            int score=landed?k.LastTrickScore:k.TrickScore;
+            var old=GUI.matrix;
+            GUIUtility.RotateAroundPivot(-3-3*kick,new Vector2(x,y));
+            Tag(x-121*size,y-54*size,235*size,57*size,Ink);
+            Tag(x+37*size,y-54*size,85*size,57*size,c);
+            Label(block,"+"+score,x-39*size,y-27*size,32*size,c);
+            Label(race,"x"+chain,x+77*size,y-30*size,40*size,Ink);
+            string text=landed?k.LastCombo:k.Trick;
+            float point=Mathf.Min(landed?37:53,790f/Mathf.Max(1,text.Length));
+            Label(race,text,x,y-91*size,point*size,White,4*size);
+            GUI.matrix=old;
+        }
+
         void Charge(SimKart k, float time, float x, float y, float s)
         {
             string label;
@@ -384,6 +425,12 @@ namespace SundayServiceKart
                 fill = k.Armed ? 1 : time+1;
                 level = k.Armed ? 4 : 1;
             }
+            else if (k.ChargingJump) { JumpMeter(k,x,y,s);return; }
+            else if (k.Chain>0) { Combo(k,x,y,s,time,false);return; }
+            else if (k.JumpLevel>0 && k.Air>0) {
+                Label(block,Spring[k.JumpLevel],x,y-35*s,36*s,JumpPaint[k.JumpLevel],3*s);
+                return;
+            }
             else if (k.Wall != 0) { label = "WALL"; fill = k.WallPower; level = 3; }
             else if (k.Slide != 0)
             {
@@ -392,11 +439,9 @@ namespace SundayServiceKart
                 fill = level == 4 ? 1 : .25f * (level + Mathf.InverseLerp(
                     SimRace.SparkThreshold(level), SimRace.SparkThreshold(level+1), k.Charge));
             }
-            else if (k.Chain > 0)
+            else if (k.LastChain>0 && time>=k.Landed && time-k.Landed<1.26f && k.Hit<=time && k.Air<=0)
             {
-                label = k.Trick + (k.Chain > 1 ? " x" + k.Chain : "");
-                fill = k.Chain / 3f;
-                level = 4;
+                Combo(k,x,y,s,time,true);return;
             }
             else if (k.Turbo > time && time > 0)
             {
@@ -498,6 +543,38 @@ namespace SundayServiceKart
             Label(block,"FINAL SPRINT  " + left + "s",x,y+70*s,26*s,left <= 5 ? RGB(0xff7554) : White,3*s);
         }
 
+        void OnFoot(SimRace sim,SimKart k,int index,float x,float y,float s)
+        {
+            var target=sim.HijackTarget(k);
+            int device=controls.ActiveDevice[index];
+            string key=device>0?"B":device==Controls.Arrows?"R CTRL":"L CTRL";
+            string enter=device>0?"R3":device==Controls.Arrows?"DEL":"E";
+            bool near=sim.CanRemount(k);
+            if(target!=null)
+            {
+                string action=target.Walking?"TAKE KART":"CARJACK "+roster.Drivers[target.Id].Name.ToUpperInvariant();
+                Tag(x-229*s,y-68*s,458*s,62*s,Ink);
+                Tag(x-225*s,y-64*s,118*s,54*s,Gold);
+                Label(block,key,x-166*s,y-38*s,23*s,Ink);
+                Label(race,action,x+56*s,y-39*s,31*s,White);
+            }
+            if(near)Label(block,enter+"   GET IN",x,y-(target==null?41:94)*s,27*s,Spark[1],3*s);
+            else if(target==null)
+            {
+                var p=k.Parked;
+                float dx=p.X-k.X,dz=p.Z-k.Z;
+                float heading=Mathf.Atan2(dx,dz)-k.Heading;
+                float meters=Mathf.Sqrt(dx*dx+dz*dz);
+                // A rotating needle remains useful even where map pins overlap.
+                var centre=new Vector2(x-108*s,y-30*s);
+                var old=GUI.matrix;
+                GUIUtility.RotateAroundPivot(heading*Mathf.Rad2Deg,centre);
+                Label(block,"^",centre.x,centre.y+4*s,42*s,Gold,3*s);
+                GUI.matrix=old;
+                Label(race,"Kart   "+Mathf.RoundToInt(meters)+" m",x+18*s,y-31*s,34*s,White,3*s);
+            }
+        }
+
         void Panel(SimRace sim, SimKart k, int index, int seats, bool rear, bool waiting, Rect pane)
         {
             float s = Mathf.Min(pane.height / 900, pane.width / 1120);
@@ -542,7 +619,8 @@ namespace SundayServiceKart
 
             if(k.Finished<0 && (k.Running||k.Offroad))
             {
-                string status=k.Running?(k.ExplodedAt>=0?"ON FOOT":
+                string status=k.Walking?(k.ReturnAt>sim.Time?"RETURN IN "+Mathf.CeilToInt(k.ReturnAt-sim.Time)+"s":"ON FOOT"):
+                    k.Running?(k.ExplodedAt>=0?"ON FOOT":
                     "RETURN IN "+Mathf.CeilToInt(Mathf.Max(0,k.StolenAt+SimRace.TheftDuration-sim.Time))+"s"):"OFF ROAD";
                 Tag(right-225*s,bottom-153*s,224*s,44*s,Ink);
                 Label(block,status,right-113*s,bottom-131*s,22*s,k.Running?Gold:RGB(0xff9854));
@@ -555,8 +633,12 @@ namespace SundayServiceKart
             Tag(right-227*s,bottom-11*s,227*s,11*s,Ink);
             Tag(right-225*s,bottom-9*s,223*s*Mathf.Clamp01(k.Speed/k.TopSpeed),7*s,boost ? Spark[1] : color);
 
-            if (!waiting && k.Finished < 0) Charge(k,sim.Time,pane.center.x,bottom-26*s,s);
-            if (!waiting) Guide(sim,k,rear,pane.center.x,top,s);
+            if(!waiting && k.Walking && k.Finished<0)OnFoot(sim,k,index,pane.center.x,bottom-26*s,s);
+            else if(!waiting)
+            {
+                if(k.Finished<0)Charge(k,sim.Time,pane.center.x,bottom-26*s,s);
+                Guide(sim,k,rear,pane.center.x,top,s);
+            }
             Call(sim,k,waiting,pane,s);
         }
 

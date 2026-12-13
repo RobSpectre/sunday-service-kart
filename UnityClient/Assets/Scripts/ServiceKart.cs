@@ -12,7 +12,7 @@ namespace SundayServiceKart
 
     public sealed partial class ServiceKart : MonoBehaviour
     {
-        enum Page { Title, Garage, Join, Connecting, Drivers, Karts, Ready, Courses, Loading, Race, Pause, Finish, Settings, Credits, Failure }
+        enum Page { Title, Garage, Join, Connecting, Drivers, Karts, Ready, Courses, Loading, Race, Pause, Finish, Settings, Credits, Failure, Opening }
         enum Mode { Single, Cup, Trial, Host, Join }
         Page page, optionsFrom;
         Mode mode;
@@ -41,7 +41,7 @@ namespace SundayServiceKart
         RaceWorld race;
         KartSound sound;
         Ghost ghost;
-        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v4";
+        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v5";
         const string Hex="0123456789ABCDEF";
         float Age => Time.unscaledTime-opened;
         int Cup => roster.Courses[course].Cup;
@@ -69,13 +69,13 @@ namespace SundayServiceKart
             var data=Resources.Load<TextAsset>("Ported/Catalog");
             if(!data){Fail("Missing assets. Run npm run unity:prepare from the repository.");return;}
             roster=JsonUtility.FromJson<Roster>(data.text);
-            Go(Page.Title);
-            sound.Song("intro");
-            sound.Voice("Ported/announcer",true);
+            if(Array.IndexOf(args,"--skip-intro")>=0) ShowTitle(false);
+            else BeginOpening();
         }
         void Go(Page next,int select=0)
         {
             page=next;focus=select;pendingChoice=-1;opened=Time.unscaledTime;holdFrames=1;
+            if(!AllowsHelp)helpOpen=false;
         }
         void DisposeWorld()
         {
@@ -93,7 +93,7 @@ namespace SundayServiceKart
         {
             error=why;Leave(Page.Failure);
         }
-        void OnDestroy(){room?.Dispose();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
+        void OnDestroy(){openingRide?.Dispose();room?.Dispose();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
         void OnApplicationFocus(bool focused)
         {
             if(!focused&&page==Page.Race)Pause();
@@ -221,7 +221,7 @@ namespace SundayServiceKart
         void Drive()
         {
             for(int i=0;i<count;i++)
-                packet[i]=input.Read(i,autoGas&&room==null,count==1)|(packet[i]&Controls.Edges);
+                packet[i]=input.Read(i,autoGas&&room==null,count==1,locals[i].Walking)|(packet[i]&Controls.Edges);
             if(room!=null)
             {
                 room.Input(packet);ClearEdges(packet);
@@ -278,7 +278,10 @@ namespace SundayServiceKart
         void Update()
         {
             input.ReadMenu();
+            if(page==Page.Opening){AdvanceOpening();return;}
             if(room!=null)Network();
+            if(AllowsHelp && HandleHelp())return;
+            if(page==Page.Title && ReplayPressed()){BeginOpening();return;}
             if(launchPending&&Time.frameCount>0&&Age>.1f){Launch();return;}
             if(page==Page.Garage||Selecting)input.Refresh(count);
             if(page==Page.Race||((page==Page.Pause||page==Page.Settings||page==Page.Credits)&&room!=null&&sim!=null))

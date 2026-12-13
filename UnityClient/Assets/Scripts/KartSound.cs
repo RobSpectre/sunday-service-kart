@@ -5,10 +5,11 @@ namespace SundayServiceKart
 {
     sealed class KartSound
     {
-        readonly AudioSource jukebox, fx, call, motor, skid, gravel, soles;
+        readonly AudioSource jukebox, fx, call, motor, skid, gravel, soles, production, drive;
         readonly AudioClip blast, theft, chime, clang;
         float roughness, stride;
         readonly AudioClip[] notes = new AudioClip[8];
+        readonly AudioClip[] spring = new AudioClip[4];
         float nextVoice=-10;
         string playing;
         AudioClip encore, main;
@@ -19,6 +20,7 @@ namespace SundayServiceKart
         public KartSound(GameObject host)
         {
             jukebox=Source(host,true);fx=Source(host,false);call=Source(host,false);
+            production=Source(host,false);drive=Source(host,false);
             motor=Source(host,true);skid=Source(host,true);
             gravel=Source(host,true);soles=Source(host,true);
             gravel.clip=SurfaceSound(0);soles.clip=SurfaceSound(1);
@@ -26,6 +28,7 @@ namespace SundayServiceKart
             clang=SurfaceSound(5);
             motor.clip=Synth(1,44,0);skid.clip=Synth(1,100,1);
             for(int i=0;i<notes.Length;i++)notes[i]=Synth(i==6?.37f:.14f,190+i*95,2+i);
+            for(int i=0;i<spring.Length;i++)spring[i]=SpringNote(i);
             Apply();
         }
         // The surface loops use a band of tyre roar, irregular stone strikes
@@ -120,6 +123,59 @@ namespace SundayServiceKart
             PlayerPrefs.SetFloat("music",Music);PlayerPrefs.SetFloat("effects",Effects);
         }
         public void Tone(int n) {fx.PlayOneShot(notes[n]);}
+        static AudioClip SpringNote(int level)
+        {
+            const int rate=32000;
+            float hz=new[]{196f,392f,493.88f,587.33f}[level];
+            float span=level==0?.28f:.157f;
+            var samples=new float[(int)(span*rate)];
+            for(int i=0;i<samples.Length;i++)
+            {
+                float t=i/(float)rate,u=t/span;
+                float phase=2*Mathf.PI*hz*t*(level==0?.71f+.71f*u:1+.014f*u);
+                float pluck=Mathf.Min(1,t*215)*(1-u)*(1-u);
+                samples[i]=pluck*(.47f*Mathf.Sin(phase)+.17f*Mathf.Sin(phase*2)+.1f*Mathf.Sin(3*phase));
+            }
+            var clip=AudioClip.Create("Jump "+level,samples.Length,1,rate,false);
+            clip.SetData(samples,0);return clip;
+        }
+        public void JumpTone(int tier) => fx.PlayOneShot(spring[tier]);
+        // Schedule all stems from one sample clock. The menu keeps the music
+        // running across the cut, even if the player skips mid-sentence.
+        public double Opening()
+        {
+            Stop();
+            playing="intro";
+            jukebox.clip=Resources.Load<AudioClip>("Ported/intro");
+            jukebox.loop=true;
+            call.clip=Resources.Load<AudioClip>("Opening/Call");
+            production.clip=Resources.Load<AudioClip>("Opening/Credit");
+            drive.clip=Resources.Load<AudioClip>("Opening/Drive");
+            call.volume=production.volume=Effects*.90f;
+            drive.volume=Effects*.81f;
+            OpeningVolume(0);
+            double start=AudioSettings.dspTime+.12;
+            if(jukebox.clip)jukebox.PlayScheduled(start);
+            if(production.clip)production.PlayScheduled(start+.63);
+            if(drive.clip)drive.PlayScheduled(start);
+            if(call.clip)call.PlayScheduled(start+OpeningRide.Reveal);
+            return start;
+        }
+        public void OpeningVolume(float t)
+        {
+            float easeIn=Mathf.SmoothStep(0,1,(t-4.76f)/.8f);
+            float easeOut=Mathf.SmoothStep(0,1,(t-12.84f)/.56f);
+            float rise=Mathf.SmoothStep(0,1,(t-15.94f)/1.14f);
+            jukebox.volume=Music*(.48f+.32f*easeIn*(1-easeOut)+.52f*rise);
+        }
+        public void EndOpening()
+        {
+            production.Stop();drive.Stop();call.Stop();
+            production.clip=drive.clip=call.clip=null;
+            call.volume=Effects;
+            jukebox.volume=Music;
+            Song("intro");
+        }
         public void Song(string key)
         {
             if(key==playing && jukebox.isPlaying)return;
@@ -192,6 +248,7 @@ namespace SundayServiceKart
             encore=null;main=null;paused=false;
             gravel.Stop();soles.Stop();fx.Stop();stride=roughness=0;
             motor.Stop();skid.Stop();call.Stop();jukebox.Stop();nextVoice=-10;
+            production.Stop();drive.Stop();
         }
     }
 }

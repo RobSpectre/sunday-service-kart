@@ -14,6 +14,7 @@ namespace SundayServiceKart
         public readonly List<int> Sources = new List<int>();
         public readonly bool[] Rear = new bool[4];
         public readonly int[] Zoom = new int[4];
+        public readonly int[] ActiveDevice = new int[4];
         readonly float[] stop = new float[4];
         public int Layout;
         float repeatAt;
@@ -102,20 +103,23 @@ namespace SundayServiceKart
             lastX=x;lastY=y;
         }
 
-        public int Read(int i,bool autoGas,bool solo)
+        public int Read(int i,bool autoGas,bool solo,bool walking=false)
         {
             int device=Devices[i];
             if(solo && Keyboard.current is Keyboard keys)
             {
                 if(keys.wKey.isPressed||keys.aKey.isPressed||keys.sKey.isPressed||keys.dKey.isPressed||
-                    keys.spaceKey.isPressed||keys.fKey.isPressed||keys.rKey.isPressed||keys.qKey.isPressed||keys.vKey.isPressed)
+                    keys.spaceKey.isPressed||keys.fKey.isPressed||keys.rKey.isPressed||keys.qKey.isPressed||keys.vKey.isPressed||
+                    keys.eKey.isPressed||keys.leftCtrlKey.isPressed)
                     device=Wasd;
                 else if(keys.upArrowKey.isPressed||keys.downArrowKey.isPressed||keys.leftArrowKey.isPressed||
                     keys.rightArrowKey.isPressed||keys.rightShiftKey.isPressed||keys.enterKey.isPressed||
-                    keys.backspaceKey.isPressed||keys.periodKey.isPressed||keys.slashKey.isPressed)
+                    keys.backspaceKey.isPressed||keys.periodKey.isPressed||keys.slashKey.isPressed||
+                    keys.deleteKey.isPressed||keys.rightCtrlKey.isPressed)
                     device=Arrows;
             }
-            bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false;
+            bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,exit=false,take=false;
+            ActiveDevice[i]=device;
             float steer=0;
             Rear[i]=false;
             if(device<0 && Keyboard.current!=null)
@@ -130,6 +134,8 @@ namespace SundayServiceKart
                 item=(arrows?k.enterKey:k.fKey).wasPressedThisFrame;
                 reset=(arrows?k.backspaceKey:k.rKey).wasPressedThisFrame;
                 zoom=(arrows?k.periodKey:k.vKey).wasPressedThisFrame;
+                exit=(arrows?k.deleteKey:k.eKey).wasPressedThisFrame;
+                take=walking&&(arrows?k.rightCtrlKey:k.leftCtrlKey).wasPressedThisFrame;
                 Rear[i]=(arrows?k.slashKey:k.qKey).isPressed;
             }
             else if(device>0 && Pad(device) is Gamepad pad)
@@ -161,14 +167,25 @@ namespace SundayServiceKart
                 }
                 brake|=pad.dpad.down.isPressed;
                 Rear[i]|=pad.dpad.up.isPressed;
-                zoom=pad.rightStickButton.wasPressedThisFrame||(Layout==2&&pad.buttonNorth.wasPressedThisFrame);
+                zoom=pad.leftStickButton.wasPressedThisFrame||(Layout==2&&pad.buttonNorth.wasPressedThisFrame);
+                exit=pad.rightStickButton.wasPressedThisFrame;
+                if(walking)
+                {
+                    // B drives, brakes or uses an item in the three seated layouts.
+                    // A fresh press on foot exclusively requests a takeover.
+                    float y=pad.leftStick.y.ReadValue();
+                    gas=y>.19f;
+                    brake=y<-.19f;
+                    take=pad.buttonEast.wasPressedThisFrame;
+                    if(Layout==2)item=pad.leftShoulder.wasPressedThisFrame;
+                }
                 reset=pad.selectButton.wasPressedThisFrame;
             }
             if(zoom)Zoom[i]=(Zoom[i]+1)%3;
             int side=steer<-.018f?-1:steer>.018f?1:0;
-            int actions=(item?64:0)|(reset?128:0);
+            int actions=(exit?8:0)|(take?32:0)|(item?64:0)|(reset?128:0);
             if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
-            return ((gas||autoGas)?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
+            return ((gas||(autoGas&&!walking&&!exit))?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
                 (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15);
         }
         public void Rumble(int seat,float strength,float duration)

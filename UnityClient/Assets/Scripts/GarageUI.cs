@@ -7,7 +7,7 @@ namespace SundayServiceKart
     public sealed partial class ServiceKart
     {
         RaceHUD raceHUD;
-        void MapBuild(SimTrack track) { raceHUD=new RaceHUD(track,roster); }
+        void MapBuild(SimTrack track) { raceHUD=new RaceHUD(track,roster,input); }
         int pendingChoice=-1, pendingDirection;
         float copyUntil;
         static readonly string[] Modes={"Single race","Grand Prix","Time trial","Host online","Join online"};
@@ -225,8 +225,8 @@ namespace SundayServiceKart
         void Footer(string hint="")
         {
             Box(new Rect(0,836,width,64),Panel);
-            Text(hint,new Rect(left+46,836,700,64),28,Teal,body,TextAnchor.MiddleLeft);
-            Text("ENTER / B   SELECT          ESC / A   BACK",new Rect(left+738,835,620,65),23,Foam,block,TextAnchor.MiddleRight);
+            Text(hint,new Rect(left+46,836,530,64),28,Teal,body,TextAnchor.MiddleLeft);
+            Text("ENTER / B   SELECT      ESC / A   BACK",new Rect(left+830,835,524,65),22,Foam,block,TextAnchor.MiddleRight);
         }
         static readonly int[] ParadeIds={4,5,0,3,1,2};
         static readonly float[] TitleX={.393f,.67f,.12f,.87f,.276f,.515f};
@@ -235,19 +235,21 @@ namespace SundayServiceKart
         void TitleScreen()
         {
             float w=Math.Min(width,1600),t=Time.unscaledTime;
+            float arrival=fromMovie?Age+2:Age;
             for(int i=0;i<6;i++)
             {
                 float s=TitleSize[i]*w*.624f;
-                float p=1-Mathf.SmoothStep(0,1,(Age-.11f*i)*1.42f);
+                float p=1-Mathf.SmoothStep(0,1,(arrival-.11f*i)*1.42f);
                 float x=(TitleX[i]-.5f)*w;
                 Picture(cars[ParadeIds[i]],width*.5f+x*(1+p*1.75f),TitleFloor[i]*900-s/2+190*p+
                     Mathf.Sin(t*3+i)*3,s*(1-.6f*p));
             }
-            float bounce=1-Mathf.Exp(-5*Age)*Mathf.Cos(9*Age);
+            float bounce=1-Mathf.Exp(-5*arrival)*Mathf.Cos(9*arrival);
             Picture(logo,width/2,144+Mathf.Sin(t*2)*4-310*(1-bounce),Math.Min(w*.507f,803));
             float start=width/2-515;
             for(int i=0;i<4;i++)
                 Bar(i,new Rect(start+i*260,790-(i==focus?7:0),247,69),Titles[i],null,true);
+            ReplayPrompt();
         }
         void CourseArt(Rect r,int id)
         {
@@ -284,7 +286,7 @@ namespace SundayServiceKart
             string[] keys={"W","S","A / D","Space","F","Q","V","R"};
             string[] alt={"Up","Down","Left / Right","Right Shift","Enter","Slash","Period","Backspace"};
             int l=input.Layout;
-            string[] pad={Gas[l],Brake[l],"Stick",Drift[l],Item[l],"D-pad up","RS","View"};
+            string[] pad={Gas[l],Brake[l],"Stick / D-pad",Drift[l],Item[l],RearKey[l],CameraKey[l],"View"};
             x+=634;
             Box(new Rect(x-8,170,684,625),Panel,20);
             for(int j=0;j<4;j++)
@@ -380,6 +382,8 @@ namespace SundayServiceKart
             left=(width-1400)/2;
             GUI.matrix=Matrix4x4.TRS(new Vector3(0,(Screen.height-900*unit)/2,0),Quaternion.identity,new Vector3(unit,unit,1));
             Rect full=new Rect(0,(900-Screen.height/unit)/2,width,Screen.height/unit);
+            if(page==Page.Opening){OpeningScreen(full);return;}
+            if(helpOpen){HelpScreen(full);return;}
             if(page!=Page.Finish)
             {
                 if(Drawing&&page!=Page.Pause)GUI.DrawTexture(full,skyPicture,ScaleMode.ScaleAndCrop);
@@ -396,6 +400,7 @@ namespace SundayServiceKart
                 case Page.Finish:Results();break;
                 default:Overlay();break;
             }
+            if(AllowsHelp)HelpPrompt();
         }
     }
 }

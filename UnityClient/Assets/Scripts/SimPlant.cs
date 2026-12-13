@@ -52,7 +52,7 @@ namespace SundayServiceKart
             foreach (var k in Karts)
             {
                 int bit = 1 << k.Seat;
-                if ((a.Rewarded & bit) != 0 || k.Finished >= 0 || k.Cut >= 0 || k.Speed < 7) continue;
+                if ((a.Rewarded & bit) != 0 || k.Exploring || k.Reversing || k.Finished >= 0 || k.Cut >= 0 || k.Speed < 7) continue;
                 float eta = (sharon ? Wrap(a.Home - k.Distance) : gate - k.Distance) / k.GroundSpeed;
                 if (eta < .7f || eta > 2.05f) continue;
                 if (!a.Active)
@@ -86,7 +86,7 @@ namespace SundayServiceKart
             foreach (var k in Karts)
             {
                 int bit = 1 << k.Seat;
-                if ((a.ContactMask & bit) != 0 || k.Cut >= 0 || k.OnRamp ||
+                if ((a.ContactMask & bit) != 0 || k.Exploring || k.Cut >= 0 || k.OnRamp ||
                     Math.Abs(Gap(a.Home - k.Distance)) > 1.75f ||
                     Math.Abs(a.Lane - k.Lane) > halfWidth) continue;
                 a.ContactMask |= bit;

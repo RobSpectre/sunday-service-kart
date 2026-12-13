@@ -64,6 +64,8 @@ def check_source(project):
         require(project / name)
     # The generated files are ignored by git. A fresh checkout alone is incomplete.
     assets = project / "Assets"
+    for stem in ("Call", "Credit", "Drive"):
+        require(assets / "Resources/Opening" / f"{stem}.wav")
     require(assets / "Resources/Plant/Scab.wav")
     require(assets / "Resources/Plant/Water.wav")
     for i in (2, 6, 7, 8):

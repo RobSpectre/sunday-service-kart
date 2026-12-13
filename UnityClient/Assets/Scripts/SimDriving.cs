@@ -5,11 +5,14 @@ namespace SundayServiceKart
     public sealed partial class SimRace
     {
         const float HopDuration = .28f, HopGravity = 72;
+        public const int JumpTierTicks = 12, MaxJumpTicks = 45;
+        const float JumpGravity = 56;
+        static readonly float[] JumpDuration = { 0, .52f, .74f, .96f };
         static readonly float[] Sparks = { 0, .10f, .38f, .71f, 1.08f };
         internal static float SparkThreshold(int level) => Sparks[level];
         static readonly float[] TurboTime = { 0, 0.72f, 1.08f, 1.54f, 2.12f };
         static readonly float[] TurboGain = { 0, 9, 13, 16.5f, 20 };
-        static readonly float[] TrickTime = { 0.21f, 0.39f, 0.65f, 0.96f };
+        static readonly float[] TrickTime = { 0, .27f, .49f, .76f };
 
         bool InVehicle(SimKart r)
         {
@@ -19,14 +22,14 @@ namespace SundayServiceKart
 
         internal bool CanSteal(SimKart r)
         {
-            return InVehicle(r) && r.Cut < 0 && Time >= r.StolenAt + 20;
+            return InVehicle(r) && r.Cut < 0 && Time >= r.ProtectedUntil && Time >= r.StolenAt + 20;
         }
 
         public void LoseVehicle(SimKart r, bool explode)
         {
             if (explode)
             {
-                if (r.Seat != rocketSeat || r.Vehicle != 4 || r.Distance < rocketDistance || !InVehicle(r)) return;
+                if (r.Chassis != rocketSeat || r.Vehicle != 4 || r.Distance < rocketDistance || !InVehicle(r)) return;
                 r.ExplodedAt = Time;
             }
             else
@@ -41,19 +44,29 @@ namespace SundayServiceKart
             r.Speed = Math.Min(r.Speed * .56f, RunSpeed * .72f);
             r.Boost = r.Turbo = r.Draft = r.Charge = r.DriftYaw = r.Shove = 0;
             r.Level = r.Slide = 0;
+            r.JumpTicks = r.JumpLevel = 0;
             Say(r, explode ? "Rocket blew! Run!" : "Carjacked! Run!", 1.65f);
         }
 
         void VehicleEvents(SimKart r)
         {
-            if (r.Running)
+            if (r.Walking)
+            {
+                if (r.ReturnAt >= 0 ? Time >= r.ReturnAt : r.CPU)
+                {
+                    Board(r);
+                    Reset(r);
+                    Say(r, "Wheels back!");
+                }
+            }
+            else if (r.Running)
             {
                 if (r.ExplodedAt >= 0 || Time < r.StolenAt + TheftDuration) return;
                 r.Running = false;
                 r.TopSpeed = Mph[r.Vehicle] * MpsPerMph;
                 Say(r, "Wheels back!");
             }
-            else if (r.Seat == rocketSeat && r.Distance >= rocketDistance)
+            else if (r.Chassis == rocketSeat && r.Distance >= rocketDistance)
                 LoseVehicle(r, true);
         }
 
@@ -79,7 +92,11 @@ namespace SundayServiceKart
             r.Speed = Math.Min(8, r.Speed);
             r.Air = r.Height = r.VerticalSpeed = r.SteerRate = r.Shove = r.Turn = r.Bank = r.DriftYaw = 0;
             r.Hopping = r.Rail = r.OnRamp = r.FromWall = r.Offroad = r.Braking = false;
+            r.Reversing = r.Exploring = false;
             r.Level = r.Slide = r.Chain = r.SideHop = r.Wall = r.QueuedTrick = r.Preload = 0;
+            r.JumpTicks = r.JumpLevel = r.TrickScore = r.LastTrickScore = r.LastChain = 0;
+            r.TrickProgress = 0;
+            r.Trick = r.LastCombo = "";
             r.PreloadExpiry = -1;
             r.Boost = r.Turbo = r.Charge = r.WallPower = r.ResetTimer = r.BeyondShoulder = r.Draft = 0;
             Say(r, "Back on track");
@@ -93,6 +110,7 @@ namespace SundayServiceKart
             int edges = 0;
             if (r.CPU)
             {
+                r.Reversing = false;
                 AutoDrive(r, road, out gas, out brake, out steer);
                 if (r.Item >= 0 && Time >= r.UseAt) Use(r);
                 if (r.Air > 0 && Time - r.JumpTime > 0.1f + 0.205f * r.Chain && r.Chain < 1 + r.Id % 3)
@@ -108,12 +126,18 @@ namespace SundayServiceKart
                 held = (input & 16) != 0;
                 edges = (input >> 5) & 1023;
             }
-            if ((edges & 128) != 0) { Reset(r); return; }
-            if ((edges & 7) != 0 && r.Hit <= Time)
+            if ((edges & 128) != 0)
             {
-                int side = (edges & 6) == 2 ? -1 : (edges & 6) == 4 ? 1 : Math.Sign(steer);
-                Jump(r, road, side, (edges & 16) != 0);
+                if (r.Walking && r.ReturnAt < 0) Board(r);
+                Reset(r);
+                return;
             }
+            if (r.Walking && !r.CPU)
+            {
+                Walk(r, gas, brake, steer, edges, held);
+                return;
+            }
+            HandleJump(r, road, edges, held, steer);
             if ((edges & 64) != 0) Use(r);
 
             if (r.Hit > Time) { steer = 0; held = false; }
@@ -135,7 +159,7 @@ namespace SundayServiceKart
             if (boosting) pull = Math.Max(pull, 30 + 1.35f * (r.BoostSpeed - r.TopSpeed));
             float acceleration = brake ? -(r.Running ? 55 : Brakes[r.Vehicle]) : gas || boosting ? pull : -4 - r.Speed * 0.091f;
             acceleration -= 9.81f * road.Grade;
-            if (r.Air <= 0 || r.Hopping)
+            if (r.Air <= 0 || r.Hopping || r.JumpLevel > 0)
                 r.Speed = Clamp(r.Speed + acceleration * Dt, 0, Math.Max(cap, r.Speed - (rough ? 47 + 34 * severity : 29) * Dt));
 
             float old = r.Distance;
@@ -269,6 +293,8 @@ namespace SundayServiceKart
                     r.Air = r.WallPower = r.VerticalSpeed = 0;
                     r.Hopping = false;
                     r.SideHop = r.Chain = r.Slide = r.Level = 0;
+                    r.Trick = "";
+                    r.TrickScore = 0;
                     r.Lane = side * Math.Min(WallLane, offset);
                     Place(r, road);
                     Say(r, "Wall ride!");
@@ -340,22 +366,48 @@ namespace SundayServiceKart
             if (r.DriftYaw * side < 0) r.DriftYaw = 0;
         }
 
-        void Jump(SimKart r, SimPose ground, int side, bool brake)
+        void HandleJump(SimKart r, SimPose ground, int edges, bool held, float steer)
         {
-            int move = brake ? 2 : side != 0 ? 3 : 1;
-            if (r.OnRamp) { r.QueuedTrick = move; return; }
-            if (r.Wall != 0 || r.Rail) Takeoff(r, ground, false);
-            if (r.Air > 0) { Trick(r, move); return; }
-            if (r.Slide != 0) return;
+            // A directional press always leaves the ground on this tick.
+            // Only a straight held press arms the spring. Count simulation
+            // ticks, including the first one, so packet pairs behave identically
+            // to local input. Holding through auto-launch cannot arm it again.
+            if (r.CPU || r.Hit > Time || r.Slide != 0)
+            {
+                if (r.ChargingJump) r.JumpTicks = r.JumpLevel = 0;
+                return;
+            }
+            bool pressed = (edges & 7) != 0;
+            int side = (edges & 6) == 2 ? -1 : (edges & 6) == 4 ? 1 : Math.Sign(steer);
+            if (r.OnRamp || r.Rail || r.Wall != 0 || r.Air > 0)
+            {
+                if (r.ChargingJump) r.JumpTicks = r.JumpLevel = 0;
+                if (!pressed) return;
+                int move = Command(side, (edges & 16) != 0);
+                if (r.OnRamp) { r.QueuedTrick = move; return; }
+                if (r.Wall != 0 || r.Rail) Takeoff(r, ground, false);
+                Trick(r, move);
+                return;
+            }
+            if (!pressed && !r.ChargingJump) return;
+            if (held && (side == 0 || r.JumpLevel > 0))
+            {
+                r.JumpTicks++;
+                r.JumpLevel = Math.Min(3, r.JumpTicks / JumpTierTicks);
+                if (r.JumpTicks < MaxJumpTicks) return;
+            }
+            int tier = r.JumpLevel;
+            if (tier > 0) side = 0;
             r.SideHop = side;
             r.Preload = side;
             r.PreloadExpiry = -1;
             if (r.Turn * side < 0) r.Turn = 0;
             if (r.SteerRate * side < 0) r.SteerRate = 0;
-            Takeoff(r, ground, true);
+            Takeoff(r, ground, tier == 0, tier);
+            if (tier > 0) Boost(r, 39 + 3 * tier, .12f + .10f * tier, tier);
         }
 
-        void Takeoff(SimKart r, SimPose road, bool hop)
+        void Takeoff(SimKart r, SimPose road, bool hop, int tier = 0)
         {
             r.FromWall = r.Wall != 0;
             if (r.FromWall)
@@ -367,13 +419,31 @@ namespace SundayServiceKart
             r.Hopping = hop;
             r.Wall = r.Chain = r.QueuedTrick = r.Slide = r.Level = 0;
             r.Charge = r.Bank = 0;
-            r.Lift = hop ? 0 : Math.Max(0.96f, r.Height);
+            r.JumpTicks = r.TrickScore = 0;
+            r.JumpLevel = tier;
+            r.TrickProgress = 0;
+            r.Trick = "";
+            r.Lift = hop || tier > 0 ? 0 : Math.Max(0.96f, r.Height);
             r.LaunchFloor = road.Y;
             r.Slope = road.Grade * r.GroundSpeed;
             r.JumpTime = Time;
-            r.Air = hop ? HopDuration : 0.84f;
-            r.Kick = (hop ? HopGravity : 38) * r.Air / 2 - r.Lift / r.Air;
+            r.Air = hop ? HopDuration : tier > 0 ? JumpDuration[tier] : .84f;
+            r.Kick = Gravity(r) * r.Air / 2 - r.Lift / r.Air;
             r.VerticalSpeed = r.Kick;
+        }
+
+        static float Gravity(SimKart r) => r.Hopping ? HopGravity : r.JumpLevel > 0 ? JumpGravity : 38;
+
+        const int Spin = 1, Flip = 2, Kickflip = 3, Heelflip = 4,
+            Corkscrew = 5, Rodeo = 6, BigSpin = 7, DoubleSpin = 8, Hardflip = 9, Grab = 10;
+        static readonly string[] StuntNames = { "", "360", "Backflip", "Kickflip", "Heelflip",
+            "Corkscrew", "Rodeo", "Big Spin", "720", "Hardflip", "Nose Grab" };
+        static readonly int[] StuntPoints = { 0, 125, 200, 175, 175, 325, 350, 300, 325, 300, 70 };
+
+        static int Command(int side, bool brake)
+        {
+            if (brake) return side < 0 ? Corkscrew : side > 0 ? Rodeo : Flip;
+            return side < 0 ? Kickflip : side > 0 ? Heelflip : Spin;
         }
 
         void Trick(SimKart r, int move)
@@ -381,28 +451,28 @@ namespace SundayServiceKart
             if (r.Hopping)
             {
                 if (r.Chain > 0 || r.Air < 0.11f) return;
-                r.Chain = 1;
-                r.Trick = "Kick";
-                return;
+                move = Grab;
             }
-            if (r.Chain >= 3 || r.Air < (r.Chain == 0 ? 0.36f : 0.2f) ||
-                (r.Chain > 0 && Time - r.LastTrick <= 0.105f)) return;
-            for (int attempt = 0; attempt < 3; attempt++)
+            else if (r.Chain >= 3 || r.Air < .18f || (r.Chain > 0 && Time - r.LastTrick < .11f)) return;
+
+            // Repeating an input links a new move. Deliberately mixing
+            // directions is worth a little more than mashing one button.
+            bool repeat = Array.IndexOf(r.Tricks, move, 0, r.Chain) >= 0;
+            if (repeat)
             {
-                bool used = false;
-                for (int j = 0; j < r.Chain; j++) if (r.Tricks[j] == move) used = true;
-                if (!used) break;
-                move = move % 3 + 1;
+                if (r.Chain == 1) move = move == Spin ? Kickflip : Spin;
+                else move = move == Spin ? BigSpin : move == Flip ? DoubleSpin : Hardflip;
             }
-            r.Tricks[r.Chain] = move;
-            r.TrickTimes[r.Chain++] = Time;
+            r.Tricks[r.Chain++] = move;
             r.LastTrick = Time;
-            r.Trick = move == 1 ? "360°" : move == 2 ? "Backflip" : "Barrel roll";
+            r.Trick = StuntNames[move];
+            int value = StuntPoints[move];
+            r.TrickScore += (repeat ? value * 3 / 4 : value) + 50 * (r.Chain - 1);
         }
 
         void Flight(SimKart r, SimPose road, bool held, float steer)
         {
-            float t = Time - r.JumpTime, gravity = r.Hopping ? HopGravity : 38;
+            float t = Time - r.JumpTime, gravity = Gravity(r);
             float relief = 0.42f * (r.LaunchFloor + r.Slope * t - road.Y);
             r.Height = Math.Max(0, r.Lift + (r.Kick - 0.5f * gravity * t) * t + relief);
             float vy = r.VerticalSpeed = r.Kick - gravity * t + 0.42f * (r.Slope - road.Grade * r.GroundSpeed);
@@ -412,14 +482,17 @@ namespace SundayServiceKart
                 return;
             }
             bool side = r.SideHop != 0 && r.Speed > 7;
-            if ((r.Chain > 0 || side || r.FromWall) && r.Hit <= Time)
+            r.LastChain = r.Chain;
+            r.LastTrickScore = r.TrickScore;
+            r.LastCombo = r.Chain == 0 ? "" : StuntNames[r.Tricks[0]];
+            for (int i = 1; i < r.Chain; i++) r.LastCombo += " + " + StuntNames[r.Tricks[i]];
+            if ((r.Chain > 0 || side || r.FromWall || r.JumpLevel > 0) && r.Hit <= Time)
             {
-                int n = r.Hopping ? 0 : r.Chain;
-                float extra = r.FromWall ? 0.36f + 1.14f * r.WallPower : side ? 0.22f : 0;
-                float duration = extra + (r.Chain == 0 ? 0 : TrickTime[n]);
-                Boost(r, 40 + 3 * n + 4 * extra, duration);
-                if (!held || r.FromWall || r.Chain > 0)
-                    Say(r, r.FromWall ? "Wall boost!" : n == 3 ? "Triple boost!" : n == 2 ? "Double boost!" : n == 1 ? "Trick boost!" : "Hop boost!");
+                float extra = r.FromWall ? .36f + 1.14f * r.WallPower : side ? .22f : .11f * r.JumpLevel;
+                float duration = extra + TrickTime[r.Chain] + .00062f * r.TrickScore;
+                Boost(r, 40 + 2 * r.Chain + 4 * extra + .005f * r.TrickScore, duration, .0025f * r.TrickScore);
+                if (r.Chain == 0 && (r.FromWall || !held))
+                    Say(r, r.FromWall ? "Wall boost!" : r.JumpLevel > 0 ? "Jump boost!" : "Hop boost!");
             }
             if (held && r.Hit <= Time && r.Speed >= 7)
             {
@@ -429,6 +502,8 @@ namespace SundayServiceKart
             }
             r.Landed = Time;
             r.Chain = r.SideHop = r.Preload = 0;
+            r.JumpLevel = r.TrickScore = 0;
+            r.TrickProgress = 0;
             r.WallPower = r.Height = r.VerticalSpeed = r.Air = 0;
             r.FromWall = r.Hopping = false;
             r.Trick = "";
@@ -438,7 +513,7 @@ namespace SundayServiceKart
         {
             r.Yaw = r.Heading + r.DriftYaw;
             r.Roll = r.RoadRoll + r.Bank * 1.09f - r.Turn * 0.056f;
-            if (r.Offroad && r.Shield <= Time)
+            if (r.Offroad && !r.Walking && r.Shield <= Time)
             {
                 float rumble = (.35f + ShoulderDepth(r) * .65f) * Math.Min(1, r.Speed / 24);
                 r.Roll += .037f * rumble * Sin(r.Travel * 1.65f);
@@ -449,16 +524,33 @@ namespace SundayServiceKart
             if (r.Hopping)
             {
                 r.Roll -= (r.Chain > 0 ? 0.4f : 0.16f) * (r.SideHop == 0 ? 1 : r.SideHop) * Sin(Pi * (Time - r.JumpTime) / HopDuration);
+                if (r.Chain > 0) r.Pitch += .29f * Sin(Pi * Smooth((Time - r.LastTrick) / Math.Max(.01f, Time - r.LastTrick + r.Air)));
                 return;
             }
-            r.Pitch -= r.VerticalSpeed * 0.012f;
-            for (int j = 0; j < r.Chain; j++)
+            r.Pitch -= r.VerticalSpeed * .012f * Clamp(r.Air * 9, 0, 1);
+            // Serialize the moves instead of rotating around every axis
+            // simultaneously. Re-time the unfinished portion as the ground
+            // approaches so the wheels always come down first on a slope.
+            if (r.TrickProgress >= r.Chain) return;
+            float remaining = r.Chain - r.TrickProgress;
+            float rate = Math.Max(2.52f, remaining / Math.Max(Dt, r.Air - .04f));
+            r.TrickProgress = Math.Min(r.Chain, r.TrickProgress + Dt * rate);
+            int j = (int)r.TrickProgress;
+            if (j >= r.Chain) return;
+            float u = r.TrickProgress - j;
+            float turn = Tau * (.30f * u + .70f * Smooth(u));
+            float tuck = Sin(Pi * u);
+            switch (r.Tricks[j])
             {
-                float age = Time - r.TrickTimes[j];
-                float progress = Smooth(age / Math.Max(0.01f, Math.Min(0.48f - 0.07f * j, age + r.Air - 0.03f)));
-                if (r.Tricks[j] == 1) r.Yaw += Tau * progress;
-                if (r.Tricks[j] == 2) r.Pitch -= Tau * progress;
-                if (r.Tricks[j] == 3) r.Roll += Tau * progress;
+                case Spin: r.Yaw += turn; r.Roll -= .35f * tuck; break;
+                case Flip: r.Pitch -= turn; r.Yaw += .22f * tuck; break;
+                case Kickflip: r.Roll += turn; r.Pitch -= .31f * tuck; break;
+                case Heelflip: r.Roll -= turn; r.Pitch -= .31f * tuck; break;
+                case Corkscrew: r.Yaw -= turn; r.Roll += turn; r.Pitch -= .44f * tuck; break;
+                case Rodeo: r.Yaw += turn; r.Pitch -= turn; r.Roll -= .64f * tuck; break;
+                case BigSpin: r.Yaw += turn; r.Roll -= turn; r.Pitch += .53f * tuck; break;
+                case DoubleSpin: r.Yaw -= turn * 2; r.Roll += .48f * tuck; break;
+                case Hardflip: r.Pitch += turn; r.Roll += turn; r.Yaw -= .48f * tuck; break;
             }
         }
     }

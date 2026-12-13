@@ -297,6 +297,35 @@ try {
   send(guest,"back");
   assert.deepEqual((await message(host,"lobby")).stages,[0,0,0]);
   console.log("Garage locks, kart selection, rocket protection, version isolation and rematch passed.");
+
+  // Four local seats on one v5 socket, in a different order from the grid.
+  // One-shot dismount and carjack inputs can arrive in separate snapshots
+  // before the same server tick, alongside held gas and analog steering.
+  const couch = await open(undefined, "/race-v5", garageServer);
+  await pick(couch, "create", { drivers: [5, 1, 3, 0] });
+  for (let index = 0; index < 4; index++) {
+    await pick(couch, "confirm", { index, stage: 0 });
+    await pick(couch, "confirm", { index, stage: 1 });
+  }
+  send(couch, "start");
+  assert.deepEqual((await message(couch, "start")).grid, [0, 1, 3, 5]);
+  const dismount = 8 << 5, carjack = 32 << 5;
+  const held = (255 << 15) | 9;
+  send(couch, "input", { inputs: [dismount, 0, dismount, 0] });
+  send(couch, "input", {
+    code: "", drivers: [], inputs: [held, held | carjack, held | carjack, 0x7fffff],
+    where: 0, index: 0, id: 0, stage: 0, dir: 0, protectedRocket: false,
+  });
+  // An invalid extra bit must reject the entire snapshot, even valid seats.
+  send(couch, "input", { inputs: [0, 0, 0, 0x800000] });
+  const first = message(couch, "tick");
+  const second = next(couch, (m) => m.type === "tick" && m.frame === 1);
+  send(couch, "loaded");
+  assert.deepEqual((await first).inputs, [
+    0x7fffff, held | carjack, held | dismount | carjack, held | dismount,
+  ]);
+  assert.deepEqual((await second).inputs, [(255 << 15) | 31, held, held, held]);
+  console.log("Four-seat dismount and carjack edges, pressure and packet limits passed.");
 } finally {
   for (const p of peers) p.terminate();
   stopGarage();

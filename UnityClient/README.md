@@ -16,6 +16,12 @@ Keep the game in its own writable folder. The launcher checks this project's Git
 
 If the check fails or the machine is offline, the installed game still starts. Use `./sunday-service-kart --no-update` to skip one check, `--version` to print the installed version, `--check-update` to check without installing or `--update-only` to install without starting the game. Set `SSK_AUTO_UPDATE=0` to disable startup checks. Updating uses Python 3.9+, OpenSSL 3 and a Linux filesystem supporting atomic directory exchange. Windows and macOS players update manually.
 
+## Opening lap and controller guide
+
+Follow Rob through Sharon as his friends catch up. The 17-second opening plays in the game engine. Press **Esc**, **Space**, **Enter**, **A**, **B** or **Menu**, or click, to skip. On the title screen, press **R** or Xbox **X** to replay. Pass `--skip-intro` at launch to go straight to the title. The announcer and engine effects use the Effects slider.
+
+Select **? Controls**, press **F1** or **?**, or use **View / Select** at the title, in setup, during selection, in Options or at a pit stop. The five pages cover racing, tricks, walking, menus and unused inputs. Move with the arrows, stick, D-pad or bumpers. Close with **Esc** or **A**. Your picks remain in place. Look under Racing for the Xbox layout selected in Options. Online races continue while you read the guide.
+
 ## Get on the grid
 
 1. Choose **Race** or **Online**. In race setup, use up and down to select a row and left and right to change the mode, local player count or assigned controls. Confirm the mode to continue. **Enter**, **Space** or Xbox **B** selects. **Esc** or Xbox **A** goes back.
@@ -41,11 +47,22 @@ The desktop and browser versions use the same room service. They have separate r
 | Hop, drift, trick | Space | Right Shift | RB or RT |
 | Use item | F | Enter | LB or LT |
 | Look behind | Q | Slash | Y or D-pad up |
-| Change camera | V | Period | Right stick click |
+| Change camera | V | Period | Left stick click |
+| Get out / get in | E | Delete | Right stick click |
+| Walk and turn | WASD | Arrow keys | Left stick |
+| Carjack while on foot | Left Ctrl | Right Ctrl | B |
 | Recover | R | Backspace | View |
 | Pause | Esc or P | Esc or P | Menu |
 
-Hop and hold while steering to drift. A light turn at takeoff locks in your direction. If you jump straight, you can still pick a side in the air or just after landing. Steer into the bend to tighten your line and countersteer to open it up. Watch the four spark colors and release to boost. Tap hop in the air for a trick. Try the rails, wall rides and two shortcuts on each track. On the Kansas courses outside the plant, the red warning points to a crying heckler. Change lanes after the windup to dodge the can.
+Hop and hold while steering to drift. A light turn at takeoff locks in your direction. If you jump straight, you can still pick a side in the air or just after landing. Steer into the bend to tighten your line and countersteer to open it up. Watch the four spark colors and release to boost. Try the rails, wall rides and two shortcuts on each track.
+
+**Charge jumps.** Hold jump while driving straight. Release after 0.2, 0.4 or 0.6 seconds to launch on blue, pink or gold. At 0.75 seconds the kart takes off automatically. Steering before the first tier starts a side hop. After the first tier you can aim the jump.
+
+**Tricks.** Tap jump again in the air for a 360 or a nose grab on a short hop. Add left or right for a kickflip or heelflip. Hold brake while tapping to backflip, or combine brake with left or right for a corkscrew or rodeo. Chain up to three moves. Repeating a command can add a big spin, a 720 or a hardflip. Varied, harder moves earn bigger landing boosts.
+
+**Walking.** Exit a grounded kart and use the stick or movement keys to explore. Walk back within 5.5 metres and use the same button to get in. On foot, tap the carjack button within nine metres of another eligible racer or empty kart on the same road. Your driver keeps their race progress and takes the new kart's handling. The displaced driver can take another ride or wait five seconds for a replacement. Walking across the infield cannot advance laps. Use Recover to return to the road. The exit action is disabled in time trials, during a rocket failure and during the Wichita thief event.
+
+**Roadside hazards.** On the Kansas courses outside the plant, the red warning points to a crying heckler. Change lanes after the windup to dodge the can.
 
 **Options** changes music, effects, gamepad mapping and local auto acceleration. Use **M** to toggle music during a race. Each Air Capitol course alternates a new arrangement with the original race music. For music credits and third-party notices, see `credits.txt` and `ENCORES.txt`.
 
@@ -77,6 +94,6 @@ python3 tools/unity-package.py linux
 
 For Windows and macOS use `Win64` and `OSXUniversal` respectively. Package with `windows`, `mac` or `source`. The package script writes to `Builds/Release`. The simulation suite runs independently of the editor with .NET 8 using `dotnet run -c Release --project Tests/Simulation.csproj` from this directory.
 
-For maintainers publishing an update, set the bundle version before rebuilding. After packaging, run `python3 tools/sign-linux.py` from the repository root on the signing machine. Publish the Linux tarball and its matching `Linux.ed25519` signature together under `vX.Y.Z-desktop` on GitHub. Keep the private signing key outside the repository.
+For maintainers publishing an update, set the bundle version before rebuilding. After rebuilding all three platforms, run `python3 tools/prepare-desktop-release.py --notes-file <notes.md>` at the repository root on the signing machine. It packages and signs the player, verifies the Linux installation against the launcher key, writes the checksums and prints the GitHub release command. Review the commit and run that command when ready. A push to main alone publishes Pages. Publish the Linux tarball and its matching `Linux.ed25519` signature together under `vX.Y.Z-desktop` on GitHub. Keep the private signing key outside the repository.
 
 The Unity player defaults to the shared Render service. Override the endpoint with `--server ws://127.0.0.1:8080` or the `SSK_SERVER` environment variable. For local hosting see [HOSTING.md](https://github.com/RobSpectre/sunday-service-kart/blob/main/HOSTING.md).

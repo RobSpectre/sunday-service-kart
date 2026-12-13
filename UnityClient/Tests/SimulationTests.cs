@@ -138,20 +138,114 @@ static class SimulationTests
             car=delayed.Karts[0];
             Warp(delayed,car,34,0);
             Step(delayed,1|16|32);
-            Step(delayed,1|16,19);
+            Step(delayed,1|16,4);
+            Step(delayed,1|16|turn|(pressure<<15));
+            Check(!car.ChargingJump && car.Hopping && car.SideHop==sign,"Lost turn just after charge press");
+            Step(delayed,1|16,17);
+            Check(car.Slide==sign,"Cannot drift from charge press");
+
+            delayed=Trial(Runway());
+            car=delayed.Karts[0];
+            Warp(delayed,car,34,0);
+            // A straight tap launches on release. Re-hold just before
+            // touchdown and select a side during the late steering window.
+            Step(delayed,1|32);
+            Step(delayed,1,14);
+            Step(delayed,1|16|32);
+            Step(delayed,1|16,4);
             Step(delayed,1|16|turn|(pressure<<15));
             Check(car.Slide==sign,"Lost late steering");
             var recovered=Trial(Runway());
             car=recovered.Karts[0];
             Warp(recovered,car,34,0);
+            Step(recovered,1|32);
+            Step(recovered,1,14);
             Step(recovered,1|16|32);
-            Step(recovered,1|16,19);
+            Step(recovered,1|16,4);
             Check(car.PreloadExpiry>=recovered.Time,"Late steering window never opened");
-            Step(recovered,1|16|128);
+            Step(recovered,1|16|(128<<5));
             Step(recovered,1|16|turn|(pressure<<15));
             Check(car.Slide==0,"Recovery reused a prior hop");
         }
         Console.WriteLine("Mirrored drift, stick rebound, late input, hop height and countersteer passed.");
+    }
+
+    static SimRace HoldJump(int ticks)
+    {
+        var sim = Trial(Runway());
+        Warp(sim, sim.Karts[0], 32, 0);
+        Step(sim, 1 | 16 | 32);
+        Step(sim, 1 | 16, ticks - 1);
+        return sim;
+    }
+
+    static float Combo(string expected, params int[] moves)
+    {
+        var sim = HoldJump(36);
+        var car = sim.Karts[0];
+        Step(sim, 1);
+        int score = 0;
+        for (int i = 0; i < moves.Length; i++)
+        {
+            Step(sim, 1 | (moves[i] << 5));
+            Check(car.Chain == i + 1 && car.TrickScore > score, "No credit for " + expected);
+            score = car.TrickScore;
+            Step(sim, 1, 10);
+            if (i == 0) Check(Math.Abs(car.Roll) + Math.Abs(car.Pitch) + Math.Abs(car.Yaw - car.Heading) > 1,
+                "Missing stunt animation " + expected);
+        }
+        if (moves.Length == 3) Step(sim, 1 | 32);
+        for (int i = 0; car.Air > 0 && i < 72; i++) Step(sim, 1);
+        Check(car.Air == 0 && car.LastChain == moves.Length && car.LastCombo == expected &&
+            car.LastTrickScore == score && car.Chain == 0 && car.TrickScore == 0, "Wrong landing " + expected);
+        Check(Math.Abs(car.Roll) + Math.Abs(car.Pitch) + Math.Abs(car.Yaw - car.Heading) < .01f, "Bad wheels-down pose");
+        return car.Boost - sim.Time;
+    }
+
+    static void ChargedJumps()
+    {
+        float[] peaks = { .7056f, 1.8928f, 3.8332f, 6.4512f };
+        foreach (int ticks in new[] { 1, 11, 12, 23, 24, 35, 36, 44 })
+        {
+            var sim = HoldJump(ticks);
+            var car = sim.Karts[0];
+            int tier = ticks / 12;
+            Check(car.ChargingJump && car.JumpLevel == tier && car.Air == 0 &&
+                Math.Abs(car.JumpCharge - Math.Min(1, ticks / 36f)) < .001f, "Charge at " + ticks);
+            Step(sim, 1);
+            Check(!car.ChargingJump && car.JumpLevel == tier && car.Air > 0 && car.Hopping == (tier == 0),
+                "Launch at " + ticks);
+            float peak = 0;
+            for (int i = 0; i < 72 && car.Air > 0; i++) {
+                Step(sim, 1);
+                peak = Math.Max(peak, car.Height);
+            }
+            Check(Math.Abs(peak - peaks[tier]) < .03f && car.Air == 0 && car.JumpLevel == 0 &&
+                (tier == 0 || car.Boost > sim.Time), "Peak or landing at tier " + tier);
+        }
+        var auto = HoldJump(45);
+        var r = auto.Karts[0];
+        Check(!r.ChargingJump && r.JumpLevel == 3 && r.Air > 0, "Missing automatic launch");
+        Step(auto, 1 | 16, 120);
+        Check(!r.ChargingJump && r.Air == 0 && r.JumpLevel == 0, "Held jump retriggered");
+        var aimed = HoldJump(12);
+        Step(aimed, 1 | 16 | 8, 3);
+        Check(aimed.Karts[0].ChargingJump, "Aim after first tier interrupted charge");
+        Step(aimed, 1 | (128 << 5));
+        Step(aimed, 1);
+        Check(!aimed.Karts[0].ChargingJump && aimed.Karts[0].Air == 0, "Charge survived rescue");
+        var tap = HoldJump(1);
+        Step(tap, 1);
+        Step(tap, 1 | 32);
+        Check(tap.Karts[0].Trick == "Nose Grab", "Tap hop trick");
+        float spin = Combo("360", 1), rodeo = Combo("Rodeo", 20);
+        float triple = Combo("360 + Backflip + Corkscrew", 1, 17, 18);
+        Check(spin > 0 && spin < rodeo && rodeo < triple, "Trick difficulty boost");
+        Combo("Heelflip", 4);
+        Combo("360 + Kickflip + Big Spin", 1, 1, 1);
+        Combo("Backflip + 360 + 720", 17, 17, 17);
+        Combo("Kickflip + 360 + Hardflip", 2, 2, 2);
+        Console.WriteLine("Jump charge, release, automatic launch, all ten tricks and combo rewards passed.");
     }
 
     static void Stunts()
@@ -349,6 +443,189 @@ static class SimulationTests
         Warp(vacant, cpu, 3 * vacant.Length - 830, 0, 42);
         for (int i = 0; i < 4800 && cpu.Finished < 0; i++) vacant.Step(null);
         Check(cpu.CPU && cpu.Running && cpu.Finished > 0, "Disconnected rocket racer failed to finish on foot");
+    }
+
+    const int ToggleCar = 8 << 5, GrabCar = 32 << 5, RecoverCar = 128 << 5;
+
+    static SimRace WalkingGrid(int rocketSeat = -1)
+    {
+        var sim = new SimRace(Runway(), new[] { 0, 1, 2, 3, 4, 5 }, 48, false, null, rocketSeat);
+        var packet = new int[6];
+        for (int tick = 0; tick < 180; tick++) sim.Step(packet);
+        for (int i = 0; i < 6; i++) Warp(sim, sim.Karts[i], 30 + 32 * i, 0, 0);
+        return sim;
+    }
+
+    static void Walking()
+    {
+        var sim = WalkingGrid();
+        var keys = new int[6];
+        var a = sim.Karts[0];
+        Warp(sim, a, 30, -2, 55);
+        keys[0] = ToggleCar;
+        sim.Step(keys);
+        SimParked parked = a.Parked;
+        Check(a.Walking && a.Running && a.ReturnAt < 0 && sim.CanRemount(a) &&
+            parked.Distance == 30 && parked.Vehicle == a.Vehicle && Math.Abs(parked.X - a.X) > 1.7f,
+            "Dismount and parked pose");
+        keys[0] = 1;
+        for (int i = 0; i < 32; i++) sim.Step(keys);
+        Check(a.Distance > 35 && a.Speed > 22 && !sim.CanRemount(a) && a.Parked == parked && parked.Distance == 30,
+            "Walker moved the parked car or could board it at a distance");
+        keys[0] = 2;
+        for (int i = 0; i < 100 && !sim.CanRemount(a); i++) sim.Step(keys);
+        Check(a.Reversing && sim.CanRemount(a), "Back up to parked kart");
+        keys[0] = ToggleCar;
+        sim.Step(keys);
+        Check(!a.Running && !a.Reversing && a.Parked == null && a.Distance == 30 && a.Lane == -2 &&
+            a.TopSpeed > 70, "R3 did not restore parked vehicle");
+
+        keys[0] = ToggleCar | 8;
+        sim.Step(keys);
+        keys[0] = 8;
+        for (int i = 0; i < 23; i++) sim.Step(keys);
+        Check(a.Speed == 0 && a.Heading > 1.3f, "Turn on the spot");
+        keys[0] = 1;
+        for (int i = 0; i < 100; i++) sim.Step(keys);
+        Check(a.Walking && a.Exploring && a.Offroad && a.Lane > 24, "Exploration forced an automatic reset");
+        float station = a.Distance;
+        keys[0] = 1 | 4;
+        for (int i = 0; i < 24; i++) sim.Step(keys);
+        keys[0] = 1;
+        for (int i = 0; i < 120; i++) sim.Step(keys);
+        Check(a.Distance == station && a.Z > station + 30 && !sim.CanRemount(a) &&
+            sim.HijackTarget(a) == null, "Off-course walk granted course progress");
+        keys[0] = RecoverCar;
+        sim.Step(keys);
+        Check(!a.Walking && !a.Running && !a.Exploring && a.Lane == 0 && a.Distance == station && a.Speed <= 8,
+            "Recover failed to return to last valid road position");
+        keys[0] = ToggleCar;
+        sim.Step(keys);
+        keys[0] = -1;
+        sim.Step(keys);
+        Check(a.CPU && !a.Running && a.Parked == null, "Unattended driver left a duplicate vehicle");
+        var trial = Trial(Runway());
+        Step(trial, ToggleCar);
+        Check(!trial.Karts[0].Running && trial.Karts[0].Parked == null, "Trial accepted dismount");
+
+        var theft = WalkingGrid();
+        var victim = theft.Karts[0];
+        Warp(theft, theft.Karts[1], 32, 0, 0);
+        theft.LoseVehicle(victim, false);
+        keys[0] = ToggleCar;
+        theft.Step(keys);
+        keys[0] = GrabCar;
+        theft.Step(keys);
+        Check(victim.Running && !victim.Walking && theft.HijackTarget(victim) == null &&
+            victim.Vehicle == 0 && victim.Parked == null, "Scripted theft created a second chassis");
+
+        var field = WalkingGrid();
+        var walker = field.Karts[0];
+        keys[0] = ToggleCar;
+        field.Step(keys);
+        // Reach the same parked vehicle via the field after leaving the
+        // road 25 metres farther along. Distance still marks the exit.
+        walker.Exploring = true;
+        walker.Distance += 25;
+        Check(field.CanRemount(walker), "Cannot reboard after returning via field");
+        field.Step(keys);
+        Check(!walker.Running && walker.Distance == 30 && !walker.Exploring, "Field remount gave free progress");
+    }
+
+    static void CarSwaps()
+    {
+        foreach (bool empty in new[] { false, true })
+        {
+            var sim = WalkingGrid();
+            var k = sim.Karts;
+            var packet = new int[6];
+            Warp(sim, k[0], 200, -2, 0);
+            Warp(sim, k[1], 202 + sim.Length, 3, 0);
+            k[0].Item = 2;
+            packet[0] = ToggleCar;
+            if (empty) packet[1] = ToggleCar;
+            sim.Step(packet);
+            SimParked abandoned = k[0].Parked;
+            Check(sim.HijackTarget(k[0]) == k[1], "Missing nearby target");
+            packet[0] = GrabCar; packet[1] = 0;
+            sim.Step(packet);
+            Check(!k[0].Running && k[0].Parked == null && k[0].Vehicle == 1 && k[0].Chassis == 1 &&
+                k[0].Id == 0 && k[0].Seat == 0 && k[0].Item == 2 && k[0].Distance < 203 && k[0].Lap == 1 &&
+                Math.Abs(k[0].TopSpeed / SimRace.MpsPerMph - 176) < .01f, "Grab transferred lap, identity or wrong car");
+            Check(k[1].Walking && k[1].Vehicle == 0 && k[1].Chassis == 0 && k[1].Parked == abandoned &&
+                k[1].ReturnAt > sim.Time && k[1].HijackedAt == sim.Time && sim.HijackTarget(k[1]) == null,
+                "Victim did not inherit the parked replacement");
+            packet[0] = 0;
+            packet[1] = RecoverCar;
+            sim.Step(packet);
+            Check(k[1].Walking, "Recover bypassed replacement timer");
+            packet[1] = 0;
+            for (int i = 0; i < 305; i++) sim.Step(packet);
+            Check(!k[1].Running && k[1].Parked == null && k[1].Vehicle == 0 && k[1].Distance > sim.Length &&
+                k[1].ReturnAt < 0 && Math.Abs(k[1].TopSpeed / SimRace.MpsPerMph - 168) < .01f,
+                "Replacement lost progress or handling");
+        }
+        var race = WalkingGrid(4);
+        var cars = race.Karts;
+        Warp(race, cars[0], 300, -3, 0);
+        Warp(race, cars[1], 300, 3, 0);
+        Warp(race, cars[4], 305, 0, 0);
+        var keys = new int[] { ToggleCar, ToggleCar, 0, 0, 0, 0 };
+        race.Step(keys);
+        cars[4].Shield = race.Time + 1;
+        Check(race.HijackTarget(cars[0]) == cars[1], "Shield failed to exclude driver");
+        cars[4].Shield = 0;
+        Warp(race, cars[4], 301, 0, 0);
+        keys[0] = keys[1] = GrabCar;
+        race.Step(keys);
+        Check(cars[0].Vehicle == 4 && !cars[0].Running && cars[1].Walking && cars[4].Walking,
+            "Simultaneous steals duplicated a car");
+        int chassis = 0;
+        foreach (SimKart k in cars) chassis |= 1 << k.Chassis;
+        Check(chassis == 63, "Lost grid chassis");
+        Warp(race, cars[0], 3 * race.Length - 120, 0, 42);
+        race.Step(new int[6]);
+        Check(cars[0].ExplodedAt > 0 && cars[0].Running && !cars[0].Walking && cars[4].ExplodedAt < 0,
+            "Scheduled failure did not follow stolen rocket");
+
+        var solo = new SimRace(Runway(), new[] { 3 }, 74);
+        Step(solo, 0, 181);
+        Warp(solo, solo.Karts[0], 296, -2, 0);
+        Warp(solo, solo.Karts[1], 298, 3, 0);
+        Step(solo, ToggleCar);
+        Step(solo, 1, 8);
+        Step(solo, GrabCar);
+        Check(solo.Karts[1].CPU && solo.Karts[1].Walking && solo.Karts[0].Vehicle == 0,
+            "Could not take CPU kart");
+        Step(solo, 0, 305);
+        Check(!solo.Karts[1].Running && solo.Karts[1].Vehicle == 3, "CPU did not resume in replacement kart");
+
+        // A room resolves each 30 Hz packet as two 60 Hz ticks. Exercise
+        // overlapping claims and repeated models with two independent replays.
+        int[] seats = { 5, 2, 0, 4, 1, 3 }, garage = { 1, 1, 5, 2, 3, 3 };
+        var first = new SimRace(Runway(), seats, 48, false, garage);
+        var second = new SimRace(Runway(), seats, 48, false, garage);
+        for (int frame = 0; frame < 260; frame++)
+        {
+            for (int i = 0; i < 6; i++)
+                keys[i] = frame < 90 ? 0 : frame % 13 == i ? ToggleCar : frame % 7 == 1 ? GrabCar : (i % 2);
+            for (int tick = 0; tick < 2; tick++)
+            {
+                first.Step(keys); second.Step(keys);
+                chassis = 0;
+                for (int i = 0; i < 6; i++)
+                {
+                    var a = first.Karts[i]; var b = second.Karts[i];
+                    Check(a.Id == seats[i] && a.Chassis == b.Chassis && a.Vehicle == garage[a.Chassis] &&
+                        a.X == b.X && a.Z == b.Z && a.Walking == b.Walking &&
+                        (a.Parked == null || a.Parked.Vehicle == a.Vehicle), "Room swap replay diverged");
+                    chassis |= 1 << a.Chassis;
+                    keys[i] &= ~(1023 << 5);
+                }
+                Check(chassis == 63, "Concurrent packet assigned a chassis twice");
+            }
+        }
+        Console.WriteLine("Parking, walking, recovery, live/empty grabs, concurrent seats, CPU and rocket transfers passed.");
     }
 
     static void Pickups()
@@ -702,8 +979,11 @@ static class SimulationTests
         Shoulders();
         RocketDraws();
         FootRace();
+        Walking();
+        CarSwaps();
         Drive();
         DriftControl();
+        ChargedJumps();
         Stunts();
         Pickups();
         Replay();
