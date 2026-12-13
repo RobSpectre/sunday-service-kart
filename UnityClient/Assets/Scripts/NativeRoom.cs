@@ -15,8 +15,8 @@ namespace SundayServiceKart
         [Serializable] public sealed class Message
         {
             public string type, code, message;
-            public int[] drivers, localIds, grid, inputs;
-            public int where, frame;
+            public int[] drivers, localIds, grid, inputs, vehicles, stages;
+            public int where, frame, rocketSeat;
             public uint seed;
             public bool host;
         }
@@ -25,7 +25,8 @@ namespace SundayServiceKart
         {
             public string type, code;
             public int[] drivers, inputs;
-            public int where, index, id;
+            public int where, index, id, stage, dir;
+            public bool protectedRocket;
         }
 
         readonly ConcurrentQueue<Message> incoming = new ConcurrentQueue<Message>();
@@ -55,7 +56,7 @@ namespace SundayServiceKart
             var endpoint = new UriBuilder(address)
             {
                 Scheme = address.Scheme == "https" || address.Scheme == "wss" ? "wss" : "ws",
-                Path = "/race-v2", Query = "", Fragment = ""
+                Path = "/race-v3", Query = "", Fragment = ""
             };
             held = new int[drivers.Length];
             code = (code ?? "").Trim().ToUpperInvariant();
@@ -77,7 +78,8 @@ namespace SundayServiceKart
         }
 
         public void Course(int id) => Send(new Request { type = "course", id = id });
-        public void Driver(int localIndex, int id) => Send(new Request { type = "driver", index = localIndex, id = id });
+        public void Pick(string action, int seat, int step, int direction, bool safe) =>
+            Send(new Request { type = action, index = seat, stage = step, dir = direction, protectedRocket = safe });
         public void StartRace() => Send(new Request { type = "start" });
         public void Loaded() => Send(new Request { type = "loaded" });
         public void Back() => Send(new Request { type = "back" });

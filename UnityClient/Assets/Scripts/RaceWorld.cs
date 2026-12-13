@@ -15,7 +15,10 @@ namespace SundayServiceKart
         KartSound audio;
         Ghost ghost;
         Transform scene, props;
-        GameObject[] vehicles, coins, shadow, carried;
+        GameObject[] vehicles, chassis, runners, coins, shadow, carried;
+        bool[] onFoot, onDirt;
+        float[] lastEncore, nextRattle;
+        int lastAlarm=-1;
         int[] heldId;
         KartSky sky;
         CrossingView crossings;
@@ -65,10 +68,15 @@ namespace SundayServiceKart
             glow=new Material(Resources.Load<Shader>("RaceGlow"));
             ellipse=ContactShadow();
             vehicles=new GameObject[k];shadow=new GameObject[k];carried=new GameObject[k];heldId=new int[k];
+            chassis=new GameObject[k];runners=new GameObject[k];onFoot=new bool[k];onDirt=new bool[k];
+            lastEncore=new float[n];nextRattle=new float[n];
             sparks=new ParticleSystem[k];trails=new TrailRenderer[k][];
             for(int i=0;i<k;i++)
             {
-                var kart=vehicles[i]=KartArt.Vehicle(sim.Karts[i].Id);Parent(kart,world.transform);
+                var seat=sim.Karts[i];
+                var kart=vehicles[i]=new GameObject("Racer "+seat.Id);Parent(kart,world.transform);
+                chassis[i]=KartArt.Vehicle(seat.Id,seat.Vehicle);
+                Parent(chassis[i],kart.transform);
                 heldId[i]=-1;
                 shadow[i]=new GameObject("Tyre shadow");
                 Parent(shadow[i],world.transform);
@@ -145,6 +153,83 @@ namespace SundayServiceKart
             p.Play();return p;
         }
 
+        void Pop(Vector3 origin)
+        {
+            // The hot core fades first. Amber flecks fall through a longer, rising cloud.
+            var p=Particles(world.transform,false);
+            var renderer=p.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode=ParticleSystemRenderMode.Billboard;
+            p.transform.position=origin+Vector3.up*1.65f;
+            var shape=p.shape;shape.enabled=false;
+            var main=p.main;main.maxParticles=144;main.gravityModifier=0;
+            var fade=p.colorOverLifetime;fade.enabled=true;
+            var gradient=new Gradient();
+            gradient.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
+                new[]{new GradientAlphaKey(1,0),new GradientAlphaKey(.9f,.48f),new GradientAlphaKey(0,1)});
+            fade.color=gradient;
+            for(int j=0;j<100;j++)
+            {
+                bool smoke=j>=85,core=j<23;
+                float spin=j*2.39996f,dy=1-2*((j*29)%100)/99f;
+                float flat=Mathf.Sqrt(Mathf.Max(0,1-dy*dy));
+                Vector3 v=new Vector3(Mathf.Cos(spin)*flat,dy,Mathf.Sin(spin)*flat);
+                p.Emit(new ParticleSystem.EmitParams{
+                    velocity=smoke?v*2+Vector3.up*3:v*(core?6:9+j%9)+Vector3.up*3,
+                    startSize=smoke?1.15f:core?.93f:.10f+(j%3)*.05f,
+                    startLifetime=smoke?1.22f:core?.26f:.51f+j%7*.055f,
+                    rotation=spin*Rad,angularVelocity=163,
+                    startColor=smoke?new Color(.17f,.11f,.16f,.54f):core?new Color(1,.94f,.46f):new Color(1,.26f+j%4*.15f,.04f)
+                },1);
+            }
+            Object.Destroy(p.gameObject,1.65f);
+        }
+        void Dress(int i,SimKart k,Vector3 pos,float dt)
+        {
+            if(k.Running!=onFoot[i])
+            {
+                onFoot[i]=k.Running;
+                chassis[i].SetActive(!k.Running);
+                if(k.Running&&!runners[i])
+                {
+                    runners[i]=KartArt.Runner(k.Id);
+                    Parent(runners[i],vehicles[i].transform);
+                }
+                runners[i].SetActive(k.Running);
+                shadow[i].transform.localScale=k.Running?Vector3.one*.48f:Vector3.one;
+                foreach(var trail in trails[i])trail.Clear();
+                bool boom=k.ExplodedAt>=0;
+                if(k.Running&&boom)Pop(pos);
+                for(int seat=0;seat<local.Length;seat++)
+                {
+                    if(local[seat]!=k)continue;
+                    if(k.Running){audio.Impact(boom);controls.Rumble(seat,.94f,.45f);}
+                    else audio.Tone(6);
+                }
+            }
+            bool rough=k.Offroad&&!k.Running&&k.Speed>2 && k.Air<=0;
+            if(rough||onDirt[i])
+            {
+                float pulse=rough?Mathf.Clamp01(k.Speed/17):0;
+                chassis[i].transform.localPosition=Vector3.up*(.065f*pulse*Mathf.Abs(Mathf.Sin(k.Travel*2.4f)));
+                chassis[i].transform.localRotation=Quaternion.Euler(1.1f*pulse*Mathf.Cos(k.Travel*2),0,1.9f*pulse*Mathf.Sin(k.Travel*1.7f));
+            }
+            onDirt[i]=rough;
+            if(rough&&dt>0)
+            {
+                var spray=sparks[i];
+                for(int j=0;j<Mathf.Min(6,1+dt*k.Speed*2);j++)
+                {
+                    float q=sim.Time*39+j*2.72f;
+                    Vector3 back=Rotation(k.Heading)*new Vector3(Mathf.Sin(q)*1.3f,2+Mathf.Cos(q)*1.2f,-3.6f);
+                    spray.Emit(new ParticleSystem.EmitParams{
+                        velocity=back,startSize=.15f+.08f*Mathf.Sin(q),startLifetime=.38f,
+                        startColor=new Color(.77f,.51f,.31f,.66f),applyShapeToPosition=true
+                    },1);
+                }
+            }
+            if(k.Running)KartArt.Pose(runners[i],k.Turn,k.Travel*45,k.Finished>=0?1:0,Mathf.Clamp01(k.Speed/16f));
+            else KartArt.Pose(chassis[i],k.Turn,k.Travel*118,k.Finished>=0?1:0);
+        }
         public void Render(float dt)
         {
             float t=sim.Time;
@@ -154,7 +239,7 @@ namespace SundayServiceKart
                 vehicle.transform.SetPositionAndRotation(pos,Quaternion.Euler(k.Pitch*Rad,k.Yaw*Rad,k.Roll*Rad));
                 shadow[i].transform.SetPositionAndRotation(pos+Vector3.up*(.094f-k.Height),
                     Quaternion.Euler(-Mathf.Atan(sim.Sample(k.Distance,k.Lane,k.Cut).Grade)*Rad,k.RoadYaw*Rad,0));
-                KartArt.Pose(vehicle,k.Turn,k.Travel*118,k.Finished>=0?1:0);
+                Dress(i,k,pos,dt);
                 bool hot=t>=0&&k.Boost>t,shield=t>=0&&k.Shield>t;
                 Color tint=shield?Color.HSVToRGB(Mathf.Repeat(t*2,1),.93f,1):k.Level>0?charges[k.Level]:new Color(1,.63f,.03f);
                 foreach(var trail in trails[i])
@@ -198,6 +283,10 @@ namespace SundayServiceKart
                 var k=local[i];Follow(i,k,dt);
                 if(t>=0)
                 {
+                    if(k.Message=="Encore!"&&k.MessageUntil>lastEncore[i])
+                    {audio.Encore();lastEncore[i]=k.MessageUntil;}
+                    if(onDirt[k.Seat]&&t>=nextRattle[i]&&k.Hit<=t)
+                    {controls.Rumble(i,.14f,.064f);nextRattle[i]=t+.17f;}
                     if(k.Hit>prevHit[i]){ controls.Rumble(i,.93f,.31f);audio.Tone(0); }
                     if(k.Level>prevLevel[i]){controls.Rumble(i,.36f,.08f);audio.Tone(3+k.Level);}
                     if(k.Boost>t&&prevBoost[i]<=t){controls.Rumble(i,.52f,.19f);audio.Tone(6);}
@@ -211,6 +300,13 @@ namespace SundayServiceKart
                 foreach(var k in local)if(Mathf.Abs(k.X-a.X)+Mathf.Abs(k.Z-a.Z)<75 &&
                    audio.Voice("Ported/temperance/"+temperance[lineIndex%9])){lineIndex++;lastCall=t+30;}
             }
+            int alarm=-1;
+            foreach(var a in sim.Actors)
+                if(a.Type==SimActor.Thief&&a.Phase==GrabPhase.Approach&&a.TargetSeat>=0&&
+                    Array.IndexOf(local,sim.Karts[a.TargetSeat])>=0)
+                    alarm=a.TargetSeat;
+            if(alarm!=-1&&alarm!=lastAlarm)audio.Tone(2);
+            lastAlarm=alarm;
             audio.Engines(local,t);
         }
 
@@ -257,7 +353,10 @@ namespace SundayServiceKart
                 -right*(k.Turn*.55f+k.Wall*1.8f);
             camera.transform.LookAt(pos+f*(sign*6)+Vector3.up*(.92f+slope*sign*6)-right*(k.Lane*.13f));
             camera.transform.Rotate(0,0,-k.Turn*1.22f-k.Slide*1.1f);
-            camera.fieldOfView=58+speed*6+surge[i]*8;
+            float impact=Mathf.Clamp01(1-(sim.Time-k.ExplodedAt)*1.65f);
+            float vibration=impact*.18f+(onDirt[k.Seat]?.028f:0);
+            camera.transform.position+=right*(Mathf.Sin(sim.Time*41)*vibration)+Vector3.up*(Mathf.Sin(sim.Time*54)*vibration);
+            camera.fieldOfView=58+speed*6+surge[i]*8+impact*10;
         }
 
         public void Finish()
@@ -281,7 +380,7 @@ namespace SundayServiceKart
                 var rot=Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,0);
                 v.transform.SetPositionAndRotation(Point(p),rot);
                 shadow[i].transform.SetPositionAndRotation(Point(p)+Vector3.up*.1f,rot);
-                KartArt.Pose(v,.1f*Mathf.Sin(age*3+j),age*2600,j==0?1:.33f);
+                KartArt.Pose(onFoot[i]?runners[i]:chassis[i],.1f*Mathf.Sin(age*3+j),age*(onFoot[i]?850:2600),j==0?1:.33f);
             }
             var lead=sim.Sample(d);var here=Point(lead);
             var camera=cameras[0];
@@ -292,7 +391,9 @@ namespace SundayServiceKart
         public void Dispose()
         {
             crossings?.Dispose();hecklers?.Dispose();ghost?.Dispose();sky?.Dispose();
-            world.SetActive(false);Object.Destroy(world);if(glow)Object.Destroy(glow);if(ellipse)Object.Destroy(ellipse);
+            // Unity can destroy the world before the game controller on application exit.
+            if(world){world.SetActive(false);Object.Destroy(world);}
+            if(glow)Object.Destroy(glow);if(ellipse)Object.Destroy(ellipse);
         }
     }
 }

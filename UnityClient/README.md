@@ -8,13 +8,16 @@ The desktop edition runs locally in Unity. No Unity account, web browser or inte
 
 ## Get on the grid
 
-Press **Enter** at the title, then **Space** in the garage to start in Sharon. Use the up and down arrows to move through the garage and left and right to change a selection. **Enter** or **B** on an Xbox controller chooses the highlighted entry. **Esc** or **A** goes back. Select **Start engines** on a controller.
+1. Choose **Race** or **Online**. In race setup, use up and down to select a row and left and right to change the mode, local player count or assigned controls. Confirm the mode to continue. **Enter**, **Space** or Xbox **B** selects. **Esc** or Xbox **A** goes back.
+2. Each player locks in a unique driver, then picks a kart. All 36 combinations work. Two drivers can take the same model. Speed, launch and handling follow the kart.
+3. Confirm the kart to ready up. Once everyone is ready, choose a cup with left or right and a track with up or down. All twelve course portraits are in the gallery. Confirm again to race.
+
+On a shared keyboard the WASD player chooses with **A/D**, confirms with **Space** and goes back with **Q**. The arrows player uses **Left/Right**, **Enter** and **Backspace**. Each gamepad uses its own stick or D-pad, **B** and **A**. Choose up to four local drivers with one input per player.
 
 * **Single race** fills the six-driver grid with CPU rivals.
 * **Grand Prix** runs four races in Barber County, Air Capitol or New York. Each round awards 10, 7, 5, 3, 2 and 1 points. The last race breaks a tie.
-* **Time trial** saves your quickest run on each course as a local ghost. Race solo without items or traffic.
-* **Players** sets the local group size. Two people can share one keyboard. For three or four, connect extra gamepads and choose one input per driver. Picking another player's driver or input swaps them.
-* **Host online** opens a six-seat room. Send the six-character code to friends. They can choose **Join online**, configure their own local drivers, then type or paste the code or enter it with the D-pad. Press **Space** as host to launch with two or more racers. Online races keep going while the pause menu is open. Leaving hands your seats to the CPU.
+* **Time trial** saves your quickest run on each course as a local ghost. Race solo without items, street events or rocket failures. The new pace has its own records and ghosts. Older files stay intact.
+* **Host online** opens a room. Press **C** to copy the six-character code. Friends choose **Join online**, set up their local group, then type, paste or enter the code with the D-pad. With two to six players ready, the host chooses the course and starts the race. Going back to change a kart reopens selection. Online races keep going while the pause menu is open. Leaving hands your seats to the CPU.
 
 The desktop and browser versions use the same room service. They have separate rooms because the desktop simulation runs in C# and the browser runs in JavaScript. Use the same desktop release as your friends. The server orders inputs and assigns seats. It does not simulate physics or reconcile divergent clients.
 
@@ -35,6 +38,13 @@ The desktop and browser versions use the same room service. They have separate r
 Turn while hopping and keep the button down to slide. Release to spend the sparks on a boost. Tap hop in the air for a trick. Try the rails, wall rides and two shortcuts on each track. The red warning points to a crying heckler on the eight Kansas courses. Change lanes after the windup to dodge the can.
 
 **Options** changes music, effects, gamepad mapping and local auto acceleration. Use **M** to toggle music during a race. See `credits.txt` for songs and third-party notices.
+
+## Out on the course
+
+* The main road is 18 metres wide, with room to race four abreast. Shortcuts are tighter. Go over the edge and the motor sputters as you lose grip and speed. Steer back or use **Recover**. Stray far enough and the game brings you back automatically.
+* In Wichita, change lanes when the thief calls out, hop over him or use a shield. A clean dodge earns a boost. If he takes your ride, keep accelerating and steering on foot. Your kart comes back after seven seconds.
+* In New York, watch for protesters and SantaCon stragglers. Drive through the guitarist’s floating notes for an **Encore** boost.
+* New Shepard can blow up on the last lap. Sprint to the flag with the same controls. Each eligible race has one 20% roll for the whole field, even if several players chose the rocket. After a failure is scheduled, the next four races with a human rocket choice are protected. Protection persists on the device and is shared in the room. Time trials and races without a human rocket choice do not spend protection.
 
 ## Open the project
 

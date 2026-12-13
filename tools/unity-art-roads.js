@@ -1,0 +1,100 @@
+// The native art export uses this adapter via its private import map. Keep
+// the source circuit's centreline, lap distances and pad positions verbatim.
+import * as T from "three";
+import { courseCurve as originalCourse } from "../routes.js?original";
+import {
+  alignAnchors as align,
+  fitRoadside as fit,
+  ribbon as strip,
+} from "../terrain.js?original";
+import { surface } from "../detail.js";
+import { palettes } from "../lighting-presets.js";
+export { makeTerrain } from "../terrain.js?original";
+
+// The inside edges of the rumble strips mark the simulation's soft limits.
+const roadScale = 9 / (7.21 - 0.32);
+const shortcutScale = 4.25 / (4.42 - 0.19);
+const shoulderEdge = 14.4;
+const bridgeScale = shoulderEdge / 8.24;
+const roadsideShift = shoulderEdge - 8.24;
+
+// Off-centre buildings, lamps and fences are rigid. Translate their anchors
+// instead of widening all the windows, trees, racing props and spectators.
+function nativeLane(x, cut) {
+  if (cut) return x * shortcutScale;
+  const s = Math.sign(x);
+  const lane = Math.abs(x);
+  if (lane < 7.5) return x; // jump, grind rail, racing line
+  if (lane === 8.36 || lane === 8.34) return s * 9.5; // ride wall and its sign
+  if (lane <= 8.24) return x * bridgeScale; // bridge supports and chords
+  return x + s * roadsideShift;
+}
+
+export function courseCurve(id) {
+  const route = originalCourse(id);
+  const source = route.frame;
+  route.frame = (d, lane = 0, cut = null) => ({
+    ...source(d, nativeLane(lane, cut), cut),
+    lane, cut, height: route.height,
+  });
+  return route;
+}
+
+export function ribbon(route, start, end, options = {}) {
+  let { left = -7.59, right = 7.59 } = options;
+  if (options.water) {
+    left = nativeLane(left, null);
+  } else {
+    const scale = options.cut ? shortcutScale : left === -8.7 ? bridgeScale : roadScale;
+    left *= scale;
+    right *= scale;
+  }
+  return strip(route, start, end, { ...options, left, right });
+}
+
+export function fitRoadside(anchor, frame) {
+  if (!frame.lane) anchor.userData.centre = frame;
+  return fit(anchor, frame);
+}
+
+export function alignAnchors(parent) {
+  for (const anchor of parent.children) {
+    const frame = anchor.userData.centre;
+    if (!frame) continue;
+    const { cut, height, pos, side, cross } = frame;
+    const markings = anchor.children.every(part => part.position.y <= 0.2);
+    // Portals, elevated structures and the start arch clear the shoulder too.
+    const scale = cut ? shortcutScale : markings ? roadScale : bridgeScale;
+    anchor.scale.x *= scale;
+    for (const part of anchor.children) {
+      if (part.isMesh && part.geometry.type === "PlaneGeometry")
+        part.scale.x /= scale; // keep sign lettering in proportion
+      if (part.position.y > 0.2 || !part.userData.shape) continue;
+      // Fit the painted kerbs to the actual elevation at each edge.
+      const x = -part.position.x * scale;
+      const y = height(pos.x + side.x * x, pos.z + side.z * x);
+      part.position.y += y - pos.y - cross * x;
+    }
+  }
+  align(parent);
+}
+
+export function shoulders(route, id) {
+  // A shallow apron fills the small height step down to the terrain mesh.
+  // This also gives a continuous surface either side of all four bridges.
+  const prairie = [0, 1, 4, 5].includes(id);
+  const material = new T.MeshLambertMaterial({
+    map: surface(prairie ? "grass" : "stone"),
+    color: prairie ? 0xb09a60 : palettes[id].night ? 0x6e6883 : 0x94887a,
+    side: T.DoubleSide,
+  });
+  for (const side of [-1, 1]) {
+    const geometry = strip(route, 0, route.length, {
+      left: side * 9.76,
+      right: side * shoulderEdge,
+      repeats: route.length / 6,
+      lift: -0.035,
+    });
+    route.world.add(new T.Mesh(geometry, material));
+  }
+}

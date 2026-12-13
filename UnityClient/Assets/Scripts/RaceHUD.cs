@@ -527,6 +527,13 @@ namespace SundayServiceKart
             Tag(lap-86*s,bottom-56*s,172*s,56*s,Ink);
             Label(condensed,Laps[k.Lap],lap,bottom-29*s,41*s,White);
 
+            if(k.Finished<0 && (k.Running||k.Offroad))
+            {
+                string status=k.Running?(k.ExplodedAt>=0?"ON FOOT":
+                    "RETURN IN "+Mathf.CeilToInt(Mathf.Max(0,k.StolenAt+SimRace.TheftDuration-sim.Time))+"s"):"OFF ROAD";
+                Tag(right-225*s,bottom-153*s,224*s,44*s,Ink);
+                Label(block,status,right-113*s,bottom-131*s,22*s,k.Running?Gold:RGB(0xff9854));
+            }
             bool boost = sim.Time >= 0 && k.Boost > sim.Time && !k.Braking;
             int mph = Mathf.RoundToInt(k.Speed / SimRace.MpsPerMph);
             Color speed = boost ? Spark[1] : k.Offroad ? RGB(0xff9954) : White;

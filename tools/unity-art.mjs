@@ -1,7 +1,7 @@
 // Re-run with 'node tools/unity-art.mjs' after changing the game's art.
 // Chromium supplies the same Canvas2D, Path2D and font rasterizer as the game.
 // All requests are fulfilled from this repository. No application server,
-// WebGL device, Unity installation or network access is needed.
+// physical GPU, Unity installation or network access is needed.
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -12,7 +12,9 @@ import { createHash } from "node:crypto";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const output = resolve(root, "UnityClient/Assets/StreamingAssets/KartArt");
+const portraits = resolve(root, "UnityClient/Assets/Resources/UI");
 const jobs = [
+  ["driver", 6],
   ["vehicle", 6],
   ["item", 16],
   ["course", 12],
@@ -28,13 +30,21 @@ const picks = jobs.filter(
   (j) => !args.length || args.includes(j.kind) || args.includes(j.name),
 );
 await mkdir(output, { recursive: true });
+await mkdir(portraits, { recursive: true });
 const chrome =
   process.env.CHROME_PATH ||
   ["/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync);
 const browser = await chromium.launch({
   executablePath: chrome,
   headless: true,
+  args: ["--enable-unsafe-swiftshader"],
 });
+const imports = {
+  three: "/node_modules/three/build/three.module.js",
+  "three/examples/": "/node_modules/three/examples/",
+  "/terrain.js": "/tools/unity-art-roads.js",
+  "/routes.js": "/tools/unity-art-roads.js",
+};
 let total = 0;
 const textures = new Set();
 try {
@@ -49,7 +59,8 @@ try {
     if (!path)
       return route.fulfill({
         contentType: "text/html",
-        body: '<!doctype html><link rel="icon" href="data:,"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/examples/":"/node_modules/three/examples/"}}</script>',
+        body: '<!doctype html><link rel="icon" href="data:,"><script type="importmap">' +
+          JSON.stringify({imports}) + '</script>',
       });
     if (
       !/^[a-zA-Z0-9_@./-]+\.(js|json|woff2)$/.test(path) ||
@@ -76,6 +87,10 @@ try {
       total += bytes.length;
     }
     return filename;
+  });
+  await page.exposeFunction("saveKartPortrait", async (id, data) => {
+    if (!Number.isInteger(id) || id < 0 || id > 5) throw Error("Unknown kart portrait");
+    await writeFile(resolve(portraits, "Kart" + id + ".png"), Buffer.from(data, "base64"));
   });
   let parts = [];
   await page.exposeFunction("sendArtBytes", (data) => {

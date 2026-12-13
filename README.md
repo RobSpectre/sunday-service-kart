@@ -8,7 +8,11 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 ## Desktop preview
 
-[Download the desktop preview](https://github.com/RobSpectre/sunday-service-kart/releases) or [build the Unity project](UnityClient/README.md). The desktop version brings the garage, all three cups, solo ghosts, up to four local racers and six-seat online rooms to desktop. The Kansas tracks have a new roadside hazard. Watch for the red hats and move out of the way before the beer cans land. Browser and desktop groups share the same server but race in separate rooms.
+[Download the desktop preview](https://github.com/RobSpectre/sunday-service-kart/releases) or [build the Unity project](UnityClient/README.md). Pick a driver and a kart separately. Once everyone is ready, choose from all twelve illustrated tracks. The desktop game supports solo ghosts, up to four local racers and six-seat online rooms. Try the wider roads, dodge a Wichita kart thief or chase an Encore boost in New York. If New Shepard blows up, you’ll have to run to the finish.
+
+Use the same desktop version as your friends. Browser and desktop groups share the server and race in separate rooms.
+
+[See all twelve course portraits in the desktop gallery](docs/desktop-courses.png)
 
 ![Traffas and Rob on the split-screen starting grid in Times Square](docs/desktop-split.png)
 

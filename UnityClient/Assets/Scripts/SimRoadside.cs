@@ -14,10 +14,15 @@ namespace SundayServiceKart
     // and cleaning carts. 14–16 are Zelda, hens and guinea fowl.
     public sealed class SimActor : SimHeckler
     {
+        public const int Thief = 17, March = 18, SantaCon = 19, Busker = 20;
         public int Type, Signal;
         public float Lane, Pose, Spill;
         public bool Active, Braking, Smoke;
         internal float Home, Offset, Speed, Period;
+        public int TargetSeat = -1, TakenVehicle = -1;
+        public float Warning, AimLane;
+        public GrabPhase Phase;
+        internal int Rewarded;
     }
 
     public sealed partial class SimRace
@@ -73,28 +78,34 @@ namespace SundayServiceKart
                     for (int i = 0; i < count; i++)
                     {
                         var h = new SimHeckler { Distance = ClearSpot((i + 0.24f) * Length / count), Side = i % 2 == 0 ? 1 : -1 };
-                        Position(h, h.Side * 8.85f, -h.Side * 1.78f);
+                        Position(h, h.Side * (Pavement + 1.85f), -h.Side * 1.78f);
                         people.Add(h);
                     }
                 }
                 int events = id == 7 ? 3 : Math.Max(3, (int)(Length / 850));
+                bool ny = id == 3 || id >= 9;
+                if (ny) events = Math.Max(events, 4);
                 for (int i = 0; i < events; i++)
                 {
                     float d = ClearSpot((i + 0.63f) * Length / events);
                     foreach (SimHeckler h in people)
                         if (Math.Abs(Gap(h.Distance - d)) < 112) d = ClearSpot(Wrap(d + 159));
+                    // Rotate the three street performances through existing
+                    // crossing slots, leaving space for the course's own event.
+                    int kind = ny && i > 0 && i <= 3 ? SimActor.March + (id + i - 1) % 3 : id;
                     var a = new SimActor {
-                        Type = id, Distance = d, Home = d, Side = i % 2 == 0 ? -1 : 1,
-                        Lane = -9, Smoke = id == 2 && i % 2 == 1
+                        Type = kind, Distance = d, Home = d, Side = i % 2 == 0 ? -1 : 1,
+                        Lane = -Pavement, Smoke = id == 2 && i % 2 == 1
                     };
                     if (id == 1)
                     {
                         a.Active = true;
-                        a.Lane = 9 * a.Side;
+                        a.Lane = (Pavement + 2) * a.Side;
                         Position(a, a.Lane, -a.Side * 1.78f);
                     }
                     actors.Add(a);
                 }
+                if (id == 2 || id == 6 || id == 7 || id == 8) PlaceThief(actors, people);
                 if (id == 2 || id == 3 || id >= 6)
                 {
                     int cars = Math.Max(3, (int)(Length / (id == 7 ? 700 : 530)));
@@ -108,7 +119,7 @@ namespace SundayServiceKart
             }
             Actors = actors.ToArray();
             Hecklers = people.ToArray();
-            foreach (SimActor a in Actors) if (a.Type >= 14) Animal(a, 0);
+            foreach (SimActor a in Actors) if (a.Type >= 14 && a.Type <= 16) Animal(a, 0);
         }
 
         SimKart Approaching(float d, float seconds)
@@ -118,7 +129,7 @@ namespace SundayServiceKart
             foreach (SimKart r in Karts)
             {
                 if (r.Finished >= 0 || r.Speed < 7 || r.Cut >= 0) continue;
-                float travel = Wrap(d - r.Distance) / r.Speed;
+                float travel = Wrap(d - r.Distance) / (r.Speed * PaceScale);
                 if (travel >= eta || travel < 0.36f) continue;
                 eta = travel;
                 nearest = r;
@@ -136,7 +147,7 @@ namespace SundayServiceKart
                 SimKart driver = Approaching(h.Distance, 1.22f);
                 if (driver == null) return;
                 h.Start = Time;
-                h.Aim = Clamp(driver.Lane, -5.4f, 5.4f);
+                h.Aim = Clamp(driver.Lane, 1.2f - Pavement, Pavement - 1.2f);
             }
             h.Windup = Clamp((Time - h.Start) / 0.44f, 0, 1);
             if (h.Windup < 1) return;
@@ -168,13 +179,15 @@ namespace SundayServiceKart
             int sign = (int)phase % 2 == 0 ? a.Side : -a.Side;
             float u = Clamp((seconds - 1.15f) / 1.48f, 0, 1);
             float sweep = Tau * (seconds - 1.55f) / a.Period;
-            a.Lane = sign * (2 * Smooth(u) - 1) * 3.23f;
+            float width = Pavement * .48f;
+            a.Lane = sign * (2 * Smooth(u) - 1) * width;
             a.Signal = seconds < 2.63f ? sign : 0;
             a.Braking = seconds > 0.72f && seconds < 1.86f;
-            a.Distance = Wrap(a.Home + Time * a.Speed - 0.39f * a.Speed * Sin(sweep) * a.Period / Tau);
+            float speed = a.Speed * PaceScale;
+            a.Distance = Wrap(a.Home + Time * speed - 0.39f * speed * Sin(sweep) * a.Period / Tau);
             a.Active = true;
             a.Pose = Time;
-            Position(a, a.Lane, Bearing(sign * 6.46f * 6 * u * (1 - u) / 1.48f, a.Speed * (1 - 0.39f * Cos(sweep))));
+            Position(a, a.Lane, Bearing(sign * 2 * width * 6 * u * (1 - u) / 1.48f, speed * (1 - 0.39f * Cos(sweep))));
         }
 
         void Animal(SimActor a, float t)
@@ -183,13 +196,13 @@ namespace SundayServiceKart
             if (a.Type == 14)
             {
                 a.Distance = Wrap(a.Home - 8.3f * t);
-                a.Lane = 8.94f + 0.15f * Sin(t * 2.12f);
+                a.Lane = Pavement + 1.64f + 0.15f * Sin(t * 2.12f);
                 Position(a, a.Lane, Pi);
                 return;
             }
             a.Distance = a.Home;
             float phase = a.Pose * Tau / (a.Type == 15 ? 7.13f : 6.64f);
-            a.Lane = 8.8f * Sin(phase);
+            a.Lane = (Pavement + 1.4f) * Sin(phase);
             a.Side = Cos(phase) > 0 ? 1 : -1;
             float fly = 0;
             foreach (SimKart r in Karts)
@@ -207,23 +220,31 @@ namespace SundayServiceKart
             foreach (SimHeckler h in Hecklers) Throw(h, 13);
             foreach (SimActor a in Actors)
             {
-                if (a.Type >= 14) { Animal(a, Time); continue; }
+                if (a.Type == SimActor.Thief) { Intercept(a); continue; }
+                if (a.Type >= 14 && a.Type <= 16) { Animal(a, Time); continue; }
                 if (a.Type == 1) { a.Pose = Time; Throw(a, 14); continue; }
-                bool traffic = a.Type >= 12;
+                bool traffic = a.Type == 12 || a.Type == 13;
                 if (traffic) Traffic(a);
                 else
                 {
-                    if (!a.Active && Time - a.Start > 5 && Approaching(a.Distance, 1.16f) != null)
+                    float span = a.Type == SimActor.March ? 3.62f : a.Type == SimActor.SantaCon ? 3.12f :
+                        a.Type == SimActor.Busker ? 4.16f : 2.38f;
+                    if (!a.Active && Time - a.Start > span + 3 && Approaching(a.Distance, span * .5f) != null)
                     {
                         a.Active = true;
                         a.Start = Time;
                         a.Side = -a.Side;
+                        a.Rewarded = 0;
                     }
                     if (!a.Active) continue;
                     a.Pose = Time - a.Start;
-                    a.Spill = a.Type == 3 && a.Pose > 1.19f ? Math.Max(0, 3.69f - a.Pose) : 0;
-                    if (a.Pose > 2.38f && a.Spill <= 0) { a.Active = false; continue; }
-                    a.Lane = a.Smoke ? a.Side * 1.8f : a.Side * (Math.Min(1, a.Pose / 2.38f) * 22 - 11);
+                    bool santa = a.Type == 3 || a.Type == SimActor.SantaCon;
+                    float middle = span * .5f;
+                    a.Spill = santa && a.Pose > middle ? Math.Max(0, middle + 2.5f - a.Pose) : 0;
+                    if (a.Pose > span && a.Spill <= 0) { a.Active = false; continue; }
+                    if (a.Type == SimActor.Busker) { Busk(a, span); continue; }
+                    a.Lane = a.Smoke ? a.Side * 1.8f : a.Side * (Math.Min(1, a.Pose / span) * 2 - 1) * (Pavement + 2.5f);
+                    if (a.Type == SimActor.SantaCon) a.Lane += 1.24f * Sin((a.Pose-middle)*6);
                     Position(a, a.Lane, a.Side * Pi / 2, a.Type == 7 ? 0.56f + 0.19f * Sin(a.Pose * 6) : 0);
                 }
                 foreach (SimKart r in Karts)
@@ -231,8 +252,10 @@ namespace SundayServiceKart
                     if (r.Cut >= 0 || Math.Abs(Gap(r.Distance - a.Distance)) > (traffic ? 3.4f : 2.2f)) continue;
                     if (a.Spill > 0 && Math.Abs(r.Lane) < 2.2f) Hit(r, "Santa spill!", 0.72f, 0.57f);
                     if (a.Smoke && (a.Pose < 0.65f || a.Pose > 1.8f)) continue;
-                    if (Math.Abs(r.Lane - a.Lane) > (a.Type == 5 ? 2.5f : 1.92f)) continue;
-                    Hit(r, traffic ? "Traffic!" : "Crossing!", 0.58f, 0.68f);
+                    if (Math.Abs(r.Lane - a.Lane) > (a.Type == 5 ? 2.5f : a.Type == SimActor.March ? 2.32f : 1.92f)) continue;
+                    if (a.Type == SimActor.March) Hit(r, "Picket line!", .36f, .8f);
+                    else if (a.Type == SimActor.SantaCon) Hit(r, "SantaCon!", .42f, .77f);
+                    else Hit(r, traffic ? "Traffic!" : "Crossing!", 0.58f, 0.68f);
                 }
             }
         }

@@ -2,6 +2,8 @@
 
 import argparse
 import gzip
+import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -31,24 +33,44 @@ def require(path):
         raise ValueError(f"Missing or empty release input: {path}")
 
 
+def check_streaming(streaming):
+    # A stale player built before the kart/driver split would otherwise look
+    # complete. Also require edge elevations on the main road and both forks.
+    for kind, count in (("course", 12), ("vehicle", 6), ("driver", 6), ("item", 16)):
+        for i in range(count):
+            require(streaming / "KartArt" / f"{kind}{i}.kart")
+    for i in range(12):
+        path = streaming / "Routes" / f"{i}.json"
+        require(path)
+        route = json.loads(path.read_bytes())
+        if (route.get("Id") != i or not route.get("CrossSlope") or len(route.get("Cuts", [])) != 2
+                or len(route.get("Path", [])) < 100):
+            raise ValueError(f"Missing or stale road data: {path}")
+        for segment in [route, *route["Cuts"]]:
+            points = segment.get("Path", [])
+            if len(points) < 2 or not all(
+                math.isfinite(point.get(key, math.nan))
+                for point in points for key in ("X", "Y", "Z", "LeftY", "RightY")
+            ):
+                raise ValueError(f"Invalid route or edge elevations: {path}")
+    require(streaming / "credits.txt")
+
+
 def check_source(project):
     for name in ("ProjectSettings/ProjectVersion.txt", "Packages/manifest.json",
                  "Assets/Scenes/Sunday.unity", "Assets/Editor/BuildClient.cs"):
         require(project / name)
     # The generated files are ignored by git. A fresh checkout alone is incomplete.
     assets = project / "Assets"
-    streaming = assets / "StreamingAssets"
+    check_streaming(assets / "StreamingAssets")
     resources = assets / "Resources"
     for i in range(12):
-        require(streaming / "Routes" / f"{i}.json")
         require(resources / "Ported/soundtrack" / f"{i}.mp3")
-    for kind, count in (("course", 12), ("vehicle", 6), ("item", 16)):
-        for i in range(count):
-            require(streaming / "KartArt" / f"{kind}{i}.kart")
+    for i in range(6):
+        require(resources / "UI" / f"Kart{i}.png")
     for name in ("Catalog.json", "announcer.mp3", "intro.mp3", "soundtrack/ny-finish.mp3"):
         require(resources / "Ported" / name)
     require(resources / "UI/Logo.png")
-    require(streaming / "credits.txt")
 
 
 def excluded(name):
@@ -102,13 +124,13 @@ def contents(project, target):
     player = base / executable
     if target == "mac":
         require(player / "Contents/Info.plist")
+        check_streaming(player / "Contents/Resources/Data/StreamingAssets")
         if not any(p.is_file() for p in (player / "Contents/MacOS").iterdir()):
             raise ValueError(f"Missing application executable in {player}")
         yield from tree(player, player, f"{top}/{executable}")
     else:
         require(player)
-        if not (base / "SundayServiceKart_Data").is_dir():
-            raise ValueError(f"Missing player data in {base}")
+        check_streaming(base / "SundayServiceKart_Data/StreamingAssets")
         for path in sorted(base.iterdir()):
             if not excluded(path.name) and path.name not in {"README.md", "credits.txt"}:
                 yield from tree(base, path, f"{top}/{path.name}")

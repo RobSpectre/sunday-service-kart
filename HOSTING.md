@@ -4,7 +4,7 @@ One public Node service can host the entire group. It serves the game at `/` and
 
 ## Unity desktop rooms
 
-The same Node process accepts desktop connections at `/race-v2`. One connection carries a group of one to four local drivers. The host can start with two to six seats filled. Desktop clients wait for the same starting grid, course and seed, then run two 60 Hz simulation steps per 30 Hz input frame. The server never needs Unity, a graphics card or a second port. Browser rooms at `/race` use a separate pool. Cross-play between the two simulations is unavailable.
+The same Node process accepts desktop 0.2 connections at `/race-v3`. One connection carries a group of one to four local drivers. The host can select a course and start once all two to six players have locked a driver and readied a kart. The server sends the same vehicle order and New Shepard draw to everyone. Desktop 0.1 rooms stay available separately at `/race-v2`. Desktop clients wait for the same starting grid, course and seed, then run two 60 Hz simulation steps per 30 Hz input frame. The server never needs Unity, a graphics card or a second port. Browser rooms at `/race` use a separate pool. Cross-play between the two simulations is unavailable.
 
 Launch the [desktop player](UnityClient/README.md) with `--server ws://127.0.0.1:8080` for a local server. For a custom deployment set `SSK_SERVER` to the server's HTTPS origin or pass the origin via `--server`. The client appends the route automatically. Keep the service on one instance since rooms live in process memory.
 

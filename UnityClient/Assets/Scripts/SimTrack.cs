@@ -8,13 +8,14 @@ namespace SundayServiceKart
     {
         public int Id;
         public float Length;
+        public bool CrossSlope;
         public SimPoint[] Path;
         public SimCut[] Cuts;
         public SimPad[] Pads;
         public SimWall[] Walls;
     }
 
-    [Serializable] public struct SimPoint { public float X, Y, Z; }
+    [Serializable] public struct SimPoint { public float X, Y, Z, LeftY, RightY; }
     [Serializable] public sealed class SimCut
     {
         public float Start, End, Lane;
@@ -25,7 +26,8 @@ namespace SundayServiceKart
 
     public struct SimPose
     {
-        public float X, Y, Z, Yaw, Pitch, DX, DZ, Grade;
+        public float X, Y, Z, Yaw, Pitch, Roll, DX, DZ, Grade;
+        internal float LeftRise, RightRise;
     }
 
     public sealed partial class SimRace
@@ -102,13 +104,30 @@ namespace SundayServiceKart
             dx *= inv;
             dz *= inv;
             float grade = s * p.Y + t * q.Y;
-            return new SimPose {
+            var result = new SimPose {
                 X = a.X + (b.X - a.X) * t + dz * lane,
                 Y = a.Y + (b.Y - a.Y) * t,
                 Z = a.Z + (b.Z - a.Z) * t - dx * lane,
                 DX = dx, DZ = dz, Grade = grade, Pitch = -(float)Math.Atan(grade),
                 Yaw = Bearing(dx, dz)
             };
+            if (Track.CrossSlope)
+            {
+                result.LeftRise = a.LeftY + (b.LeftY - a.LeftY) * t - result.Y;
+                result.RightRise = a.RightY + (b.RightY - a.RightY) * t - result.Y;
+                result.Roll = (float)Math.Atan((result.RightRise - result.LeftRise) /
+                    (2 * (cut < 0 ? Pavement : CutPavement)));
+                result.Y += CrossRise(result, lane, cut);
+            }
+            return result;
+        }
+
+        // Heights are sampled separately at both kerbs, so camber and crown
+        // can vary across the road. Continue gently into the grass.
+        static float CrossRise(SimPose road, float lane, int cut)
+        {
+            float f = Math.Min(1.55f, Math.Abs(lane) / (cut < 0 ? Pavement : CutPavement));
+            return f * (lane < 0 ? road.LeftRise : road.RightRise);
         }
 
         // Physics integrates freely in XZ. Only project onto neighbouring
@@ -160,7 +179,7 @@ namespace SundayServiceKart
                     if (gap > r.Distance - old) continue;
                     SimPose fork = Sample(c.Start);
                     float lane = (r.X - fork.X) * fork.DZ - (r.Z - fork.Z) * fork.DX;
-                    if (Math.Sign(c.Lane) * lane < 2.5f) continue;
+                    if (Math.Sign(c.Lane) * lane < 2.5f || Math.Abs(lane - c.Lane) > CutPavement) continue;
                     r.Cut = k;
                     r.Distance = Project(r);
                     break;

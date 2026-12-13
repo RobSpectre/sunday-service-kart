@@ -35,11 +35,21 @@ namespace SundayServiceKart
             Devices[0]=Devices[1]=Devices[2]=Devices[3]=0;
             Refresh(4);
         }
+        bool keyboardFirst;
+        public void PreferMenuDevice()
+        {
+            var k=Keyboard.current;
+            keyboardFirst=k!=null&&(k.enterKey.wasPressedThisFrame||k.spaceKey.wasPressedThisFrame);
+            Array.Clear(Devices,0,Devices.Length);
+            foreach(var pad in Gamepad.all)
+                if(pad.buttonEast.wasPressedThisFrame){Devices[0]=pad.deviceId;break;}
+        }
         public void Refresh(int count)
         {
             Sources.Clear();
-            foreach(var pad in Gamepad.all) Sources.Add(pad.deviceId);
+            if(!keyboardFirst)foreach(var pad in Gamepad.all) Sources.Add(pad.deviceId);
             if(Keyboard.current!=null){ Sources.Add(Wasd); Sources.Add(Arrows); }
+            if(keyboardFirst)foreach(var pad in Gamepad.all) Sources.Add(pad.deviceId);
             for (int i=count;i<4;i++) Devices[i]=0;
             for (int i=0;i<count;i++)
             {
@@ -92,9 +102,19 @@ namespace SundayServiceKart
             lastX=x;lastY=y;
         }
 
-        public int Read(int i,bool autoGas)
+        public int Read(int i,bool autoGas,bool solo)
         {
             int device=Devices[i];
+            if(solo && Keyboard.current is Keyboard keys)
+            {
+                if(keys.wKey.isPressed||keys.aKey.isPressed||keys.sKey.isPressed||keys.dKey.isPressed||
+                    keys.spaceKey.isPressed||keys.fKey.isPressed||keys.rKey.isPressed||keys.qKey.isPressed||keys.vKey.isPressed)
+                    device=Wasd;
+                else if(keys.upArrowKey.isPressed||keys.downArrowKey.isPressed||keys.leftArrowKey.isPressed||
+                    keys.rightArrowKey.isPressed||keys.rightShiftKey.isPressed||keys.enterKey.isPressed||
+                    keys.backspaceKey.isPressed||keys.periodKey.isPressed||keys.slashKey.isPressed)
+                    device=Arrows;
+            }
             bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false;
             float steer=0;
             Rear[i]=false;

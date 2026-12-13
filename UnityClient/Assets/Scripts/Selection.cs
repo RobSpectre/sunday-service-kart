@@ -1,0 +1,406 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace SundayServiceKart
+{
+    public sealed partial class ServiceKart
+    {
+        // 0 = picking a driver, 1 = driver locked, 2 = kart ready.
+        // Identity remains the driver ID even when the whole field picks one kart.
+        readonly int[] selectedKarts = new int[4], stages = new int[4];
+        readonly float[] nextMove = new float[4];
+        readonly int[] lastMove = new int[4];
+        readonly Texture2D[] kartIcons = new Texture2D[6];
+        readonly string[] nicknames={"Traffas","Keegan","Rob","Jess","Brock","Curly"};
+        static readonly string[] vehicleNames={"Combine","Outback","E63 AMG","Prius","New Shepard","Pacifica"};
+        static readonly string[] brands={"Massey Ferguson","Subaru","Mercedes-Benz","Toyota","Blue Origin","Chrysler"};
+        static readonly string[] chapters={"DRIVER","KART","COURSE"};
+        static readonly int[] sprint={18,21,15,23,26,20}, turn={10,14,11,16,12,13};
+        bool Selecting=>page==Page.Drivers||page==Page.Karts||page==Page.Ready||page==Page.Courses;
+        bool CanPickCourse=>room==null||lobby.host;
+        string RecordKey(int id)=>(mode==Mode.Trial?"trial-v2-":"race-v2-")+id;
+        void LoadSelectionArt()
+        {
+            for(int i=0;i<6;i++)kartIcons[i]=Resources.Load<Texture2D>("UI/Kart"+i);
+        }
+
+        void SelectionPage()
+        {
+            bool drivers=true,karts=true;
+            for(int i=0;i<count;i++){drivers &= stages[i]>0;karts &= stages[i]==2;}
+            bool field=room==null||(lobby.drivers.Length>1 && Array.TrueForAll(lobby.stages,s=>s==2));
+            var next=!drivers?Page.Drivers:!karts?Page.Karts:field?Page.Courses:Page.Ready;
+            if(page==next)return;
+            if(mode==Mode.Cup&&next==Page.Courses)course=roster.Cups[Cup].Tracks[0];
+            Go(next);
+        }
+
+        void Pick(int i,string action,int step,int dir=0)
+        {
+            sound.Tone(action=="confirm"?4:1);
+            if(room!=null){room.Pick(action,i,step,dir,RocketRest>0);return;}
+            if(action=="unlock")stages[i]=step;
+            else if(action=="confirm")stages[i]=step+1;
+            else if(step==1)selectedKarts[i]=Mod(selectedKarts[i]+dir,6);
+            else for(int n=1;n<6;n++)
+            {
+                int id=Mod(picks[i]+dir*n,6);
+                int other=Array.IndexOf(picks,id,0,count);
+                if(other>=0 && stages[other]>0)continue;
+                if(other>=0)selectedKarts[other]=picks[other]=picks[i];
+                selectedKarts[i]=picks[i]=id;
+                break;
+            }
+            SelectionPage();
+        }
+
+        void SelectionBack(int i)
+        {
+            if(page==Page.Courses||page==Page.Ready){Pick(i,"unlock",1);return;}
+            int step=page==Page.Karts?1:0;
+            if(stages[i]>step)Pick(i,"unlock",step);
+            else if(step==1)Pick(i,"unlock",0);
+            else Leave(Page.Garage);
+        }
+
+        void SeatInput(int seat,out int dir,out bool confirm,out bool cancel)
+        {
+            var k=Keyboard.current;
+            if(count==1){dir=input.X;confirm=input.Accept;cancel=input.Back;return;}
+            int device=input.Devices[seat];
+            confirm=cancel=false;dir=0;
+            if(device>0&&Controls.Pad(device) is Gamepad pad)
+            {
+                float x=pad.dpad.x.ReadValue();
+                if(Mathf.Abs(x)<.4f)x=pad.leftStick.x.ReadValue();
+                dir=x>.45f?1:x<-.45f?-1:0;
+                confirm=pad.buttonEast.wasPressedThisFrame;
+                cancel=pad.buttonSouth.wasPressedThisFrame;
+            }
+            else if(device<0&&k!=null)
+            {
+                bool arrows=device==Controls.Arrows;
+                dir=(arrows?k.leftArrowKey:k.aKey).isPressed?-1:(arrows?k.rightArrowKey:k.dKey).isPressed?1:0;
+                confirm=(arrows?k.enterKey:k.spaceKey).wasPressedThisFrame;
+                cancel=(arrows?k.backspaceKey:k.qKey).wasPressedThisFrame;
+            }
+            bool held=dir==lastMove[seat];
+            lastMove[seat]=dir;
+            if(held&&Time.unscaledTime<nextMove[seat])dir=0;
+            else if(dir!=0)nextMove[seat]=Time.unscaledTime+(held?.15f:.34f);
+        }
+
+        void SelectionInput()
+        {
+            int click=pendingChoice;pendingChoice=-1;
+            var k=Keyboard.current;
+            if(room!=null&&(click==90||k?.cKey.wasPressedThisFrame==true)){CopyCode();return;}
+            if(click==91){Leave(Page.Garage);return;}
+            if(k?.escapeKey.wasPressedThisFrame==true){SelectionBack(0);return;}
+            if(page==Page.Courses)
+            {
+                // Back belongs to the seat that pressed it, even after everyone readied.
+                if(count>1)for(int i=0;i<count;i++)
+                {
+                    SeatInput(i,out _,out _,out bool back);
+                    if(back){SelectionBack(i);return;}
+                }
+                if(input.Back){SelectionBack(0);return;}
+                if(!CanPickCourse)return;
+                int c=Cup, index=Array.IndexOf(roster.Cups[c].Tracks,course);
+                c=Mod(c+input.X,3);
+                index=Mod(index+input.Y,4);
+                if(click>=10&&click<22)
+                {
+                    c=roster.Courses[click-10].Cup;
+                    index=Array.IndexOf(roster.Cups[c].Tracks,click-10);
+                }
+                int next=roster.Cups[c].Tracks[mode==Mode.Cup?0:index];
+                if(next!=course)
+                {
+                    sound.Tone(1);course=next;room?.Course(course);
+                }
+                if(input.Accept||click==80)
+                {
+                    sound.Tone(5);
+                    if(room!=null)room.StartRace();
+                    else
+                    {
+                        if(mode==Mode.Cup){round=0;Array.Clear(points,0,points.Length);}
+                        Load();
+                    }
+                }
+                return;
+            }
+            if(click>=100 && click<106 && count==1 && page==Page.Drivers)
+            {
+                int target=click-100;
+                if(target==picks[0])Pick(0,"confirm",0);
+                else
+                {
+                    int delta=Mod(target-picks[0],6);
+                    if(room!=null)room.Pick("portrait",0,0,target,false);
+                    else Pick(0,"cycle",0,delta);
+                }
+                return;
+            }
+            var before=page;
+            int step=page==Page.Drivers?0:1;
+            for(int i=0;i<count && page==before;i++)
+            {
+                SeatInput(i,out int dir,out bool ok,out bool back);
+                if(click==i){dir=pendingDirection;ok=dir==0;back=ok&&stages[i]>step;}
+                if(click==30+i||click==40+i)dir=click==30+i?-1:1;
+                if(back){SelectionBack(i);return;}
+                if(stages[i]>step||input.Devices[i]==0)continue;
+                if(ok)Pick(i,"confirm",step);
+                else if(dir!=0)Pick(i,"cycle",step,dir);
+            }
+        }
+
+        void Garage()
+        {
+            Banner("Race setup",Modes[(int)mode]);
+            float x=left+48;
+            Box(new Rect(x-13,155,684,648),Panel,22);
+            Bar(0,new Rect(x,174,658,67),"Race type",Modes[(int)mode]);
+            Bar(1,new Rect(x,255,658,67),"Players",mode==Mode.Trial?"Solo only":count+" local");
+            for(int i=0;i<count;i++)
+                Bar(i+2,new Rect(x,354+i*81,658,66),"Player "+(i+1),Controls.Label(input.Devices[i]));
+            Bar(LaunchButton,new Rect(x,698,658,80),mode==Mode.Join?"Enter code":mode==Mode.Host?"Create room":"Pick drivers",null,true);
+            x+=712;
+            Box(new Rect(x,155,600,648),Panel,22);
+            bool online=mode==Mode.Join||mode==Mode.Host;
+            if(online)
+            {
+                for(int i=0;i<6;i++)
+                {
+                    float px=x+115+185*(i%3),py=307+186*(i/3);
+                    Picture(portraits[i],px,py+Mathf.Sin(Time.unscaledTime*3+i)*6,175);
+                }
+            }
+            else
+            {
+                for(int i=0;i<3;i++)
+                {
+                    CourseArt(new Rect(x+27,182+139*i,546,132),roster.Cups[i].Tracks[0]);
+                    Box(new Rect(x+27,265+i*139,546,49),Paint(0x061535,210));
+                    Text(roster.Cups[i].Name,new Rect(x+47,265+i*139,490,49),32,Foam,display,TextAnchor.MiddleLeft);
+                }
+            }
+            Text(online?"Six seats":mode==Mode.Cup?"Four races":mode==Mode.Trial?"Beat your ghost":"One race",
+                new Rect(x+20,626,560,68),52,Sun);
+            Text(online?"Bring up to four players on this screen":mode==Mode.Cup?"Race for points across a whole cup":
+                mode==Mode.Trial?"No items, traffic or rocket failures":"Fill the empty seats with CPU drivers",new Rect(x+20,703,560,48),28,Foam,body);
+            Footer("LEFT / RIGHT    Change       SPACE    Continue");
+        }
+
+        void SelectionScreen()
+        {
+            int step=page==Page.Drivers?0:page==Page.Courses?2:1;
+            Box(new Rect(0,0,width,115),Panel);
+            Box(new Rect(0,112,width,4),Sun);
+            for(int i=0;i<3;i++)
+            {
+                float x=left+38+i*226;
+                if(i==step)Box(new Rect(x,26,209,63),Sun,11);
+                Text("0"+(i+1)+"   "+chapters[i],new Rect(x+8,26,193,63),24,i==step?Ink:i<step?Teal:Frost,block);
+            }
+            if(room==null)
+            {
+                Text(Modes[(int)mode],new Rect(left+800,20,416,78),39,Foam,display,TextAnchor.MiddleRight);
+                Checkers(left+1243,44);
+            }
+            else
+            {
+                Rect codeBox=new Rect(left+753,16,384,83);
+                Text(Time.unscaledTime<copyUntil?"Code copied":"ROOM   "+lobby.code,codeBox,35,Sun,block);
+                Hit(90,codeBox);
+                Rect leave=new Rect(left+1185,29,167,58);
+                Box(leave,Tile,9);Text("Leave",leave,30,Foam);Hit(91,leave);
+            }
+            if(page==Page.Courses)Courses();
+            else if(page==Page.Ready)ReadyRoom();
+            else Cards(step);
+        }
+
+        void ReadyRoom()
+        {
+            float x=left+102;
+            int total=lobby.drivers.Length;
+            int ready=Array.FindAll(lobby.stages,s=>s==2).Length;
+            Text(total<2?"Waiting for racers":ready+" of "+total+" ready",new Rect(x,136,1196,102),70,Foam);
+            for(int i=0;i<6;i++)
+            {
+                float dx=x+i%3*406,dy=268+i/3*257;
+                Box(new Rect(dx,dy,384,236),Panel,16);
+                if(i>=total){Text("Open seat",new Rect(dx,dy,384,236),34,Frost);continue;}
+                int id=lobby.drivers[i],kart=lobby.vehicles[i],state=lobby.stages[i];
+                Picture(portraits[id],dx+81,dy+87,144);
+                Picture(kartIcons[kart],dx+254,dy+88,189);
+                Text(nicknames[id],new Rect(dx,dy+157,176,60),32,Foam);
+                Text(state==2?"READY":state==1?"PICKING KART":"DRIVER",new Rect(dx+177,dy+157,185,60),21,state==2?Teal:Sun,block);
+            }
+            Footer("C    Copy room code          BACK    Change kart");
+        }
+
+        string ButtonHint(int i)
+        {
+            int device=input.Devices[i];
+            if(device<=0)return device==Controls.Wasd?"A / D    SPACE":device==Controls.Arrows?"LEFT / RIGHT    ENTER":"CONNECT PAD";
+            return "STICK    B";
+        }
+
+        void Meter(string name,float value,float x,float y,float w,Color hue)
+        {
+            Text(name,new Rect(x,y,94,25),19,Frost,body,TextAnchor.MiddleLeft);
+            float per=(w-97)/10;
+            for(int i=0;i<10;i++)Box(new Rect(x+96+per*i,y+6,per-3,13),i<Mathf.RoundToInt(value*10)?hue:Tile,3);
+        }
+
+        void Cards(int step)
+        {
+            bool driver=step==0;
+            float start=left+38, cell=1340f/count;
+            for(int i=0;i<count;i++)
+            {
+                int id=picks[i],kart=selectedKarts[i];
+                bool locked=stages[i]>step;
+                var p=roster.Drivers[id];var v=roster.Drivers[kart];
+                float x=start+cell*i,w=cell-16,mid=x+w*.5f;
+                Color accent=locked?Teal:Sun;
+                float bob=Mathf.Sin(Time.unscaledTime*2.8f+i)*5;
+                float hero=count==1?x+322:mid;
+                float caption=count==1?x+933:mid;
+                float captionW=count==1?568:w-28;
+                Box(new Rect(x,147,w,670),locked?Teal:Paint(p.Color),20);
+                Box(new Rect(x+4,151,w-8,662),Panel,18);
+                Box(new Rect(x+15,161,83,47),Paint(p.Color),9);
+                Text("P"+(i+1),new Rect(x+15,161,83,47),27,Foam,block);
+                Text(Controls.Label(input.Devices[i]),new Rect(x+104,159,w-130,50),23,Frost,block,TextAnchor.MiddleRight);
+                float picSize=count==1?445:count==2?292:count==3?265:231;
+                float cy=count==1?429:352;
+                if(!driver)
+                {
+                    float bx=count==1?hero+183:x+w-63;
+                    float by=count==1?cy-170:242;
+                    float sz=count==1?110:66;
+                    Box(new Rect(bx-sz*.55f,by-sz*.55f,sz*1.1f,sz*1.1f),Paint(p.Color),sz*.55f);
+                    Picture(portraits[id],bx,by,sz);
+                }
+                Picture(driver?portraits[id]:kartIcons[kart],hero,cy+bob,picSize);
+                float desc=count==1?221:490;
+                Text(driver?p.Name:vehicleNames[kart],new Rect(caption-captionW/2,desc,captionW,count==1?103:67),
+                    count==1?83:51,accent);
+                if(driver)
+                {
+                    if(count==1)
+                    {
+                        for(int j=0;j<6;j++)
+                        {
+                            float px=caption+(j%3-1)*181,py=413+(j/3)*163;
+                            Box(new Rect(px-83,py-74,166,148),id==j?Sun:Tile,16);
+                            Picture(portraits[j],px,py,146);
+                            Hit(100+j,new Rect(px-83,py-74,166,148));
+                        }
+                    }
+                    else
+                    {
+                        float slot=Math.Min(80,(w-28)/6);
+                        for(int j=0;j<6;j++)
+                        {
+                            float px=mid+(j-2.5f)*slot;
+                            Box(new Rect(px-slot*.46f,585,slot*.92f,slot),id==j?accent:Tile,8);
+                            Picture(portraits[j],px,585+slot*.5f,slot*.95f);
+                        }
+                    }
+                }
+                else
+                {
+                    float sy=count==1?319:551;
+                    string subtitle=brands[kart]+"   /   "+v.Mph+" MPH";
+                    Text(subtitle,new Rect(caption-captionW/2,sy,captionW,37),count==1?31:24,Foam,body);
+                    float barWidth=Math.Min(captionW-8,count==1?460:365);
+                    float bx=caption-barWidth/2,by=sy+(count==1?82:37),gap=count==1?42:25;
+                    Meter("TOP SPEED",(v.Mph-145)/41f,bx,by,barWidth,Sun);
+                    Meter("LAUNCH",sprint[kart]/26f,bx,by+gap,barWidth,Teal);
+                    Meter("HANDLING",turn[kart]/16f,bx,by+gap*2,barWidth,Paint(0x57baff));
+                    Text(kart==4&&mode!=Mode.Trial?"Risk of explosion":v.Trait,
+                        new Rect(caption-captionW/2,count==1?550:660,captionW,count==1?64:36),count==1?39:24,kart==4?Sun:Teal);
+                    if(count==1)Text(p.Name+" at the wheel",new Rect(hero-242,643,484,41),28,Foam);
+                }
+                if(!locked)
+                {
+                    float gap=count==1?249:w*.5f-36;
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        Rect arrow=new Rect(hero+side*gap-32,cy-45,64,90);
+                        Text(side<0?"<":">",arrow,56,Sun);
+                        Hit(side<0?30+i:40+i,arrow);
+                    }
+                }
+                var ready=new Rect(x+15,712,w-30,72);
+                Box(ready,locked?Teal:Paint(0x1465d0),12);
+                Text(locked?(driver?"Locked in":"Ready!"):(driver?"Pick driver":"Ready up"),
+                    new Rect(x+33,715,w-66,61),38,locked?Ink:Foam);
+                Hit(i,ready);
+                Text(locked?"":ButtonHint(i),new Rect(x+10,779,w-20,34),20,Foam,body);
+            }
+            Footer(room!=null?"C    Copy room code":count>1?"Lock in using your own controls":
+                driver?"LEFT / RIGHT    Choose a driver":"LEFT / RIGHT    Choose a kart");
+        }
+
+        void Courses()
+        {
+            float x=left+39;
+            int cup=Cup;
+            bool grand=mode==Mode.Cup;
+            var track=roster.Courses[course];
+            Box(new Rect(x,149,727,649),Panel,17);
+            CourseArt(new Rect(x+12,161,703,351.5f),course);
+            Box(new Rect(x+12,442,703,71),Paint(0x051532,204));
+            Text(grand?roster.Cups[cup].Name+" Cup":track.Name,new Rect(x+25,442,677,71),53,Foam);
+            Text(grand?"4 RACES":roster.Cups[cup].Name+" Cup",new Rect(x+30,523,667,51),29,Sun,block);
+            if(grand)
+            {
+                for(int i=0;i<4;i++)
+                {
+                    int id=roster.Cups[cup].Tracks[i];
+                    Text((i+1)+"   "+roster.Courses[id].Name,
+                        new Rect(x+37+(i%2)*333,580+(i/2)*41,318,42),26,Foam,display,TextAnchor.MiddleLeft);
+                }
+            }
+            else
+            {
+                float best=PlayerPrefs.GetFloat(RecordKey(course),0);
+                Text(track.Title+"   /   "+track.Artist,new Rect(x+25,578,677,45),29,Frost,body);
+                if(mode==Mode.Trial||best>0&&count==1&&room==null)
+                    Text(best>0?"BEST   "+Clock(best):"FIRST RUN",new Rect(x+20,627,687,41),23,Teal,block);
+            }
+            var launch=new Rect(x+19,686,689,89);
+            Box(launch,CanPickCourse?Sun:Tile,14);
+            Text(CanPickCourse?(grand?"Start cup":"Start race"):"Host is picking the course",launch,43,CanPickCourse?Ink:Foam);
+            if(CanPickCourse)Hit(80,launch);
+            x+=752;
+            for(int c=0;c<3;c++)
+            {
+                float dx=x+193*c;
+                Box(new Rect(dx,149,186,649),Panel,14);
+                Text(roster.Cups[c].Name,new Rect(dx+8,158,170,50),25,c==cup?Sun:Foam);
+                for(int j=0;j<4;j++)
+                {
+                    int id=roster.Cups[c].Tracks[j];
+                    float y=217+j*143;
+                    bool selected=grand?c==cup:id==course;
+                    Rect r=new Rect(dx+4,y,178,132);
+                    Box(r,selected?Sun:Tile,9);
+                    CourseArt(new Rect(dx+9,y+5,168,84),id);
+                    Text(roster.Courses[id].Name,new Rect(dx+10,y+90,166,37),22,selected?Ink:Foam);
+                    if(CanPickCourse)Hit(10+id,r);
+                }
+            }
+            Footer(!CanPickCourse?"BACK    Change kart":grand?"LEFT / RIGHT    Pick a cup":"LEFT / RIGHT    Cup        UP / DOWN    Course");
+        }
+    }
+}

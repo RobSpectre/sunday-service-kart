@@ -5,11 +5,14 @@ namespace SundayServiceKart
 {
     public sealed class SimKart
     {
-        public int Id, Place, Lap = 1, Item = -1, Level, Chain, Coins, Slide, Cut = -1, Wall, Peppers;
+        public int Id, Vehicle, Place, Lap = 1, Item = -1, Level, Chain, Coins, Slide, Cut = -1, Wall, Peppers;
         public float X, Y, Z, Yaw, Pitch, Roll, Speed, Turn, Height, Distance, Lane, Air, Charge, WallPower, Draft;
         public float RoadYaw, Heading, TopSpeed, VerticalSpeed, Travel, Landed = -10;
         // Absolute race-clock times. Air, unlike these timers, is remaining flight time.
         public float Boost, Hit, Shield, Ready, Finished = -1, Magnet, Turbo, MessageUntil;
+        public float ExplodedAt = -100, StolenAt = -100;
+        public bool Running;
+        public float GroundSpeed { get { return Speed * SimRace.PaceScale; } }
         public int TurboLevel;
         internal float TurboDuration;
         public bool Rail, Hopping, Braking, Armed, Offroad;
@@ -21,7 +24,7 @@ namespace SundayServiceKart
         internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace, UseAt;
         internal float LaunchFloor, Slope, JumpTime, Kick, Lift, PreloadExpiry, LastTrick;
         internal float RampStart, RampLane, RailEnd, WallEnd, Bank, LastHit;
-        internal float ResetTimer;
+        internal float ResetTimer, BeyondShoulder, RoadRoll;
         internal bool OnRamp, GrabRail, FromWall, GasDown, CPU;
         internal readonly int[] Tricks = new int[3];
         internal readonly float[] TrickTimes = new float[3];
@@ -30,6 +33,12 @@ namespace SundayServiceKart
     public sealed partial class SimRace
     {
         public const float Dt = 1f / 60f, MpsPerMph = 0.44704f;
+        // Preserve the speedometer and vehicle ratings. One metre of travel
+        // on the dial covers less ground, giving more time to read bends.
+        public const float PaceScale = 0.74f;
+        public const float Pavement = 9, Shoulder = 13, CutPavement = 4.25f, CutShoulder = 6.5f;
+        public const float TheftDuration = 7;
+        const float WallLane = 8.45f, RunSpeed = 29;
         public readonly SimKart[] Karts;
         public readonly int[] Order;
         public readonly int Humans;
@@ -47,11 +56,15 @@ namespace SundayServiceKart
         static readonly int[] Brakes = { 36, 42, 40, 48, 36, 43 };
         static readonly int[] Grass = { 64, 35, 29, 38, 30, 43 };
         readonly uint seed;
+        readonly int rocketSeat;
+        readonly float rocketDistance;
 
-        public SimRace(SimTrack track, int[] humanDriverIds, uint seed, bool trial = false)
-            : this(track, humanDriverIds, unchecked((int)seed), trial) { }
+        public SimRace(SimTrack track, int[] humanDriverIds, uint seed, bool trial = false,
+            int[] vehicles = null, int rocketSeat = -1)
+            : this(track, humanDriverIds, unchecked((int)seed), trial, vehicles, rocketSeat) { }
 
-        public SimRace(SimTrack track, int[] humanDriverIds, int seed = 42, bool trial = false)
+        public SimRace(SimTrack track, int[] humanDriverIds, int seed = 42, bool trial = false,
+            int[] vehicles = null, int rocketSeat = -1)
         {
             if (track == null) throw new ArgumentNullException("track");
             if (humanDriverIds == null || humanDriverIds.Length > 6 || (trial && humanDriverIds.Length != 1))
@@ -60,6 +73,12 @@ namespace SundayServiceKart
             Trial = trial;
             this.seed = unchecked((uint)seed);
             Humans = humanDriverIds.Length;
+            if (vehicles != null && vehicles.Length < Humans)
+                throw new ArgumentException("Provide a vehicle for each driver on the human grid.");
+            this.rocketSeat = !trial && rocketSeat >= 0 && rocketSeat < Humans ? rocketSeat : -1;
+            // The late failure leaves a playable dash to the flag. It is tied
+            // to distance, not wall time, and never consumes a CPU/item draw.
+            rocketDistance = 3 * Length - Math.Min(Length * .45f, 520 + Next(this.seed) % 241);
             Time = -3;
             Deadline = float.PositiveInfinity;
             if (track.Cuts == null) track.Cuts = new SimCut[0];
@@ -83,16 +102,19 @@ namespace SundayServiceKart
                 if (id < 0 || id >= Mph.Length || (used & (1 << id)) != 0)
                     throw new ArgumentException("Invalid or duplicate driver ID.");
                 used |= 1 << id;
+                int vehicle = i < Humans && vehicles != null ? vehicles[i] : id;
+                if (vehicle < 0 || vehicle >= Mph.Length) throw new ArgumentException("Invalid vehicle ID.");
                 var r = new SimKart {
-                    Id = id, Seat = i, TopSpeed = Mph[id] * MpsPerMph,
+                    Id = id, Vehicle = vehicle, Seat = i, TopSpeed = Mph[vehicle] * MpsPerMph,
                     Distance = -15 + 6 * (i / 2), Lane = trial ? 0 : i % 2 == 0 ? -2.6f : 2.6f,
                     Item = trial ? 3 : -1, Peppers = trial ? 3 : 0
                 };
                 rng = Next(rng);
                 r.Pace = r.TopSpeed * (0.78f + 0.065f * (rng / 4294967296f));
-                SimPose road = Sample(r.Distance);
-                Place(r, road);
+                SimPose road = Sample(r.Distance,r.Lane);
+                r.X = road.X; r.Z = road.Z;
                 r.Motion = r.Heading = r.RoadYaw = r.Yaw = road.Yaw;
+                r.Roll = r.RoadRoll = road.Roll;
                 r.Pitch = road.Pitch;
                 r.Y = road.Y;
                 Karts[i] = r;
@@ -168,6 +190,7 @@ namespace SundayServiceKart
                 int bits = Read(controls, r.Seat);
                 r.CPU = bits < 0 || r.Finished >= 0;
                 if (r.MessageUntil <= Time) r.Message = "";
+                VehicleEvents(r);
                 float old = r.Distance;
                 Drive(r, bits);
                 if (r.Distance > old && r.Finished < 0)

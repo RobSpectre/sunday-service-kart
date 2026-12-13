@@ -14,16 +14,42 @@ namespace SundayServiceKart
     public static class KartArt
     {
         public static GameObject Course(int id) => Load("course" + id);
-        public static GameObject Vehicle(int id) => Load("vehicle" + id);
+        public static GameObject Vehicle(int id) => Vehicle(id, id);
+
+        // Each chassis stores its own seat socket. An unoccupied kart has
+        // driver = -1, so roadside actors can take the wheel without a double.
+        public static GameObject Vehicle(int driver, int vehicle)
+        {
+            var kart = Load("vehicle" + vehicle);
+            if (driver < 0) return kart;
+            var rig = kart.GetComponent<KartArtInstance>();
+            var seat = kart.transform.Find("seat");
+            if (!seat)
+                throw new InvalidDataException("Missing seat. Re-export vehicles with tools/unity-art.mjs.");
+            rig.Attach(Load("driver" + driver), seat, false, vehicle == 0);
+            return kart;
+        }
+
+        public static GameObject Runner(int driver)
+        {
+            var actor = Load("driver" + driver);
+            var root = new GameObject("Runner");
+            var rig = root.AddComponent<KartArtInstance>();
+            rig.Attach(actor, root.transform, true, false);
+            rig.Pose(0, 0, 0, 0);
+            return root;
+        }
+
         // 0..12 regular pickups, 13 enamel crate, 14 mud on road, 15 coin.
         public static GameObject Item(int id) => Load("item" + id);
         public static GameObject Crate() => Item(13);
 
-        // Positive steering turns right. Pass the accumulated wheel angle in degrees.
-        public static void Pose(GameObject kart, float steering, float wheelAngle, float cheer)
+        // Positive steering turns right. For a runner, pass the accumulated
+        // stride phase in degrees as wheelAngle and normalized speed as pace.
+        public static void Pose(GameObject kart, float steering, float wheelAngle, float cheer, float pace = 1f)
         {
             if (kart && kart.TryGetComponent<KartArtInstance>(out var rig))
-                rig.Pose(Mathf.Clamp(steering, -1f, 1f), wheelAngle, Mathf.Clamp01(cheer));
+                rig.Pose(Mathf.Clamp(steering, -1f, 1f), wheelAngle, Mathf.Clamp01(cheer), Mathf.Clamp01(pace));
         }
 
         static readonly Dictionary<string, Model> Models = new Dictionary<string, Model>();

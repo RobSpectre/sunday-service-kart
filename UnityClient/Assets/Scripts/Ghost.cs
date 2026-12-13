@@ -9,21 +9,21 @@ namespace SundayServiceKart
     sealed class Ghost
     {
         [Serializable] public struct Pose { public float Time;public Vector3 Position;public Quaternion Rotation; }
-        [Serializable] sealed class Recording { public int Driver;public Pose[] Frames; }
+        [Serializable] sealed class Recording { public int Driver,Vehicle;public Pose[] Frames; }
         readonly string path;
-        readonly int driver;
+        readonly int driver,vehicle;
         readonly Recording best;
         readonly List<Pose> frames=new List<Pose>();
         Transform model;
-        public Ghost(int course,int driverId)
+        public Ghost(int course,int driverId,int vehicleId)
         {
-            driver=driverId;path=Path.Combine(Application.persistentDataPath,"ghost-v1-"+course+".json");
+            driver=driverId;vehicle=vehicleId;path=Path.Combine(Application.persistentDataPath,"ghost-v2-"+course+".json");
             try
             {
                 if(File.Exists(path))
                 {
                     var record=JsonUtility.FromJson<Recording>(File.ReadAllText(path));
-                    if(record?.Frames!=null&&record.Frames.Length>=2&&record.Driver>=0&&record.Driver<6)best=record;
+                    if(record?.Frames!=null&&record.Frames.Length>=2&&record.Driver>=0&&record.Driver<6&&record.Vehicle>=0&&record.Vehicle<6)best=record;
                 }
             }
             catch(Exception e){Debug.LogWarning("Ghost unavailable: "+e.Message);}
@@ -31,7 +31,7 @@ namespace SundayServiceKart
         public void Attach(Transform parent)
         {
             if(best==null)return;
-            model=KartArt.Vehicle(best.Driver).transform;model.SetParent(parent,false);
+            model=KartArt.Vehicle(best.Driver,best.Vehicle).transform;model.SetParent(parent,false);
             var material=Resources.Load<Material>("Ghost");
             if(!material)
             {
@@ -62,7 +62,7 @@ namespace SundayServiceKart
         }
         public void Save()
         {
-            try { File.WriteAllText(path,JsonUtility.ToJson(new Recording{Driver=driver,Frames=frames.ToArray()})); }
+            try { File.WriteAllText(path,JsonUtility.ToJson(new Recording{Driver=driver,Vehicle=vehicle,Frames=frames.ToArray()})); }
             catch(Exception e){ Debug.LogWarning("Ghost save failed: "+e.Message); }
         }
         public void Dispose(){ if(owned)UnityEngine.Object.Destroy(owned); }

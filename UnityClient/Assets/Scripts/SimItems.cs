@@ -174,17 +174,17 @@ namespace SundayServiceKart
                 if (Math.Abs(distance) < Math.Abs(inside))
                 {
                     item.Distance += distance * Ratio(item.Cut);
-                    if (item.Type == 12) Bounce(item, Math.Abs(distance) * 0.3f, 3.3f);
+                    if (item.Type == 12) Bounce(item, Math.Abs(distance) * 0.3f, CutPavement - .25f);
                     return;
                 }
-                if (item.Type == 12) Bounce(item, Math.Abs(inside) * 0.3f, 3.3f);
+                if (item.Type == 12) Bounce(item, Math.Abs(inside) * 0.3f, CutPavement - .25f);
                 item.Distance += toJoin;
                 item.Lane += c.Lane;
                 item.Cut = -1;
                 distance -= inside;
             }
             item.Distance += distance;
-            if (item.Type == 12) Bounce(item, Math.Abs(distance) * 0.3f, 6.4f);
+            if (item.Type == 12) Bounce(item, Math.Abs(distance) * 0.3f, Pavement - .25f);
         }
 
         static void Bounce(SimItem item, float travel, float edge)
@@ -201,8 +201,8 @@ namespace SundayServiceKart
             int direction = type == 11 || type == 12 ? -1 : 1;
             float speed = type == 0 ? 101 : type == 4 ? 114 : type == 7 ? 117 : type == 8 ? 108 :
                 type == 11 ? 47 : type == 12 ? 36 : 94;
-            if (type != 1) MoveItem(item, direction * speed * Dt);
-            float edge = item.Cut >= 0 ? 3.3f : 6.4f;
+            if (type != 1) MoveItem(item, direction * speed * PaceScale * Dt);
+            float edge = (item.Cut >= 0 ? CutPavement : Pavement) - .25f;
             if (type == 8) item.Lane = edge * 0.83f * Sin(item.Age * 4.6f);
             if (type == 7) item.Lane += item.Side * Dt * 7.4f;
             if (type == 2 || type == 4 || type == 11)

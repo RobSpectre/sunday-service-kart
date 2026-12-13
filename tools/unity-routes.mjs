@@ -19,8 +19,12 @@ for(const [id,name] of venues.entries()){
   function path(start,end,cut=null) {
     const steps=Math.ceil((end-start)/(3*(cut?.ratio??1)));
     return Array.from({length:steps+1},(_,j)=>{
-      const {pos}=r.frame(start+(end-start)*j/steps,0,cut);
-      return {X:round(pos.x),Y:round(pos.y),Z:round(-pos.z)};
+      const {pos,side}=r.frame(start+(end-start)*j/steps,0,cut);
+      // Sample both edges of the native road. Banking is not symmetric at
+      // the crown of a hill, so one cross-slope alone would bury the wheels.
+      const width=cut?4.25:9;
+      const edge=x=>round(r.height(pos.x+side.x*x,pos.z+side.z*x));
+      return {X:round(pos.x),Y:round(pos.y),Z:round(-pos.z),LeftY:edge(-width),RightY:edge(width)};
     });
   }
   const Path=path(0,r.length);
@@ -44,7 +48,7 @@ for(const [id,name] of venues.entries()){
   }
   assert.equal(Cuts.length,2);
   assert(Pads.some(p=>p.Type===0)&&Pads.some(p=>p.Type===2));
-  const result={Id:id,Length:round(r.length),Path,Cuts,Walls,Pads};
+  const result={Id:id,Length:round(r.length),CrossSlope:true,Path,Cuts,Walls,Pads};
   writeFileSync(routeDir+id+'.json',JSON.stringify(result));
   console.log(name,Math.round(r.length)+' m',Cuts.length+' shortcuts',Pads.length+' pads');
 }

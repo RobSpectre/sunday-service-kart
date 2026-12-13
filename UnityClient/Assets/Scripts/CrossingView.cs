@@ -7,7 +7,7 @@ namespace SundayServiceKart
 {
     // All crossing motion is driven by the race clock. No colliders, animators,
     // frame-rate dependent state or random calls enter the simulation.
-    public sealed class CrossingView : IDisposable
+    public sealed partial class CrossingView : IDisposable
     {
         const int Ink = 0x171934, Milk = 0xfff7dc, Gold = 0xffbd19, Red = 0xe42a3f;
         const int Blue = 0x2566af, Glass = 0x28567e, Chrome = 0xcbe1ef, Teal = 0x12bcb1;
@@ -73,15 +73,15 @@ namespace SundayServiceKart
                 mainTexture = colors,
                 enableInstancing = true
             };
-            paint.SetFloat("_Solid",1);
+            paint.SetFloat("_Solid", 1);
             paint.SetFloat("_Gloss", .23f);
             for (int i = 0; i < views.Length; i++)
             {
                 var actor = sim.Actors[i];
-                if (actor.Type < 0 || actor.Type > 16) continue;
+                if (actor.Type < 0 || actor.Type > SimActor.Busker) continue;
                 var node = Group(root, "Crossing " + i);
                 views[i] = new View { root = node, animate = Make(node, actor, i) };
-                if (actor.Type == 3) views[i].spill = Spill(root);
+                if (actor.Type == 3 || actor.Type == SimActor.SantaCon) views[i].spill = Spill(root);
                 node.gameObject.SetActive(false);
             }
             colors.Apply(false, true);
@@ -196,7 +196,14 @@ namespace SundayServiceKart
         {
             switch (actor.Type)
             {
-                case 0: case 1: case 3: return Person(node, actor.Type, i);
+                case 0:
+                case 1:
+                case 3:
+                case SimActor.March:
+                case SimActor.SantaCon:
+                    return Person(node, actor.Type, i);
+                case SimActor.Thief: return KartThief(node);
+                case SimActor.Busker: return Guitarist(node);
                 case 2: return Downtown(node, actor);
                 case 4: return Bale(node);
                 case 5: case 14: return Runner(node, actor.Type == 14);
@@ -374,14 +381,28 @@ namespace SundayServiceKart
                 }
                 Box(Ink, 0, 1.87f, -.483f, .143f, .033f, .041f);
             }
-            else if (type == 3)
+            else if (type == 3 || type == SimActor.SantaCon)
             {
-                Oval(Milk, 0, 1.55f, -.19f, 1.05f, .72f, .68f);
-                Tube(Milk, 0, 2.15f, 0, 1.12f, .19f);
-                Tube(Red, 0, 2.52f, 0, 1.09f, .66f, 0, 0, .92f);
-                Oval(Milk, 0, 2.85f, 0, .32f, .32f, .32f);
-                Tube(Ink, 0, .91f, 0, .923f, .16f);
-                Box(Gold, 0, .91f, -.47f, .23f, .19f, .052f);
+                bool wonky = type == SimActor.SantaCon;
+                Oval(Milk, wonky ? -.1f : 0, 1.55f, -.19f, 1.05f, .72f, .68f, wonky ? -24 : 0);
+                Tube(Milk, 0, 2.15f, 0, 1.12f, .19f, wonky ? -11 : 0);
+                if (wonky)
+                {
+                    Oval(Red, .12f, 2.4f, 0, 1.04f, .58f, .91f, -9);
+                    Tube(Red, .51f, 2.35f, 0, .56f, .61f, -129, 0, .7f);
+                    Oval(Milk, .724f, 2.11f, 0, .309f, .312f, .31f);
+                    foreach (int s in Sides)
+                        Oval(0xf67258, s * .331f, 1.789f, -.407f, .169f, .079f, .048f, s * 18);
+                    for (int i = 0; i < 6; i++) Oval(i % 2 == 0 ? Gold : 0x4cdd82,
+                        (i - 2.5f) * .107f, 1.059f + Mathf.Abs(i - 2.5f) * .066f, -.365f, .105f, .124f, .102f);
+                }
+                else
+                {
+                    Tube(Red, 0, 2.52f, 0, 1.09f, .66f, 0, 0, .92f);
+                    Oval(Milk, 0, 2.85f, 0, .32f, .32f, .32f);
+                }
+                Tube(Ink, 0, .91f, 0, .923f, .16f, wonky ? -12 : 0);
+                Box(Gold, wonky ? .132f : 0, .91f, -.47f, .23f, .19f, .052f, wonky ? -12 : 0);
             }
             else
             {
@@ -396,24 +417,27 @@ namespace SundayServiceKart
                 Oval(Ink, s * .185f, 1.87f, z, .124f, .171f, .077f);
                 Oval(Milk, s * .185f - .016f, 1.915f, z - .031f, .039f, .045f, .026f);
                 Oval(Ink, s * .19f, 2.025f, z + .03f, .24f, .063f, .074f, s * 19);
-                if (type == 3) Oval(Milk, s * .15f, 1.67f, -.53f, .36f, .14f, .1f, -s * 15);
+                if (type == 3 || type == SimActor.SantaCon) Oval(Milk, s * .15f, 1.67f, -.53f, .36f, .14f, .1f, -s * 15);
             }
-            Oval(0x702438, 0, 1.61f, type == 3 ? -.528f : -.433f, .23f, .19f, .082f);
+            Oval(0x702438, 0, 1.61f, type == 3 || type == SimActor.SantaCon ? -.528f : -.433f, .23f, .19f, .082f);
             Oval(skin, 0, 1.75f, -.489f, .2f, .145f, .19f);
         }
 
         Action<SimActor> Person(Transform node, int type, int index)
         {
-            var acts = new Action<SimActor>[type == 0 ? 3 : type == 1 ? 1 : 2];
+            bool march = type == SimActor.March, tipsy = type == SimActor.SantaCon;
+            var acts = new Action<SimActor>[type == 0 || march ? 3 : type == 1 ? 1 : 2];
             for (int i = 0; i < acts.Length; i++)
             {
                 int j = i;
-                int coat = type == 1 ? Plum : type == 3 ? Red : j == 0 ? 0xec851d : j == 1 ? Teal : Blue;
+                int coat = type == 1 ? Plum : type == 3 || tipsy ? Red :
+                    march ? (j == 0 ? 0xad4397 : j == 1 ? 0xff7437 : 0x1b9dbe) :
+                    j == 0 ? 0xec851d : j == 1 ? Teal : Blue;
                 int skin = j == 1 ? 0xc87b4c : Peach;
-                string name = type == 1 ? "Carrie Nation" : (type == 3 ? "Santa " : "Picket ") + j;
+                string name = type == 1 ? "Carrie Nation" : (tipsy ? "Reveler " : march ? "Marcher " : type == 3 ? "Santa " : "Picket ") + j;
                 float offset = i - (acts.Length - 1) * .5f;
                 var pivot = Group(node, name, offset * .68f, 0, offset * 1.43f);
-                pivot.localScale = Vector3.one * (type == 1 ? 1.56f : type == 3 ? 1.17f : 1);
+                pivot.localScale = Vector3.one * (type == 1 ? 1.56f : type == 3 || tipsy ? 1.17f : 1);
                 var body = Part(pivot, name, () => Portrait(type, coat, skin));
                 var arms = new Transform[2];
                 var legs = new Transform[2];
@@ -430,11 +454,20 @@ namespace SundayServiceKart
                         Oval(0x372236, 0, -.572f, -.074f, .37f, .31f, .52f);
                     }, Sides[k] * .19f, .73f, 0);
                 }
-                if (type == 0 || type == 1)
+                if (tipsy)
+                    Part(arms[0], "Festival cup", () =>
+                    {
+                        Tube(0xfb4232, 0, 0, 0, .231f, .398f, 0, 0, -.39f);
+                        Tube(Milk, 0, .19f, 0, .335f, .063f);
+                    }, -.12f, -.568f, -.134f);
+                Transform board = null;
+                if (type == 0 || type == 1 || march)
                 {
-                    string sign = type == 1 ? "WATER" : j == 0 ? "NO DATA" : j == 1 ? "SAVE" : "FARMS";
-                    string bottom = type == 1 ? "ONLY!" : j == 0 ? "CENTERS" : j == 1 ? "WATER" : "FIRST";
-                    var board = Part(body, sign, () =>
+                    string sign = march ? (j == 0 ? "NO" : j == 1 ? "SAVE" : "BIKE") :
+                        type == 1 ? "WATER" : j == 0 ? "NO DATA" : j == 1 ? "SAVE" : "FARMS";
+                    string bottom = march ? (j == 0 ? "TOLLS" : j == 1 ? "PARKS" : "LANES") :
+                        type == 1 ? "ONLY!" : j == 0 ? "CENTERS" : j == 1 ? "WATER" : "FIRST";
+                    board = Part(body, sign + bottom, () =>
                     {
                         Box(Cocoa, .39f, -.74f, .06f, .074f, 1.57f, .067f);
                         Box(Milk, 0, 0, 0, 1.89f, 1.107f, .09f);
@@ -448,7 +481,7 @@ namespace SundayServiceKart
                 {
                     float stride = Mathf.Sin(a.Pose * (type == 0 ? 12 : 8) + j * 2);
                     float throwPose = Mathf.Clamp01(1 - (a.Pose - a.ThrowTime) * 3);
-                    float lean = type == 3 ? Mathf.Clamp01(1 - Mathf.Abs(a.Pose - 1.19f) * 3) : 0;
+                    float lean = type == 3 || tipsy ? Mathf.Clamp01(1 - Mathf.Abs(a.Pose - (tipsy ? 1.56f : 1.19f)) * 3) : 0;
                     pivot.localRotation = Quaternion.Euler(0, a.Side * (type == 1 ? 130 : -101), 0);
                     body.localPosition = new Vector3(0, .103f * Mathf.Abs(stride), 0);
                     body.localRotation = Quaternion.Euler(-lean * 23 - throwPose * 9, a.Windup * 15, stride * 5);
@@ -457,7 +490,21 @@ namespace SundayServiceKart
                         legs[k].localRotation = Quaternion.Euler(0, 0, Sides[k] * stride * (type == 1 ? 4 : 35));
                         arms[k].localRotation = Quaternion.Euler(0, 0, Sides[k] * (22 - stride * 36));
                     }
-                    if (type != 3) arms[1].localRotation = Quaternion.Euler(0, 0, 159);
+                    if (march)
+                    {
+                        float chant = Mathf.Sin(a.Pose * 12 + j * .4f);
+                        body.localPosition = new Vector3(0, .15f + chant * .147f, 0);
+                        board.localRotation = Quaternion.Euler(0, 9 * stride, j * 5 - 5 + chant * 6);
+                        arms[0].localRotation = Quaternion.Euler(0, 0, -114 + chant * 32);
+                    }
+                    if (tipsy)
+                    {
+                        float stagger = Mathf.Sin(a.Pose * 6.1f + j * 2);
+                        body.localRotation = Quaternion.Euler(-lean * 37, stagger * 12, stagger * 21);
+                        arms[0].localRotation = Quaternion.Euler(55, 0, -47 + stride * 21);
+                        arms[1].localRotation = Quaternion.Euler(32, 0, 123 + stagger * 35);
+                    }
+                    else if (type != 3) arms[1].localRotation = Quaternion.Euler(0, 0, 159);
                     if (type == 1) arms[0].localRotation = Quaternion.Euler(-123 * a.Windup + 96 * throwPose, 0, -43);
                 };
             }
@@ -779,7 +826,7 @@ namespace SundayServiceKart
                     if (show && a.Spill > 0)
                     {
                         var p = sim.Sample(a.Distance);
-                        view.spill.SetPositionAndRotation(new Vector3(p.X, p.Y + .064f, p.Z), Quaternion.Euler(p.Pitch * Rad, p.Yaw * Rad, 0));
+                        view.spill.SetPositionAndRotation(new Vector3(p.X, p.Y + .064f, p.Z), Quaternion.Euler(p.Pitch * Rad, p.Yaw * Rad, p.Roll * Rad));
                         view.spill.localScale = Vector3.one * Mathf.Clamp01(Mathf.Min(a.Spill, 2.5f - a.Spill) * 8);
                     }
                 }
@@ -787,7 +834,7 @@ namespace SundayServiceKart
                 // Bank a crossing vehicle with the road underneath it, even
                 // when its heading is perpendicular to the uphill direction.
                 var road = sim.Sample(a.Distance);
-                var tilt = Quaternion.Euler(road.Pitch * Rad, road.Yaw * Rad, 0);
+                var tilt = Quaternion.Euler(road.Pitch * Rad, road.Yaw * Rad, road.Roll * Rad);
                 var facing = Quaternion.Euler(0, (a.Yaw - road.Yaw) * Rad, 0);
                 view.root.SetPositionAndRotation(new Vector3(a.X, a.Y, a.Z), tilt * facing);
                 if (a.Type == 14)

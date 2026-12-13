@@ -9,9 +9,55 @@ namespace SundayServiceKart
         static readonly float[] TurboGain = { 0, 9, 13, 16.5f, 20 };
         static readonly float[] TrickTime = { 0.21f, 0.39f, 0.65f, 0.96f };
 
+        bool InVehicle(SimKart r)
+        {
+            return !Trial && !Complete && Time >= 0 && !r.Running && r.Finished < 0 &&
+                r.Air <= 0 && !r.OnRamp && r.Wall == 0 && !r.Rail && r.Hit <= Time && r.Shield <= Time;
+        }
+
+        internal bool CanSteal(SimKart r)
+        {
+            return InVehicle(r) && r.Cut < 0 && Time >= r.StolenAt + 20;
+        }
+
+        public void LoseVehicle(SimKart r, bool explode)
+        {
+            if (explode)
+            {
+                if (r.Seat != rocketSeat || r.Vehicle != 4 || r.Distance < rocketDistance || !InVehicle(r)) return;
+                r.ExplodedAt = Time;
+            }
+            else
+            {
+                if (!CanSteal(r)) return;
+                r.StolenAt = Time;
+            }
+            // Identity, chosen vehicle, lap progress and held items stay put.
+            // Break any speed effects so they cannot give the runner car pace.
+            r.Running = true;
+            r.TopSpeed = RunSpeed;
+            r.Speed = Math.Min(r.Speed * .56f, RunSpeed * .72f);
+            r.Boost = r.Turbo = r.Draft = r.Charge = r.DriftYaw = r.Shove = 0;
+            r.Level = r.Slide = 0;
+            Say(r, explode ? "Rocket blew! Run!" : "Carjacked! Run!", 1.65f);
+        }
+
+        void VehicleEvents(SimKart r)
+        {
+            if (r.Running)
+            {
+                if (r.ExplodedAt >= 0 || Time < r.StolenAt + TheftDuration) return;
+                r.Running = false;
+                r.TopSpeed = Mph[r.Vehicle] * MpsPerMph;
+                Say(r, "Wheels back!");
+            }
+            else if (r.Seat == rocketSeat && r.Distance >= rocketDistance)
+                LoseVehicle(r, true);
+        }
+
         void Boost(SimKart r, float target, float seconds, float impulse = 0)
         {
-            float cap = target + Math.Max(0, r.TopSpeed - 39);
+            float cap = r.TopSpeed + (target - 39) * (r.Running ? .55f : 1);
             r.Speed = Math.Max(r.Speed, Math.Min(cap, r.Speed + impulse + 1.2f + 0.22f * (target - 39)));
             r.BoostSpeed = r.Boost > Time ? Math.Max(r.BoostSpeed, cap) : cap;
             r.Boost = Math.Max(r.Boost, Time + seconds);
@@ -19,24 +65,26 @@ namespace SundayServiceKart
 
         void Reset(SimKart r)
         {
-            r.Cut = -1;
+            // Rejoin this ribbon of road. Jumping sideways to the main route
+            // halfway along a shortcut could move the kart an entire block.
             r.Lane = 0;
-            SimPose p = Sample(r.Distance);
+            SimPose p = Sample(r.Distance, 0, r.Cut);
             Place(r, p);
             r.Y = p.Y;
             r.Heading = r.Motion = r.RoadYaw = p.Yaw;
+            r.RoadRoll = p.Roll;
             r.Pitch = p.Pitch;
             r.Speed = Math.Min(8, r.Speed);
             r.Air = r.Height = r.VerticalSpeed = r.SteerRate = r.Shove = r.Turn = r.Bank = r.DriftYaw = 0;
             r.Hopping = r.Rail = r.OnRamp = r.FromWall = r.Offroad = r.Braking = false;
             r.Level = r.Slide = r.Chain = r.SideHop = r.Wall = r.QueuedTrick = r.Preload = 0;
-            r.Boost = r.Turbo = r.Charge = r.WallPower = r.ResetTimer = 0;
+            r.Boost = r.Turbo = r.Charge = r.WallPower = r.ResetTimer = r.BeyondShoulder = r.Draft = 0;
             Say(r, "Back on track");
         }
 
         void Drive(SimKart r, int input)
         {
-            SimPose road = Sample(r.Distance, 0, r.Cut);
+            SimPose road = Sample(r.Distance, r.Lane, r.Cut);
             bool brake, gas, held = false;
             float steer;
             int edges = 0;
@@ -72,26 +120,28 @@ namespace SundayServiceKart
             float cap = r.TopSpeed + 1.4f * r.Level;
             if (r.CPU) cap = Math.Min(cap, r.Pace + 1.3f * Sin(Time * 0.66f + r.Seat));
             if (boosting) cap = Math.Max(cap, r.BoostSpeed);
-            if (r.Offroad && !protectedKart) cap = Grass[r.Id];
+            bool rough = r.Offroad && !protectedKart && r.Air <= 0;
+            float severity = rough ? ShoulderDepth(r) : 0;
+            if (rough) cap = Math.Min(cap, (r.Running ? RunSpeed * .85f : Grass[r.Vehicle]) * (1 - .34f * severity));
             if (r.Hit > Time) cap = 11;
             if (r.Wall != 0 || r.Rail) cap = Math.Max(cap, r.TopSpeed + 3);
-            float pull = Accel[r.Id] * (1 + 0.005f * r.Coins) + (r.Slide == 0 ? 0 : 2.5f + 1.5f * r.Level);
+            float pull = (r.Running ? 20 : Accel[r.Vehicle]) * (1 + 0.005f * r.Coins) + (r.Slide == 0 ? 0 : 2.5f + 1.5f * r.Level);
             if (boosting) pull = Math.Max(pull, 30 + 1.35f * (r.BoostSpeed - r.TopSpeed));
-            float acceleration = brake ? -Brakes[r.Id] : gas || boosting ? pull : -4 - r.Speed * 0.091f;
+            float acceleration = brake ? -(r.Running ? 55 : Brakes[r.Vehicle]) : gas || boosting ? pull : -4 - r.Speed * 0.091f;
             acceleration -= 9.81f * road.Grade;
             if (r.Air <= 0 || r.Hopping)
-                r.Speed = Clamp(r.Speed + acceleration * Dt, 0, Math.Max(cap, r.Speed - 29 * Dt));
+                r.Speed = Clamp(r.Speed + acceleration * Dt, 0, Math.Max(cap, r.Speed - (rough ? 47 + 34 * severity : 29) * Dt));
 
             float old = r.Distance;
-            float travel = r.Speed * Dt / (float)Math.Sqrt(1 + road.Grade * road.Grade);
-            r.Travel += r.Speed * Dt;
+            float travel = r.GroundSpeed * Dt / (float)Math.Sqrt(1 + road.Grade * road.Grade);
+            r.Travel += r.GroundSpeed * Dt;
             if (r.Wall != 0 || r.Rail)
             {
                 r.Distance += travel;
                 road = Sample(r.Distance);
                 r.Motion = r.Heading = road.Yaw;
                 r.SteerRate = r.Shove = 0;
-                float target = r.Wall != 0 ? 6.78f * r.Wall : r.RampLane;
+                float target = r.Wall != 0 ? WallLane * r.Wall : r.RampLane;
                 r.Lane = Ease(r.Lane, target, 22);
                 Place(r, road);
             }
@@ -100,8 +150,9 @@ namespace SundayServiceKart
                 // Turn the front wheels in world space, then let tyre grip
                 // rotate the velocity vector. Releasing the stick holds the
                 // current bearing. Only physical contact redirects the kart.
-                float grip = r.Air > 0 ? 3.8f : r.Slide != 0 ? 4.9f : r.Offroad ? 6 : 12;
-                float rate = (0.92f + Steering[r.Id] * 0.029f) * Math.Min(1, r.Speed / 7) * (brake ? 1.32f : 1);
+                float grip = r.Air > 0 ? 3.8f : r.Running ? 17 : r.Slide != 0 ? 4.9f : rough ? 8.2f : 12;
+                float rate = (r.Running ? 2.22f : 0.92f + Steering[r.Vehicle] * 0.029f) *
+                    Math.Min(1, r.Speed / 7) * (brake ? 1.32f : 1) * (rough ? 1.17f : 1);
                 float wheel = r.Turn;
                 if (r.Slide != 0)
                 {
@@ -123,14 +174,16 @@ namespace SundayServiceKart
                 r.X += Sin(r.Motion) * travel + road.DZ * shift;
                 r.Z += Cos(r.Motion) * travel - road.DX * shift;
                 road = Locate(r, old);
-                Boundary(r, road);
+                WallContact(r, road);
             }
 
+            // Projection and the wall guide both return centreline poses.
+            road.Y += CrossRise(road, r.Lane, r.Cut);
             if (r.Wall != 0)
             {
                 r.Bank = Ease(r.Bank, r.Wall, 13);
                 r.Height = Ease(r.Height, 1.6f, 12);
-                r.WallPower = Math.Min(1, r.WallPower + travel / 100);
+                r.WallPower = Math.Min(1, r.WallPower + travel / 80);
                 if (r.Distance >= r.WallEnd || r.Speed < 10) Takeoff(r, road, false);
             }
             else if (r.Rail)
@@ -160,49 +213,62 @@ namespace SundayServiceKart
                 else if (r.Distance < r.RampStart - 0.1f) { r.OnRamp = false; r.Height = 0; }
             }
             if (r.Air > 0) Flight(r, road, held, steer);
-            r.Offroad = r.Air <= 0 && r.Wall == 0 && !r.Rail && Math.Abs(r.Lane) > (r.Cut < 0 ? 6.65f : 3.35f);
+            r.Offroad = r.Air <= 0 && r.Wall == 0 && !r.Rail && Math.Abs(r.Lane) > (r.Cut < 0 ? Pavement : CutPavement);
+            float outside = Math.Abs(r.Lane) - (r.Cut < 0 ? Shoulder : CutShoulder);
+            r.BeyondShoulder = r.Offroad && outside > 0 ? r.BeyondShoulder + Dt : 0;
+            if (r.BeyondShoulder > .72f || (r.Offroad && outside > 4.5f))
+            {
+                Reset(r);
+                return;
+            }
             r.Y = road.Y + r.Height;
             r.RoadYaw = road.Yaw;
+            r.RoadRoll = road.Roll;
             r.Pitch = road.Pitch;
         }
 
-        void Boundary(SimKart r, SimPose road)
+        static float ShoulderDepth(SimKart r)
         {
+            float infield = r.Cut < 0 ? Pavement : CutPavement;
+            float outer = r.Cut < 0 ? Shoulder : CutShoulder;
+            return Clamp((Math.Abs(r.Lane) - infield) / (outer - infield), 0, 1);
+        }
+
+        void WallContact(SimKart r, SimPose road)
+        {
+            // Only a visible rideable wall blocks sideways travel. All other
+            // road edges lead to unrestrained, lower-grip ground.
+            float offset = Math.Abs(r.Lane);
+            if (r.Cut >= 0 || offset < WallLane - 1.35f || offset > WallLane + 2.4f) return;
             int side = Math.Sign(r.Lane);
-            float limit = r.Cut >= 0 ? 4 : 8.2f;
-            if (r.Cut < 0 && Math.Abs(r.Lane) > 5.25f)
+            float local = Wrap(r.Distance);
+            foreach (SimWall wall in Track.Walls)
             {
-                float local = Wrap(r.Distance);
-                foreach (SimWall wall in Track.Walls)
+                if (wall.Side != side || local < wall.Start || local >= wall.End) continue;
+                if (r.Hopping && r.SideHop == side && r.Speed >= 12 && r.Hit <= Time)
                 {
-                    if (wall.Side != side || local < wall.Start || local >= wall.End) continue;
-                    if (r.Hopping && r.SideHop == side && r.Speed >= 12 && r.Hit <= Time)
-                    {
-                        r.Wall = side;
-                        r.WallEnd = r.Distance + wall.End - local;
-                        r.Air = r.WallPower = r.VerticalSpeed = 0;
-                        r.Hopping = false;
-                        r.SideHop = r.Chain = r.Slide = r.Level = 0;
-                        r.Lane = side * Math.Min(6.78f, Math.Abs(r.Lane));
-                        Place(r, road);
-                        Say(r, "Wall ride!");
-                        return;
-                    }
-                    limit = 6.65f;
-                    break;
+                    r.Wall = side;
+                    r.WallEnd = r.Distance + wall.End - local;
+                    r.Air = r.WallPower = r.VerticalSpeed = 0;
+                    r.Hopping = false;
+                    r.SideHop = r.Chain = r.Slide = r.Level = 0;
+                    r.Lane = side * Math.Min(WallLane, offset);
+                    Place(r, road);
+                    Say(r, "Wall ride!");
+                    return;
                 }
-            }
-            if (Math.Abs(r.Lane) <= limit) return;
-            r.Lane = limit * side;
-            Place(r, road);
-            float blow = Sin(r.Motion - road.Yaw) * side;
-            if (blow > 0)
-            {
-                r.Speed *= 1 - Math.Min(0.37f, blow * 0.47f);
-                r.Shove = -side * Math.Min(4, r.Speed * blow * 0.27f);
-                r.Motion = road.Yaw - side * Math.Min(0.29f, blow * 0.38f);
-                r.Heading = r.Motion;
-                r.SteerRate = 0;
+                if (offset <= WallLane) return;
+                r.Lane = WallLane * side;
+                Place(r, road);
+                float blow = Sin(r.Motion - road.Yaw) * side;
+                if (blow > 0)
+                {
+                    r.Speed *= 1 - Math.Min(0.37f, blow * 0.47f);
+                    r.Motion = road.Yaw;
+                    if (Sin(r.Heading - road.Yaw) * side > 0) r.Heading = r.Motion;
+                    r.SteerRate = r.Shove = 0;
+                }
+                return;
             }
         }
 
@@ -263,7 +329,7 @@ namespace SundayServiceKart
             r.Charge = r.Bank = 0;
             r.Lift = hop ? 0 : Math.Max(0.96f, r.Height);
             r.LaunchFloor = road.Y;
-            r.Slope = road.Grade * r.Speed;
+            r.Slope = road.Grade * r.GroundSpeed;
             r.JumpTime = Time;
             r.Air = hop ? 0.28f : 0.84f;
             r.Kick = (hop ? 54 : 38) * r.Air / 2 - r.Lift / r.Air;
@@ -299,7 +365,7 @@ namespace SundayServiceKart
             float t = Time - r.JumpTime, gravity = r.Hopping ? 54 : 38;
             float relief = 0.42f * (r.LaunchFloor + r.Slope * t - road.Y);
             r.Height = Math.Max(0, r.Lift + (r.Kick - 0.5f * gravity * t) * t + relief);
-            float vy = r.VerticalSpeed = r.Kick - gravity * t + 0.42f * (r.Slope - road.Grade * r.Speed);
+            float vy = r.VerticalSpeed = r.Kick - gravity * t + 0.42f * (r.Slope - road.Grade * r.GroundSpeed);
             if (t <= 0 || r.Height > 0.00001f || vy >= 0)
             {
                 r.Air = Math.Max(0.001f, (vy + (float)Math.Sqrt(vy * vy + 2 * gravity * r.Height)) / gravity);
@@ -327,7 +393,13 @@ namespace SundayServiceKart
         void Animate(SimKart r)
         {
             r.Yaw = r.Heading + r.DriftYaw;
-            r.Roll = r.Bank * 1.09f - r.Turn * 0.056f;
+            r.Roll = r.RoadRoll + r.Bank * 1.09f - r.Turn * 0.056f;
+            if (r.Offroad && r.Shield <= Time)
+            {
+                float rumble = (.35f + ShoulderDepth(r) * .65f) * Math.Min(1, r.Speed / 24);
+                r.Roll += .037f * rumble * Sin(r.Travel * 1.65f);
+                r.Pitch += .023f * rumble * Sin(r.Travel * 2.12f);
+            }
             if (r.Hit > Time) r.Yaw += Tau * Smooth((Time - r.LastHit) / (r.Hit - r.LastHit));
             if (r.Air <= 0) return;
             if (r.Hopping)

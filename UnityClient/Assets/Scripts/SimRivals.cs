@@ -9,8 +9,8 @@ namespace SundayServiceKart
         void AutoDrive(SimKart r, SimPose road, out bool gas, out bool brake, out float steer)
         {
             float speed = r.Speed;
-            float look = 9 + speed * 0.27f;
-            float lane = 2.15f * Sin(r.Distance * 0.014f + r.Seat * 3.77f);
+            float look = 9 + r.GroundSpeed * 0.27f;
+            float lane = 2.82f * Sin(r.Distance * 0.014f + r.Seat * 3.77f);
             int targetCut = r.Cut;
             float targetD = r.Distance + look * Ratio(r.Cut);
             if (r.Cut >= 0)
@@ -40,10 +40,12 @@ namespace SundayServiceKart
                 }
                 foreach (SimActor actor in Actors)
                 {
-                    if (!actor.Active || actor.Type == 1 || actor.Type >= 14) continue;
+                    if (!actor.Active || actor.Type == 1 || (actor.Type >= 14 && actor.Type <= 16)) continue;
+                    if (actor.Type == SimActor.Thief && actor.Phase != GrabPhase.Approach) continue;
                     float gap = Wrap(actor.Distance - r.Distance);
-                    if (gap < 38 && Math.Abs(lane - actor.Lane) < 2.4f)
-                        lane = actor.Lane > 0 ? -3.3f : 3.3f;
+                    float obstacle = actor.Type == SimActor.Thief ? actor.AimLane : actor.Lane;
+                    if (gap < 38 && Math.Abs(lane - obstacle) < 2.4f)
+                        lane = obstacle > 0 ? -4 : 4;
                 }
                 for (int i = 0; i < Track.Cuts.Length; i++)
                 {
@@ -66,8 +68,9 @@ namespace SundayServiceKart
             steer = Clamp(4.1f * error - r.SteerRate * 0.13f, -1, 1);
 
             // Read the next bend while there is still room to shed speed.
-            float targetSpeed = r.Pace;
-            float far = 20 + speed * speed / (2 * Brakes[r.Id]);
+            float targetSpeed = r.Running ? RunSpeed : r.Pace;
+            float braking = r.Running ? 55 : Brakes[r.Vehicle];
+            float far = 20 + speed * speed * PaceScale / (2 * braking);
             for (int j = 0; j < 4; j++)
             {
                 float d = far * j / 4;
@@ -75,8 +78,8 @@ namespace SundayServiceKart
                 float b = a + 23 * Ratio(r.Cut);
                 float diff = Math.Abs(Angle(Sample(b, 0, r.Cut).Yaw - Sample(a, 0, r.Cut).Yaw));
                 if (diff < 0.25f) continue;
-                float limit = Math.Max(13, 24 / diff);
-                float allowed = (float)Math.Sqrt(limit * limit + 1.7f * Brakes[r.Id] * d);
+                float limit = Math.Max(13, 24 / diff) / PaceScale;
+                float allowed = (float)Math.Sqrt(limit * limit + 1.7f * braking * d / PaceScale);
                 targetSpeed = Math.Min(targetSpeed, allowed);
             }
             if (Math.Abs(error) > 0.62f) targetSpeed = Math.Min(targetSpeed, 20);

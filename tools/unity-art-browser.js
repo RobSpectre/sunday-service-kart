@@ -1,10 +1,11 @@
 import * as T from "three";
-import { vehicle } from "../models.js";
+import { character, chassis, portrait } from "./unity-art-drivers.js";
 import { circuit } from "../courses.js";
 import { itemModels } from "../item-models.js";
 import { crateEffects } from "../crate-effects.js";
 import { rewards } from "../rewards.js";
 import { surface } from "../detail.js";
+import { shoulders } from "./unity-art-roads.js";
 
 export async function prepare() {
   await Promise.all(
@@ -104,14 +105,18 @@ function geometryBuffers(g) {
   return [new Uint32Array([p.count, indices.length]), words, indices];
 }
 
+const joints = new Set(["seat", "head", "arm", "elbow", "thigh", "shin", "shoe", "wheel"]);
+
 export async function convert(kind, id) {
   const world = kind === "course";
   const car = kind === "vehicle";
+  const driver = kind === "driver";
+  const posed = car || driver;
+  const route = world && circuit(new T.Scene(), id);
+  if (world) shoulders(route, id);
   const root = world
-    ? circuit(new T.Scene(), id).world
-    : car
-      ? vehicle(id)
-      : item(id);
+    ? route.world
+    : car ? chassis(id) : driver ? character(id) : item(id);
   // Position flyover planes, ghosts and the stage equalizer in a valid pose.
   if (world) root.userData.animate?.(3.75, { distanceToSquared: () => 0 });
   root.updateMatrixWorld(true);
@@ -120,9 +125,9 @@ export async function convert(kind, id) {
   // also rotate the car 180 degrees about Y, equivalent to reflecting X.
   const scale = car && id === 0 ? 0.84 : 1;
   const basis = new T.Matrix4().makeScale(
-    car ? -scale : 1,
+    posed ? -scale : 1,
     scale,
-    car ? scale : -1,
+    posed ? scale : -1,
   );
   const origins = [{ name: "Body", p: new T.Vector3() }];
   const materials = [],
@@ -178,7 +183,7 @@ export async function convert(kind, id) {
   }
   function visit(o, joint) {
     if (!o.visible) return;
-    if (car && ["head", "arm", "wheel"].includes(o.name)) {
+    if (posed && joints.has(o.name)) {
       joint = origins.length;
       const p = new T.Vector3()
         .setFromMatrixPosition(o.matrixWorld)
@@ -286,6 +291,7 @@ export async function convert(kind, id) {
   const raw = new Uint8Array(await new Blob(parts).arrayBuffer());
   for (let i = 0; i < raw.length; i += 1048576)
     await window.sendArtBytes(base64(raw.subarray(i, i + 1048576)));
+  if (car) await portrait(root, id);
   return {
     joints: origins.length,
     materials: materials.length,

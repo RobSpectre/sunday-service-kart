@@ -33,19 +33,48 @@ namespace SundayServiceKart
             Debug.Log("Built " + destination);
         }
 
+        static void RequireFile(string path)
+        {
+            if (!File.Exists(path) || new FileInfo(path).Length == 0)
+                throw new BuildFailedException("Missing " + path + ". Run npm run unity:prepare before building.");
+        }
+
+        static void CheckLine(SimPoint[] line, int course, int minimum)
+        {
+            if (line == null || line.Length < minimum)
+                throw new BuildFailedException("Missing route samples for course " + course);
+            foreach (var p in line)
+            {
+                float sum = p.X + p.Y + p.Z + p.LeftY + p.RightY;
+                if (float.IsNaN(sum) || float.IsInfinity(sum))
+                    throw new BuildFailedException("Invalid road elevation on course " + course);
+            }
+        }
+
         [MenuItem("Sunday Service Kart/Validate content")]
         public static void Validate()
         {
             string assets = Application.streamingAssetsPath;
+            string art = Path.Combine(assets, "KartArt");
+            for (int i = 0; i < 6; ++i)
+            {
+                RequireFile(Path.Combine(art, "driver" + i + ".kart"));
+                RequireFile(Path.Combine(art, "vehicle" + i + ".kart"));
+                RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Kart" + i + ".png"));
+            }
+            for (int i = 0; i < 16; ++i) RequireFile(Path.Combine(art, "item" + i + ".kart"));
             for (int i = 0; i < 12; i++)
             {
                 var path = Path.Combine(assets, "Routes", i + ".json");
-                if (!File.Exists(path)) throw new BuildFailedException("Run npm run unity:prepare in the repository first.");
-                var track = JsonUtility.FromJson<SimTrack>(File.ReadAllText(path));
-                if (track.Id != i || track.Cuts.Length != 2 || track.Path.Length < 100)
-                    throw new BuildFailedException("Invalid route " + i);
-                if (!File.Exists(Path.Combine(assets,"KartArt","course"+i+".kart")))
-                    throw new BuildFailedException("Missing artwork for course " + i);
+                RequireFile(path);
+                var json = File.ReadAllText(path);
+                var track = JsonUtility.FromJson<SimTrack>(json);
+                if (track == null || track.Id != i || track.Cuts?.Length != 2 || !track.CrossSlope ||
+                    !json.Contains("\"LeftY\"") || !json.Contains("\"RightY\""))
+                    throw new BuildFailedException("Invalid route " + i + ". Run npm run unity:prepare to refresh edge heights.");
+                CheckLine(track.Path, i, 100);
+                foreach (var cut in track.Cuts) CheckLine(cut?.Path, i, 2);
+                RequireFile(Path.Combine(art, "course" + i + ".kart"));
                 var sim = new SimRace(track, new [] { 0, 1, 2, 3 });
                 var controls = new [] {1,1,1,1};
                 for(int t=0;t<360;t++) sim.Step(controls);

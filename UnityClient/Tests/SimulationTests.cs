@@ -121,7 +121,7 @@ static class SimulationTests
             var sim = Trial(track);
             SimKart r = sim.Karts[0];
             Warp(sim, r, 29.8f, 0, 35);
-            Step(sim, 1, 13);
+            Step(sim, 1, 15);
             if (kind == 2) Check(r.Rail, "Missed rail");
             else Check(r.Air > 0.6f, "Missed ramp");
             for (int j = 0; j < 3; j++)
@@ -137,13 +137,176 @@ static class SimulationTests
         wallTrack.Walls = new[] { new SimWall { Start = 20, End = 180, Side = 1 } };
         var wall = Trial(wallTrack);
         var k = wall.Karts[0];
-        Warp(wall, k, 30, 5.6f, 41);
+        Warp(wall, k, 30, 7.7f, 41);
         Step(wall, 1 | (4 << 5)); Step(wall, 1, 70);
         Check(k.Wall == 1 && k.WallPower > 0.5f && k.Height > 1.4f, "Wall ride");
         Step(wall, 1 | (1 << 5));
         Check(k.Wall == 0 && k.Air > 0 && k.Chain == 1, "Trick off wall");
         Step(wall, 1, 53);
         Check(k.Air == 0 && k.Boost > wall.Time + 1 && k.Lane < 6, "Wall trick boost");
+    }
+
+    static void VehicleChoice()
+    {
+        for (int vehicle = 0; vehicle < 6; vehicle++)
+        {
+            int driver = (vehicle + 2) % 6;
+            var standard = Trial(Runway(), vehicle);
+            var custom = new SimRace(Runway(), new[] { driver }, 23, true, new[] { vehicle });
+            Step(custom, 0, 180);
+            var a = standard.Karts[0];
+            var b = custom.Karts[0];
+            Check(b.Id == driver && b.Vehicle == vehicle && a.TopSpeed == b.TopSpeed, "Driver and vehicle were coupled");
+            Step(standard, 1, 90); Step(custom, 1, 90);
+            Step(standard, 2 | 4, 12); Step(custom, 2 | 4, 12);
+            Check(a.Speed == b.Speed && a.Heading == b.Heading && a.X == b.X, "Handling used driver stats");
+            Step(custom, 128 << 5);
+            Warp(custom, b, 15, 0, b.TopSpeed);
+            Step(custom, 1, 60);
+            Check(Math.Abs(b.Distance - 15 - b.TopSpeed * SimRace.PaceScale) < .03f &&
+                b.Distance - 15 < b.TopSpeed * .8f, "Ground pace or indicated speed changed");
+        }
+    }
+
+    static void Shoulders()
+    {
+        var sim = Trial(Runway(), 2);
+        var r = sim.Karts[0];
+        Warp(sim, r, 20, 8.55f, 70);
+        r.Motion = r.Heading = .1f;
+        Step(sim, 1, 3);
+        Check(!r.Offroad && r.Lane > 8.6f && r.Speed > 70, "Inside new asphalt width");
+        Step(sim, 1, 14);
+        Check(r.Offroad && r.Lane > 9.5f && r.Heading > .09f && r.Speed < 65, "Grass should slow, not bounce");
+        Step(sim, 1 | 4, 22);
+        for (int i = 0; i < 35 && r.Offroad; i++) Step(sim, 1);
+        Check(!r.Offroad && r.Heading < 0 && r.Lane > 7 && r.Speed > 10, "Could not steer back onto pavement");
+
+        Warp(sim, r, 110, -11, 20);
+        Step(sim, 1, 90);
+        Check(r.Offroad && r.Lane < -10 && r.Speed < 29, "Shoulder was clamped or grass drag missing");
+        Step(sim, 128 << 5);
+        Check(!r.Offroad && r.Lane == 0 && r.Speed <= 8, "Manual roadside rescue");
+        Warp(sim, r, 170, SimRace.Shoulder+1, 17);
+        Step(sim, 1, 18);
+        Check(r.Lane > SimRace.Shoulder && r.Offroad, "No opportunity to recover outside shoulder");
+        Step(sim, 1, 28);
+        Check(!r.Offroad && r.Lane == 0 && r.Speed < 10, "Automatic roadside rescue");
+
+        // A two-sided slope catches reversed bank signs and centreline-only
+        // kart or projectile heights, even on the narrower shortcut.
+        var track = Runway();
+        track.CrossSlope = true;
+        for (int i = 0; i < track.Path.Length; i++)
+        {
+            track.Path[i].LeftY = -1;
+            track.Path[i].RightY = .6f;
+        }
+        var branch = new SimPoint[51];
+        for (int i = 0; i < branch.Length; i++)
+            branch[i] = new SimPoint { X=4, Z=50+i*3, LeftY=-.5f, RightY=.75f };
+        track.Cuts = new[] { new SimCut { Start=50, End=200, Lane=4, Path=branch } };
+        var sloped = Trial(track);
+        var s = sloped.Karts[0];
+        Check(Math.Abs(sloped.Sample(32,-SimRace.Pavement).Y + 1) < .001f &&
+            Math.Abs(sloped.Sample(32,SimRace.Pavement).Y - .6f) < .001f, "Opposite road heights");
+        Warp(sloped, s, 70, -4, 22, 0);
+        Step(sloped, 1);
+        Check(s.Cut == 0 && s.Roll > 0 && !s.Offroad && Math.Abs(s.Y + .5f * 4 / SimRace.CutPavement) < .001f, "Banked shortcut");
+        Warp(sloped, s, 80, 5, 35, 0);
+        Step(sloped, 1, 7);
+        Check(s.Cut == 0 && s.Offroad && s.Y > .75f && s.Lane > 4.9f && s.Speed < 34, "Shortcut shoulder");
+        Step(sloped, 128 << 5);
+        Check(s.Cut == 0 && !s.Offroad && s.Lane == 0 && s.X == 4, "Shortcut recovery jumped to main road");
+    }
+
+    static void RocketDraws()
+    {
+        int[] ground = { 3, 2, 1, 0, 5 }, mixed = { 4, 0, 4, 3, 5, 4 };
+        var random = new Random(1337);
+        var check = new Random(1337);
+        for (int i = 0; i < 200; i++)
+        {
+            Check(SimRocketChance.Pick(ground, 0, random) == -1, "Non-rocket draw selected a racer");
+            Check(SimRocketChance.Pick(mixed, 2, random) == -1, "Protected race selected a racer");
+        }
+        Check(random.Next() == check.Next(), "Exempt race consumed a draw");
+        var chosen = new int[mixed.Length];
+        int rest = 0, last = -5, available = 0, selected = 0;
+        for (int i = 0; i < 10000; i++)
+        {
+            if (rest == 0) available++;
+            int seat = SimRocketChance.Pick(mixed, rest, random);
+            if (seat != -1)
+            {
+                Check(i-last >= 5 && rest == 0, "Repeated failure inside five consecutive races");
+                Check(seat >= 0 && seat < mixed.Length && mixed[seat] == 4, "Picked a different vehicle");
+                selected++;
+                chosen[seat]++;
+                last = i;
+            }
+            rest = SimRocketChance.AfterRace(rest, seat);
+            Check(rest == Math.Max(0,4-(i-last)), "Protection period changed");
+        }
+        Check(selected > .17f * available && selected < .23f * available, "Expected one draw per eligible field");
+        for (int i = 0; i < mixed.Length; i++)
+            Check(mixed[i] == 4 ? chosen[i] > selected/4 : chosen[i] == 0, "Unreachable rocket seat");
+        Console.WriteLine("Rocket draw: {0} failures from {1} eligible fields in 10000 races.", selected, available);
+    }
+
+    static void FootRace()
+    {
+        int[] grid = { 5, 1, 4, 3, 2, 0 };
+        int[] rides = { 4, 4, 2, 3, 1, 0 };
+        var sim = new SimRace(Runway(), grid, 91, false, rides, 1);
+        var keys = new int[6];
+        for (int i = 0; i < 180; i++) sim.Step(keys);
+        var r = sim.Karts[1];
+        float finish = 3 * sim.Length;
+        Warp(sim, r, finish - 810, -3, 60);
+        Warp(sim, sim.Karts[0], finish - 500, 3, 25);
+        keys[1] = 1;
+        sim.Step(keys);
+        Check(!r.Running && r.ExplodedAt < 0, "Failure triggered too soon");
+        for (int i = 0; i < 450 && !r.Running; i++) sim.Step(keys);
+        Check(r.Running && r.ExplodedAt > 0 && r.StolenAt < 0 && r.Lap == 3 && r.Id == 1 && r.Vehicle == 4,
+            "Scheduled rocket did not fail");
+        Check(Array.FindAll(sim.Karts, k=>k.Running).Length == 1 && r.Speed <= r.TopSpeed && r.TopSpeed < 35,
+            "Failure affected multiple seats or left car handling");
+        float exploded = r.ExplodedAt;
+        keys[1] = 128 << 5;
+        sim.Step(keys);
+        Check(r.Running && r.Speed <= 8, "Reset restored a lost rocket");
+        Warp(sim, r, finish - 157, 0, 8);
+        keys[1] = 1;
+        for (int i = 0; i < 80; i++) sim.Step(keys);
+        Check(r.Speed > 19 && r.GroundSpeed < 24 && r.Distance > finish - 145, "Foot controls");
+        keys[1] |= 1 << 5;
+        sim.Step(keys);
+        Check(r.Hopping, "Runner cannot hop");
+        keys[1] = 1;
+        for (int i = 0; i < 800 && r.Finished < 0; i++) sim.Step(keys);
+        Check(r.Finished > 0 && r.Running && r.ExplodedAt == exploded && r.Finished - exploded > SimRace.TheftDuration,
+            "Runner failed to finish on foot");
+
+        foreach (var exempt in new[] {
+            new SimRace(Runway(), new[] { 1 }, 97, true, new[] { 4 }, 0),
+            new SimRace(Runway(), new[] { 4 }, 97, false, new[] { 3 }, 0),
+            new SimRace(Runway(), new[] { 1 }, 97, false, new[] { 4 }, -1)
+        })
+        {
+            Step(exempt, 0, 180);
+            Warp(exempt, exempt.Karts[0], finish-100, 0);
+            Step(exempt, 1, 20);
+            Check(!exempt.Karts[0].Running && exempt.Karts[0].ExplodedAt < 0, "Exempt race triggered rocket event");
+        }
+
+        var vacant = new SimRace(Track(1), new[] { 3 }, 19, false, new[] { 4 }, 0);
+        Step(vacant, 0, 180);
+        var cpu = vacant.Karts[0];
+        Warp(vacant, cpu, 3 * vacant.Length - 830, 0, 42);
+        for (int i = 0; i < 4800 && cpu.Finished < 0; i++) vacant.Step(null);
+        Check(cpu.CPU && cpu.Running && cpu.Finished > 0, "Disconnected rocket racer failed to finish on foot");
     }
 
     static void Pickups()
@@ -178,11 +341,11 @@ static class SimulationTests
         a.Item = 12;
         sim.Step(mask);
         Check(sim.Items.Count == 2, "Pumpkin");
-        sim.Items[1].Lane = 6.35f;
+        sim.Items[1].Lane = SimRace.Pavement - .3f;
         sim.Items[1].Side = 1;
         mask[0] = 0;
         sim.Step(mask);
-        Check(sim.Items[1].Side == -1 && sim.Items[1].Lane < 6.4f, "Bounce");
+        Check(sim.Items[1].Side == -1 && sim.Items[1].Lane < SimRace.Pavement - .25f, "Bounce");
         a.Item = 6; mask[0] = 64 << 5;
         sim.Step(mask);
         Check(b.Hit == 0 && c.Hit > sim.Time && sim.Items.Count == 0, "Cowbell");
@@ -227,7 +390,7 @@ static class SimulationTests
         var inputs = new int[6];
         for (int j = 0; j < 180; j++) sim.Step(inputs);
         SimHeckler h = sim.Hecklers[0];
-        Warp(sim, sim.Karts[0], h.Distance - 36, -2, 32);
+        Warp(sim, sim.Karts[0], h.Distance - 36 * SimRace.PaceScale, -2, 32);
         sim.Step(inputs);
         for (int j = 0; j < 10; j++) sim.Step(inputs);
         Check(h.Windup > 0 && h.ThrowTime < 0, "Missing throw cue");
@@ -333,10 +496,11 @@ static class SimulationTests
             Warp(sim, r, sim.Length + c.Start - 0.15f, c.Lane, 45);
             Step(sim, 1);
             Check(r.Cut == i && Math.Abs(r.Lane) < 0.1f, "Shortcut entrance " + id);
+            Check(Math.Abs(r.Y - sim.Sample(r.Distance,r.Lane,r.Cut).Y) < .002f, "Shortcut height " + id);
             Warp(sim, r, sim.Length + c.End - 0.15f, 0, 45, i);
             Step(sim, 1);
             Check(r.Cut == -1 && Math.Abs(r.Lane - c.Lane) < 0.15f, "Shortcut exit " + id);
-            Check(r.Distance > sim.Length + c.End + 0.4f, "Shortcut join lost overshoot");
+            Check(r.Distance > sim.Length + c.End + 0.4f * SimRace.PaceScale, "Shortcut join lost overshoot");
         }
 
         // Drive a full solo trial with packed human inputs. This controller
@@ -346,7 +510,7 @@ static class SimulationTests
         int[] buttons = { 1 };
         while (!trial.Complete && trial.Time < 430)
         {
-            SimPose point = trial.Sample(human.Distance + 9 + 0.25f * human.Speed, 0, human.Cut);
+            SimPose point = trial.Sample(human.Distance + 9 + 0.25f * human.GroundSpeed, 0, human.Cut);
             double aim = Math.Atan2(point.X - human.X, point.Z - human.Z) - human.Heading;
             aim = Math.Atan2(Math.Sin(aim), Math.Cos(aim));
             int pressure = (int)Math.Min(255, Math.Abs(aim) * 900);
@@ -396,6 +560,11 @@ static class SimulationTests
 
     static void Main()
     {
+        TheftTests.Run();
+        VehicleChoice();
+        Shoulders();
+        RocketDraws();
+        FootRace();
         Drive();
         Stunts();
         Pickups();
