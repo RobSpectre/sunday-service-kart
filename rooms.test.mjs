@@ -230,3 +230,60 @@ try {
   for (const p of peers) p.terminate();
   mixed.close();
 }
+
+const garageServer = createServer();
+const stopGarage = attachRooms(garageServer, { exclusive: true });
+garageServer.listen(0, "127.0.0.1");
+await once(garageServer, "listening");
+try {
+  const host = await open(undefined, "/race-v3", garageServer);
+  const guest = await open(undefined, "/race-v3", garageServer);
+  const old = await open(undefined, "/race-v2", garageServer);
+  const pick = async (socket, type, fields = {}) => {
+    const response = message(socket, "lobby");
+    send(socket, type, fields);
+    return response;
+  };
+  const {code} = await pick(host,"create",{drivers:[3,1],where:0});
+  send(old,"join",{code,drivers:[0]});
+  assert.match((await message(old,"error")).message,/not found/);
+  const arrival = message(host,"lobby");
+  await pick(guest,"join",{code,drivers:[4]});
+  assert.deepEqual((await arrival).stages,[0,0,0]);
+  send(host,"course",{id:9});
+  send(host,"start");
+  assert.equal((await pick(host,"confirm",{index:0,stage:0})).where,0);
+  await pick(host,"cycle",{index:0,stage:1,dir:1});
+  await pick(host,"confirm",{index:0,stage:1,protectedRocket:true});
+  await pick(host,"confirm",{index:1,stage:0});
+  await pick(host,"cycle",{index:1,stage:1,dir:1});
+  await pick(host,"confirm",{index:1,stage:1});
+  send(guest,"cycle",{index:0,stage:0,dir:-1});
+  const skipLocked = await next(guest, m => m.localIds?.[0] === 2);
+  assert.deepEqual(skipLocked.drivers,[3,1,2]);
+  await pick(guest,"confirm",{index:0,stage:0});
+  const allReady = next(host,(m)=>m.stages?.every(s=>s===2));
+  await pick(guest,"confirm",{index:0,stage:1});
+  const ready = await allReady;
+  assert.deepEqual(ready.vehicles,[4,2,2]);
+  await pick(host,"course",{id:7});
+  await pick(host,"unlock",{index:0,stage:1});
+  send(host,"start");
+  await pick(host,"confirm",{index:0,stage:1,protectedRocket:true});
+  send(host,"start");
+  const [race,copy] = await Promise.all([message(host,"start"),message(guest,"start")]);
+  assert.deepEqual(race.grid,[1,2,3]);
+  assert.deepEqual(race.vehicles,[2,2,4]);
+  assert.deepEqual(race.vehicles,copy.vehicles);
+  assert.equal(race.rocketSeat,-1);
+  assert.equal(copy.rocketSeat,-1);
+  assert.equal(race.where,7);
+  send(host,"back");
+  send(guest,"back");
+  assert.deepEqual((await message(host,"lobby")).stages,[0,0,0]);
+  console.log("Garage locks, kart selection, rocket protection, version isolation and rematch passed.");
+} finally {
+  for (const p of peers) p.terminate();
+  stopGarage();
+  garageServer.close();
+}

@@ -1,5 +1,5 @@
 import { venues } from "./catalog.js";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
 
 // Browser clients play on the host serving the game. Proxies which rewrite
@@ -22,6 +22,57 @@ function assign(room, choices) {
   const drivers = choices.map((id) => (free.delete(id) ? id : null));
   const remaining = free.values();
   return drivers.map((id) => ({ driver: id ?? remaining.next().value }));
+}
+
+// In the garage protocol the driver is a unique seat identity. Multiple
+// drivers can use the same kart. A locked selection cannot be taken away.
+function choose(room, seat, msg) {
+  if (!seat) return;
+  if (msg.type === "unlock") {
+    if (msg.stage === 0 || (msg.stage === 1 && seat.stage === 2))
+      seat.stage = msg.stage;
+    return;
+  }
+  if (seat.stage !== msg.stage || seat.stage === 2) return;
+  if (msg.type === "confirm") {
+    if (seat.stage === 1) seat.protected = msg.protectedRocket === true;
+    seat.stage++;
+    return;
+  }
+  const portrait = msg.type === "portrait" && seat.stage === 0;
+  if (portrait) {
+    if (!Number.isInteger(msg.dir) || msg.dir < 0 || msg.dir > 5) return;
+  } else if (msg.type !== "cycle" || ![-1, 1].includes(msg.dir)) return;
+  if (seat.stage === 1) {
+    seat.vehicle = (seat.vehicle + msg.dir + 6) % 6;
+  } else {
+    const field = seats(room);
+    for (let step = 1; step < 6; step++) {
+      const pick = portrait ? msg.dir : (seat.driver + step * msg.dir + 6) % 6;
+      const other = field.find((s) => s.driver === pick);
+      if (other?.stage > 0) continue;
+      if (other) other.vehicle = other.driver = seat.driver;
+      seat.vehicle = seat.driver = pick;
+      break;
+    }
+  }
+}
+
+function garageGrid(room) {
+  const byId = new Map(seats(room).map((s) => [s.driver, s]));
+  const vehicles = room.grid.map((driver) => byId.get(driver).vehicle);
+  const rockets = room.grid.flatMap((driver, i) => vehicles[i] === 4 ? [i] : []);
+  let rocketSeat = -1;
+  if (rockets.length) {
+    // Roll once per race, independent of how many New Shepards were picked.
+    // Respect the cooldown on each player's machine and in this room.
+    if (room.rocketRest > 0) room.rocketRest--;
+    else if (!seats(room).some((s) => s.protected) && randomInt(5) === 0) {
+      rocketSeat = rockets[randomInt(rockets.length)];
+      room.rocketRest = 4;
+    }
+  }
+  return { vehicles, rocketSeat };
 }
 
 function record(seat, packed) {
@@ -54,7 +105,8 @@ export function attachRooms(
         `HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
       );
     }
-    const native = request.url === "/race-v2";
+    const garage = request.url === "/race-v3";
+    const native = garage || request.url === "/race-v2";
     if (!native && request.url !== "/race") {
       // Leave Vite's hot reload socket to Vite during development.
       if (exclusive) reject("404 Not Found");
@@ -66,7 +118,7 @@ export function attachRooms(
     if (wss.clients.size >= maxClients)
       return reject("503 Service Unavailable");
     wss.handleUpgrade(request, socket, head, (client) =>
-      wss.emit("connection", client, native),
+      wss.emit("connection", client, native, garage),
     );
   });
   function send(p, data) {
@@ -79,6 +131,8 @@ export function attachRooms(
     for (const p of room.people) send(p, message);
   }
   function lobby(room) {
+    if (room.garage && room.phase && room.phase !== "lobby")
+      for (const s of seats(room)) s.stage = 0;
     room.phase = "lobby";
     room.until = Date.now() + lobbyTimeout;
     const drivers = seats(room).map((seat) => seat.driver);
@@ -87,6 +141,10 @@ export function attachRooms(
         type: "lobby",
         code: room.code,
         drivers,
+        ...(room.garage && {
+          vehicles: seats(room).map((s) => s.vehicle),
+          stages: seats(room).map((s) => s.stage),
+        }),
         where: room.where,
         ...(room.native
           ? {
@@ -104,7 +162,7 @@ export function attachRooms(
     }
     if (room.phase === "race" && room.people.every((p) => p.back)) lobby(room);
   }
-  wss.on("connection", (p, native) => {
+  wss.on("connection", (p, native, garage) => {
     let room;
     const pending = setTimeout(
       () => p.close(1008, "Join timed out"),
@@ -166,11 +224,12 @@ export function attachRooms(
             native && Number.isInteger(m.where) && venues[m.where]
               ? m.where
               : 0;
-          room = { code, where, people: [], native };
+          room = { code, where, people: [], native, garage, rocketRest: 0 };
           rooms.set(code, room);
         } else {
           const candidate = rooms.get(m.code);
-          const target = candidate?.native === native ? candidate : null;
+          const target = candidate?.native === native && candidate.garage === garage
+            ? candidate : null;
           if (
             !target ||
             target.phase !== "lobby" ||
@@ -190,6 +249,10 @@ export function attachRooms(
         }
         clearTimeout(pending);
         p.seats = assign(room, choices);
+        if (garage) for (const seat of p.seats) {
+          seat.vehicle = seat.driver;
+          seat.stage = 0;
+        }
         room.people.push(p);
         lobby(room);
         return;
@@ -197,8 +260,14 @@ export function attachRooms(
       const host = p === room.people[0];
       if (room.phase === "lobby") {
         const index = native ? m.index : 0;
+        if (garage && ["cycle", "confirm", "unlock", "portrait"].includes(m.type)) {
+          if (Number.isInteger(index)) choose(room, p.seats[index], m);
+          lobby(room);
+          return;
+        }
+        if (garage && (seats(room).length < 2 || seats(room).some((s) => s.stage !== 2))) return;
         if (
-          m.type === "driver" &&
+          !garage && m.type === "driver" &&
           Number.isInteger(index) &&
           p.seats[index] &&
           Number.isInteger(m.id) &&
@@ -226,10 +295,12 @@ export function attachRooms(
           });
           if (native) room.grid.sort((a, b) => a - b);
           const seed = randomBytes(4).readUInt32LE();
+          const choices = garage ? garageGrid(room) : {};
           for (const q of room.people)
             send(q, {
               type: "start",
               grid: room.grid,
+              ...choices,
               seed,
               ...(native && {
                 where: room.where,
