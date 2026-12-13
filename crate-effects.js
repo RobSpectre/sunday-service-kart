@@ -183,13 +183,26 @@ export function crateEffects(scene, route, me, trial) {
     if (color != null) batch.setColorAt(batch.count, tint.setHex(color));
     batch.setMatrixAt(batch.count++, pose.matrix);
   }
-  function draw(time, racers) {
+  function draw(time, racers, viewer = me, forward) {
     for (const mesh of batches) mesh.count = 0;
     for (const b of boxes) {
-      if (b.pos.distanceToSquared(me.base.position) > 165 ** 2) continue;
-      // Only remove the local driver's pickup. Each peer has an independent roll.
-      if (me.crate?.d === b.d && me.crate.x === b.x && time - me.rolled < 1)
+      const here = viewer.base.position;
+      const distance = b.pos.distanceToSquared(here);
+      if (distance > 165 ** 2) continue;
+      // Rebuild this small batch for each camera. Another local driver
+      // can still collect the same crate even when it vanishes in this view.
+      if (
+        viewer.crate?.d === b.d &&
+        viewer.crate.x === b.x &&
+        time - viewer.rolled < 1
+      )
         continue;
+      if (forward && distance < 14 ** 2) {
+        const ahead =
+          ((b.pos.x - here.x) * forward.x + (b.pos.z - here.z) * forward.z) *
+          (viewer.rear ? -1 : 1);
+        if (ahead < -0.6) continue;
+      }
       const phase = time * 3.2 + b.d * 0.27 + b.x * 0.32;
       pose.position.copy(b.pos);
       pose.position.y += 0.064;
@@ -225,7 +238,7 @@ export function crateEffects(scene, route, me, trial) {
       const u = (time - r.rolled) / 0.42;
       if (
         !(u >= 0 && u < 1) ||
-        r.base.position.distanceToSquared(me.base.position) > 75 ** 2
+        r.base.position.distanceToSquared(viewer.base.position) > 75 ** 2
       )
         continue;
       const t = 1 - (1 - u) ** 3;

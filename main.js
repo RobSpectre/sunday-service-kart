@@ -40,6 +40,14 @@ import "./style.css";
 import "./arcade.css";
 import "./items.css";
 import { play } from "./race";
+import { joinSplit } from "./split-room.js";
+import {
+  courseOptions,
+  splitSetup,
+  splitLink,
+  splitFromLink,
+} from "./split-setup.js";
+import "./split-view.css";
 const $ = (s) => document.querySelector(s);
 const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
 const canvas = renderer.domElement;
@@ -254,9 +262,9 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.code === "Enter" || e.code === "Space") {
-    if (!screen && document.activeElement === $("#online")) {
+    if (!screen && document.activeElement.matches("#online,#splitScreen")) {
       e.preventDefault();
-      if (!e.repeat) online();
+      if (!e.repeat) document.activeElement.click();
       return;
     }
     if (e.target.matches("nav button, #back, #replayIntro")) return;
@@ -275,9 +283,10 @@ window.addEventListener("keydown", (e) => {
     }[e.code] ?? e.key;
   if (!screen && key.startsWith("Arrow")) {
     e.preventDefault();
-    $(
-      key === "ArrowRight" || key === "ArrowDown" ? "#online" : "#enter",
-    ).focus();
+    const choices = [...$("#entry").children];
+    const index = Math.max(0, choices.indexOf(document.activeElement));
+    const step = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
+    choices[Math.max(0, Math.min(index + step, choices.length - 1))].focus();
     return;
   }
   if (!screen || (!key.startsWith("Arrow") && key !== "Prev" && key !== "Next"))
@@ -460,6 +469,7 @@ $("#help").onclick = () =>
     <p>Start holding gas on 1 for a rocket start. Draft behind rivals for a burst of speed. Each gold coin improves acceleration. H toggles steering assist in solo races. G toggles automatic gas.</p>
     <p>In Grand Prix the six places earn 10, 7, 5, 3, 2 and 1 points. Ties favor the better finish in the last race. Time Trial gives you three cider boosts and a ghost of your fastest run.</p>
     <p>Xbox · In menus, B selects and A goes back. The default racing layout uses B or X for gas, A for braking, RB or RT for jumping and LB or LT for items. Hold Y or D-pad ↑ to look back. D-pad ↑ works in every racing layout. Use Menu to pause. Select the controller icon to change layouts.</p>
+    <p>Split screen · Set up 2–4 local drivers, then race here, host a room or join with a code. Use controllers or share one keyboard. WASD uses Space to jump and F for items. Arrows use Right Shift and Enter. Six drivers fit in a room, including everyone on this screen.</p>
     <p>Jump with Space, the right shoulder buttons on the default controller layout or Hop on touch. Steer as you jump to side hop. Aim for a pink wall to ride it, then jump again to launch a trick.</p>
     <p>Drift by holding jump and steering through landing at 16 mph or more. Countersteer to widen the slide. Release for turbo. Blue, orange, pink and gold sparks give longer bursts.</p>
     <p>Gravity brings a hop down fast. Tap jump again right away for a kick. Ramps and rails give you more airtime. Tap jump for a 360°, brake and jump for a backflip or steer and jump for a roll. Start early to chain three tricks before landing.</p>
@@ -495,27 +505,31 @@ function retry() {
   }
   start();
 }
-async function start(net) {
+async function start(net, split) {
   if (loading) return;
   opening.dismiss();
   loading = true;
   menuMusic(false);
   document.activeElement?.blur();
-  const cup = net ? null : grandPrix;
+  const cup = net || split ? null : grandPrix;
   const assistKey = net ? "online.assists" : "solo.assists";
-  const settings = read(assistKey) || {};
-  const record = net ? null : read(bestKey());
+  const settings = split ? {} : read(assistKey) || {};
+  const record = net || split ? null : read(bestKey());
   const trial =
-    !net && mode === 2 ? timeTrial(models, record, $("#split")) : null;
+    !net && !split && mode === 2
+      ? timeTrial(models, record, $("#split"))
+      : null;
   const splash = $("#loading");
   artwork(splash, where);
   $("#loadingInfo").innerHTML =
     "<small>" +
-    (net
-      ? "Online"
-      : cup
-        ? cup.name + " Cup · " + (cup.round + 1) + " / 4"
-        : modes[mode]) +
+    (split
+      ? split.drivers.length + " players · " + (net ? "Online" : "Split screen")
+      : net
+        ? "Online"
+        : cup
+          ? cup.name + " Cup · " + (cup.round + 1) + " / 4"
+          : modes[mode]) +
     "</small><b>" +
     venues[where] +
     "</b><span>♫ " +
@@ -555,10 +569,18 @@ async function start(net) {
       ...raceAudio(where, voiceClips, raceTracks),
       show,
       net,
-      home: net ? leaveRoom : home,
-      start: net ? returnToRoom : retry,
+      split,
+      home: net
+        ? leaveRoom
+        : split
+          ? () => {
+              leaveRoom();
+              setupCrew();
+            }
+          : home,
+      start: net ? returnToRoom : split ? () => start(null, split) : retry,
       onFinish({ ids, driverTime }) {
-        if (net) return;
+        if (net || split) return;
         if (cup) {
           cup.score(ids);
           cup.scored = cup.round;
@@ -591,12 +613,12 @@ async function start(net) {
 $("#start").onclick = advance;
 
 // Online play uses the same six slots, models and physics as the solo race.
-let socket, session;
+let socket, session, savedCrew;
 const roomCode = new URLSearchParams(location.search)
   .get("room")
   ?.toUpperCase();
-function send(data) {
-  if (socket?.readyState === 1) socket.send(JSON.stringify(data));
+function send(data, index) {
+  socket?.send(data, index);
 }
 function leaveRoom() {
   const closing = socket;
@@ -616,6 +638,42 @@ function returnToRoom() {
     "<p>Waiting for the other racers to return to the room.</p>",
     { "Leave room": leaveRoom },
   );
+}
+function setupCrew(code, message, transferred = false) {
+  splitSetup({
+    show,
+    artwork,
+    saved: savedCrew,
+    code,
+    message,
+    where,
+    who,
+    transferred,
+    back: () => $("#splitScreen").focus(),
+    race(config) {
+      modal.close();
+      savedCrew = config;
+      who = config.drivers[0];
+      where = config.where;
+      start(null, config);
+    },
+    online(config, code) {
+      savedCrew = config;
+      if (import.meta.env.MODE === "pages") {
+        const target = import.meta.env.VITE_MULTIPLAYER_URL;
+        if (target && /^https:\/\//i.test(target))
+          location.assign(splitLink(new URL("/", target), config, code));
+        else online();
+      } else if (location.protocol === "file:") {
+        const link = splitLink(new URL("http://localhost:8080/"), config, code);
+        show(
+          "Play online",
+          `<p>Start your room server with <b>npm start</b>, then <a style="color:#ffdf31" href="${link}">open your lineup on localhost</a>.</p>`,
+          { Back: () => setupCrew(code) },
+        );
+      } else connect(code, config);
+    },
+  });
 }
 function online(message = "") {
   // Pages can only serve static assets. Send the whole group to a single
@@ -647,119 +705,131 @@ function online(message = "") {
   }
   show(
     "Multiplayer",
-    '<section class="connect"><p>2–6 drivers · One browser per player</p><button id="create">Create room</button><form><input id="code" autocomplete="off" aria-label="Room code" placeholder="Room code" maxlength="6" required pattern="[a-fA-F0-9]{6}"><button>Join</button></form><p id="networkError"></p></section>',
+    '<section class="connect"><p>2–6 drivers · Up to 4 per screen</p><button id="create">Create room</button><form><input id="code" autocomplete="off" aria-label="Room code" placeholder="Room code" maxlength="6" required pattern="[a-fA-F0-9]{6}"><button>Join</button></form><button id="onlineSplit">Split screen · 2–4 here</button><p id="networkError"></p></section>',
     { Back: () => {} },
   );
   $("#networkError").textContent = message;
   if (/^[A-F0-9]{6}$/.test(roomCode)) $("#code").value = roomCode;
-  $("#create").onclick = () => connect({ type: "create" });
+  $("#create").onclick = () => connect();
+  $("#onlineSplit").onclick = () => setupCrew($("#code").value.toUpperCase());
   $(".connect form").onsubmit = (e) => {
     e.preventDefault();
-    connect({ type: "join", code: $("#code").value.toUpperCase() });
+    connect($("#code").value.toUpperCase());
   };
 }
-function connect(request) {
+function connect(code, split) {
   beep();
   show("Connecting…", "<p>Calling the grid…</p>", { Cancel: leaveRoom });
-  const ws = (socket = new WebSocket(
-    (location.protocol === "https:" ? "wss://" : "ws://") +
+  function failed(message) {
+    leaveRoom();
+    if (split) setupCrew(code, message);
+    else online(message);
+  }
+  let choosing = 0;
+  socket = joinSplit({
+    url:
+      (location.protocol === "https:" ? "wss://" : "ws://") +
       location.host +
       "/race",
-  ));
-  ws.onopen = () => {
-    if (socket === ws) send(request);
-  };
-  ws.onclose = () => {
-    if (socket === ws) {
-      leaveRoom();
-      online("Connection lost. Check the room server and try again.");
-    }
-  };
-  ws.onmessage = (e) => {
-    if (socket !== ws) return;
-    const data = JSON.parse(e.data);
-    if (Array.isArray(data)) {
-      if (session && !session.done) {
-        session.running = true;
-        session.queue.push(data);
-      }
-      return;
-    }
-    if (data.type === "error") {
-      leaveRoom();
-      online(data.message);
-      return;
-    }
-    if (data.type === "start") {
+    code,
+    drivers: split?.drivers,
+    where: split?.where,
+    onError: failed,
+    onClose: failed,
+    onStart(net) {
       modal.close();
-      session = { ...data, queue: [], send };
-      start(session);
-
-      return;
-    }
-    if (data.type !== "lobby") return;
-    if (game) {
-      game.dispose();
-      game = null;
-      session = null;
-      $("#race").hidden = true;
-      $("main").style.display = "";
-      go(0);
-    }
-    const { code, drivers } = data;
-    // A host's course change redraws the lobby. Keep the selector focused
-    // so the next stick nudge can continue through the list.
-    const choosingCourse = document.activeElement.matches(".lobby select");
-    who = data.who;
-    where = data.where;
-    const host = drivers[0] === who;
-    show(
-      "Room " + code,
-      `<section class="lobby"><button id="invite">Copy invite link</button>${["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) ? '<small style="display:block;margin-top:6px">Local link only. Open via the shared server address to invite other computers.</small>' : ""}
- <p>${drivers.length}/6 racing · ${host ? "You're hosting" : names[drivers[0]] + " hosts"} · CPU fills open seats</p>
- <div class="seats"></div><p>Course ${host ? "" : "· Host chooses"}</p>
- <select aria-label="Course" ${host ? "" : "disabled"}>${cups.map((c) => '<optgroup label="' + c.name + ' Cup">' + c.tracks.map((i) => '<option value="' + i + '" ' + (where === i ? "selected" : "") + ">" + venues[i] + "</option>").join("") + "</optgroup>").join("")}</select>
- ${host ? '<button id="launch" ' + (drivers.length < 2 ? "disabled" : "") + ">" + (drivers.length < 2 ? "Invite a friend" : "Start race ▶") + "</button>" : "<p>Waiting for the host to start…</p>"}</section>`,
-      { "Leave room": leaveRoom },
-    );
-    names.forEach((name, i) => {
-      const b = document.createElement("button");
-      b.append($("#drivers").children[i].querySelector("img").cloneNode());
-      const taken = drivers.includes(i);
-      b.disabled = taken;
-      b.className = i === who ? "mine" : "";
-      b.append(name);
-      const sub = document.createElement("small");
-      sub.textContent = i === who ? "YOU" : taken ? "IN ROOM" : "CHOOSE";
-      b.append(sub);
-      b.onclick = () => {
-        beep();
-        send({ type: "driver", id: i });
-      };
-      $(".seats").append(b);
-    });
-    $("#invite").onclick = async (e) => {
-      const url = location.origin + "/?room=" + code;
-      try {
-        await navigator.clipboard.writeText(url);
-        e.target.textContent = "Link copied!";
-      } catch {
-        prompt("Copy this invite link", url);
+      who = net.who;
+      where = net.where;
+      if (split) split.drivers = [...net.localIds];
+      session = net;
+      start(net, split);
+    },
+    onLobby(data) {
+      if (game) {
+        game.dispose();
+        game = null;
+        session = null;
+        $("#race").hidden = true;
+        $("main").style.display = "";
+        go(0);
       }
-    };
-    if (host) {
-      $(".lobby select").onchange = (e) =>
-        send({ type: "course", id: Number(e.target.value) });
-      if (choosingCourse) $(".lobby select").focus();
-      $("#launch").onclick = () => send({ type: "start" });
-    }
-  };
+      const { code, drivers, localIds, host } = data;
+      // A host's course change redraws the lobby. Keep the selector focused
+      // so the next stick nudge can continue through the list.
+      const choosingCourse = document.activeElement.matches("#roomCourse");
+      who = data.who;
+      where = data.where;
+      if (split) {
+        split.drivers = [...localIds];
+        split.where = where;
+      }
+      show(
+        "Room " + code,
+        `<section class="lobby"><button id="invite">Copy invite link</button>${["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) ? '<small style="display:block;margin-top:6px">Local link only. Open via the shared server address to invite other computers.</small>' : ""}
+ <p>${drivers.length}/6 racing · ${host ? "You're hosting" : names[drivers[0]] + " hosts"} · CPU fills open seats</p>
+ ${split ? `<label class="swap-seat">Change driver <select id="changeSeat">${localIds.map((id, i) => `<option value="${i}" ${i === choosing ? "selected" : ""}>P${i + 1} · ${names[id]}</option>`).join("")}</select></label>` : ""}
+ <div class="seats"></div><p>Course ${host ? "" : "· Host chooses"}</p>
+ <select id="roomCourse" aria-label="Course" ${host ? "" : "disabled"}>${courseOptions(where)}</select>
+ ${host ? '<button id="launch" ' + (drivers.length < 2 ? "disabled" : "") + ">" + (drivers.length < 2 ? "Invite a friend" : "Start race ▶") + "</button>" : "<p>Waiting for the host to start…</p>"}</section>`,
+        { "Leave room": leaveRoom },
+      );
+      names.forEach((name, i) => {
+        const b = document.createElement("button");
+        b.append($("#drivers").children[i].querySelector("img").cloneNode());
+        const taken = drivers.includes(i);
+        b.disabled = taken;
+        const seat = localIds.indexOf(i);
+        b.className = seat >= 0 ? "mine" : "";
+        b.append(name);
+        const sub = document.createElement("small");
+        sub.textContent =
+          seat >= 0
+            ? split
+              ? "P" + (seat + 1)
+              : "YOU"
+            : taken
+              ? "IN ROOM"
+              : "CHOOSE";
+        b.append(sub);
+        b.onclick = () => {
+          beep();
+          send({ type: "driver", id: i }, choosing);
+        };
+        $(".seats").append(b);
+      });
+      if (split)
+        $("#changeSeat").onchange = (e) => (choosing = Number(e.target.value));
+      $("#invite").onclick = async (e) => {
+        const url = location.origin + "/?room=" + code;
+        try {
+          await navigator.clipboard.writeText(url);
+          e.target.textContent = "Link copied!";
+        } catch {
+          prompt("Copy this invite link", url);
+        }
+      };
+      if (host) {
+        $("#roomCourse").onchange = (e) =>
+          send({ type: "course", id: Number(e.target.value) });
+        if (choosingCourse) $("#roomCourse").focus();
+        $("#launch").onclick = () => send({ type: "start" });
+      }
+    },
+  });
 }
+$("#splitScreen").onclick = (e) => {
+  e.stopPropagation();
+  setupCrew();
+};
 $("#online").onclick = (e) => {
   e.stopPropagation();
   online();
 };
-if (roomCode || location.search === "?online") online();
+const params = new URLSearchParams(location.search);
+if (params.has("split")) {
+  savedCrew = splitFromLink(params);
+  setupCrew(/^[A-F0-9]{6}$/.test(roomCode) ? roomCode : "", "", !!savedCrew);
+} else if (roomCode || location.search === "?online") online();
 else if (matchMedia("(prefers-reduced-motion: reduce)").matches)
   opening.dismiss();
 else opening.open();

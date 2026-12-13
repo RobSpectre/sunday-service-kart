@@ -200,7 +200,7 @@ function effects(asset) {
   };
 }
 
-export function itemEffects(scene, route, me, trial) {
+export function itemEffects(scene, route, me, trial, viewers = [me]) {
   const crates = crateEffects(scene, route, me, trial);
   const meshBank = itemModels(trial);
   const asset = new T.Group();
@@ -239,8 +239,9 @@ export function itemEffects(scene, route, me, trial) {
       asset.add(body);
       held.set(r, body);
     }
-    body.visible =
-      r === me || r.base.position.distanceToSquared(me.base.position) < 46 ** 2;
+    body.visible = viewers.some(
+      (v) => r.base.position.distanceToSquared(v.base.position) < 46 ** 2,
+    );
     if (!body.visible) return;
     const phase = time * 3.82 + (r.id ?? 0);
     const pop = clamp((time - (r.ready ?? -99)) / 0.32, 0, 1);
@@ -252,7 +253,8 @@ export function itemEffects(scene, route, me, trial) {
       .applyQuaternion(r.base.quaternion)
       .add(r.base.position);
     body.quaternion.copy(r.base.quaternion);
-    const scale = (slot === 8 ? 0.354 : 0.603) * (r === me ? 1 : 0.747);
+    const scale =
+      (slot === 8 ? 0.354 : 0.603) * (viewers.includes(r) ? 1 : 0.747);
     body.scale.setScalar(
       scale * (1 - (1 - pop) ** 3 + 0.186 * Math.sin(pop * Math.PI)),
     );
@@ -284,7 +286,7 @@ export function itemEffects(scene, route, me, trial) {
             Math.sin(phase + (slot === 6 ? time * 5 : 0)),
       );
     }
-    if (r !== me) return;
+    if (!viewers.includes(r)) return;
     for (let j = 0; j < 4; j++) {
       const u = (time * 1.62 + j / 4) % 1;
       if (u < 0) continue;
@@ -418,7 +420,12 @@ export function itemEffects(scene, route, me, trial) {
   }
   function projectile(o, time) {
     const { model: body, type } = o;
-    if (body.position.distanceToSquared(me.base.position) > 102 ** 2) return;
+    if (
+      !viewers.some(
+        (v) => body.position.distanceToSquared(v.base.position) <= 102 ** 2,
+      )
+    )
+      return;
     const age = time - o.start;
     const ground = route.frame(o.d, o.x, o.cut);
     pen.position.copy(ground.pos);
@@ -506,6 +513,9 @@ export function itemEffects(scene, route, me, trial) {
         fleck(j % 3 ? ivory : amber, 0.253, 0.099, 0.138);
       }
     }
+    for (const player of viewers) warn(player, o, type, time, age);
+  }
+  function warn(me, o, type, time, age) {
     // Ground chevrons indicate the incoming item's direction and lane.
     if (
       o.owner === me ||
@@ -532,7 +542,7 @@ export function itemEffects(scene, route, me, trial) {
     }
   }
   function draw(time, racers, objects = []) {
-    crates.draw(time, racers);
+    if (viewers.length === 1) crates.draw(time, racers);
     fx.begin();
     for (const r of racers) {
       display(r, time);
@@ -551,5 +561,11 @@ export function itemEffects(scene, route, me, trial) {
     fx.dispose();
     meshBank.dispose();
   }
-  return { model: meshBank.model, activate, draw, dispose };
+  return {
+    model: meshBank.model,
+    activate,
+    draw,
+    drawCrates: crates.draw,
+    dispose,
+  };
 }

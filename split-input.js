@@ -1,0 +1,208 @@
+import {
+  connectedPads,
+  isControllerEvent,
+  padState,
+  setDirectGamepads,
+} from "./gamepad.js";
+
+// Translate two non-overlapping keyboard layouts to the same action names as
+// padState. Right Shift belongs exclusively to the arrow-key player.
+const layouts = {
+  wasd: {
+    KeyW: "ArrowUp",
+    KeyS: "ArrowDown",
+    KeyA: "ArrowLeft",
+    KeyD: "ArrowRight",
+    Space: "Space",
+    ShiftLeft: "ShiftLeft",
+    KeyC: "KeyC",
+    KeyF: "KeyF",
+    KeyQ: "KeyQ",
+    KeyV: "KeyV",
+    KeyR: "KeyR",
+  },
+  arrows: {
+    ArrowUp: "ArrowUp",
+    ArrowDown: "ArrowDown",
+    ArrowLeft: "ArrowLeft",
+    ArrowRight: "ArrowRight",
+    ShiftRight: "Space",
+    Enter: "KeyF",
+    Slash: "KeyQ",
+    Period: "KeyV",
+    Backspace: "KeyR",
+  },
+};
+
+export function availableDevices() {
+  return [
+    ...connectedPads().map((pad) => ({
+      id: "pad:" + pad.index,
+      label: "Controller " + (pad.index + 1),
+    })),
+    { id: "wasd", label: "Keyboard · WASD" },
+    { id: "arrows", label: "Keyboard · Arrows" },
+  ];
+}
+
+export function defaultDevices(count) {
+  return availableDevices()
+    .slice(0, count)
+    .map(({ id }) => id);
+}
+
+const direction = (keys) =>
+  Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
+
+// Capture brake and steering when the hop is pressed, even if the player
+// releases the keys before the next physics tick. Bits match race.js.
+function press(seat, code, keys) {
+  if (code === "Space") {
+    const side = direction(keys);
+    seat.actions |=
+      (side < 0 ? 2 : side > 0 ? 4 : 1) | (keys.has("ArrowDown") ? 16 : 0);
+  } else if (code === "KeyF") seat.actions |= 64;
+  else if (code === "KeyR") seat.actions |= 128;
+  else if (code === "KeyV") seat.view = true;
+}
+
+function take(seat) {
+  const keys = seat.keys;
+  const side = direction(keys);
+  const hold =
+    keys.has("Space") ||
+    keys.has("ShiftLeft") ||
+    keys.has("ShiftRight") ||
+    keys.has("KeyC");
+  const frame = {
+    mask:
+      (keys.has("ArrowUp") ? 1 : 0) |
+      (keys.has("ArrowDown") ? 2 : 0) |
+      (side < 0 ? 4 : side > 0 ? 8 : 0) |
+      (hold ? 16 : 0),
+    pressure: side ? Math.round(seat.pressure * 255) : 0,
+    actions: seat.actions,
+    rear: keys.has("KeyQ"),
+    view: seat.view,
+  };
+  seat.actions = 0;
+  seat.view = false;
+  return frame;
+}
+
+export function createSplitInput(deviceIds, { pause, music } = {}) {
+  if (new Set(deviceIds).size !== deviceIds.length)
+    throw new Error("Choose a different input for each player.");
+  const seats = deviceIds.map((id) => ({
+    layout: layouts[id],
+    index: id.startsWith("pad:") ? Number(id.slice(4)) : null,
+    keys: new Set(),
+    pressure: 1,
+    actions: 0,
+    view: false,
+  }));
+  const controllers = seats.filter((s) => s.index != null);
+  const keyboards = seats.filter((s) => s.layout);
+  let suspended = false,
+    disposed = false;
+
+  function clear() {
+    const pads = controllers.length ? connectedPads() : [];
+    for (const seat of seats) {
+      seat.keys.clear();
+      seat.actions = 0;
+      seat.view = false;
+      seat.pressure = 1;
+      // A pad that just confirmed a menu choice may still be held.
+      const pad = pads.find((p) => p.index === seat.index);
+      seat.blocked = pad ? padState(pad, true).keys : new Set();
+    }
+  }
+
+  function key(event) {
+    if (suspended || disposed || isControllerEvent(event)) return;
+    const down = event.type === "keydown";
+    if (down && (event.ctrlKey || event.altKey || event.metaKey)) return;
+    const code = event.code;
+    if (code === "KeyP" || code === "Escape" || code === "KeyM") {
+      event.preventDefault();
+      // The regular race listener uses P to resume in the pause dialog.
+      // Don't let a single press both open that dialog and dismiss it.
+      event.stopImmediatePropagation();
+      if (down && !event.repeat) {
+        if (code === "KeyM") music?.();
+        else pause?.();
+      }
+      return;
+    }
+    for (const seat of keyboards) {
+      const action = seat.layout[code];
+      if (!action) continue;
+      event.preventDefault();
+      if (!down) seat.keys.delete(action);
+      else if (!event.repeat && !seat.keys.has(action)) {
+        seat.keys.add(action);
+        press(seat, action, seat.keys);
+      }
+    }
+  }
+
+  function poll() {
+    if (!suspended && !disposed && controllers.length) {
+      const pads = connectedPads();
+      let pausing = false;
+      for (const seat of controllers) {
+        // Use the browser port, never the position in a filtered list. When
+        // a pad disconnects the remaining players stay in their own karts.
+        const pad = pads.find((p) => p.index === seat.index);
+        if (!pad) {
+          seat.keys.clear();
+          seat.blocked.clear();
+          continue;
+        }
+        const { keys, pressure } = padState(pad, true);
+        for (const code of seat.blocked)
+          if (!keys.delete(code)) seat.blocked.delete(code);
+        for (const code of keys) {
+          if (seat.keys.has(code)) continue;
+          if (code === "KeyP") pausing = true;
+          else press(seat, code, keys);
+        }
+        seat.keys = keys;
+        seat.pressure = pressure;
+      }
+      if (pausing) pause?.();
+    }
+    return seats.map(take);
+  }
+
+  // Yield the controller to the existing dialog and podium handlers.
+  function suspend(value = true) {
+    if (disposed || suspended === value) return;
+    suspended = value;
+    clear();
+    setDirectGamepads(!suspended);
+  }
+
+  function blur() {
+    if (suspended) return;
+    clear();
+    pause?.();
+  }
+
+  function dispose() {
+    if (disposed) return;
+    suspend();
+    disposed = true;
+    window.removeEventListener("keydown", key, true);
+    window.removeEventListener("keyup", key, true);
+    window.removeEventListener("blur", blur);
+  }
+
+  clear();
+  setDirectGamepads(true);
+  window.addEventListener("keydown", key, true);
+  window.addEventListener("keyup", key, true);
+  window.addEventListener("blur", blur);
+  return { poll, clear, suspend, dispose };
+}

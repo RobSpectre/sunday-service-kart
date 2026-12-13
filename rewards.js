@@ -174,7 +174,7 @@ function stampedCoin() {
   return geo;
 }
 
-export function rewards(scene, route, me, beep) {
+export function rewards(scene, route, me, beep, viewers = [me]) {
   const tokens = coinsAlong(route);
   const coins = new T.InstancedMesh(
     stampedCoin(),
@@ -216,17 +216,21 @@ export function rewards(scene, route, me, beep) {
     for (const token of tokens) {
       if (
         token.next > time ||
-        me.base.position.distanceToSquared(token.pos) > 150 ** 2
+        !viewers.some(
+          (r) => r.base.position.distanceToSquared(token.pos) <= 150 ** 2,
+        )
       )
         continue;
       const beat = time * 3.5 + token.d * 0.074;
       t.position.copy(token.pos);
-      if (me.magnet > time && token.cut === me.cut) {
+      for (const me of viewers) {
+        if (!(me.magnet > time && token.cut === me.cut)) continue;
         const gap = route.wrap(token.d - me.d) / (me.cut?.ratio || 1);
         if (gap < 30) {
           const u = (1 - gap / 30) ** 2;
           t.position.lerp(me.base.position, u);
           t.position.y += Math.sin(u * Math.PI) * 1.8;
+          break;
         }
       }
       t.position.y += 1.26 + 0.15 * Math.sin(beat);
@@ -264,7 +268,7 @@ export function rewards(scene, route, me, beep) {
   return {
     draw,
     pick(r, old, time) {
-      if (collect(r, tokens, route, old, time) && r === me)
+      if (collect(r, tokens, route, old, time) && viewers.includes(r))
         beep(880 * 2 ** ([0, 2, 4, 7, 9, 12][r.coins % 6] / 12), 0.12);
     },
     dispose() {

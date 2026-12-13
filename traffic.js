@@ -212,7 +212,15 @@ export function trafficPose(car, t) {
   return car;
 }
 
-export function streetTraffic(scene, where, route, racers, viewer, say) {
+export function streetTraffic(
+  scene,
+  where,
+  route,
+  racers,
+  viewer,
+  say,
+  viewers = [viewer],
+) {
   const fleet = fleets[where];
   if (!fleet) return;
   const [speed, spacing, ...types] = fleet;
@@ -271,7 +279,7 @@ export function streetTraffic(scene, where, route, racers, viewer, say) {
         t,
       );
       const gap = wrap(car.d - viewer.d);
-      base.visible = Math.abs(gap) < 211;
+      base.visible = viewers.some((r) => Math.abs(wrap(car.d - r.d)) < 211);
       if (base.visible) {
         const ground = frame(car.d, car.x);
         base.position.copy(ground.pos);

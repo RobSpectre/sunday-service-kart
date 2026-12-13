@@ -20,8 +20,8 @@ const server = await createServer({
             "if(done && cup?.complete && !window.captured){renderer.render(scene,cam);window.captured=true}",
           )
           .replace(
-            "draw(frameDt);\n      if (net ? complete",
-            "draw(frameDt);if(trial&&best&&time>0&&time<40&&document.querySelector('#split').textContent)window.ghostSeen=true;\n      if (net ? complete",
+            "draw(frameDt);\n      if (net || split ? complete",
+            "draw(frameDt);if(trial&&best&&time>0&&time<40&&document.querySelector('#split').textContent)window.ghostSeen=true;\n      if (net || split ? complete",
           );
       },
     },

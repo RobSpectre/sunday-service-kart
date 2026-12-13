@@ -28,9 +28,26 @@ Best finishes, times, ghosts and driving assists are saved in browser storage on
 
 See [Course geography](MAPS.md) for map sources and fictional sections. The selection screen uses illustrated previews. Three.js renders the courses in real time.
 
+## Split screen
+
+Choose **Split screen** on the title screen. Pick two, three or four drivers and give each one a controller or keyboard layout. Press a button on each connected controller to make it appear. Selecting another player's driver or controls swaps the assignments.
+
+- **Race here** starts a three-lap race with CPU rivals in the spare seats. It works offline. Pause stops the race for everyone on that screen.
+- **Host online** brings your lineup into a room. On GitHub Pages, confirm your lineup on the room server. Use **Copy invite link** to invite friends.
+- **Join** takes your whole group into an existing room. Enter its code or open the invitation and choose **Split screen**. If someone has already taken your driver, check the P1–P4 labels in the lobby for your new assignment. Use **Change driver** to pick a free driver for a specific seat.
+
+Each screen supports up to four controllers, or a mix of controllers and the two keyboard layouts below. Two players can share one keyboard. For three players add at least one controller, and for four add at least two. Some keyboards have limits on simultaneous key presses.
+
+| Keyboard | Drive | Hop, drift, trick | Item | Look back | Camera | Reset |
+| --- | --- | --- | --- | --- | --- | --- |
+| WASD | W A S D | Space | F | Q | V | R |
+| Arrows | ↑ ← ↓ → | Right Shift | Enter | / | . | Backspace |
+
+With three players, the fourth panel shows the map and standings. With four, each player has a quarter of the screen. Split races leave solo records, ghosts and driving assists unchanged.
+
 ## Online multiplayer
 
-Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday-service-kart/) or [open the lobby directly](https://sunday-service-kart.onrender.com/?online). The first visit after a quiet stretch can take a minute while the server wakes up. You can play with 2–6 people, one browser per driver. No account or installation is needed.
+Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday-service-kart/) or [open the lobby directly](https://sunday-service-kart.onrender.com/?online). The first visit after a quiet stretch can take a minute while the server wakes up. A room holds six drivers total. For example, four on one screen can race two on another, or two friends on separate computers. No account or installation is needed.
 
 1. Choose **Create room** and **Copy invite link**. Send the link to your friends. They can open it and select **Join**, or enter your six-character code in the lobby.
 2. Each player picks a unique driver. The host chooses a single race from any of the 12 courses and starts with 2–6 people. CPUs fill unused seats.
@@ -41,7 +58,7 @@ Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday
 
 [Server setup and checks](HOSTING.md) · [Deploy another instance on Render](https://render.com/deploy?repo=https://github.com/RobSpectre/sunday-service-kart)
 
-For local multiplayer, run `npm ci`, `npm run build` and `npm start` in order. The game and room server share port 8080. Use [localhost](http://localhost:8080/) for two browsers on one computer. For a LAN race, open the host’s network address before copying an invite. Room codes work only on the server that issued them.
+For a LAN or private room server, run `npm ci`, `npm run build` and `npm start` in order. The game and room server share port 8080. Use [localhost](http://localhost:8080/) for two browsers on one computer. For a LAN race, open the host’s network address before copying an invite. Room codes work only on the server that issued them.
 
 The server sends an ordered stream of inputs at 30 Hz. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
 
@@ -73,7 +90,7 @@ Single races and Grand Prix rounds last three laps against five computer drivers
 
 ## Xbox controllers
 
-Connect by USB or pair via Bluetooth. Focus the game and press a controller button. The controller icon lights up green once the browser detects a compatible pad. Use one active controller per browser, including in multiplayer. If your browser blocks [gamepad access](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/getGamepads), open the game directly on localhost or HTTPS.
+Connect by USB or pair via Bluetooth. Focus the game and press a controller button. The controller icon lights up green once the browser detects a compatible pad. One controller navigates the menus at a time. Split screen reads each assigned controller independently during the race. If your browser blocks [gamepad access](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/getGamepads), open the game directly on localhost or HTTPS.
 
 Use the left stick or D-pad to steer. Push the stick partway for a gentler turn. Hold jump and steer through landing to drift, release for a boost, or tap jump again in the air to trick. Menu pauses or resumes, View resets the kart and clicking the right stick cycles cameras.
 

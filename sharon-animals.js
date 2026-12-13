@@ -409,7 +409,13 @@ function softShadow() {
   return new T.Mesh(geo, paint);
 }
 
-export function sharonAnimals(scene, route, viewer, racers = [viewer]) {
+export function sharonAnimals(
+  scene,
+  route,
+  viewer,
+  racers = [viewer],
+  viewers = [viewer],
+) {
   const delta = (d) => route.wrap(d + route.length / 2) - route.length / 2;
   const group = new T.Group();
   group.name = "Traffas farm animals";
@@ -433,8 +439,11 @@ export function sharonAnimals(scene, route, viewer, racers = [viewer]) {
   function zelda(time) {
     // Run against the direction of traffic so the racers see her face.
     const d = route.wrap(19 - dogSpeed * time);
-    const gap = delta(d - viewer.d);
-    dog.root.visible = patch.visible = !viewer.cut && Math.abs(gap) < 126;
+    const observer = viewers.find(
+      (r) => !r.cut && Math.abs(delta(d - r.d)) < 126,
+    );
+    const gap = observer ? delta(d - observer.d) : Infinity;
+    dog.root.visible = patch.visible = !!observer;
     sign.root.visible = false;
     if (!dog.root.visible) return;
     const bridge = route.bridge;
@@ -468,7 +477,7 @@ export function sharonAnimals(scene, route, viewer, racers = [viewer]) {
       sign.root.visible = true;
       sign.root.position.copy(dog.root.position);
       sign.root.position.y += 2.847 + sin(time * 4.23) * 0.061;
-      const p = route.frame(viewer.d, viewer.x ?? 0).pos;
+      const p = route.frame(observer.d, observer.x ?? 0).pos;
       sign.root.rotation.y = Math.atan2(p.x - ground.pos.x, p.z - ground.pos.z);
       sign.root.scale.setScalar(size * (0.434 + gap * 0.007));
     }
@@ -478,10 +487,14 @@ export function sharonAnimals(scene, route, viewer, racers = [viewer]) {
     for (const flock of flocks)
       for (const { bird, shade } of flock)
         bird.root.visible = shade.visible = false;
-    if (viewer.cut) return;
     for (const site of crossings) {
-      const gap = delta(site.d - viewer.d);
-      if (gap < -36 || gap > 110) continue;
+      if (
+        !viewers.some((r) => {
+          const gap = delta(site.d - r.d);
+          return !r.cut && gap >= -36 && gap <= 110;
+        })
+      )
+        continue;
       const flock = flocks[Number(site.guinea)];
       for (const [j, { bird, shade }] of flock.entries()) {
         const t = time - site.delay - j * 0.185;

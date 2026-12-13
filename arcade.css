@@ -62,8 +62,8 @@
   fill: currentColor;
   height: 0.84em;
 }
-#entry #online:not(:focus),
-#entry:has(#online:focus) #enter {
+#entry :is(#online, #splitScreen):not(:focus),
+#entry:has(:is(#online, #splitScreen):focus) #enter {
   background: linear-gradient(#248bff, #1152cb 65%, #10348a);
   box-shadow:
     0 0.17em #1f36ad,

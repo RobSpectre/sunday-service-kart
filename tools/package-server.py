@@ -15,7 +15,7 @@ runtime = dict(
 howto = """Sunday Service Kart
 ===================
 
-Open Sunday Service Kart.html directly to play solo.
+Open Sunday Service Kart.html directly to play solo or local split screen.
 
 To host, extract the entire archive. With Node.js 22.12 or newer installed,
 run these commands in the extracted directory.
@@ -32,7 +32,7 @@ the same server. The other players need only a WebGL 2 browser.
 guide = (root / 'README.md').read_text().split('The extracted roads.json')[0]
 guide = guide.replace('[tools/adcap.py](tools/adcap.py)', 'the source project’s tools/adcap.py')
 guide = guide.replace('[credits.txt](public/credits.txt)', '[credits.txt](credits.txt)')
-guide = guide.replace('For local multiplayer, run `npm ci`, `npm run build` and `npm start` in order.', 'For local multiplayer, run `npm install` and `npm start` in this directory.')
+guide = guide.replace('For a LAN or private room server, run `npm ci`, `npm run build` and `npm start` in order.', 'For a LAN or private room server, run `npm install` and `npm start` in this directory.')
 guide = guide.replace('[Server setup and checks](HOSTING.md)', '[Server setup and checks](https://github.com/RobSpectre/sunday-service-kart/blob/main/HOSTING.md)')
 guide = guide.split('To build it from source,')[0] + '\n\nIf your browser' + guide.split('If your browser',1)[1]
 guide = guide.split(' or `npm run test:browser`')[0] + '.\n\n## Racing' + guide.split('## Racing',1)[1]

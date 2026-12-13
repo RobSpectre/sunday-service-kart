@@ -1,0 +1,272 @@
+#entry button {
+  width: min(34vh, 29vw);
+  font-size: min(3.15vh, 2.65vw);
+}
+#entry #splitScreen:not(:focus) {
+  background: linear-gradient(#20c4c1, #008b99 64%, #066277);
+  box-shadow:
+    0 0.17em #114468,
+    0 0.3em 0.05em #06163d,
+    0 0 0 0.13em #06163d;
+}
+#onlineSplit {
+  font-size: 19px;
+  background: #1474d4;
+  color: white;
+}
+.swap-seat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.swap-seat #changeSeat {
+  width: 58%;
+  padding: 4px 8px;
+}
+dialog:has(#crew) {
+  width: min(94vw, 950px);
+  max-width: none;
+  max-height: 96dvh;
+  padding: clamp(12px, 2.7vmin, 28px);
+  border: 4px solid #fff6ba;
+  border-radius: 22px;
+  box-shadow:
+    0 6px 0 #152360,
+    0 0 0 5px #0a2157,
+    0 18px 65px #02092096;
+  background: linear-gradient(
+      120deg,
+      transparent 55%,
+      #ffffff08 55% 65%,
+      transparent 65%
+    ),
+    linear-gradient(150deg, #125fd6, #102e87 42%, #06153e);
+}
+dialog:has(#crew) h2 {
+  transform: skew(-6deg);
+  color: #ffde28;
+  font: 400 clamp(26px, 5vh, 52px) / 1 var(--block);
+  text-shadow: 0 4px 0 #12194b;
+  margin: 0 0 0.35em;
+}
+dialog:has(#crew) footer {
+  margin: 10px 0 0;
+}
+dialog:has(#crew) footer button {
+  font-size: clamp(15px, 2.6vh, 22px);
+}
+#crew select,
+#crew input {
+  color: white;
+  background: #091c50;
+  border: 2px solid #407dde;
+  font:
+    800 clamp(14px, 2vw, 20px) Barlow,
+    sans-serif;
+  padding: 7px;
+  border-radius: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+.crew-head,
+.crew-go,
+.crew-go form,
+.crew-course {
+  display: flex;
+  gap: clamp(6px, 1.1vw, 14px);
+}
+#crew .crew-head select {
+  font: 400 clamp(17px, 2.5vw, 26px) var(--type);
+  background: #fff;
+  color: #0c2359;
+}
+.crew-course {
+  flex: 1;
+  min-width: 0;
+}
+#localCourse {
+  flex: 1;
+}
+.crew-course .shot {
+  width: 21%;
+  border: 2px solid white;
+  border-radius: 8px;
+  transform: skew(-8deg);
+}
+#localSeats {
+  display: flex;
+  gap: clamp(6px, 1vw, 14px);
+  margin-top: clamp(10px, 2.1vh, 20px);
+}
+#localSeats article {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  text-align: center;
+  background: linear-gradient(#2250a1, #0c276b);
+  border: 2px solid #578df7;
+  border-radius: 16px;
+  padding: 0 clamp(4px, 0.75vw, 12px) 0.65em;
+  overflow: hidden;
+  box-shadow: 0 4px #051640;
+}
+#localSeats article div {
+  background: radial-gradient(ellipse at 48% 110%, white 5%, transparent 72%),
+    repeating-linear-gradient(117deg, #ffffff19 0 8px, transparent 8px 18px),
+    linear-gradient(25deg, var(--color), #153395);
+  margin: 0 -14px;
+  border-bottom: 4px solid var(--color);
+  display: flex;
+  justify-content: center;
+}
+#localSeats article strong {
+  position: absolute;
+  top: 6px;
+  left: 5px;
+  font: 400 clamp(15px, 2vw, 23px) / 1 var(--block);
+  color: #ffdc18;
+  text-shadow: 0 3px #021343;
+  filter: drop-shadow(1px 1px 1px #091b52);
+  transform: rotate(-8deg);
+}
+#localSeats img {
+  height: clamp(80px, 20vh, 184px);
+  max-width: 98%;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 5px 3px #06134273);
+}
+#crew article select:first-of-type {
+  font: 400 clamp(19px, 2.5vw, 30px) var(--type);
+  color: #13245a;
+  background: #ffe23d;
+  border-color: #fff7cd;
+  margin-top: -0.4em;
+  padding: 2px 5px;
+  position: relative;
+  text-align: center;
+}
+#crew article select:last-of-type {
+  width: 100%;
+  font:
+    800 clamp(14px, 1.78vw, 18px) "Barlow Condensed",
+    sans-serif;
+}
+#localSeats span,
+#localSeats small {
+  font:
+    800 clamp(13px, 1.6vw, 17px) / 1.2 "Barlow Condensed",
+    sans-serif;
+  color: #cff5ff;
+}
+#localSeats span {
+  margin: 6px auto 10px;
+}
+#localSeats small {
+  margin-top: 7px;
+  white-space: pre-wrap;
+}
+#crewNote {
+  font:
+    600 clamp(14px, 2vw, 18px) / 1.2 Barlow,
+    sans-serif;
+  text-align: center;
+  margin: 14px 0 10px;
+}
+#crew button {
+  font: 400 clamp(15px, 2.5vw, 24px) var(--block);
+  color: white;
+  border-radius: 10px;
+  padding: 0.42em 0.5em;
+  border: 2px solid #8ccaff;
+  box-shadow: 0 4px #020e31;
+  background: linear-gradient(#257cf9, #1740ba);
+  text-shadow: 1px 2px #123675;
+  flex: 1;
+  white-space: nowrap;
+}
+#crew button:disabled {
+  filter: grayscale(1);
+  opacity: 0.58;
+  cursor: default;
+}
+#crew #localRace {
+  background: linear-gradient(#ffeb48, #ffb006);
+  color: #071c49;
+  text-shadow: none;
+  border-color: #fffec2;
+}
+#crew input {
+  width: 7ch;
+  box-sizing: content-box;
+  text-align: center;
+  text-transform: uppercase;
+  cursor: text;
+}
+.crew-go form {
+  flex: 1;
+  gap: 4px;
+}
+#crew input::placeholder {
+  color: #bad3ff;
+}
+@media (max-width: 720px) {
+  #localSeats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #localSeats img {
+    height: min(14vh, 26vw);
+  }
+  #localSeats article {
+    padding-bottom: 4px;
+  }
+  #localSeats span {
+    margin: 3px auto 4px;
+  }
+  #localSeats small {
+    margin-top: 4px;
+  }
+  .crew-course .shot {
+    display: none;
+  }
+  .crew-go {
+    flex-wrap: wrap;
+  }
+  .crew-go form {
+    flex-basis: 100%;
+  }
+  #crew input {
+    flex: 1;
+  }
+  #crew select {
+    padding: 5px 1px;
+  }
+  #crewNote {
+    font-size: 13px;
+  }
+}
+@media (max-height: 570px) and (orientation: landscape) {
+  #localSeats {
+    display: flex;
+  }
+  #localSeats img {
+    height: 13vh;
+  }
+  #localSeats span,
+  #localSeats small {
+    display: none;
+  }
+  #crew article select:last-of-type {
+    margin-top: 4px;
+  }
+  #crewNote {
+    margin: 10px 0 6px;
+  }
+  .crew-go form {
+    flex-basis: 0;
+  }
+}

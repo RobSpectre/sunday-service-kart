@@ -187,6 +187,7 @@ export function roadside(
   say,
   voice,
   viewer = racers[0],
+  viewers = [viewer],
 ) {
   const { length, frame, streets } = route,
     warning = document.querySelector("#warning");
@@ -210,13 +211,30 @@ export function roadside(
   }
   if (where >= 4 && spots.length === 0)
     spots.push({ d: length * 0.62, side: 1 });
-  const kinds = [
-    where >= 4 ? crossing(scene, where) : vignette(scene, where, false),
-  ];
-  if (where === 2) kinds.push(vignette(scene, where, true));
+  // A single animated crossing cannot be at two different bends at once.
+  // Reuse one actor group per simultaneously visible site.
+  const kinds = [];
+  function actor(clinic) {
+    const group = {
+      clinic,
+      ...(where >= 4 ? crossing(scene, where) : vignette(scene, where, clinic)),
+    };
+    kinds.push(group);
+    return group;
+  }
+  actor(false);
+  if (where === 2) actor(true);
   const wrap = (d) => (((d % length) + length * 1.5) % length) - length / 2;
   const calls = where === 1 ? temperanceCalls(voice) : null;
-  const traffic = streetTraffic(scene, where, route, racers, viewer, say);
+  const traffic = streetTraffic(
+    scene,
+    where,
+    route,
+    racers,
+    viewer,
+    say,
+    viewers,
+  );
   function tick(t) {
     let text = traffic?.tick(t) || "";
     for (const { root } of kinds) root.visible = false;
@@ -228,9 +246,14 @@ export function roadside(
     for (const [index, event] of spots.entries()) {
       const { d, side, clinic } = event,
         gap = wrap(d - viewer.d);
-      const show = gap > -12 && gap < 108;
+      const show = viewers.some((r) => {
+        const distance = wrap(d - r.d) * (r.rear ? -1 : 1);
+        return distance > -12 && distance < 108;
+      });
       if (!show && !racers.some((r) => Math.abs(wrap(d - r.d)) < 10)) continue;
-      const { root, crowd, props, move, label, period } = kinds[clinic ? 1 : 0];
+      const { root, crowd, props, move, label, period } =
+        kinds.find((k) => k.clinic === clinic && (!show || !k.root.visible)) ??
+        actor(clinic);
       const u =
         (t / (period ?? (where === 0 ? 4.7 : where === 1 ? 2.55 : 3.85)) +
           index * 0.271) %

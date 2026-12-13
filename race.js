@@ -1,3 +1,5 @@
+import { createSplitInput } from "./split-input.js";
+import { splitView } from "./split-view.js";
 import { minimap } from "./minimap.js";
 import { contact, drive, followRoad, turboPulse } from "./dynamics.js";
 import { itemEffects, moveProp } from "./item-effects.js";
@@ -45,6 +47,7 @@ export function play({
   beep,
   itemCue = () => {},
   net,
+  split,
   random = Math.random,
   onFinish,
   cup,
@@ -65,7 +68,7 @@ export function play({
     cam = new T.PerspectiveCamera(60, 1, 0.08, 210);
   const route = circuit(scene, where, !!trial),
     { frame, length, pads, world, sector } = route;
-  const seated = net?.grid ?? [who];
+  const seated = net?.grid ?? split?.drivers ?? [who];
   const grid = trial
     ? [who]
     : [...seated, ...names.map((_, i) => i).filter((i) => !seated.includes(i))];
@@ -79,7 +82,13 @@ export function play({
     roughness: 0.58,
   });
   const racers = grid.map((id, j) => {
-    const {m, head, neck: pivot, arms, wheels} = kartRig(models[id], id, paint);
+    const {
+      m,
+      head,
+      neck: pivot,
+      arms,
+      wheels,
+    } = kartRig(models[id], id, paint);
     const base = group(scene);
     base.add(m, shade.clone());
     const aura = group(base);
@@ -149,6 +158,10 @@ export function play({
     };
   });
   const me = racers.find((r) => r.id === who);
+  // Local seat order is independent of server grid order, especially for guests.
+  const players = (net?.localIds ?? split?.drivers ?? [who]).map((id) =>
+    racers.find((r) => r.id === id),
+  );
   const radar = minimap(route, racers, me);
   const keys = new Set(),
     hud = $("#hud"),
@@ -166,9 +179,10 @@ export function play({
     place = 6;
   const actors = trial
     ? null
-    : roadside(scene, where, route, racers, say, voice, me);
-  const animals = where === 0 ? sharonAnimals(scene, route, me, racers) : null;
-  const prizes = rewards(scene, route, me, beep);
+    : roadside(scene, where, route, racers, say, voice, me, players);
+  const animals =
+    where === 0 ? sharonAnimals(scene, route, me, racers, players) : null;
+  const prizes = rewards(scene, route, me, beep, players);
   const purse = $("#coins"),
     timer = $("#timer"),
     record = $("#record");
@@ -177,8 +191,8 @@ export function play({
 
   const lighting = detail(scene, renderer, where, world);
   const effects = racers
-    .filter((r) => r === me || r.id === 4)
-    .map((r) => exhaust(r, scene, route, r === me));
+    .filter((r) => players.includes(r) || r.id === 4)
+    .map((r) => exhaust(r, scene, route, players.includes(r)));
   const hopButton = $("#hop"),
     charge = $("#charge"),
     songButton = $("#song");
@@ -194,7 +208,7 @@ export function play({
   let previousMask = -1,
     previousPressure = 0;
   function input(actions = 0) {
-    if (!net || done) return;
+    if (!net || split || done) return;
     const mask =
       (gasKey() || autoGas ? 1 : 0) |
       (keys.has("KeyS") || keys.has("ArrowDown") ? 2 : 0) |
@@ -207,7 +221,7 @@ export function play({
     previousMask = mask;
   }
   function doJump(r, side, braking) {
-    if (jump(r, time, side, braking) && r === me)
+    if (jump(r, time, side, braking) && players.includes(r))
       beep(r.chain ? 720 + r.chain * 135 : side ? 460 : 350, 0.14);
   }
   function jumpPressed() {
@@ -234,14 +248,20 @@ export function play({
     opts = { signal: events.signal };
   function resize() {
     renderer.setPixelRatio(
-      Math.max(
-        1,
-        Math.min(
-          2.5,
-          Math.max(1.33, devicePixelRatio),
-          Math.sqrt(3800000 / (innerWidth * innerHeight)),
-        ),
-      ),
+      split
+        ? Math.min(
+            1.25,
+            devicePixelRatio,
+            Math.sqrt(2200000 / (innerWidth * innerHeight)),
+          )
+        : Math.max(
+            1,
+            Math.min(
+              2.5,
+              Math.max(1.33, devicePixelRatio),
+              Math.sqrt(3800000 / (innerWidth * innerHeight)),
+            ),
+          ),
     );
     renderer.setSize(innerWidth, innerHeight);
     cam.aspect = innerWidth / innerHeight;
@@ -249,13 +269,23 @@ export function play({
   }
   resize();
   window.addEventListener("resize", resize, opts);
-  const drivingKeys = `<p>WASD or arrows · F item · V camera · Hold Q or D-pad ↑ to look back · R reset</p>
+  const drivingKeys = split
+    ? `<p>${split.controls}</p><p>Hold jump while steering to drift. Tap jump again in mid-air to trick.</p>`
+    : `<p>WASD or arrows · F item · V camera · Hold Q or D-pad ↑ to look back · R reset</p>
     <p>Use Space, the controller jump button or Hop on touch. Hold jump and steer through landing to drift. Release for turbo.</p>
     <p>Tap jump again in the air for tricks. Steer for a roll or brake for a flip. Chain up to three on a big jump.</p>
 `;
   function pause() {
-    if (paused || done) return;
+    if (paused || done || $("dialog").open) return;
+    splitInput?.suspend(true);
     if (net) {
+      // The other browsers keep racing. Release every held input immediately.
+      if (split) {
+        players.forEach((_, i) =>
+          net.send({ type: "input", mask: 0, actions: 0, pressure: 0 }, i),
+        );
+        previous.fill(-1);
+      }
       keys.clear();
       input();
       if (!$("dialog").open)
@@ -263,7 +293,7 @@ export function play({
           "Online race",
           "<p>The race keeps going while this is open.</p>" + drivingKeys,
           {
-            Resume: () => {},
+            Resume: () => splitInput?.suspend(false),
             "Leave room": home,
           },
           "online",
@@ -273,15 +303,21 @@ export function play({
     paused = true;
     music?.pause();
     voice?.pause();
-    me.driftLanding = false;
-    me.slide = me.charge = me.level = 0;
+    for (const r of players) {
+      r.driftLanding = false;
+      r.slide = r.charge = r.level = 0;
+    }
+    held.fill(0);
     engine(null);
     keys.clear();
     show(
       "Paused",
-      `${drivingKeys}<p><label><input type="checkbox" id="gasAssist" ${autoGas ? "checked" : ""}> Auto gas (G)</label> &nbsp; <label><input type="checkbox" id="steerAssist" ${smartSteering ? "checked" : ""}> Steering assist (H)</label></p><p>M for music · P or Esc to resume</p>`,
+      split
+        ? drivingKeys
+        : `${drivingKeys}<p><label><input type="checkbox" id="gasAssist" ${autoGas ? "checked" : ""}> Auto gas (G)</label> &nbsp; <label><input type="checkbox" id="steerAssist" ${smartSteering ? "checked" : ""}> Steering assist (H)</label></p><p>M for music · P or Esc to resume</p>`,
       {
         Resume: () => {
+          splitInput?.suspend(false);
           paused = false;
           if (time >= 0) music?.play();
           last = performance.now();
@@ -292,6 +328,7 @@ export function play({
       "pause",
     );
     $("dialog footer button")?.focus?.();
+    if (split) return;
     $("#gasAssist").onchange = (e) => {
       autoGas = e.target.checked;
       onAssists?.({ autoGas, smartSteering });
@@ -339,6 +376,11 @@ export function play({
   }
   function key(e) {
     if (net && $("dialog").open) return;
+    if (split && !done) {
+      if (paused && e.code === "KeyP" && e.type === "keydown" && !e.repeat)
+        $("dialog footer button").click();
+      return;
+    }
     if (done) {
       if (e.type === "keydown" && !e.repeat) {
         if (e.code === "KeyM") songButton.onclick();
@@ -416,16 +458,17 @@ export function play({
   }
   window.addEventListener("keydown", key, opts);
   window.addEventListener("keyup", key, opts);
-  window.addEventListener(
-    "blur",
-    net
-      ? () => {
-          keys.clear();
-          input();
-        }
-      : pause,
-    opts,
-  );
+  if (!split)
+    window.addEventListener(
+      "blur",
+      net
+        ? () => {
+            keys.clear();
+            input();
+          }
+        : pause,
+      opts,
+    );
   for (let b of document.querySelectorAll("[data-key]")) {
     b.onpointerdown = (e) => {
       b.setPointerCapture(e.pointerId);
@@ -448,7 +491,7 @@ export function play({
   const objects = [],
     itemButton = $("#item"),
     road = $("#road");
-  const loot = itemEffects(scene, route, me, trial);
+  const loot = itemEffects(scene, route, me, trial, players);
   const displayItem = itemReel(itemButton, itemCue);
   const lootSeed = net?.seed ?? Math.floor(random() * 4294967296);
   const wrap = (d) => ((d % length) + length) % length;
@@ -462,7 +505,7 @@ export function play({
     if (paused || done || time < 0 || r.item == null || time < r.ready) return;
     const type = r.item;
     loot.activate(r, type, time);
-    if (r === me) itemCue("use", type);
+    if (players.includes(r)) itemCue("use", type);
     r.item = trial && --r.ciders > 0 ? 3 : null;
     if (type === 9) {
       if (--r.peppers > 0) {
@@ -640,7 +683,7 @@ export function play({
     if (previous < 0) {
       for (const [i, r] of racers.entries()) {
         const bits = inputs?.[i] ?? -1;
-        const gas = net
+        const gas = inputs
           ? bits >= 0 && !!(bits & 1)
           : i === 0 && (gasKey() || autoGas);
         if (time < 0) preload(r, gas, time);
@@ -664,29 +707,29 @@ export function play({
       const bend = frame(r.d + 5, 0, r.cut).f.dot(ground.side);
       const fork = route.cuts.find((c) => wrap(c.start - r.d) < 68);
       const bits = inputs?.[j] ?? -1;
-      const cpu = net ? bits < 0 || r.finished != null : j !== 0;
-      const local = r === me;
-      const gas = cpu || (net ? bits & 1 : gasKey() || autoGas);
+      const cpu = inputs ? bits < 0 || r.finished != null : j !== 0;
+      const local = players.includes(r);
+      const gas = cpu || (inputs ? bits & 1 : gasKey() || autoGas);
       const braking = cpu
         ? !r.cut && left < 56 && r.v > 38 && r.boost <= time
-        : net
+        : inputs
           ? bits & 2
           : keys.has("ArrowDown") || keys.has("KeyS");
       if (!cpu) {
-        const dir = net ? (bits & 4 ? -1 : bits & 8 ? 1 : 0) : direction();
-        if (net && edge) {
+        const dir = inputs ? (bits & 4 ? -1 : bits & 8 ? 1 : 0) : direction();
+        if (inputs && edge) {
           const action = (bits >>> 5) & 1023;
           if (action & 128) resetKart(r);
           if (action & 7)
             doJump(r, action & 2 ? -1 : action & 4 ? 1 : 0, action & 16);
           if (action & 64) use(r);
         }
-        const pressure = net ? (bits >>> 15 || 255) / 255 : stickPressure();
+        const pressure = inputs ? (bits >>> 15 || 255) / 255 : stickPressure();
         updateDrift(
           r,
           time,
           dt,
-          net ? bits & 16 : holding(),
+          inputs ? bits & 16 : holding(),
           dir,
           bend,
           local ? beep : quiet,
@@ -852,13 +895,11 @@ export function play({
           continue;
         contact(a, b, dt);
       }
-    if (!net)
-      for (const r of racers)
-        if (r.d >= 3 * length && r.finished == null) r.finished = time;
-    if (net) {
+    for (const r of racers)
+      if (r.d >= 3 * length && r.finished == null) r.finished = time;
+    if (inputs) {
       let remaining = 0;
       racers.forEach((r, i) => {
-        if (r.d >= 3 * length && r.finished == null) r.finished = time;
         if ((inputs[i] ?? -1) >= 0) {
           if (r.finished == null) remaining++;
           else deadline = Math.min(deadline, time + 30);
@@ -896,6 +937,17 @@ export function play({
     animals?.tick(time);
     prizes.draw(time, racers);
     loot.draw(time, racers, objects);
+    if (views) {
+      views.draw(dt, time, deadline, !!net && !net.running);
+      const lead = players.reduce((a, b) => (a.v > b.v ? a : b));
+      engine(
+        lead.v,
+        lead.slide && !lead.air ? 1 + lead.level * 0.2 : 0,
+        time >= 0 && lead.boost > time && !lead.braking,
+        turboPulse(lead, time),
+      );
+      return;
+    }
     trial?.draw?.(time, route, scene, me);
     if (timer) timer.textContent = clock(me.finished ?? time);
     if (purse) {
@@ -1112,6 +1164,58 @@ export function play({
     );
     renderer.render(scene, cam);
   }
+  if (split)
+    players.forEach((r, i) => {
+      const device = split.devices[i];
+      r.itemKey =
+        device === "wasd"
+          ? "F"
+          : device === "arrows"
+            ? "Enter"
+            : getLayout() === "classic"
+              ? "B"
+              : "LB";
+    });
+  const views =
+    split &&
+    splitView({
+      renderer,
+      scene,
+      route,
+      racers,
+      players,
+      lighting,
+      ranking,
+      radar,
+      drawCrates: loot.drawCrates,
+      itemCue,
+    });
+  const held = players.map(() => 0);
+  const previous = players.map(() => -1);
+  const splitInput =
+    split &&
+    createSplitInput(split.devices, {
+      pause,
+      music: () => toggleMusic?.(),
+    });
+  function pollSeats() {
+    const states = splitInput.poll();
+    if (paused || $("dialog").open) return;
+    states.forEach(({ mask, actions, pressure, rear, view }, i) => {
+      const r = players[i];
+      r.rear = rear;
+      if (view) r.view = ((r.view || 0) + 1) % 3;
+      const state = mask | (pressure << 15);
+      if (net) {
+        if (actions || previous[i] !== state)
+          net.send({ type: "input", mask, actions, pressure }, i);
+        previous[i] = state;
+      } else {
+        // Preserve quick taps across render frames shorter than one physics tick.
+        held[i] = state | (held[i] & (1023 << 5)) | (actions << 5);
+      }
+    });
+  }
   let slowFrames = 0,
     remainder = 0;
   function loop(now) {
@@ -1133,6 +1237,7 @@ export function play({
       ceremony.draw(frameDt);
       renderer.render(scene, cam);
     } else if (!paused) {
+      if (split && !$("dialog").open) pollSeats();
       if (net) {
         if (direction() && !$("dialog").open) input();
         for (const inputs of net.queue) {
@@ -1144,15 +1249,20 @@ export function play({
       } else {
         // Match the multiplayer integrator. Carry fractional steps across
         // frames so physics, item hits and trick windows ignore monitor Hz.
-        remainder += dt;
+        if (!paused) remainder += dt;
         while (remainder + 1e-9 >= 1 / 60) {
-          step(1 / 60);
+          step(1 / 60, split ? held : undefined, true);
+          if (split)
+            for (let i = 0; i < held.length; i++) held[i] &= ~(1023 << 5);
           remainder -= 1 / 60;
+          if (complete) break;
         }
       }
       draw(frameDt);
-      if (net ? complete : me.d >= 3 * length) {
+      if (net || split ? complete : me.d >= 3 * length) {
         done = true;
+        splitInput?.dispose();
+        views?.dispose();
         if (net) {
           net.done = true;
           $("dialog").close();
@@ -1189,6 +1299,7 @@ export function play({
           route,
           lighting,
           order,
+          players,
           me,
           time: me.finished ?? time,
           start,
@@ -1198,7 +1309,7 @@ export function play({
         if (net) {
           $("#rematch").textContent = "Return to room";
           $("#select").textContent = "Leave room";
-          if (!me.finished) $(".result").prepend("DNF · ");
+          if (!split && !me.finished) $(".result").prepend("DNF · ");
         }
         ceremony.draw(0);
         renderer.render(scene, cam);
@@ -1217,6 +1328,8 @@ export function play({
       ceremony?.dispose();
       actors?.dispose();
       if (!done) {
+        splitInput?.dispose();
+        views?.dispose();
         animals?.dispose();
         prizes.dispose();
         loot.dispose();

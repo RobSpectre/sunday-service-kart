@@ -15,6 +15,7 @@ export function parade({
   lighting,
   order,
   me,
+  players = [me],
   time,
   start,
   home,
@@ -23,6 +24,7 @@ export function parade({
   best,
   trial,
 }) {
+  const split = players.length > 1;
   const final = cup?.complete;
   const standings = cup?.standings.map((row) =>
     order.find((r) => r.id === row.id),
@@ -51,12 +53,12 @@ export function parade({
   const rows = (standings ?? order)
     .map(
       (r, j) =>
-        `<span class="${r === me ? "you" : ""}" style="--livery:#${colors[r.id].toString(16).padStart(6, "0")}"><i>${j + 1}</i> ${names[r.id]}${cup ? "<small> +" + cup.standings[j].gain + " · " + cup.standings[j].total + " pts</small>" : ""}</span>`,
+        `<span class="${players.includes(r) ? "you" : ""}" style="--livery:#${colors[r.id].toString(16).padStart(6, "0")}"><i>${j + 1}</i> ${names[r.id]}${split && players.includes(r) ? "<small> P" + (players.indexOf(r) + 1) + (r.finished == null ? " · DNF" : "") + "</small>" : ""}${cup ? "<small> +" + cup.standings[j].gain + " · " + cup.standings[j].total + " pts</small>" : ""}</span>`,
     )
     .join("");
   const newBest = record && !trial && best ? " · NEW PB" : "";
   card.innerHTML = `<div class="laurels"><small>★ &nbsp;${subtitle}&nbsp; ★</small><b>${title}</b></div>
-  <div class="finishing"><div class="result">${trial ? (best ? "PB " + formatTime(best) : "First run") : ordinal(rank) + (final ? " overall" : " place")} <i>◆</i> ${formatTime(time)}${newBest} <span>♫ ${track}</span></div>
+  <div class="finishing"><div class="result">${split ? players.length + " players" : trial ? (best ? "PB " + formatTime(best) : "First run") : ordinal(rank) + (final ? " overall" : " place")} <i>◆</i> ${formatTime(time)}${newBest} <span>♫ ${track}</span></div>
   <div class="standings">${trial ? "" : rows}</div>
   <div class="again"><button id="rematch">${cup ? (final ? "Race cup again" : "Next › " + venues[cup.tracks[cup.round + 1]]) : "Race again"}</button><button id="select">Change setup</button></div></div>`;
   $("#rematch").onclick = start;

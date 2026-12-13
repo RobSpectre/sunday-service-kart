@@ -6,9 +6,9 @@
     "dev": "vite",
     "build": "vite build && node bundle.mjs",
     "build:pages": "vite build --mode pages",
-    "test": "node tools/check-routes.mjs && node elevation.test.mjs && node minimap.test.mjs && node traffic.test.mjs && node sharon-animals.test.mjs && node tools/drift-benchmark.mjs && node temperance.test.mjs && node particles.test.mjs && node gamepad.test.mjs && node rewards.test.mjs && node items.test.mjs && node rear-items.test.mjs && node audio.test.mjs && node mechanics.test.mjs && node simulation.mjs",
+    "test": "node tools/check-routes.mjs && node elevation.test.mjs && node minimap.test.mjs && node traffic.test.mjs && node sharon-animals.test.mjs && node tools/drift-benchmark.mjs && node temperance.test.mjs && node particles.test.mjs && node gamepad.test.mjs && node tools/split-input.test.mjs && node rewards.test.mjs && node items.test.mjs && node rear-items.test.mjs && node audio.test.mjs && node mechanics.test.mjs && node simulation.mjs",
     "start": "node server.mjs",
-    "test:rooms": "node rooms.test.mjs",
+    "test:rooms": "node rooms.test.mjs && node --test tools/split-room.test.mjs",
     "test:drift": "node tools/drift-benchmark.mjs --all",
     "test:inputs": "node tools/input-check.mjs",
     "test:intro": "node tools/intro-check.mjs",
@@ -17,7 +17,8 @@
     "test:album": "node tools/album-check.mjs",
     "test:browser": "node multiplayer-check.mjs",
     "test:solo": "node tools/solo-check.mjs",
-    "test:cups": "node tools/test-cups.mjs"
+    "test:cups": "node tools/test-cups.mjs",
+    "test:split": "node tools/split-check.mjs"
   },
   "keywords": [],
   "author": "",

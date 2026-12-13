@@ -170,6 +170,7 @@ function dialogAction(dialog, code) {
 }
 
 const controllerEvents = new WeakSet();
+export const isControllerEvent = (event) => controllerEvents.has(event);
 function emit(code, type, dialog) {
   if (dialog) {
     if (type === "keydown") dialogAction(dialog, code);
@@ -206,6 +207,31 @@ function usable(p) {
   );
 }
 
+export function connectedPads() {
+  try {
+    return Array.from(navigator.getGamepads()).filter(usable);
+  } catch {
+    // The API may be missing or forbidden by the browser's permissions policy.
+    return [];
+  }
+}
+
+// During local multiplayer each seat reads its own physical pad directly.
+// On return to a menu, no held accelerator should act as a B confirmation,
+// even if a *different* pad was the one that paused the race.
+let direct = false;
+const menuGuard = new Map();
+export function setDirectGamepads(enabled) {
+  if (enabled === direct) return;
+  direct = enabled;
+  menuGuard.clear();
+  if (!direct)
+    for (const pad of connectedPads()) {
+      const held = buttons(pad, true) | buttons(pad, false);
+      if (held) menuGuard.set(pad.index, held);
+    }
+}
+
 export function installGamepad() {
   if (!navigator.getGamepads) return () => {};
   let owner = null,
@@ -233,23 +259,28 @@ export function installGamepad() {
     release();
   }
   function keyboard(event) {
-    if (!controllerEvents.has(event)) status(false);
+    if (!isControllerEvent(event)) status(false);
   }
   function unplug(event) {
+    menuGuard.delete(event.gamepad.index);
     if (event.gamepad.index === owner) disconnect();
   }
   function poll(now) {
     // Keep watching idle ports. Some browsers populate getGamepads one frame
     // after gamepadconnected, and disabled APIs can throw SecurityError.
     frame = requestAnimationFrame(poll);
-    let pads;
-    try {
-      pads = Array.from(navigator.getGamepads()).filter(usable);
-    } catch {
-      if (connected) disconnect();
+    if (direct) {
+      if (mode !== "direct") {
+        release();
+        mode = "direct";
+        owner = null;
+        blocked = held = 0;
+      }
       return;
     }
+    const pads = connectedPads();
     if (!pads.length) {
+      menuGuard.clear();
       if (connected) disconnect();
       return;
     }
@@ -267,11 +298,19 @@ export function installGamepad() {
           : race
             ? "podium"
             : document.querySelector("main")?.dataset.screen;
+    for (const [index, pending] of menuGuard) {
+      const p = pads.find((p) => p.index === index);
+      const stillDown = p && pending & (buttons(p, false) | buttons(p, true));
+      if (stillDown) menuGuard.set(index, stillDown);
+      else menuGuard.delete(index);
+    }
+    const readButtons = (p, prev) =>
+      buttons(p, racing, prev) & ~(menuGuard.get(p.index) || 0);
     const old = pads.find((p) => p.index === owner);
     const pad =
-      (old && buttons(old, racing, held)
+      (old && readButtons(old, held)
         ? old
-        : pads.find((p) => buttons(p, racing))) ||
+        : pads.find((p) => readButtons(p))) ||
       old ||
       pads[0];
     if (owner !== pad.index) {
@@ -286,7 +325,7 @@ export function installGamepad() {
       lastLayout = layout;
     }
     const prev = held;
-    held = buttons(pad, racing, prev);
+    held = readButtons(pad, prev);
     blocked &= held;
     if (!document.hasFocus() || loading) {
       blur();
