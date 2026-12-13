@@ -236,8 +236,9 @@ const stopGarage = attachRooms(garageServer, { exclusive: true });
 garageServer.listen(0, "127.0.0.1");
 await once(garageServer, "listening");
 try {
-  const host = await open(undefined, "/race-v5", garageServer);
-  const guest = await open(undefined, "/race-v5", garageServer);
+  const current = "/race-v6";
+  const host = await open(undefined, current, garageServer);
+  const guest = await open(undefined, current, garageServer);
   const pick = async (socket, type, fields = {}) => {
     const response = message(socket, "lobby");
     send(socket, type, fields);
@@ -247,16 +248,19 @@ try {
   // Old clients can still play one another without joining a different
   // simulation, even when the lobby and input formats match exactly.
   const newerRooms = [code];
-  for (const path of ["/race-v4", "/race-v3", "/race-v2", "/race"]) {
+  const earlierGarages = ["/race-v5", "/race-v4", "/race-v3"];
+  for (const path of [...earlierGarages, "/race-v2", "/race"]) {
     const previous = await open(undefined, path, garageServer);
     for (const newer of newerRooms) {
       send(previous, "join", { code: newer, drivers: [0] });
       assert.match((await message(previous, "error")).message, /not found/);
     }
-    if (path === "/race-v4" || path === "/race-v3") {
+    if (earlierGarages.includes(path)) {
       const lobby = await pick(previous, "create", { drivers: [4, 5], where: 8 });
       assert.deepEqual(lobby.stages, [0, 0]);
       newerRooms.push(lobby.code);
+      send(guest, "join", { code: lobby.code, drivers: [0] });
+      assert.match((await message(guest, "error")).message, /not found/);
       const peer = await open(undefined, path, garageServer);
       const joined = await pick(peer, "join", { code: lobby.code, drivers: [0] });
       assert.deepEqual(joined.drivers, [4, 5, 0]);
@@ -298,10 +302,10 @@ try {
   assert.deepEqual((await message(host,"lobby")).stages,[0,0,0]);
   console.log("Garage locks, kart selection, rocket protection, version isolation and rematch passed.");
 
-  // Four local seats on one v5 socket, in a different order from the grid.
+  // Four local seats on one socket, in a different order from the grid.
   // One-shot dismount and carjack inputs can arrive in separate snapshots
   // before the same server tick, alongside held gas and analog steering.
-  const couch = await open(undefined, "/race-v5", garageServer);
+  const couch = await open(undefined, current, garageServer);
   await pick(couch, "create", { drivers: [5, 1, 3, 0] });
   for (let index = 0; index < 4; index++) {
     await pick(couch, "confirm", { index, stage: 0 });

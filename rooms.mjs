@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
 
 // These clients share garage messages but simulate different race physics.
-const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5"]);
+const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5", "/race-v6"]);
 
 // Browser clients play on the host serving the game. Proxies which rewrite
 // Host can pin the public scheme, hostname and port with GAME_ORIGIN.
