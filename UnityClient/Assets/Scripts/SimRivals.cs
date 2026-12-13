@@ -1,0 +1,90 @@
+using System;
+
+namespace SundayServiceKart
+{
+    public sealed partial class SimRace
+    {
+        // Rivals aim at a point in the world. The normal steering, tyres,
+        // barriers, shortcut gates and jump triggers still do the driving.
+        void AutoDrive(SimKart r, SimPose road, out bool gas, out bool brake, out float steer)
+        {
+            float speed = r.Speed;
+            float look = 9 + speed * 0.27f;
+            float lane = 2.15f * Sin(r.Distance * 0.014f + r.Seat * 3.77f);
+            int targetCut = r.Cut;
+            float targetD = r.Distance + look * Ratio(r.Cut);
+            if (r.Cut >= 0)
+            {
+                SimCut branch = Track.Cuts[r.Cut];
+                lane *= 0.36f;
+                float toEnd = (branch.End - Wrap(r.Distance)) / Ratio(r.Cut);
+                if (toEnd < look)
+                {
+                    targetCut = -1;
+                    targetD = r.Distance + toEnd * Ratio(r.Cut) + look - toEnd;
+                    lane += branch.Lane * Clamp(toEnd / look, 0, 1);
+                }
+            }
+            else
+            {
+                // Aim for different ramps and passes on successive laps.
+                if ((r.Seat + r.Lap) % 2 == 0)
+                    foreach (SimPad pad in Track.Pads)
+                        if (pad.Type > 0 && Wrap(pad.D - r.Distance) < 48) { lane = pad.X; break; }
+
+                foreach (SimKart other in Karts)
+                {
+                    float gap = other.Distance - r.Distance;
+                    if (other.Cut < 0 && gap > 0 && gap < 14 && other.Speed < speed && Math.Abs(lane - other.Lane) < 2.3f)
+                        lane = other.Lane + (other.Lane > 0 ? -3.2f : 3.2f);
+                }
+                foreach (SimActor actor in Actors)
+                {
+                    if (!actor.Active || actor.Type == 1 || actor.Type >= 14) continue;
+                    float gap = Wrap(actor.Distance - r.Distance);
+                    if (gap < 38 && Math.Abs(lane - actor.Lane) < 2.4f)
+                        lane = actor.Lane > 0 ? -3.3f : 3.3f;
+                }
+                for (int i = 0; i < Track.Cuts.Length; i++)
+                {
+                    SimCut cut = Track.Cuts[i];
+                    float gap = Wrap(cut.Start - r.Distance);
+                    if (gap > 72 || (r.Seat + r.Lap + i) % 3 != 0) continue;
+                    lane = cut.Lane;
+                    if (gap < look)
+                    {
+                        targetCut = i;
+                        lane = 0;
+                        targetD = r.Distance + gap + (look - gap) * Ratio(i);
+                    }
+                    break;
+                }
+            }
+            SimPose point = Sample(targetD, lane, targetCut);
+            float desired = Bearing(point.X - r.X, point.Z - r.Z);
+            float error = Angle(desired - r.Heading);
+            steer = Clamp(4.1f * error - r.SteerRate * 0.13f, -1, 1);
+
+            // Read the next bend while there is still room to shed speed.
+            float targetSpeed = r.Pace;
+            float far = 20 + speed * speed / (2 * Brakes[r.Id]);
+            for (int j = 0; j < 4; j++)
+            {
+                float d = far * j / 4;
+                float a = r.Distance + d * Ratio(r.Cut);
+                float b = a + 23 * Ratio(r.Cut);
+                float diff = Math.Abs(Angle(Sample(b, 0, r.Cut).Yaw - Sample(a, 0, r.Cut).Yaw));
+                if (diff < 0.25f) continue;
+                float limit = Math.Max(13, 24 / diff);
+                float allowed = (float)Math.Sqrt(limit * limit + 1.7f * Brakes[r.Id] * d);
+                targetSpeed = Math.Min(targetSpeed, allowed);
+            }
+            if (Math.Abs(error) > 0.62f) targetSpeed = Math.Min(targetSpeed, 20);
+            brake = speed > targetSpeed + 2 && r.Boost <= Time;
+            gas = !brake;
+            if (speed < 4 || Math.Abs(Angle(road.Yaw - r.Heading)) > 1.45f) r.ResetTimer += Dt;
+            else r.ResetTimer = 0;
+            if (r.ResetTimer > 1.25f && r.Hit <= Time) Reset(r);
+        }
+    }
+}

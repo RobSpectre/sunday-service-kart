@@ -2,6 +2,12 @@
 
 One public Node service can host the entire group. It serves the game at `/` and carries the room traffic over a WebSocket at `/race` on the same port. Each browser renders its own views. Each local player uses one WebSocket and one of six driver slots. There is no database, user sign-in or Suno API dependency.
 
+## Unity desktop rooms
+
+The same Node process accepts desktop connections at `/race-v2`. One connection carries a group of one to four local drivers. The host can start with two to six seats filled. Desktop clients wait for the same starting grid, course and seed, then run two 60 Hz simulation steps per 30 Hz input frame. The server never needs Unity, a graphics card or a second port. Browser rooms at `/race` use a separate pool. Cross-play between the two simulations is unavailable.
+
+Launch the [desktop player](UnityClient/README.md) with `--server ws://127.0.0.1:8080` for a local server. For a custom deployment set `SSK_SERVER` to the server's HTTPS origin or pass the origin via `--server`. The client appends the route automatically. Keep the service on one instance since rooms live in process memory.
+
 ## Join the Sunday call
 
 The [public game](https://robspectre.github.io/sunday-service-kart/) opens the [shared Render lobby](https://sunday-service-kart.onrender.com/?online) when you select **Multiplayer**. Select **Create room** and **Copy invite link** to bring in friends. Open the lobby before the call to give an idle server time to wake up. Check [server health](https://sunday-service-kart.onrender.com/healthz) if it takes longer than expected.

@@ -1,0 +1,299 @@
+using System;
+using System.IO;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace SundayServiceKart
+{
+    [Serializable] public class PilotInfo { public string Name, Car, Trait; public int Color,Mph; }
+    [Serializable] public class TrackInfo { public string Name,Title,Artist; public int Cup,Sky,Zenith,Sun; public bool Night; }
+    [Serializable] public class CupInfo { public string Name; public int[] Tracks; }
+    [Serializable] public class Roster { public PilotInfo[] Drivers; public TrackInfo[] Courses; public CupInfo[] Cups; }
+
+    public sealed partial class ServiceKart : MonoBehaviour
+    {
+        enum Page { Title, Garage, Join, Connecting, Lobby, Loading, Race, Pause, Finish, Settings, Credits, Failure }
+        enum Mode { Single, Cup, Trial, Host, Join }
+        Page page, optionsFrom;
+        Mode mode;
+        int focus, count=1, course, round, cursor, holdFrames;
+        int[] order={0,4,5,1,2,6,7,8,3,9,10,11};
+        readonly int[] picks={0,2,3,5};
+        readonly int[] points=new int[6];
+        readonly int[] ranks={0,1,2,3,4,5};
+        readonly Controls input=new Controls();
+        readonly char[] code="000000".ToCharArray();
+        int[] packet,localSeats;
+        int[] launchGrid;
+        int seed;
+        float rest, opened;
+        bool autoGas, connected, launchPending, networkStarted;
+        string error="", pb="", server;
+        Roster roster;
+        Camera backdrop;
+        NativeRoom room;
+        NativeRoom.Message lobby;
+        SimRace sim;
+        SimKart[] locals;
+        RaceWorld race;
+        KartSound sound;
+        Ghost ghost;
+        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v2";
+        const string Hex="0123456789ABCDEF";
+        float Age => Time.unscaledTime-opened;
+        int Cup => roster.Courses[course].Cup;
+        static int Mod(int n,int m)=>((n%m)+m)%m;
+        static string Clock(float time)
+        {
+            time=Mathf.Round(Mathf.Max(0,time)*100)/100;
+            return ((int)time/60)+":"+(time%60).ToString("00.00",System.Globalization.CultureInfo.InvariantCulture);
+        }
+        void Awake()
+        {
+            Application.runInBackground=true;
+            QualitySettings.vSyncCount=1;
+            Application.targetFrameRate=120;
+            backdrop=gameObject.AddComponent<Camera>();backdrop.clearFlags=CameraClearFlags.SolidColor;
+            backdrop.backgroundColor=new Color32(12,30,69,255);backdrop.cullingMask=0;backdrop.depth=-10;
+            gameObject.AddComponent<AudioListener>();
+            server=Environment.GetEnvironmentVariable("SSK_SERVER")??PublicServer;
+            var args=Environment.GetCommandLineArgs();
+            for(int i=0;i<args.Length-1;i++)if(args[i]=="--server")server=args[i+1];
+            sound=new KartSound(gameObject);
+            input.Reset();
+            autoGas=PlayerPrefs.GetInt("autoGas",0)==1;
+            LoadUI();
+            var data=Resources.Load<TextAsset>("Ported/Catalog");
+            if(!data){Fail("Missing assets. Run npm run unity:prepare from the repository.");return;}
+            roster=JsonUtility.FromJson<Roster>(data.text);
+            Go(Page.Title);
+            sound.Song("intro");
+            sound.Voice("Ported/announcer",true);
+        }
+        void Go(Page next,int select=0)
+        {
+            page=next;focus=select;pendingChoice=-1;opened=Time.unscaledTime;holdFrames=1;
+        }
+        void DisposeWorld()
+        {
+            raceHUD?.Dispose();raceHUD=null;
+            race?.Dispose();race=null; sim=null; ghost=null;
+            input.Quiet();sound.Stop();backdrop.enabled=true;
+            launchPending=false;
+        }
+        void Leave(Page next)
+        {
+            room?.Dispose();room=null;connected=false;lobby=null;
+            DisposeWorld();sound.Song("intro");Go(next);
+        }
+        void Fail(string why)
+        {
+            error=why;Leave(Page.Failure);
+        }
+        void OnDestroy(){room?.Dispose();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
+        void OnApplicationFocus(bool focused)
+        {
+            if(!focused&&page==Page.Race)Pause();
+        }
+        void Pause()
+        {
+            input.Quiet();
+            Array.Clear(packet,0,packet.Length);
+            if(room==null)sound.Pause(true);else room.Input(packet);
+            Go(Page.Pause);
+        }
+        void Resume()
+        {
+            if(room==null)sound.Pause(false);
+            Go(Page.Race);
+        }
+        void OpenSettings()
+        {
+            optionsFrom=page;Go(Page.Settings);
+        }
+        void Connect(string joinCode)
+        {
+            room=new NativeRoom();
+            Go(Page.Connecting);
+            room.Connect(server,joinCode,Selected(),course);
+        }
+        int[] Selected()
+        {
+            var selected=new int[count];Array.Copy(picks,selected,count);return selected;
+        }
+        void Network()
+        {
+            while(room!=null && room.TryRead(out var m))
+            {
+                if(m.type=="error"){Fail(m.message);return;}
+                if(m.type=="lobby")
+                {
+                    connected=true;
+                    if(page!=Page.Lobby)
+                    {
+                        DisposeWorld();sound.Song("intro");Go(Page.Lobby);
+                    }
+                    lobby=m;count=m.localIds.Length;course=m.where;
+                    Array.Copy(m.localIds,picks,count);
+                }
+                else if(m.type=="start")
+                {
+                    course=m.where;Array.Copy(m.localIds,picks,count);
+                    Load(m.grid,unchecked((int)m.seed));
+                }
+                else if(m.type=="tick"&&sim!=null&&!sim.Complete)
+                {
+                    if(m.frame!=sim.Tick/2){Fail("Room clock lost. Rejoin between races.");return;}
+                    networkStarted=true;
+                    Step(m.inputs);
+                    ClearEdges(m.inputs);
+                    Step(m.inputs);
+                }
+            }
+        }
+        void Load(int[] grid=null,int? raceSeed=null)
+        {
+            DisposeWorld();
+            launchGrid=grid??Selected();seed=raceSeed??Environment.TickCount;
+            networkStarted=false;launchPending=true;Go(Page.Loading);
+        }
+        void Launch()
+        {
+            launchPending=false;
+            try
+            {
+                var path=Path.Combine(Application.streamingAssetsPath,"Routes",course+".json");
+                var track=JsonUtility.FromJson<SimTrack>(File.ReadAllText(path));
+                sim=new SimRace(track,launchGrid,seed,mode==Mode.Trial);
+                packet=new int[count];locals=new SimKart[count];localSeats=new int[count];
+                rest=0;pb="";
+                for(int i=0;i<count;i++)
+                {
+                    int seat=Array.IndexOf(launchGrid,picks[i]);
+                    locals[i]=sim.Karts[seat];localSeats[i]=seat;
+                    input.Rear[i]=false;
+                }
+                if(mode==Mode.Trial)ghost=new Ghost(course,picks[0]);
+                race=new RaceWorld();
+                race.Open(sim,locals,roster.Courses[course],input,sound,ghost);
+                MapBuild(track);
+                race.Render(0);
+                backdrop.enabled=false;
+                Go(Page.Race);
+                room?.Loaded();
+            }
+            catch(Exception ex)
+            {
+                Debug.LogException(ex);Fail("Could not load "+roster.Courses[course].Name+". "+ex.Message);
+            }
+        }
+        static void ClearEdges(int[] packed)
+        {
+            for(int i=0;i<packed.Length;i++)if(packed[i]>=0)packed[i]&=~Controls.Edges;
+        }
+        void Step(int[] packed)
+        {
+            if(sim.Complete)return;
+            sim.Step(packed);
+            if(sim.Tick==60||sim.Tick==120)sound.Tone(2);
+            if(sim.Tick==180){ sound.Tone(6);sound.Song("soundtrack/"+course); }
+            ghost?.Sample(sim);
+        }
+        void Drive()
+        {
+            for(int i=0;i<count;i++)
+                packet[i]=input.Read(i,autoGas&&room==null)|(packet[i]&Controls.Edges);
+            if(room!=null)
+            {
+                room.Input(packet);ClearEdges(packet);
+            }
+            else
+            {
+                rest+=Mathf.Min(Time.unscaledDeltaTime,.24f);
+                while(rest>=SimRace.Dt&&!sim.Complete)
+                {
+                    Step(packet);ClearEdges(packet);rest-=SimRace.Dt;
+                }
+            }
+        }
+        void Finish()
+        {
+            sound.Stop();input.Quiet();
+            sound.Song("soundtrack/"+(Cup==2?"ny-finish":(course==0?1:0).ToString()));
+            if(mode==Mode.Cup)
+            {
+                int[] prize={10,7,5,3,2,1};
+                for(int i=0;i<6;i++)points[sim.Karts[sim.Order[i]].Id]+=prize[i];
+                Array.Sort(ranks,(a,b)=>points[b]!=points[a]?points[b]-points[a]:Place(a)-Place(b));
+                if(round==3)
+                {
+                    string key="cup"+Cup;
+                    PlayerPrefs.SetInt(key,Math.Min(PlayerPrefs.GetInt(key,6),Array.IndexOf(ranks,picks[0])+1));
+                    PlayerPrefs.Save();
+                }
+            }
+            else if(room==null&&count==1&&locals[0].Finished>0)
+            {
+                string key=(mode==Mode.Trial?"trial":"race")+course;
+                var best=PlayerPrefs.GetFloat(key,float.MaxValue);
+                if(locals[0].Finished<best)
+                {
+                    PlayerPrefs.SetFloat(key,locals[0].Finished);
+                    ghost?.Save();pb="NEW RECORD   ";
+                }
+                PlayerPrefs.Save();
+            }
+            race.Finish();Go(Page.Finish);
+        }
+        int Place(int id)=>Array.Find(sim.Karts,r=>r.Id==id).Place;
+        void Repeat()
+        {
+            if(room!=null){room.Back(); Go(Page.Connecting);return;}
+            if(mode==Mode.Cup)
+            {
+                round=(round+1)%4;if(round==0)Array.Clear(points,0,6);
+                course=roster.Cups[Cup].Tracks[round];
+            }
+            Load();
+        }
+        void Update()
+        {
+            input.ReadMenu();
+            if(room!=null)Network();
+            if(launchPending&&Time.frameCount>0&&Age>.1f){Launch();return;}
+            if(page==Page.Garage)input.Refresh(count);
+            if(page==Page.Race||((page==Page.Pause||page==Page.Settings||page==Page.Credits)&&room!=null&&sim!=null))
+            {
+                if(page==Page.Race)
+                {
+                    if(input.Pause&&Age>.18f){Pause();return;}
+                    if(Keyboard.current!=null&&Keyboard.current.mKey.wasPressedThisFrame)
+                    {sound.Music=sound.Music>0?0:.6f;sound.Apply();}
+                    Drive();
+                }
+                race.Render(Time.unscaledDeltaTime);
+                if(sim.Complete){Finish();return;}
+                if(page==Page.Race)return;
+            }
+            if(page==Page.Finish)race.Parade(Age);
+            if(holdFrames-->0||page==Page.Loading)return;
+            if(page==Page.Pause&&input.Pause){Resume();return;}
+            if(input.Back){Back();return;}
+            if(Keyboard.current?.spaceKey.wasPressedThisFrame==true)
+            {
+                if(page==Page.Garage){StartFromGarage();return;}
+                if(page==Page.Lobby&&lobby.host){StartLobby();return;}
+            }
+            if(page==Page.Lobby&&Keyboard.current?.cKey.wasPressedThisFrame==true)CopyCode();
+            if(page==Page.Join){JoinKeys();return;}
+            if(input.Y!=0){focus=Mod(focus+input.Y,RowCount());sound.Tone(1);}
+            bool press=input.Accept;int direction=input.X;
+            if(pendingChoice>=0){focus=pendingChoice;pendingChoice=-1;direction=pendingDirection;press=direction==0;}
+            if(press||direction!=0)
+            {
+                sound.Tone(press?4:1);
+                Choose(press?1:direction,press);
+            }
+        }
+    }
+}

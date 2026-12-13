@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Object=UnityEngine.Object;
+
+namespace SundayServiceKart
+{
+    sealed class RaceWorld : IDisposable
+    {
+        const float Rad=Mathf.Rad2Deg;
+        readonly GameObject world=new GameObject("Sunday race");
+        SimRace sim;
+        SimKart[] local;
+        Controls controls;
+        KartSound audio;
+        Ghost ghost;
+        Transform scene, props;
+        GameObject[] vehicles, coins, shadow, carried;
+        int[] heldId;
+        KartSky sky;
+        CrossingView crossings;
+        HecklerView hecklers;
+        Camera[] cameras;
+        float[] direction,surge,rise,prevHit,prevBoost;
+        int[] prevLevel,prevCoins;
+        Material glow;
+        Mesh ellipse;
+        TrailRenderer[][] trails;
+        ParticleSystem[] sparks;
+        ParticleSystem victory;
+        readonly Dictionary<SimItem,GameObject> projectiles=new Dictionary<SimItem,GameObject>();
+        readonly List<SimItem> expired=new List<SimItem>();
+        readonly List<(Transform t, Vector3 start, float d)> crates=new List<(Transform,Vector3,float)>();
+        readonly string[] temperance={"arrests","booze","cup","cyclone","draft","dry","hooch","juice","root"};
+        int lineIndex;
+        float lastCall;
+        static Vector3 Point(SimPose p)=>new Vector3(p.X,p.Y,p.Z);
+        static Vector3 Position(SimKart k)=>new Vector3(k.X,k.Y,k.Z);
+        static Quaternion Rotation(float yaw)=>Quaternion.Euler(0,yaw*Rad,0);
+        static readonly Color[] charges={Color.white,new Color(.03f,.76f,1),new Color(1,.37f,.01f),
+            new Color(1,.06f,.48f),new Color(1,.9f,.025f)};
+        static Transform Parent(GameObject g,Transform parent)
+        {
+            g.transform.SetParent(parent,false);return g.transform;
+        }
+        public void Open(SimRace race,SimKart[] players,TrackInfo info,Controls input,KartSound sound,Ghost replay)
+        {
+            sim=race;local=players;controls=input;audio=sound;ghost=replay;
+            int id=sim.Track.Id,n=local.Length,k=sim.Karts.Length;
+            scene=Parent(KartArt.Course(id),world.transform);
+            var bounds=new Bounds(Position(local[0]),Vector3.zero);
+            int close=0,tiles=0;
+            foreach(var renderer in scene.GetComponentsInChildren<MeshRenderer>())
+            {
+                tiles++;
+                if(renderer.bounds.SqrDistance(Position(local[0]))<400)close++;
+                bounds.Encapsulate(renderer.bounds);
+            }
+            Debug.Log($"Course {id} spans {bounds}, {close} of {tiles} tiles near the start at {Position(local[0])}");
+            props=Parent(new GameObject("Pickups"),world.transform);
+            sky=new KartSky(world.transform,id,info.Sky,info.Zenith,info.Sun,info.Night);
+            crossings=new CrossingView(props,sim,id);
+            hecklers=new HecklerView(props,sim,audio);
+            ghost?.Attach(props);
+            glow=new Material(Resources.Load<Shader>("RaceGlow"));
+            ellipse=ContactShadow();
+            vehicles=new GameObject[k];shadow=new GameObject[k];carried=new GameObject[k];heldId=new int[k];
+            sparks=new ParticleSystem[k];trails=new TrailRenderer[k][];
+            for(int i=0;i<k;i++)
+            {
+                var kart=vehicles[i]=KartArt.Vehicle(sim.Karts[i].Id);Parent(kart,world.transform);
+                heldId[i]=-1;
+                shadow[i]=new GameObject("Tyre shadow");
+                Parent(shadow[i],world.transform);
+                shadow[i].AddComponent<MeshFilter>().sharedMesh=ellipse;
+                shadow[i].AddComponent<MeshRenderer>().sharedMaterial=glow;
+                trails[i]=new TrailRenderer[2];
+                for(int j=0;j<2;j++)
+                {
+                    var socket=Parent(new GameObject("Exhaust"),kart.transform);
+                    socket.localPosition=new Vector3(j==0?-.91f:.91f,.38f,-1.12f);
+                    var trail=trails[i][j]=socket.gameObject.AddComponent<TrailRenderer>();
+                    trail.sharedMaterial=glow;trail.time=.14f;trail.emitting=false;
+                    trail.widthMultiplier=.16f;trail.endColor=new Color(.06f,.74f,1,0);
+                    trail.minVertexDistance=.14f;
+                }
+                sparks[i]=Particles(kart.transform,false);
+            }
+            cameras=new Camera[n];direction=new float[n];surge=new float[n];rise=new float[n];
+            prevHit=new float[n];prevBoost=new float[n];prevLevel=new int[n];prevCoins=new int[n];
+            for(int i=0;i<n;i++)
+            {
+                cameras[i]=Parent(new GameObject("P"+(i+1)+" • Chase"),world.transform).gameObject.AddComponent<Camera>();
+                cameras[i].nearClipPlane=.12f;cameras[i].farClipPlane=280;cameras[i].depth=i;
+                cameras[i].clearFlags=CameraClearFlags.Skybox;
+                cameras[i].allowHDR=false;direction[i]=local[i].RoadYaw*Rad;
+            }
+            coins=new GameObject[sim.Coins.Length];
+            for(int i=0;i<coins.Length;i++)
+            {
+                var c=sim.Coins[i];coins[i]=KartArt.Item(15);
+                var t=Parent(coins[i],props);t.position=new Vector3(c.X,c.Y,c.Z);
+            }
+            if(!sim.Trial)foreach(var pad in sim.Track.Pads)
+            {
+                if(pad.Type!=0)continue;
+                for(int x=-4;x<=4;x+=4)
+                {
+                    var t=Parent(KartArt.Crate(),props);var pos=Point(sim.Sample(pad.D,x))+Vector3.up*1.36f;
+                    t.position=pos;crates.Add((t,pos,pad.D));
+                }
+            }
+        }
+
+        Mesh ContactShadow()
+        {
+            const int n=24;
+            var vertices=new Vector3[n+1];var colors=new Color[n+1];var tri=new int[n*3];
+            colors[0]=new Color(.02f,.01f,.07f,.8f);
+            for(int i=0;i<n;i++)
+            {
+                float a=i*Mathf.PI*2/n;
+                vertices[i+1]=new Vector3(Mathf.Sin(a)*1.93f,0,Mathf.Cos(a)*2.42f);
+                colors[i+1]=new Color(.03f,.02f,.11f,0);
+                tri[i*3+1]=i+1;tri[i*3+2]=(i+1)%n+1;
+            }
+            return new Mesh {vertices=vertices,colors=colors,triangles=tri};
+        }
+        ParticleSystem Particles(Transform root,bool confetti)
+        {
+            var t=Parent(new GameObject(confetti?"Confetti":"Wheel sparks"),root);
+            t.localPosition=new Vector3(0,.3f,-1.16f);
+            var p=t.gameObject.AddComponent<ParticleSystem>();p.Stop();
+            var main=p.main;main.simulationSpace=ParticleSystemSimulationSpace.World;
+            main.startLifetime=confetti?2.4f:.21f;main.startSpeed=confetti?1.2f:4;
+            main.startSize=confetti?.175f:.095f;main.gravityModifier=confetti?.34f:1.35f;
+            main.maxParticles=confetti?440:86;
+            var shape=p.shape;shape.shapeType=ParticleSystemShapeType.Box;
+            shape.scale=confetti?new Vector3(20,3,25):new Vector3(1.9f,.09f,.2f);
+            var emission=p.emission;emission.enabled=confetti;emission.rateOverTime=145;
+            var mat=p.GetComponent<ParticleSystemRenderer>();mat.sharedMaterial=glow;
+            mat.renderMode=ParticleSystemRenderMode.Stretch;mat.velocityScale=confetti?.036f:.045f;
+            mat.lengthScale=confetti?1.3f:1;
+            if(confetti)main.startColor=new ParticleSystem.MinMaxGradient(new Color(1,.2f,.04f),new Color(.13f,.95f,1));
+            p.Play();return p;
+        }
+
+        public void Render(float dt)
+        {
+            float t=sim.Time;
+            for(int i=0;i<vehicles.Length;i++)
+            {
+                var k=sim.Karts[i];var vehicle=vehicles[i];var pos=Position(k);
+                vehicle.transform.SetPositionAndRotation(pos,Quaternion.Euler(k.Pitch*Rad,k.Yaw*Rad,k.Roll*Rad));
+                shadow[i].transform.SetPositionAndRotation(pos+Vector3.up*(.094f-k.Height),
+                    Quaternion.Euler(-Mathf.Atan(sim.Sample(k.Distance,k.Lane,k.Cut).Grade)*Rad,k.RoadYaw*Rad,0));
+                KartArt.Pose(vehicle,k.Turn,k.Travel*118,k.Finished>=0?1:0);
+                bool hot=t>=0&&k.Boost>t,shield=t>=0&&k.Shield>t;
+                Color tint=shield?Color.HSVToRGB(Mathf.Repeat(t*2,1),.93f,1):k.Level>0?charges[k.Level]:new Color(1,.63f,.03f);
+                foreach(var trail in trails[i])
+                {
+                    trail.emitting=hot||shield||k.Rail||k.Level>0;
+                    trail.startColor=tint;
+                }
+                if(k.Level>0||k.Wall!=0||k.Rail||shield||hot)
+                {
+                    var start=sparks[i].main;start.startColor=tint;
+                    if(dt>0)sparks[i].Emit(Mathf.Clamp(Mathf.RoundToInt(dt*(60+20*k.Level)),1,6));
+                }
+                int id=k.Item>=0 && t>=k.Ready?k.Item:-1;
+                if(heldId[i]!=id)
+                {
+                    if(carried[i])Object.Destroy(carried[i]);
+                    carried[i]=null;heldId[i]=id;
+                    if(id>=0)
+                    {
+                        carried[i]=KartArt.Item(id);Parent(carried[i],props).localScale=Vector3.one*.55f;
+                    }
+                }
+                if(carried[i])carried[i].transform.SetPositionAndRotation(
+                    pos+Rotation(k.Heading)*new Vector3(-1.85f,1.42f+.14f*Mathf.Sin(t*4),-.75f),Rotation(k.Heading+Mathf.PI));
+            }
+            for(int i=0;i<coins.Length;i++)
+            {
+                var c=sim.Coins[i];
+                if(coins[i].activeSelf!=c.Active)coins[i].SetActive(c.Active);
+                if(c.Active)coins[i].transform.localRotation=Rotation(t*3+i*.13f);
+            }
+            foreach(var p in crates)
+            {
+                p.t.localPosition=p.start+Vector3.up*(.13f*Mathf.Sin(t*3+p.d));
+                p.t.localRotation=Quaternion.Euler(8,t*55+p.d,6);
+            }
+            DrawItems();
+            crossings.Draw(sim,local);hecklers.Draw(sim,local);ghost?.Draw(t);
+            for(int i=0;i<local.Length;i++)
+            {
+                var k=local[i];Follow(i,k,dt);
+                if(t>=0)
+                {
+                    if(k.Hit>prevHit[i]){ controls.Rumble(i,.93f,.31f);audio.Tone(0); }
+                    if(k.Level>prevLevel[i]){controls.Rumble(i,.36f,.08f);audio.Tone(3+k.Level);}
+                    if(k.Boost>t&&prevBoost[i]<=t){controls.Rumble(i,.52f,.19f);audio.Tone(6);}
+                    if(k.Coins>prevCoins[i])audio.Tone(7);
+                }
+                prevHit[i]=k.Hit;prevBoost[i]=k.Boost;prevLevel[i]=k.Level;prevCoins[i]=k.Coins;
+            }
+            if(sim.Track.Id==1&&t>=lastCall)foreach(var a in sim.Actors)
+            {
+                if(a.Type!=1||t-a.ThrowTime>.55f)continue;
+                foreach(var k in local)if(Mathf.Abs(k.X-a.X)+Mathf.Abs(k.Z-a.Z)<75 &&
+                   audio.Voice("Ported/temperance/"+temperance[lineIndex%9])){lineIndex++;lastCall=t+30;}
+            }
+            audio.Engines(local,t);
+        }
+
+        void DrawItems()
+        {
+            expired.Clear();
+            foreach(var pair in projectiles)if(!sim.Items.Contains(pair.Key))
+            {Object.Destroy(pair.Value);expired.Add(pair.Key);}
+            foreach(var item in expired)projectiles.Remove(item);
+            foreach(var item in sim.Items)
+            {
+                if(!projectiles.TryGetValue(item,out var body))
+                {
+                    body=item.Type==13?hecklers.Beer(props):KartArt.Item(item.Type==1?14:item.Type==14?6:item.Type);
+                    Parent(body,props);projectiles.Add(item,body);
+                    if(item.Type==13)body.transform.localScale=Vector3.one*1.55f;
+                }
+                float a=item.Age*520;
+                body.transform.SetPositionAndRotation(new Vector3(item.X,item.Y,item.Z),
+                    Quaternion.Euler(item.Type==0||item.Type==13?a:0,item.Yaw*Rad+(item.Type==8?a:0),item.Type==13?a*.38f:0));
+            }
+        }
+
+        void Follow(int i,SimKart k,float dt)
+        {
+            var camera=cameras[i];int n=local.Length;
+            int cols=n>2||(n==2&&Screen.width>=Screen.height*1.4f)?2:1,rows=(n+cols-1)/cols;
+            camera.rect=new Rect((float)(i%cols)/cols,1-(float)(i/cols+1)/rows,1f/cols,1f/rows);
+            float speed=Mathf.Clamp01(k.Speed/53);
+            float facing=Mathf.LerpAngle(k.RoadYaw*Rad,k.Heading*Rad,.46f);
+            direction[i]=dt==0?facing:Mathf.LerpAngle(direction[i],facing,1-Mathf.Exp(-dt*12));
+            surge[i]=Mathf.Lerp(surge[i],sim.Time>=0 && k.Boost>sim.Time?1:0,1-Mathf.Exp(-dt*10));
+            rise[i]=Mathf.Lerp(rise[i],k.Height,1-Mathf.Exp(-dt*14));
+            float sign=controls.Rear[i]?-1:1;
+            var rotation=Quaternion.Euler(0,direction[i],0);
+            var f=rotation*Vector3.forward;var right=rotation*Vector3.right;
+            float zoom=controls.Zoom[i]==0?0:controls.Zoom[i]==1?2.7f:-1.34f;
+            float back=7.52f+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f;
+            float slope=sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
+            float kick=sim.Time-k.Landed;
+            float bob=kick>0&&kick<.38f?.21f*Mathf.Sin(kick*19)*Mathf.Exp(-kick*8):0;
+            Vector3 pos=Position(k)+Vector3.up*(rise[i]*.65f-k.Height);
+            camera.transform.position=pos-f*(back*sign)+Vector3.up*(4.7f-speed*.55f+.45f*zoom-slope*sign*back-bob)
+                -right*(k.Turn*.55f+k.Wall*1.8f);
+            camera.transform.LookAt(pos+f*(sign*6)+Vector3.up*(.92f+slope*sign*6)-right*(k.Lane*.13f));
+            camera.transform.Rotate(0,0,-k.Turn*1.22f-k.Slide*1.1f);
+            camera.fieldOfView=58+speed*6+surge[i]*8;
+        }
+
+        public void Finish()
+        {
+            props.gameObject.SetActive(false);
+            foreach(var s in sparks)s.Stop();
+            foreach(var pair in trails)foreach(var t in pair)t.emitting=false;
+            for(int i=1;i<cameras.Length;i++)cameras[i].enabled=false;
+            cameras[0].rect=new Rect(0,0,1,1);cameras[0].fieldOfView=55;
+            victory=Particles(world.transform,true);
+            Parade(0);
+        }
+        public void Parade(float age)
+        {
+            float d=21+age*24;
+            for(int j=0;j<sim.Order.Length;j++)
+            {
+                int i=sim.Order[j];var v=vehicles[i];
+                float x=j==0?0:(j%2==1?-3.15f:3.15f);
+                var p=sim.Sample(d-((j+1)/2)*4.64f,x+.24f*Mathf.Sin(age*2+j));
+                var rot=Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,0);
+                v.transform.SetPositionAndRotation(Point(p),rot);
+                shadow[i].transform.SetPositionAndRotation(Point(p)+Vector3.up*.1f,rot);
+                KartArt.Pose(v,.1f*Mathf.Sin(age*3+j),age*2600,j==0?1:.33f);
+            }
+            var lead=sim.Sample(d);var here=Point(lead);
+            var camera=cameras[0];
+            camera.transform.position=here+Rotation(lead.Yaw)*new Vector3(Mathf.Sin(age)*2.6f,4.18f,7.8f);
+            camera.transform.LookAt(here+Vector3.up*1.4f-Rotation(lead.Yaw)*Vector3.forward*2);
+            victory.transform.position=here+Vector3.up*7.2f;
+        }
+        public void Dispose()
+        {
+            crossings?.Dispose();hecklers?.Dispose();ghost?.Dispose();sky?.Dispose();
+            world.SetActive(false);Object.Destroy(world);if(glow)Object.Destroy(glow);if(ellipse)Object.Destroy(ellipse);
+        }
+    }
+}

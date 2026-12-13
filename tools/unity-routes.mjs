@@ -1,0 +1,63 @@
+// Bake the same three-dimensional racing lines and pad locations used by the browser.
+import { writeFileSync, mkdirSync, copyFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { courseCurve } from '../routes.js';
+import { venues, circuits, cups } from '../catalog.js';
+import { songs } from '../music.js';
+import { names, cars, handling, colors, MPS_PER_MPH } from '../models.js';
+import { palettes } from '../lighting-presets.js';
+import assert from 'node:assert/strict';
+process.chdir(fileURLToPath(new URL('../',import.meta.url)));
+const root='UnityClient/Assets/';
+const routeDir=root+'StreamingAssets/Routes/';
+const assets=root+'Resources/Ported/';
+mkdirSync(routeDir,{recursive:true});
+mkdirSync(assets,{recursive:true});
+function round(n) {assert(Number.isFinite(n));return +n.toFixed(4)}
+for(const [id,name] of venues.entries()){
+  const r=courseCurve(id);
+  function path(start,end,cut=null) {
+    const steps=Math.ceil((end-start)/(3*(cut?.ratio??1)));
+    return Array.from({length:steps+1},(_,j)=>{
+      const {pos}=r.frame(start+(end-start)*j/steps,0,cut);
+      return {X:round(pos.x),Y:round(pos.y),Z:round(-pos.z)};
+    });
+  }
+  const Path=path(0,r.length);
+  assert.deepEqual(Path[0],Path.at(-1));
+  const Cuts=r.cuts.map(c=>({Start:round(c.start),End:round(c.end),Lane:c.lane,Path:path(c.start,c.end,c)}));
+  const Walls=r.walls.map(w=>({Start:round(w.start),End:round(w.end),Side:w.side}));
+  const Pads=[];
+  // courses.js places the gate 45m into the first full sector for the expansion tracks.
+  for(const [j,st] of r.streets.entries()){
+    const front=!j && id>=4?-st.start-45:0;
+    const len=st.end-st.start-front;
+    for(let t=!id&&!j?15:60;t<len-65;t+=182)
+      Pads.push({D:round(st.start+front+t),X:0,Size:0,Type:0});
+    for(let u=0;u<len-182;u+=182){
+      const d=st.start+front+(!id&&!j?39:84)+u;
+      const rail=(j+u/182)%2===0 && len-u>210;
+      const Size=rail?37:7;
+      if(r.cuts.some(c=>d+Size>c.start-15&&d<c.start+15)) continue;
+      Pads.push({D:round(d),X:rail?4:-2,Size,Type:rail?2:1});
+    }
+  }
+  assert.equal(Cuts.length,2);
+  assert(Pads.some(p=>p.Type===0)&&Pads.some(p=>p.Type===2));
+  const result={Id:id,Length:round(r.length),Path,Cuts,Walls,Pads};
+  writeFileSync(routeDir+id+'.json',JSON.stringify(result));
+  console.log(name,Math.round(r.length)+' m',Cuts.length+' shortcuts',Pads.length+' pads');
+}
+const Menu={
+  Drivers:names.map((Name,i)=>({Name,Car:cars[i],Color:colors[i],Mph:Math.round(handling[i][0]/MPS_PER_MPH),Trait:handling[i][5]})),
+  Courses:circuits.map(({id,name,cup})=>({Name:name,Title:songs[id].title,Artist:songs[id].artist,Cup:cup,Sky:palettes[id].sky,Zenith:palettes[id].zenith,Sun:palettes[id].sun,Night:palettes[id].night})),
+  Cups:cups.map(c=>({Name:c.name,Tracks:c.tracks})),
+};
+writeFileSync(assets+'Catalog.json',JSON.stringify(Menu));
+for(const folder of ['soundtrack','temperance']){
+  mkdirSync(assets+folder,{recursive:true});
+  for(const file of readdirSync(folder).filter(f=>f.endsWith('.mp3')))
+    copyFileSync(folder+'/'+file, assets+folder+'/'+file);
+}
+for (const file of ['intro.mp3','announcer.mp3']) copyFileSync(file,assets+file);
+copyFileSync('public/credits.txt',root+'StreamingAssets/credits.txt');

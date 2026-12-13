@@ -1,0 +1,111 @@
+// Re-run with 'node tools/unity-art.mjs' after changing the game's art.
+// Chromium supplies the same Canvas2D, Path2D and font rasterizer as the game.
+// All requests are fulfilled from this repository. No application server,
+// WebGL device, Unity installation or network access is needed.
+import { chromium } from "playwright";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const output = resolve(root, "UnityClient/Assets/StreamingAssets/KartArt");
+const jobs = [
+  ["vehicle", 6],
+  ["item", 16],
+  ["course", 12],
+].flatMap(([kind, n]) =>
+  Array.from({ length: n }, (_, id) => ({ kind, id, name: kind + id })),
+);
+const args = process.argv.slice(2);
+if (args.some((a) => !jobs.some((j) => j.name === a || j.kind === a)))
+  throw Error(
+    "Use no args for the full export, or select e.g. vehicle2 item course0",
+  );
+const picks = jobs.filter(
+  (j) => !args.length || args.includes(j.kind) || args.includes(j.name),
+);
+await mkdir(output, { recursive: true });
+const chrome =
+  process.env.CHROME_PATH ||
+  ["/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync);
+const browser = await chromium.launch({
+  executablePath: chrome,
+  headless: true,
+});
+let total = 0;
+const textures = new Set();
+try {
+  const page = await browser.newPage();
+  page.on("requestfailed", (req) =>
+    console.error(req.url(), req.failure()?.errorText),
+  );
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname !== "art.local") return route.abort();
+    const path = decodeURIComponent(url.pathname).slice(1);
+    if (!path)
+      return route.fulfill({
+        contentType: "text/html",
+        body: '<!doctype html><link rel="icon" href="data:,"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/examples/":"/node_modules/three/examples/"}}</script>',
+      });
+    if (
+      !/^[a-zA-Z0-9_@./-]+\.(js|json|woff2)$/.test(path) ||
+      path.includes("..")
+    )
+      return route.abort();
+    const type = path.endsWith("json")
+      ? "application/json"
+      : path.endsWith("js")
+        ? "application/javascript"
+        : "font/woff2";
+    await route.fulfill({
+      contentType: type,
+      body: await readFile(resolve(root, path)),
+    });
+  });
+  await page.exposeFunction("saveArtTexture", async (base64) => {
+    const bytes = Buffer.from(base64, "base64");
+    const key = createHash("sha256").update(bytes).digest("hex").slice(0, 24);
+    const filename = key + (bytes[0] === 255 ? ".jpg" : ".png");
+    if (!textures.has(filename)) {
+      await writeFile(resolve(output, filename), bytes);
+      textures.add(filename);
+      total += bytes.length;
+    }
+    return filename;
+  });
+  let parts = [];
+  await page.exposeFunction("sendArtBytes", (data) => {
+    parts.push(Buffer.from(data, "base64"));
+  });
+  await page.goto("http://art.local/");
+  await page.evaluate(async () => {
+    const { prepare, convert } = await import("./tools/unity-art-browser.js");
+    await prepare();
+    window.convert = convert;
+  });
+  for (const { kind, id, name } of picks) {
+    parts = [];
+    const stats = await page.evaluate(
+      ([k, i]) => window.convert(k, i),
+      [kind, id],
+    );
+    const encoded = gzipSync(Buffer.concat(parts), { level: 5 });
+    await writeFile(resolve(output, name + ".kart"), encoded);
+    total += encoded.length;
+    console.log(name, (encoded.length / 1048576).toFixed(2) + " MiB", stats);
+  }
+  console.log(
+    picks.length +
+      " models, " +
+      textures.size +
+      " texture files, " +
+      (total / 1048576).toFixed(2) +
+      " MiB",
+  );
+} finally {
+  await browser.close();
+}

@@ -1,0 +1,5 @@
+# Unity serializes an empty YAML value as a colon and a space.
+*.meta text eol=lf whitespace=-blank-at-eol
+*.asset text eol=lf whitespace=-blank-at-eol
+*.unity text eol=lf
+*.cs text eol=lf

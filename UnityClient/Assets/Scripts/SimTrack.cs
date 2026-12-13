@@ -1,0 +1,180 @@
+using System;
+
+namespace SundayServiceKart
+{
+    // The exporter includes both endpoints of each polyline. A lap's last
+    // point is a duplicate of its first. Distances are in main-route metres.
+    [Serializable] public sealed class SimTrack
+    {
+        public int Id;
+        public float Length;
+        public SimPoint[] Path;
+        public SimCut[] Cuts;
+        public SimPad[] Pads;
+        public SimWall[] Walls;
+    }
+
+    [Serializable] public struct SimPoint { public float X, Y, Z; }
+    [Serializable] public sealed class SimCut
+    {
+        public float Start, End, Lane;
+        public SimPoint[] Path;
+    }
+    [Serializable] public struct SimPad { public float D, X, Size; public int Type; }
+    [Serializable] public struct SimWall { public float Start, End; public int Side; }
+
+    public struct SimPose
+    {
+        public float X, Y, Z, Yaw, Pitch, DX, DZ, Grade;
+    }
+
+    public sealed partial class SimRace
+    {
+        const float Pi = (float)Math.PI, Tau = Pi * 2f;
+        static float Clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+        static float Smooth(float x) { x = Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+        static float Sin(float a) { return (float)Math.Sin(a); }
+        static float Cos(float a) { return (float)Math.Cos(a); }
+        static float Bearing(float x, float z) { return (float)Math.Atan2(x, z); }
+        static float Wrap(float x, float length)
+        {
+            x %= length;
+            return x < 0 ? x + length : x;
+        }
+        static float Angle(float x) { return Wrap(x + Pi, Tau) - Pi; }
+        static float Ease(float a, float b, float rate) { return b + (a - b) * (float)Math.Exp(-rate * Dt); }
+
+        // Each branch has a separate metric. A metre spent on a shorter
+        // branch advances race progress by more than a metre on the main road.
+        sealed class Line
+        {
+            public readonly SimPoint[] Path;
+            public readonly SimPoint[] Tangents;
+            public readonly float Start, Span, Ratio, Step;
+            public readonly int Count;
+            public Line(SimPoint[] points, float start, float span, bool closed)
+            {
+                if (points == null || points.Length < 2 || span <= 0)
+                    throw new ArgumentException("A route needs two or more samples and a positive length.");
+                Path = points;
+                Count = points.Length - 1;
+                Step = span / Count;
+                Span = span;
+                Start = start;
+                float length = 0;
+                Tangents = new SimPoint[points.Length];
+                for (int i = 0; i <= Count; i++)
+                {
+                    SimPoint a = points[i > 0 ? i - 1 : closed ? Count - 1 : 0];
+                    SimPoint b = points[i < Count ? i + 1 : closed ? 1 : Count];
+                    float x = b.X - a.X, z = b.Z - a.Z;
+                    float scale = 1 / Math.Max(0.0001f, (float)Math.Sqrt(x * x + z * z));
+                    Tangents[i] = new SimPoint { X = x * scale, Y = (b.Y - a.Y) * scale, Z = z * scale };
+                    if (i == 0) continue;
+                    x = points[i].X - a.X;
+                    z = points[i].Z - a.Z;
+                    length += (float)Math.Sqrt(x * x + z * z);
+                }
+                Ratio = closed ? 1 : span / Math.Max(0.001f, length);
+            }
+        }
+
+        readonly Line[] lines;
+        public readonly SimTrack Track;
+        public float Length { get { return Track.Length; } }
+        public float Wrap(float d) { return Wrap(d, Length); }
+        float Gap(float d) { return Wrap(d + Length * 0.5f) - Length * 0.5f; }
+        float Ratio(int cut) { return lines[cut + 1].Ratio; }
+
+        // Sample and projection both interpolate between the very same pairs
+        // of samples. Smooth tangents keep the wheels steady on coarse curves.
+        public SimPose Sample(float distance, float lane = 0, int cut = -1)
+        {
+            Line line = lines[cut + 1];
+            float d = cut < 0 ? Wrap(distance) : Gap(distance - line.Start - line.Span / 2) + line.Span / 2;
+            float u = Clamp(d / line.Step, 0, line.Count);
+            int i = Math.Min((int)u, line.Count - 1);
+            float t = u - i, s = 1 - t;
+            SimPoint a = line.Path[i], b = line.Path[i + 1];
+            SimPoint p = line.Tangents[i], q = line.Tangents[i + 1];
+            float dx = s * p.X + t * q.X, dz = s * p.Z + t * q.Z;
+            float inv = 1 / Math.Max(0.0001f, (float)Math.Sqrt(dx * dx + dz * dz));
+            dx *= inv;
+            dz *= inv;
+            float grade = s * p.Y + t * q.Y;
+            return new SimPose {
+                X = a.X + (b.X - a.X) * t + dz * lane,
+                Y = a.Y + (b.Y - a.Y) * t,
+                Z = a.Z + (b.Z - a.Z) * t - dx * lane,
+                DX = dx, DZ = dz, Grade = grade, Pitch = -(float)Math.Atan(grade),
+                Yaw = Bearing(dx, dz)
+            };
+        }
+
+        // Physics integrates freely in XZ. Only project onto neighbouring
+        // segments, so two sides of a hairpin cannot steal a lap or a fork.
+        float Project(SimKart r)
+        {
+            Line line = lines[r.Cut + 1];
+            float local = Wrap(r.Distance) - line.Start;
+            int center = (int)(local / line.Step);
+            int radius = Math.Min(line.Count, 2 + (int)(5 * line.Ratio / line.Step));
+            float best = float.MaxValue, along = local;
+            for (int n = center - radius; n <= center + radius; n++)
+            {
+                if (r.Cut >= 0 && (n < 0 || n >= line.Count)) continue;
+                int j = (n + line.Count) % line.Count;
+                SimPoint a = line.Path[j], b = line.Path[j + 1];
+                float dx = b.X - a.X, dz = b.Z - a.Z;
+                float x = r.X - a.X, z = r.Z - a.Z;
+                float t = Clamp((dx * x + dz * z) / Math.Max(0.000001f, dx * dx + dz * dz), 0, 1);
+                x -= t * dx;
+                z -= t * dz;
+                float err = x * x + z * z;
+                if (err >= best) continue;
+                best = err;
+                along = (n + t) * line.Step;
+            }
+            return r.Distance + (along - local);
+        }
+
+        SimPose Locate(SimKart r, float old)
+        {
+            r.Distance = Project(r);
+            if (r.Cut >= 0)
+            {
+                SimCut c = Track.Cuts[r.Cut];
+                float d = Wrap(r.Distance);
+                if (d >= c.End - 0.001f || d <= c.Start + 0.001f)
+                {
+                    r.Cut = -1;
+                    r.Distance = Project(r);
+                }
+            }
+            else if (r.Distance > old && !r.Rail && r.Wall == 0 && !r.OnRamp)
+            {
+                for (int k = 0; k < Track.Cuts.Length; k++)
+                {
+                    SimCut c = Track.Cuts[k];
+                    float gap = Wrap(c.Start - old);
+                    if (gap > r.Distance - old) continue;
+                    SimPose fork = Sample(c.Start);
+                    float lane = (r.X - fork.X) * fork.DZ - (r.Z - fork.Z) * fork.DX;
+                    if (Math.Sign(c.Lane) * lane < 2.5f) continue;
+                    r.Cut = k;
+                    r.Distance = Project(r);
+                    break;
+                }
+            }
+            SimPose p = Sample(r.Distance, 0, r.Cut);
+            r.Lane = (r.X - p.X) * p.DZ - (r.Z - p.Z) * p.DX;
+            return p;
+        }
+
+        static void Place(SimKart r, SimPose p)
+        {
+            r.X = p.X + p.DZ * r.Lane;
+            r.Z = p.Z - p.DX * r.Lane;
+        }
+    }
+}

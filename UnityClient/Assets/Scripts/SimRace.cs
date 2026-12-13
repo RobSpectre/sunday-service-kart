@@ -1,0 +1,255 @@
+using System;
+using System.Collections.Generic;
+
+namespace SundayServiceKart
+{
+    public sealed class SimKart
+    {
+        public int Id, Place, Lap = 1, Item = -1, Level, Chain, Coins, Slide, Cut = -1, Wall, Peppers;
+        public float X, Y, Z, Yaw, Pitch, Roll, Speed, Turn, Height, Distance, Lane, Air, Charge, WallPower, Draft;
+        public float RoadYaw, Heading, TopSpeed, VerticalSpeed, Travel, Landed = -10;
+        // Absolute race-clock times. Air, unlike these timers, is remaining flight time.
+        public float Boost, Hit, Shield, Ready, Finished = -1, Magnet, Turbo, MessageUntil;
+        public int TurboLevel;
+        internal float TurboDuration;
+        public bool Rail, Hopping, Braking, Armed, Offroad;
+        public string Message = "", Trick = "";
+
+        internal int Seat, SideHop, Preload, QueuedTrick;
+        internal int BagLeft, DrawCount, Last = -1;
+        internal int[] Bag = new int[13];
+        internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace, UseAt;
+        internal float LaunchFloor, Slope, JumpTime, Kick, Lift, PreloadExpiry, LastTrick;
+        internal float RampStart, RampLane, RailEnd, WallEnd, Bank, LastHit;
+        internal float ResetTimer;
+        internal bool OnRamp, GrabRail, FromWall, GasDown, CPU;
+        internal readonly int[] Tricks = new int[3];
+        internal readonly float[] TrickTimes = new float[3];
+    }
+
+    public sealed partial class SimRace
+    {
+        public const float Dt = 1f / 60f, MpsPerMph = 0.44704f;
+        public readonly SimKart[] Karts;
+        public readonly int[] Order;
+        public readonly int Humans;
+        public readonly bool Trial;
+        public int Tick { get; private set; }
+        public float Time { get; private set; }
+        public float Deadline { get; private set; }
+        public bool Complete { get; private set; }
+
+        // Grid order is stable from countdown to podium. Ranking is a separate
+        // list of seat indices, never a permutation of the network input slots.
+        static readonly int[] Mph = { 168, 176, 186, 172, 180, 174 };
+        static readonly int[] Accel = { 18, 21, 15, 23, 26, 20 };
+        static readonly int[] Steering = { 10, 14, 11, 16, 12, 13 };
+        static readonly int[] Brakes = { 36, 42, 40, 48, 36, 43 };
+        static readonly int[] Grass = { 64, 35, 29, 38, 30, 43 };
+        readonly uint seed;
+
+        public SimRace(SimTrack track, int[] humanDriverIds, uint seed, bool trial = false)
+            : this(track, humanDriverIds, unchecked((int)seed), trial) { }
+
+        public SimRace(SimTrack track, int[] humanDriverIds, int seed = 42, bool trial = false)
+        {
+            if (track == null) throw new ArgumentNullException("track");
+            if (humanDriverIds == null || humanDriverIds.Length > 6 || (trial && humanDriverIds.Length != 1))
+                throw new ArgumentException("Provide one driver for a trial, or up to six distinct drivers for a race.");
+            Track = track;
+            Trial = trial;
+            this.seed = unchecked((uint)seed);
+            Humans = humanDriverIds.Length;
+            Time = -3;
+            Deadline = float.PositiveInfinity;
+            if (track.Cuts == null) track.Cuts = new SimCut[0];
+            if (track.Walls == null) track.Walls = new SimWall[0];
+            if (track.Pads == null) track.Pads = new SimPad[0];
+            lines = new Line[1 + track.Cuts.Length];
+            lines[0] = new Line(track.Path, 0, Length, true);
+            for (int k = 0; k < track.Cuts.Length; k++)
+            {
+                SimCut c = track.Cuts[k];
+                lines[k + 1] = new Line(c.Path, c.Start, c.End - c.Start, false);
+            }
+            Karts = new SimKart[trial ? 1 : Mph.Length];
+            Order = new int[Karts.Length];
+            int used = 0;
+            uint rng = this.seed;
+            for (int i = 0; i < Karts.Length; i++)
+            {
+                int id = i < Humans ? humanDriverIds[i] : 0;
+                if (i >= Humans) while ((used & (1 << id)) != 0) id++;
+                if (id < 0 || id >= Mph.Length || (used & (1 << id)) != 0)
+                    throw new ArgumentException("Invalid or duplicate driver ID.");
+                used |= 1 << id;
+                var r = new SimKart {
+                    Id = id, Seat = i, TopSpeed = Mph[id] * MpsPerMph,
+                    Distance = -15 + 6 * (i / 2), Lane = trial ? 0 : i % 2 == 0 ? -2.6f : 2.6f,
+                    Item = trial ? 3 : -1, Peppers = trial ? 3 : 0
+                };
+                rng = Next(rng);
+                r.Pace = r.TopSpeed * (0.78f + 0.065f * (rng / 4294967296f));
+                SimPose road = Sample(r.Distance);
+                Place(r, road);
+                r.Motion = r.Heading = r.RoadYaw = r.Yaw = road.Yaw;
+                r.Pitch = road.Pitch;
+                r.Y = road.Y;
+                Karts[i] = r;
+                Order[i] = i;
+            }
+            Rank();
+            BuildCoins();
+            BuildActors();
+        }
+
+        static uint Next(uint x) { return unchecked(1664525u * x + 1013904223u); }
+
+        void Say(SimKart r, string message, float seconds = 0.84f)
+        {
+            r.Message = message;
+            r.MessageUntil = Time + seconds;
+        }
+
+        static bool Ahead(SimKart a, SimKart b)
+        {
+            if (a.Finished < 0 && b.Finished < 0) return a.Distance > b.Distance;
+            return a.Finished >= 0 && (b.Finished < 0 || a.Finished < b.Finished);
+        }
+
+        void Rank()
+        {
+            for (int i = 1; i < Order.Length; i++)
+            {
+                int j = i, seat = Order[i];
+                while (j > 0 && Ahead(Karts[seat], Karts[Order[j - 1]]))
+                {
+                    Order[j] = Order[j - 1];
+                    j--;
+                }
+                Order[j] = seat;
+            }
+            for (int i = 0; i < Order.Length; i++) Karts[Order[i]].Place = i + 1;
+        }
+
+        int Read(int[] controls, int seat)
+        {
+            return seat < Humans && controls != null && seat < controls.Length ? controls[seat] : -1;
+        }
+
+        // One fixed tick, no frame-rate or wall-clock input. As in rooms.mjs,
+        // held keys occupy bits 0..4, one-shot actions 5..14, pressure 15..22.
+        // A caller replaying a 30 Hz packet clears the edges on its second tick.
+        public void Step(int[] controls)
+        {
+            if (Complete) return;
+            Tick++;
+            Time = (Tick - 180) / 60f;
+            if (Tick <= 180)
+            {
+                foreach (SimKart r in Karts)
+                {
+                    int bits = Read(controls, r.Seat);
+                    bool gas = bits >= 0 && (bits & 1) != 0;
+                    if (!gas) r.Armed = false;
+                    if (Time >= -1 && Time < 0 && gas && !r.GasDown) r.Armed = true;
+                    r.GasDown = gas;
+                    if (Time == 0 && r.Armed)
+                    {
+                        Boost(r, 49, 1.27f);
+                        Say(r, "Rocket start!");
+                    }
+                }
+                if (Time < 0) return;
+            }
+
+            foreach (SimKart r in Karts)
+            {
+                int bits = Read(controls, r.Seat);
+                r.CPU = bits < 0 || r.Finished >= 0;
+                if (r.MessageUntil <= Time) r.Message = "";
+                float old = r.Distance;
+                Drive(r, bits);
+                if (r.Distance > old && r.Finished < 0)
+                {
+                    Collect(r, old);
+                    if (r.Distance >= 3 * Length)
+                    {
+                        r.Finished = Time - Dt * Clamp((r.Distance - 3 * Length) / (r.Distance - old), 0, 1);
+                        r.Lap = 3;
+                        Say(r, "Finish!", 2);
+                    }
+                    else
+                    {
+                        int lap = Math.Max(1, 1 + (int)Math.Floor(r.Distance / Length));
+                        if (lap > r.Lap) Say(r, lap == 3 ? "Final lap!" : "Lap 2!", 1.2f);
+                        r.Lap = lap;
+                    }
+                }
+            }
+            UpdateActors();
+            UpdateItems();
+            for (int i = 0; i < Karts.Length; i++)
+            {
+                SimKart a = Karts[i];
+                for (int j = 0; j < i; j++) Contact(a, Karts[j]);
+                Draft(a);
+                Animate(a);
+            }
+            Rank();
+            int participants = 0, remaining = 0;
+            for (int i = 0; i < Humans; i++)
+            {
+                if (Read(controls, i) < 0) continue;
+                participants++;
+                if (Karts[i].Finished < 0) remaining++;
+                else Deadline = Math.Min(Deadline, Time + 30);
+            }
+            Complete = (participants > 0 ? remaining == 0 : Karts[Order[Order.Length - 1]].Finished >= 0)
+                || Time >= Deadline;
+        }
+
+        void Draft(SimKart r)
+        {
+            if (r.Speed < 14 || r.Boost > Time || r.Hit > Time || r.Air > 0 || r.Rail || r.Wall != 0 || r.Finished >= 0)
+            {
+                r.Draft = 0;
+                return;
+            }
+            bool wake = false;
+            foreach (SimKart lead in Karts)
+            {
+                if (lead == r || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Wall != 0 || lead.Finished >= 0) continue;
+                float gap = (lead.Distance - r.Distance) / Ratio(r.Cut);
+                if (gap > 3.1f && gap < 30 && Math.Abs(lead.Lane - r.Lane) < 1.65f + gap * 0.032f)
+                {
+                    wake = true;
+                    break;
+                }
+            }
+            r.Draft = Math.Max(0, r.Draft + (wake ? Dt : -2.4f * Dt));
+            if (r.Draft < 1) return;
+            Boost(r, 51, 1.15f);
+            Say(r, "Slipstream!");
+            r.Draft = 0;
+        }
+
+        void Contact(SimKart a, SimKart b)
+        {
+            if (a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
+                a.Wall != 0 || b.Wall != 0 || Math.Abs(a.Y - b.Y) > 1.05f || a.Finished >= 0 || b.Finished >= 0) return;
+            float gap = Gap(a.Distance - b.Distance) / Ratio(a.Cut);
+            float side = a.Lane - b.Lane;
+            float overlap = 1 - gap * gap / 10.63f - side * side / 4.49f;
+            if (overlap <= 0) return;
+            int sign = side == 0 ? a.Id < b.Id ? -1 : 1 : Math.Sign(side);
+            float impulse = sign * Math.Min(2.8f, 1.9f * overlap + Math.Max(0, sign * (b.Shove - a.Shove)) * 0.38f);
+            a.Shove += impulse;
+            b.Shove -= impulse;
+            if (Math.Abs(gap) < 1.2f) return;
+            float exchange = Math.Sign(gap) * Math.Min(1.6f, Math.Max(0, (b.Speed - a.Speed) * Math.Sign(gap)) * 0.15f);
+            a.Speed += exchange;
+            b.Speed -= exchange;
+        }
+    }
+}

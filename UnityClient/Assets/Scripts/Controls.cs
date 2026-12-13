@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace SundayServiceKart
+{
+    // A seat keeps the Input System device ID, even if a different gamepad drops out.
+    sealed class Controls
+    {
+        public const int Wasd = -1, Arrows = -2;
+        public const int Edges = 1023 << 5;
+        public readonly int[] Devices = new int[4];
+        public readonly List<int> Sources = new List<int>();
+        public readonly bool[] Rear = new bool[4];
+        public readonly int[] Zoom = new int[4];
+        readonly float[] stop = new float[4];
+        public int Layout;
+        float repeatAt;
+        int lastX, lastY;
+        public bool Accept, Back, Pause;
+        public int X, Y;
+        public static string Label(int device) => device == Wasd ? "WASD" : device == Arrows ? "ARROWS"
+            : device == 0 ? "CONNECT PAD" : "PAD " + PadNumber(device);
+        static string PadNumber(int device)
+        {
+            for (int i=0;i<Gamepad.all.Count;i++) if(Gamepad.all[i].deviceId==device) return (i+1).ToString();
+            return "OFFLINE";
+        }
+
+        public static Gamepad Pad(int id) => InputSystem.GetDeviceById(id) as Gamepad;
+        public void Reset()
+        {
+            Layout=Mathf.Clamp(PlayerPrefs.GetInt("gamepad",0),0,2);
+            Devices[0]=Devices[1]=Devices[2]=Devices[3]=0;
+            Refresh(4);
+        }
+        public void Refresh(int count)
+        {
+            Sources.Clear();
+            foreach(var pad in Gamepad.all) Sources.Add(pad.deviceId);
+            if(Keyboard.current!=null){ Sources.Add(Wasd); Sources.Add(Arrows); }
+            for (int i=count;i<4;i++) Devices[i]=0;
+            for (int i=0;i<count;i++)
+            {
+                if (Sources.Contains(Devices[i])) continue;
+                Devices[i]=0;
+                foreach(int id in Sources) if(Array.IndexOf(Devices,id)<0){ Devices[i]=id;break; }
+            }
+        }
+        public void Swap(int i,int dir)
+        {
+            if(Sources.Count==0)return;
+            int next=Sources[(Sources.IndexOf(Devices[i])+Sources.Count+dir)%Sources.Count];
+            int other=Array.IndexOf(Devices,next);
+            if(other>=0) Devices[other]=Devices[i];
+            Devices[i]=next;
+        }
+
+        public void ReadMenu()
+        {
+            var k=Keyboard.current;
+            Accept=k!=null&&(k.enterKey.wasPressedThisFrame||k.spaceKey.wasPressedThisFrame);
+            Back=k!=null&&k.escapeKey.wasPressedThisFrame;
+            Pause=Back||(k!=null&&k.pKey.wasPressedThisFrame);
+            int x=0,y=0;
+            if(k!=null)
+            {
+                x=k.leftArrowKey.isPressed||k.aKey.isPressed?-1:k.rightArrowKey.isPressed||k.dKey.isPressed?1:0;
+                y=k.upArrowKey.isPressed||k.wKey.isPressed?-1:k.downArrowKey.isPressed||k.sKey.isPressed?1:0;
+            }
+            foreach(var pad in Gamepad.all)
+            {
+                var a=pad.dpad.ReadValue();
+                if(a.sqrMagnitude<0.2f) a=pad.leftStick.ReadValue();
+                if(Mathf.Abs(a.x)>.44f && Mathf.Abs(a.x)>Mathf.Abs(a.y)) x=a.x<0?-1:1;
+                else if(Mathf.Abs(a.y)>.44f)y=a.y>0?-1:1;
+                Accept|=pad.buttonEast.wasPressedThisFrame;
+                Back|=pad.buttonSouth.wasPressedThisFrame;
+                Pause|=pad.startButton.wasPressedThisFrame;
+                for(int i=0;i<4;i++)
+                    if(Devices[i]==pad.deviceId&&stop[i]>0&&Time.unscaledTime>=stop[i])
+                    {pad.SetMotorSpeeds(0,0);stop[i]=0;}
+            }
+            bool changed=x!=lastX||y!=lastY;
+            X=Y=0;
+            if(changed||Time.unscaledTime>=repeatAt)
+            {
+                X=x;Y=y;
+                repeatAt=Time.unscaledTime+(changed?.28f:.13f);
+            }
+            lastX=x;lastY=y;
+        }
+
+        public int Read(int i,bool autoGas)
+        {
+            int device=Devices[i];
+            bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false;
+            float steer=0;
+            Rear[i]=false;
+            if(device<0 && Keyboard.current!=null)
+            {
+                var k=Keyboard.current;
+                bool arrows=device==Arrows;
+                gas=(arrows?k.upArrowKey:k.wKey).isPressed;
+                brake=(arrows?k.downArrowKey:k.sKey).isPressed;
+                steer=((arrows?k.rightArrowKey:k.dKey).isPressed?1:0)-((arrows?k.leftArrowKey:k.aKey).isPressed?1:0);
+                var hop=arrows?k.rightShiftKey:k.spaceKey;
+                hold=hop.isPressed;jump=hop.wasPressedThisFrame;
+                item=(arrows?k.enterKey:k.fKey).wasPressedThisFrame;
+                reset=(arrows?k.backspaceKey:k.rKey).wasPressedThisFrame;
+                zoom=(arrows?k.periodKey:k.vKey).wasPressedThisFrame;
+                Rear[i]=(arrows?k.slashKey:k.qKey).isPressed;
+            }
+            else if(device>0 && Pad(device) is Gamepad pad)
+            {
+                steer=pad.leftStick.x.ReadValue();
+                if(pad.dpad.left.isPressed)steer=-1;
+                if(pad.dpad.right.isPressed)steer=1;
+                if(Layout==2)
+                {
+                    gas=pad.rightTrigger.isPressed; brake=pad.leftTrigger.isPressed;
+                    hold=pad.buttonSouth.isPressed||pad.rightShoulder.isPressed;
+                    jump=pad.buttonSouth.wasPressedThisFrame||pad.rightShoulder.wasPressedThisFrame;
+                    item=pad.buttonEast.wasPressedThisFrame||pad.leftShoulder.wasPressedThisFrame;
+                    Rear[i]=pad.buttonWest.isPressed;
+                }
+                else
+                {
+                    gas=Layout==1?pad.buttonSouth.isPressed||pad.buttonNorth.isPressed:
+                        pad.buttonEast.isPressed||pad.buttonWest.isPressed;
+                    brake=(Layout==1?pad.buttonEast:pad.buttonSouth).isPressed;
+                    hold=pad.rightShoulder.isPressed||pad.rightTrigger.isPressed;
+                    jump=pad.rightShoulder.wasPressedThisFrame||pad.rightTrigger.wasPressedThisFrame;
+                    item=pad.leftShoulder.wasPressedThisFrame||pad.leftTrigger.wasPressedThisFrame;
+                    Rear[i]=(Layout==1?pad.buttonWest:pad.buttonNorth).isPressed;
+                }
+                brake|=pad.dpad.down.isPressed;
+                Rear[i]|=pad.dpad.up.isPressed;
+                zoom=pad.rightStickButton.wasPressedThisFrame||(Layout==2&&pad.buttonNorth.wasPressedThisFrame);
+                reset=pad.selectButton.wasPressedThisFrame;
+            }
+            if(zoom)Zoom[i]=(Zoom[i]+1)%3;
+            int side=steer<-.07f?-1:steer>.07f?1:0;
+            int actions=(item?64:0)|(reset?128:0);
+            if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
+            return ((gas||autoGas)?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
+                (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15);
+        }
+        public void Rumble(int seat,float strength,float duration)
+        {
+            if(Devices[seat]<=0)return;
+            Pad(Devices[seat])?.SetMotorSpeeds(strength,strength*.64f);
+            stop[seat]=Time.unscaledTime+duration;
+        }
+        public void Quiet()
+        {
+            foreach(var pad in Gamepad.all) pad.SetMotorSpeeds(0,0);
+            Array.Clear(stop,0,4);
+        }
+    }
+}

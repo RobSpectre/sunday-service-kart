@@ -6,6 +6,12 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 [![Rob and Jess lead the field in Sharon](docs/grid.jpg)](https://robspectre.github.io/sunday-service-kart/)
 
+## Desktop preview
+
+[Download the desktop preview](https://github.com/RobSpectre/sunday-service-kart/releases) or [build the Unity project](UnityClient/README.md). The desktop version brings the garage, all three cups, solo ghosts, up to four local racers and six-seat online rooms to desktop. The Kansas tracks have a new roadside hazard. Watch for the red hats and move out of the way before the beer cans land. Browser and desktop groups share the same server but race in separate rooms.
+
+![Traffas and Rob on the split-screen starting grid in Times Square](docs/desktop-split.png)
+
 ## Getting started
 
 Play online at the link above or open the built **Sunday Service Kart.html** offline. To build it from source, install Node.js 22.12 or newer and run `npm ci` followed by `npm run build`. Run `npm run dev` for the live development server.

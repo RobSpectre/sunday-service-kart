@@ -1,0 +1,562 @@
+using System;
+using UnityEngine;
+
+namespace SundayServiceKart
+{
+    // Draw inside ServiceKart's 900-unit OnGUI matrix. All per-seat positions
+    // come from the same simulation tick as the cameras.
+    sealed class RaceHUD : IDisposable
+    {
+        const int MapSize = 512;
+        static readonly Color Ink = RGB(0x07152f), Navy = RGB(0x102b59), Gold = RGB(0xffda19);
+        static readonly Color White = Color.white, Mint = RGB(0x24ffbc), Red = RGB(0xe92637);
+        static readonly Color[] Spark = { White, RGB(0x49eaff), RGB(0xff9c1a), RGB(0xff60cc), Gold };
+        static readonly float[] Threshold = { 0, .13f, .43f, .78f, 1.18f };
+        static readonly string[] Ordinal = { "", "st", "nd", "rd", "th", "th", "th" };
+        static readonly string[] Laps = { "", "LAP 1/3", "LAP 2/3", "LAP 3/3" };
+        readonly Roster roster;
+        readonly Texture2D[] drivers = new Texture2D[6], loot = new Texture2D[14];
+        readonly Color[] paint = new Color[6];
+        readonly GUIStyle block = Face("bungee"), race = Face("racing-sans-one"), condensed = Face("barlow-condensed");
+        readonly GUIContent content = new GUIContent();
+        readonly Texture2D map, plate;
+        readonly Texture2D[] guides = new Texture2D[3];
+        readonly Vector2[] pins = new Vector2[6], dots = new Vector2[6];
+        readonly Vector2[,] displacement = new Vector2[4,6];
+        readonly Vector2 center;
+        readonly float mapScale;
+
+        static Color RGB(int hex)
+        {
+            return new Color32((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex, 255);
+        }
+
+        static GUIStyle Face(string asset)
+        {
+            return new GUIStyle {
+                font = Resources.Load<Font>("UI/" + asset),
+                alignment = TextAnchor.MiddleCenter,
+                clipping = TextClipping.Overflow, richText = false, wordWrap = false
+            };
+        }
+
+        public RaceHUD(SimTrack track, Roster roster)
+        {
+            this.roster = roster;
+            for (int i = 0; i < drivers.Length; i++)
+            {
+                drivers[i] = Resources.Load<Texture2D>("UI/Driver" + i);
+                paint[i] = RGB(roster.Drivers[i].Color);
+            }
+            for (int i = 0; i < loot.Length; i++) loot[i] = Resources.Load<Texture2D>("UI/Loot" + i);
+
+            Vector2 min = new Vector2(float.MaxValue, float.MaxValue), max = -min;
+            foreach (SimPoint p in track.Path)
+            {
+                Vector2 pos = new Vector2(p.X, p.Z);
+                min = Vector2.Min(min, pos);
+                max = Vector2.Max(max, pos);
+            }
+            center = (min + max) / 2;
+            mapScale = MapSize * .79f / Mathf.Max(max.x - min.x, max.y - min.y, 1);
+            map = BakeMap(track);
+            // Slanted, glossed number plates, shared by every driver and callout.
+            var pixels = new Color32[128 * 48];
+            for (int y = 0; y < 48; y++)
+                for (int x = 0; x < 128; x++)
+                {
+                    int across = x - y / 4;
+                    if (across < 0 || across > 115) continue;
+                    byte tone = (byte)(y < 5 ? 195 : y < 25 ? 230 : 255);
+                    pixels[128 * y + x] = new Color32(tone,tone,tone,255);
+                }
+            plate = Bake(pixels, 128, 48);
+            guides[0] = Arrow(0, Mint, new Vector2(21,10), new Vector2(21,83),
+                new Vector2(21,35), new Vector2(69,78), new Vector2(44,78),
+                new Vector2(69,78), new Vector2(69,53));
+            guides[1] = Arrow(1, Spark[3], new Vector2(9,13), new Vector2(28,23), new Vector2(41,42),
+                new Vector2(45,69), new Vector2(27,54), new Vector2(45,69), new Vector2(59,49));
+            guides[2] = Arrow(2, Spark[2], new Vector2(16,14), new Vector2(16,46), new Vector2(23,54),
+                new Vector2(75,54), new Vector2(53,76), new Vector2(75,54), new Vector2(53,32));
+        }
+
+        // Rasterise only once. Stroke the underlying centreline before the
+        // bright inlay so adjoining segments share an uninterrupted outline.
+        static Texture2D Bake(Color32[] pixels, int width, int height)
+        {
+            var image = new Texture2D(width, height, TextureFormat.RGBA32, true);
+            image.wrapMode = TextureWrapMode.Clamp;
+            image.filterMode = FilterMode.Trilinear;
+            image.SetPixels32(pixels);
+            image.Apply(true, true);
+            return image;
+        }
+
+        static void Stroke(Color32[] pixels, int size, Vector2 a, Vector2 b, float radius, Color32 tint)
+        {
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x,b.x) - radius));
+            int x1 = Mathf.Min(size-1, Mathf.CeilToInt(Mathf.Max(a.x,b.x) + radius));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y,b.y) - radius));
+            int y1 = Mathf.Min(size-1, Mathf.CeilToInt(Mathf.Max(a.y,b.y) + radius));
+            Vector2 v = b-a;
+            float inv = 1 / Mathf.Max(.00001f, v.sqrMagnitude);
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x)
+                {
+                    Vector2 p = new Vector2(x - a.x, y - a.y);
+                    p -= v * Mathf.Clamp01(Vector2.Dot(p, v) * inv);
+                    if (p.sqrMagnitude <= radius * radius) pixels[y * size + x] = tint;
+                }
+        }
+
+        static Texture2D Arrow(int type, Color color, params Vector2[] points)
+        {
+            var pixels = new Color32[96 * 96];
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int radius = pass == 0 ? 11 : 6;
+                Color tint = pass == 0 ? Ink : color;
+                for (int i = 1; i < points.Length; i++)
+                    Stroke(pixels, 96, points[i-1], points[i], radius, tint);
+                if (type == 1) Stroke(pixels,96,new Vector2(78,14),new Vector2(78,81),radius,tint);
+            }
+            return Bake(pixels,96,96);
+        }
+
+        Vector2 Project(float x, float z)
+        {
+            return (new Vector2(x, z) - center) * mapScale + Vector2.one * (MapSize / 2);
+        }
+
+        void Trace(Color32[] pixels, SimPoint[] path, int from, int to, float width, Color tint)
+        {
+            Vector2 last = Project(path[from].X,path[from].Z);
+            for (int i = from + 1; i <= to; i++)
+            {
+                Vector2 next = Project(path[i].X,path[i].Z);
+                Stroke(pixels, MapSize, last, next, width, tint);
+                last = next;
+            }
+        }
+
+        Texture2D BakeMap(SimTrack track)
+        {
+            var pixels = new Color32[MapSize * MapSize];
+            int last = track.Path.Length - 1;
+            Trace(pixels,track.Path,0,last,12,Ink);
+            Trace(pixels,track.Path,0,last,7,White);
+            foreach (var c in track.Cuts)
+            {
+                Trace(pixels,c.Path,0,c.Path.Length-1,9,Ink);
+                Trace(pixels,c.Path,0,c.Path.Length-1,5,Mint);
+            }
+            foreach (var w in track.Walls)
+                Trace(pixels,track.Path,Mathf.Clamp((int)(last*w.Start/track.Length),0,last),
+                    Mathf.Clamp((int)(last*w.End/track.Length),0,last),4,Spark[3]);
+            Vector2 start = Project(track.Path[0].X,track.Path[0].Z);
+            Vector2 f = (Project(track.Path[1].X,track.Path[1].Z) - start).normalized;
+            Vector2 right = new Vector2(f.y,-f.x);
+            Stroke(pixels,MapSize,start-right*13,start+right*13,9,Ink);
+            for (int i = -2; i < 2; i++)
+            {
+                Vector2 p = start + right * (i + .5f) * 7 + f * ((i & 1) == 0 ? 3 : -3);
+                Stroke(pixels,MapSize,p,p,3.7f,White);
+            }
+            return Bake(pixels,MapSize,MapSize);
+        }
+
+        public void Dispose()
+        {
+            UnityEngine.Object.Destroy(map);
+            UnityEngine.Object.Destroy(plate);
+            foreach (var texture in guides) UnityEngine.Object.Destroy(texture);
+        }
+
+        static void Box(float x, float y, float w, float h, Color color, float radius = 0)
+        {
+            GUI.DrawTexture(new Rect(x,y,w,h), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, color, 0, radius);
+        }
+
+        void Label(GUIStyle style, string text, float x, float y, float size, Color color, float outline = 0)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            style.fontSize = Mathf.Max(7, Mathf.RoundToInt(size));
+            content.text = text;
+            Rect area = new Rect(x - 300, y - size, 600, size * 2);
+            if (outline > 0)
+            {
+                style.normal.textColor = Ink;
+                for (int i = 0; i < 4; i++)
+                {
+                    Rect edge = area;
+                    edge.x += (i % 2 == 0 ? -1 : 1) * outline;
+                    edge.y += (i < 2 ? -.72f : 1.24f) * outline;
+                    style.Draw(edge,content,false,false,false,false);
+                }
+            }
+            style.normal.textColor = color;
+            style.Draw(area,content,false,false,false,false);
+        }
+
+        void Tag(float x, float y, float w, float h, Color color)
+        {
+            if (w <= 0 || h <= 0) return;
+            GUI.DrawTexture(new Rect(x,y,w,h),plate,ScaleMode.StretchToFill,true,0,color,0,0);
+        }
+
+        void Badge(int driver, Vector2 p, float r, bool local)
+        {
+            Box(p.x-r,p.y-r,2*r,2*r,Ink,r);
+            float inner = r*.87f;
+            Box(p.x-inner,p.y-inner,2*inner,2*inner,local ? Gold : White,inner);
+            inner = r*.75f;
+            Box(p.x-inner,p.y-inner,2*inner,2*inner,paint[driver],inner);
+            GUI.DrawTexture(new Rect(p.x-r*.71f,p.y-r*.74f,r*1.42f,r*1.46f),drivers[driver],ScaleMode.ScaleToFit);
+        }
+
+        // Fan the remote portraits out around their map positions. Preserve
+        // the player's exact position and draw small links back to the road.
+        void Map(SimRace sim, SimKart player, int index, float x, float y, float side)
+        {
+            GUI.DrawTexture(new Rect(x,y,side,side),map);
+            float scale = side / MapSize;
+            int count = sim.Karts.Length;
+            for (int i = 0; i < count; i++)
+            {
+                var k = sim.Karts[i];
+                Vector2 p = Project(k.X,k.Z);
+                p.y = MapSize - p.y;
+                pins[i] = p;
+                dots[i] = p + (k == player ? Vector2.zero : displacement[index,i] * .82f);
+            }
+            // Include the edges in the separation solve. Clamping only at the
+            // end piles the outside row of portraits up along the boundary.
+            for (int pass = 0; pass < 18; pass++)
+            {
+                bool settled = true;
+                for (int i = 0; i < count; i++)
+                    for (int j = i + 1; j < count; j++)
+                    {
+                        bool a = sim.Karts[i] == player, b = sim.Karts[j] == player;
+                        float width = a || b ? 70 : 62;
+                        Vector2 delta = dots[i] - dots[j];
+                        float d = delta.magnitude;
+                        if (d >= width-.2f) continue;
+                        settled = false;
+                        Vector2 push = d > .01f ? delta / d : new Vector2(Mathf.Cos(j * 2.4f),Mathf.Sin(j * 2.4f));
+                        push *= (width-d) * (a || b ? 1 : .5f);
+                        if (!a) dots[i] += push;
+                        if (!b) dots[j] -= push;
+                    }
+                for (int i = 0; i < count; i++)
+                {
+                    if (sim.Karts[i] == player) continue;
+                    Vector2 p = dots[i];
+                    dots[i].x = Mathf.Clamp(p.x,32,MapSize-32);
+                    dots[i].y = Mathf.Clamp(p.y,32,MapSize-32);
+                    if (p != dots[i]) settled = false;
+                }
+                if (settled) break;
+            }
+            Vector2 origin = new Vector2(x,y);
+            for (int i = 0; i < count; i++)
+            {
+                displacement[index,i] = dots[i] - pins[i];
+                if (displacement[index,i].sqrMagnitude < 35*35) continue;
+                Vector2 a = origin + pins[i] * scale;
+                Vector2 b = origin + dots[i] * scale;
+                Matrix4x4 old = GUI.matrix;
+                GUIUtility.RotateAroundPivot(Mathf.Atan2(b.y-a.y,b.x-a.x) * Mathf.Rad2Deg,a);
+                Box(a.x,a.y-3*scale,(b-a).magnitude,6*scale,Ink);
+                Box(a.x,a.y-scale,(b-a).magnitude,2*scale,White);
+                GUI.matrix = old;
+            }
+            for (int i = 0; i < count; i++)
+                if (sim.Karts[i] != player) Badge(sim.Karts[i].Id, origin + dots[i]*scale, scale*30, false);
+            if (player != null)
+            {
+                Vector2 p = origin + dots[player.Seat]*scale;
+                Badge(player.Id, p, scale*39, true);
+                Matrix4x4 old = GUI.matrix;
+                GUIUtility.RotateAroundPivot(player.Heading * Mathf.Rad2Deg, p);
+                Box(p.x-6*scale,p.y-47*scale,12*scale,12*scale,Ink);
+                Box(p.x-4*scale,p.y-45*scale,8*scale,8*scale,Gold);
+                GUI.matrix = old;
+            }
+        }
+
+        static string Clock(float seconds)
+        {
+            int n = Mathf.Max(0, Mathf.RoundToInt(seconds * 100f));
+            return (n / 6000) + ":" + (n / 100 % 60).ToString("00") + "." + (n % 100).ToString("00");
+        }
+
+        void Standings(SimRace sim, SimKart[] local, Rect pane)
+        {
+            float size = Mathf.Min(pane.width*.51f,pane.height*.9f);
+            float s = Mathf.Min(pane.width/800,pane.height/450);
+            Box(pane.x,pane.y,pane.width,pane.height,Ink);
+            int n = 0;
+            for (float y = pane.y; y < pane.yMax; y += 60*s)
+            {
+                for (float x = pane.x + 60*s*(n%2); x < pane.xMax; x += 120*s)
+                    Box(x,y,Mathf.Min(60*s,pane.xMax-x),Mathf.Min(60*s,pane.yMax-y),RGB(0x0b1d40));
+                n++;
+            }
+            Map(sim,null,3,pane.x+pane.width*.26f-size/2,pane.center.y-size/2,size);
+            float width = pane.width*.43f;
+            float left = pane.x + .54f*pane.width;
+            for (int i = 0; i < sim.Order.Length; i++)
+            {
+                SimKart k = sim.Karts[sim.Order[i]];
+                float y = pane.center.y + (i - 2.5f) * 60*s;
+                Tag(left,y-27*s,width,54*s,Navy);
+                Tag(left,y-27*s,67*s,54*s,paint[k.Id]);
+                Label(race,(i+1).ToString(),left+33*s,y,39*s,White,2*s);
+                Badge(k.Id,new Vector2(left+95*s,y),26*s,false);
+                Label(condensed,roster.Drivers[k.Id].Name,left+width*.59f,y,31*s,White);
+                int p = Array.IndexOf(local,k);
+                if (p >= 0) Label(block,"P"+(p+1),left+width-42*s,y,22*s,Gold);
+            }
+        }
+
+        static void Symbol(Texture2D sprite, Rect bounds, float scroll)
+        {
+            float top = Mathf.Max(0,-scroll), bottom = Mathf.Min(1,1-scroll);
+            if (bottom <= top) return;
+            Rect crop = new Rect(bounds.x,bounds.y+(top+scroll)*bounds.height,bounds.width,(bottom-top)*bounds.height);
+            GUI.DrawTextureWithTexCoords(crop,sprite,new Rect(0,1-bottom,1,bottom-top));
+        }
+
+        void Reel(SimKart k, float time, float x, float y, float s)
+        {
+            int id = k.Item;
+            float expires = 0;
+            if (id < 0 && time >= 0)
+            {
+                if (k.Shield > time) { id = 5; expires = k.Shield; }
+                else if (k.Magnet > time) { id = 10; expires = k.Magnet; }
+            }
+            if (id < 0) return;
+
+            float t = time - k.Ready;
+            bool rolling = k.Item >= 0 && time >= 0 && t < 0;
+            float pop = k.Ready > 0 && t >= 0 && t < .27f ? .15f*Mathf.Sin(t*11.6f) : 0;
+            float radius = (60 + 60*pop)*s;
+            float cx = x + 60*s, cy = y + 60*s;
+            float rim = 6*s;
+            Color edge = expires > 0 ? Mint : rolling ? Color.Lerp(White,Gold,.5f+.5f*Mathf.Sin(38*time)) : Gold;
+            Box(cx-radius-rim,cy-radius-rim,2*(radius+rim),2*(radius+rim),Ink,radius*.59f);
+            Box(cx-radius,cy-radius,2*radius,2*radius,edge,radius*.5f);
+            float inside = radius*.86f;
+            Color tint = id >= 11 ? RGB(0xaa1259) : RGB(0x1356b8);
+            Box(cx-inside,cy-inside,2*inside,2*inside,rolling ? RGB(0x6232b8) : tint,inside*.46f);
+            Rect bounds = new Rect(cx-inside,cy-inside,2*inside,2*inside);
+            if (rolling)
+            {
+                // The last slot is always the actual award. A player joining
+                // mid-roll sees the same reel as a local seat on this tick.
+                float sequence = 13 * (1 - Mathf.Pow(Mathf.Clamp01(-t / 1.05f), 2.35f));
+                int stage = Mathf.Min(12, (int)sequence);
+                float scroll = sequence - stage;
+                Symbol(loot[stage == 0 ? 13 : (id + 5 * stage) % 13],bounds,-scroll);
+                Symbol(loot[(id + 5 * (stage + 1)) % 13],bounds,1-scroll);
+            }
+            else
+            {
+                Symbol(loot[id],bounds,0);
+                string count = expires > 0 ? Mathf.CeilToInt(expires - time) + "s"
+                    : k.Peppers > 0 ? "x" + k.Peppers : id >= 11 ? "REAR" : "";
+                if (count.Length == 0) return;
+                Tag(cx + 4*s,cy + 29*s,83*s,39*s,Ink);
+                Label(block,count,cx + 45*s,cy + 49*s,21*s,id >= 11 ? White : edge);
+            }
+        }
+
+        void Charge(SimKart k, float time, float x, float y, float s)
+        {
+            string label;
+            float fill;
+            int level;
+            if (time >= -1 && time < 0)
+            {
+                if (k.GasDown && !k.Armed) return;
+                label = k.Armed ? "READY!" : "GAS NOW!";
+                fill = k.Armed ? 1 : time+1;
+                level = k.Armed ? 4 : 1;
+            }
+            else if (k.Wall != 0) { label = "WALL"; fill = k.WallPower; level = 3; }
+            else if (k.Slide != 0)
+            {
+                level = k.Level;
+                label = level == 4 ? "RELEASE!" : "DRIFT";
+                fill = level == 4 ? 1 : .25f * (level + Mathf.InverseLerp(Threshold[level], Threshold[level+1], k.Charge));
+            }
+            else if (k.Chain > 0)
+            {
+                label = k.Trick + (k.Chain > 1 ? " x" + k.Chain : "");
+                fill = k.Chain / 3f;
+                level = 4;
+            }
+            else if (k.Turbo > time && time > 0)
+            {
+                label = "TURBO!";
+                fill = Mathf.Clamp01((k.Turbo-time)/k.TurboDuration);
+                level = k.TurboLevel;
+            }
+            else if (k.Draft > 0) { label = "DRAFT"; fill = k.Draft; level = 1; }
+            else return;
+            Label(race,label,x,y-31*s,41*s,Spark[level],3*s);
+            for (int i = 0; i < 4; i++)
+            {
+                float dx = x + (i-2)*55*s;
+                Tag(dx,y,61*s,20*s,Ink);
+                float u = Mathf.Clamp01(fill*4-i);
+                if (u > .01f) Tag(dx+4*s,y+4*s,53*s*u,12*s,Spark[level]);
+            }
+        }
+
+        static void Sign(Texture2D arrow, float side, float x, float y, float size)
+        {
+            Rect rect = new Rect(x-size/2,y,size,size);
+            GUI.DrawTextureWithTexCoords(rect,arrow,side < 0 ? new Rect(1,0,-1,1) : new Rect(0,0,1,1));
+        }
+
+        void Guide(SimRace sim, SimKart k, bool rear, float x, float y, float s)
+        {
+            if (rear) { Label(block,"REAR",x,y+26*s,29*s,White,3*s); return; }
+            if (k.Cut >= 0 || sim.Time < 0 || k.Finished >= 0) return;
+            foreach (var h in sim.Hecklers)
+            {
+                float gap = sim.Wrap(h.Distance - k.Distance + 4) - 4;
+                if (gap > 115 || (h.Windup <= 0 && sim.Time - h.ThrowTime > 1.32f)) continue;
+                float pulse = 1 + .055f * Mathf.Sin(sim.Time * 25);
+                float w = s * 286 * pulse;
+                Tag(x-w/2-4*s,y,w+8*s,64*s,Ink);
+                Tag(x-w/2,y+4*s,w,55*s,Red);
+                Label(block,"BEER CAN!",x-h.Side*22*s,y+32*s,28*s,White);
+                Sign(guides[2],h.Side,x+h.Side*98*s,y+9*s,46*s);
+                return;
+            }
+            foreach (var cut in sim.Track.Cuts)
+            {
+                float gap = sim.Wrap(cut.Start - k.Distance);
+                if (gap > 83) continue;
+                Sign(guides[0],cut.Lane,x,y,81*s);
+                Label(condensed,Mathf.CeilToInt(gap)+" m",x,y+92*s,29*s,White,3*s);
+                return;
+            }
+            if (k.Wall == 0 && k.Air == 0 && !k.Rail)
+                foreach (var wall in sim.Track.Walls)
+                {
+                    if (sim.Wrap(wall.Start - k.Distance) > 68) continue;
+                    Sign(guides[1],wall.Side,x,y,78*s);
+                    return;
+                }
+            var now = sim.Sample(k.Distance + 9);
+            var ahead = sim.Sample(k.Distance + 44);
+            float bend = now.DZ*ahead.DX - now.DX*ahead.DZ;
+            if (Mathf.Abs(bend) > .57f) Sign(guides[2],bend,x,y,81*s);
+        }
+
+        void Call(SimRace sim, SimKart k, bool waiting, Rect pane, float s)
+        {
+            float time = sim.Time, x = pane.center.x, y = pane.y + pane.height*.31f;
+            if (waiting) { Label(race,"Waiting for racers…",x,y,53*s,White,4*s); return; }
+            if (time < .8f)
+            {
+                float punch = Mathf.Exp(-6*Mathf.Repeat(time,1));
+                string number = time < 0 ? Mathf.CeilToInt(-time).ToString() : "GO!";
+                Label(race,number,x,y,(155+35*punch)*s,Gold,9*s);
+                return;
+            }
+            if (k.Finished >= 0)
+            {
+                Tag(x-183*s,y-40*s,366*s,80*s,Ink);
+                Label(race,"FINISH!  " + Clock(k.Finished),x,y,46*s,Gold);
+            }
+            else if (k.MessageUntil > time && !string.IsNullOrEmpty(k.Message))
+            {
+                float pop = Mathf.Clamp01((k.MessageUntil-time-.61f)*4.4f);
+                Label(race,k.Message,x,y,(46+6*pop)*s,k.Hit > time ? RGB(0xff905d) : Gold,3*s);
+            }
+            if (float.IsInfinity(sim.Deadline)) return;
+            int left = Mathf.Max(0,Mathf.CeilToInt(sim.Deadline-time));
+            Label(block,"FINAL SPRINT  " + left + "s",x,y+70*s,26*s,left <= 5 ? RGB(0xff7554) : White,3*s);
+        }
+
+        void Panel(SimRace sim, SimKart k, int index, int seats, bool rear, bool waiting, Rect pane)
+        {
+            float s = Mathf.Min(pane.height / 900, pane.width / 1120);
+            float x = pane.x + 30*s, top = pane.y + 30*s;
+            float right = pane.xMax - 30*s, bottom = pane.yMax - 30*s;
+            Color color = paint[k.Id];
+            if (seats > 1)
+            {
+                Tag(x,top,217*s,59*s,Ink);
+                Tag(x,top,78*s,59*s,color);
+                Label(block,"P"+(index+1),x+39*s,top+29*s,30*s,White,2*s);
+                Label(condensed,roster.Drivers[k.Id].Name.ToUpperInvariant(),x+135*s,top+29*s,35*s,White);
+            }
+            else
+            {
+                Tag(x,top,217*s,59*s,Ink);
+                Label(race,Clock(k.Finished >= 0 ? k.Finished : sim.Time),x+108*s,top+28*s,42*s,White);
+            }
+
+            float coin = x + 237*s;
+            Box(coin,top+8*s,39*s,44*s,Ink,21*s);
+            Box(coin+4*s,top+12*s,31*s,36*s,Gold,16*s);
+            Box(coin+15*s,top+18*s,8*s,23*s,RGB(0xe07b09),4*s);
+            Label(block,k.Coins.ToString("00"),coin+76*s,top+29*s,33*s,Gold,3*s);
+
+            if (seats != 3)
+            {
+                float size = s * 275;
+                Map(sim,k,index,right-size,top-10*s,size);
+            }
+            Reel(k,sim.Time,seats == 3 ? right-135*s : x+11*s,top + (seats == 3 ? 8 : 84)*s,s);
+
+            if (!sim.Trial)
+            {
+                Color place = k.Place == 1 ? Gold : White;
+                Label(race,k.Place.ToString(),x + 48*s,bottom - 68*s,163*s,place,7*s);
+                Label(race,Ordinal[k.Place],x + 121*s,bottom - 100*s,58*s,place,4*s);
+            }
+            float lap = x + (sim.Trial ? 85 : 173)*s;
+            Tag(lap-86*s,bottom-56*s,172*s,56*s,Ink);
+            Label(condensed,Laps[k.Lap],lap,bottom-29*s,41*s,White);
+
+            bool boost = sim.Time >= 0 && k.Boost > sim.Time && !k.Braking;
+            int mph = Mathf.RoundToInt(k.Speed / SimRace.MpsPerMph);
+            Color speed = boost ? Spark[1] : k.Offroad ? RGB(0xff9954) : White;
+            Label(race,mph.ToString(),right-(mph < 100 ? 126 : 148)*s,bottom-56*s,88*s,speed,5*s);
+            Label(condensed,"MPH",right-33*s,bottom-42*s,36*s,White,3*s);
+            Tag(right-227*s,bottom-11*s,227*s,11*s,Ink);
+            Tag(right-225*s,bottom-9*s,223*s*Mathf.Clamp01(k.Speed/k.TopSpeed),7*s,boost ? Spark[1] : color);
+
+            if (!waiting && k.Finished < 0) Charge(k,sim.Time,pane.center.x,bottom-26*s,s);
+            if (!waiting) Guide(sim,k,rear,pane.center.x,top,s);
+            Call(sim,k,waiting,pane,s);
+        }
+
+        public void Draw(SimRace sim, SimKart[] local, bool[] rear, bool waiting, float screenWidth)
+        {
+            int seats = local.Length;
+            int columns = seats > 2 || (seats == 2 && screenWidth >= 1260) ? 2 : 1;
+            int rows = seats > 2 || (seats == 2 && columns == 1) ? 2 : 1;
+            float w = screenWidth / columns, h = 900f / rows;
+            Color old = GUI.color;
+            GUI.color = White;
+            for (int i = 0; i < seats; i++)
+            {
+                Rect bounds = new Rect(i % columns * w, i / columns * h, w, h);
+                Panel(sim,local[i],i,seats,rear[i],waiting,bounds);
+            }
+            if (seats == 3) Standings(sim,local,new Rect(w,h,w,h));
+            if (columns == 2) Box(w-2,0,4,900,Ink);
+            if (rows == 2) Box(0,h-2,screenWidth,4,Ink);
+            GUI.color = old;
+        }
+    }
+}

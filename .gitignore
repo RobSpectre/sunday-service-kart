@@ -23,3 +23,21 @@ __pycache__/
 /*.mp4
 /*-preview.mp3
 /temperance.mp3
+
+# Native editor, generated Unity imports and local tooling
+/.unity-local/
+/UnityClient/[Ll]ibrary/
+/UnityClient/[Tt]emp/
+/UnityClient/[Oo]bj/
+/UnityClient/[Bb]uilds/
+/UnityClient/[Ll]ogs/
+/UnityClient/UserSettings/
+/UnityClient/.vs/
+/UnityClient/*.csproj
+/UnityClient/*.sln*
+/UnityClient/Assets/StreamingAssets/KartArt*
+/UnityClient/Assets/StreamingAssets/Routes*
+/UnityClient/Assets/Resources/Ported*
+/UnityClient/Tests/**/bin/
+/UnityClient/Tests/**/obj/
+/UnityClient/ProjectSettings/PackageManager.policy
