@@ -1,0 +1,122 @@
+import { once } from "node:events";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { WebSocket } from "ws";
+import { attachRooms } from "./rooms.mjs";
+
+const server = createServer(),
+  peers = [];
+const shutdown = attachRooms(server, {
+  maxRooms: 1,
+  maxClients: 7,
+  exclusive: true,
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+async function open(origin, path = "/race", target = server) {
+  const socket = new WebSocket(
+    "ws://127.0.0.1:" + target.address().port + path,
+    {
+      origin,
+    },
+  );
+  await once(socket, "open");
+  peers.push(socket);
+  return socket;
+}
+function next(socket, test) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error("Room timed out")), 3000);
+    function handle(data) {
+      const msg = JSON.parse(data);
+      if (test(msg)) {
+        clearTimeout(timer);
+        socket.off("message", handle);
+        resolve(msg);
+      }
+    }
+    socket.on("message", handle);
+  });
+}
+function send(socket, type, data = {}) {
+  socket.send(JSON.stringify({ type, ...data }));
+}
+try {
+  await assert.rejects(open("https://other.example"), /403/);
+  await assert.rejects(open(undefined, "/elsewhere"), /404/);
+  const host = await open("https://127.0.0.1:" + server.address().port);
+  send(host, "create");
+  const { code } = await next(host, (m) => m.type === "lobby");
+  for (let i = 1; i < 6; i++) {
+    const p = await open();
+    send(p, "join", { code });
+    const lobby = await next(p, (m) => m.type === "lobby");
+    assert.equal(lobby.who, i);
+  }
+  const extra = await open();
+  send(extra, "join", { code });
+  assert.equal(
+    (await next(extra, (m) => m.type === "error")).message,
+    "Room is full.",
+  );
+  send(extra, "create");
+  assert.match((await next(extra, (m) => m.type === "error")).message, /busy/);
+  await assert.rejects(open(), /503/);
+  const limited = once(extra, "close");
+  for (let i = 0; i < 42; i++) send(extra, "unknown");
+  assert.equal((await limited)[0], 1008);
+  for (const id of [4, 5, 6, 7, 8, 9, 10, 11]) {
+    send(host, "course", { id });
+    await next(peers[5], (m) => m.type === "lobby" && m.where === id);
+  }
+  send(peers[1], "driver", { id: 0 });
+  send(peers[1], "course", { id: 2 });
+  send(host, "start");
+  const round = await next(host, (m) => m.type === "start");
+  assert.deepEqual(round.grid, [0, 1, 2, 3, 4, 5]);
+  for (const p of peers.slice(0, 6)) send(p, "loaded");
+  send(peers[1], "input", { mask: 1, actions: 2 });
+  await next(host, (m) => m[1] === 65);
+  await next(host, (m) => m[1] === 1);
+  send(peers[1], "input", { mask: 9, actions: 4, pressure: 123 });
+  await next(host, (m) => m[1] === ((123 << 15) | 137));
+  await next(host, (m) => m[1] === ((123 << 15) | 9));
+  peers[2].close();
+  await next(host, (m) => m[2] === -1);
+  for (const p of peers.slice(0, 6)) if (p.readyState === 1) send(p, "back");
+  const lobby = await next(host, (m) => m.type === "lobby");
+  assert.equal(lobby.where, 11);
+  assert.deepEqual(lobby.drivers, [0, 1, 3, 4, 5]);
+  const closed = once(host, "close");
+  shutdown();
+  assert.equal((await closed)[0], 1001);
+  console.log(
+    "Six seats, full room, input relay, CPU takeover and rematch passed.",
+  );
+} finally {
+  for (const p of peers) p.terminate();
+  server.close();
+}
+
+const proxy = createServer();
+const origin = "https://race.example";
+attachRooms(proxy, { gameOrigin: origin, joinTimeout: 250, lobbyTimeout: 250 });
+proxy.listen(0, "127.0.0.1");
+await once(proxy, "listening");
+try {
+  await assert.rejects(open("http://race.example", "/race", proxy), /403/);
+  const unseated = await open(origin, "/race", proxy);
+  const dropped = once(unseated, "close");
+  const idle = await open(origin, "/race", proxy);
+  const expired = once(idle, "close");
+  send(idle, "create");
+  await next(idle, (m) => m.type === "lobby");
+  assert.equal((await dropped)[0], 1008);
+  assert.equal((await expired)[0], 1001);
+  console.log(
+    "Origins, connection and room limits, rate and idle bounds passed.",
+  );
+} finally {
+  for (const p of peers) p.terminate();
+  proxy.close();
+}

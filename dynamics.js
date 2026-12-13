@@ -1,0 +1,150 @@
+import { MathUtils } from "three";
+const { clamp } = MathUtils;
+
+// Race progress uses horizontal metres, but the speedometer measures speed
+// along the surface. Convert once per step, including the gradient of a cut.
+export function followRoad(r, ground) {
+  r.floor = ground.pos.y;
+  r.grade = ground.grade;
+  r.cross = ground.cross;
+  r.run = 1 / Math.hypot(1, ground.grade);
+}
+
+export function drive(r, time, dt, gas, brake, limiter, accel, brakes) {
+  r.braking = !!brake;
+  if (r.air && !r.hopping) return;
+  const slope = (r.grade || 0) * (r.run ?? 1);
+  const pull = r.slide ? 2.5 + 1.5 * r.level : 0;
+  const power = accel * (1 + 0.005 * (r.coins || 0)) + pull;
+  const turbo = r.boost > time && !brake;
+  const thrust = turbo
+    ? Math.max(power, 30 + 1.35 * (r.boostSpeed - r.topSpeed))
+    : power;
+  const coasting = 4 + r.v * 0.091;
+  const input = brake ? -brakes : gas || turbo ? thrust : -coasting;
+  // Gravity changes the pull uphill and the braking distance downhill. The
+  // limiter still applies, including any speed earned by charging a drift.
+  const force = input - 9.81 * slope;
+  const before = r.v;
+  const cap = Math.max(limiter, before - dt * (brake ? brakes : 29));
+  r.v = clamp(before + force * dt, 0, cap);
+  r.acceleration = (r.v - before) / dt;
+}
+
+// One shared envelope for the lens, exhaust and engine on a drift release.
+export function turboPulse(r, time) {
+  const age = time - r.turboStart;
+  return r.turboEnd > time &&
+    r.boost > time &&
+    !r.braking &&
+    age >= 0 &&
+    age < 0.44
+    ? Math.sin((age * Math.PI) / 0.44) * (r.turboLevel / 4)
+    : 0;
+}
+
+function roadVelocity(r) {
+  return (
+    (r.grade || 0) * r.v * (r.run ?? 1) + (r.cross || 0) * (r.lateral || 0)
+  );
+}
+
+// Tie the lateral hop to the same clock as the vertical launch. The
+// projected touchdown time can still change with the ground underneath.
+export const hopDuration = 0.28;
+export function launchArc(r, time, hop) {
+  // Solve the initial impulse for each intended airtime. Raising gravity
+  // alone would make the kart jump higher for the same duration.
+  const span = hop ? hopDuration : 0.84;
+  const lift = hop ? 0 : (r.wallExit ?? 1.0);
+  const gravity = hop ? 54 : 38;
+  const kick = (gravity * span) / 2 - lift / span;
+  r.arc = {
+    floor: r.floor ?? 0,
+    tangent: roadVelocity(r),
+    lift,
+    kick,
+    gravity,
+  };
+  r.air = span;
+  r.jump = time;
+  r.height = lift;
+  r.driftLanding = false;
+  r.hopping = hop;
+  r.verticalSpeed = kick;
+}
+
+export function integrateArc(r, time) {
+  const t = Math.max(0, time - r.jump);
+  const { floor, tangent, lift, kick, gravity } = r.arc;
+  // A steep flyover can fall away by more than a kart's entire jump.
+  // Retain the takeoff tangent but soften the effect of changes in grade,
+  // keeping crests exciting without swallowing the next corner or trick.
+  const relief = 0.42;
+  const deviation = floor + tangent * t - (r.floor ?? 0);
+  const clearance = lift + (kick - 0.5 * gravity * t) * t + relief * deviation;
+  r.verticalSpeed = kick - gravity * t + relief * (tangent - roadVelocity(r));
+  r.height = Math.max(0, clearance);
+  if (t > 0 && clearance <= 1e-6 && r.verticalSpeed < 0) {
+    r.air = 0;
+    r.impactSpeed = -r.verticalSpeed;
+    r.verticalSpeed = 0;
+    r.arc = null;
+    return;
+  }
+  // Predict time to contact with the current tangent for the trick window.
+  const vy = r.verticalSpeed;
+  r.air = Math.max(
+    0.001,
+    (vy + Math.sqrt(vy * vy + 2 * gravity * r.height)) / gravity,
+  );
+  for (const stunt of r.stunts ?? []) {
+    const remaining = time + r.air - 0.025 - stunt.start;
+    if (remaining > 0) stunt.duration = Math.min(stunt.duration, remaining);
+  }
+}
+
+// An elliptical contact patch lets the corners of two karts brush past
+// instead of pushing them sideways at full force on a nose-to-tail tap.
+export function contact(a, b, dt) {
+  const gap = (a.d - b.d) / (a.cut?.ratio ?? 1);
+  const lateral = a.x - b.x;
+  const q = (lateral / 2.12) ** 2 + (gap / 3.26) ** 2;
+  if (q >= 1) return;
+  const side = Math.sign(lateral) || (a.id < b.id ? -1 : 1);
+  const overlap = 2.12 * Math.sqrt(1 - (gap / 3.26) ** 2) - Math.abs(lateral);
+  const amount = 1 - Math.exp(-18 * dt);
+  const shift = side * overlap * amount * 0.5;
+  const limit = a.cut ? 4 : 8.2;
+  a.x = clamp(a.x + shift, -limit, limit);
+  b.x = clamp(b.x - shift, -limit, limit);
+  const closing = Math.max(0, side * (b.lateral - a.lateral));
+  const impulse = side * Math.min(4.5, closing * 0.54 + Math.abs(shift) * 2.8);
+  a.lateral += impulse;
+  b.lateral -= impulse;
+  const bump = clamp(impulse * 0.032, -0.14, 0.14);
+  if (Math.abs(a.bump || 0) < Math.abs(bump)) a.bump = bump;
+  if (Math.abs(b.bump || 0) < Math.abs(bump)) b.bump = -bump;
+  const closingSpeed = (b.v - a.v) * Math.sign(gap);
+  if (closingSpeed > 0 && Math.abs(gap) > 1.6) {
+    const transfer =
+      Math.min(3.5, closingSpeed * 0.2) * amount * Math.sign(gap);
+    a.v = clamp(a.v + transfer, 0, Math.max(a.v, a.topSpeed));
+    b.v = clamp(b.v - transfer, 0, Math.max(b.v, b.topSpeed));
+  }
+}
+
+// THREE's local +Z points down the road. The car can aim off-axis in a
+// drift, so rotate the ground normal into that heading before pitch/roll.
+export function alignKart(node, ground, steer, roll = 0) {
+  const c = Math.cos(steer),
+    s = Math.sin(steer);
+  const grade = (ground.grade ?? 0) * c + (ground.cross ?? 0) * s;
+  const bank = (ground.grade ?? 0) * s - (ground.cross ?? 0) * c;
+  node.rotation.set(
+    -Math.atan(grade),
+    ground.yaw - steer,
+    Math.atan2(bank, Math.hypot(1, grade)) + roll,
+    "YXZ",
+  );
+}

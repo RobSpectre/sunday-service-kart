@@ -1,0 +1,206 @@
+#opening,
+#title[data-intro] #replayIntro,
+#title[data-intro] #entry,
+#playIntro {
+  display: none;
+}
+#title[data-intro] #opening {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #071734;
+  isolation: isolate;
+}
+#opening canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: saturate(1.12) contrast(1.055);
+}
+#opening::before,
+#opening::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+#opening::before {
+  background: radial-gradient(ellipse at center, transparent 52%, #0b214347),
+    linear-gradient(#051330 3.8%, transparent 3.85% 96.15%, #051330 96.2%);
+}
+#opening::after {
+  inset: 0 -34%;
+  background:
+    conic-gradient(#fff2 25%, transparent 0 50%, #fff2 0 75%, transparent 0) 0
+      0/16vh 16vh,
+    linear-gradient(
+      90deg,
+      #ffb104 12%,
+      #ffdc16 12% 14%,
+      #0b1947 14% 82%,
+      white 82% 84%,
+      #079cff 84% 87%,
+      #ffd512 87% 88%,
+      transparent 88%
+    );
+  transform: translateX(var(--wipe, -116%)) skewX(-18deg);
+}
+#title[data-intro="card"] #opening {
+  background: transparent;
+}
+#title[data-intro="card"] #opening::before {
+  display: none;
+}
+#title[data-intro="card"] #opening::after {
+  animation: outWipe 0.31s ease-in both;
+}
+@keyframes outWipe {
+  from {
+    transform: translateX(11%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(120%) skewX(-18deg);
+  }
+}
+#title[data-intro="ready"] #playIntro {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  bottom: 9%;
+  left: 50%;
+  transform: translateX(-50%) skewX(-10deg);
+  padding: 0.18em 1em 0.22em;
+  z-index: 2;
+  font: 400 clamp(22px, 5.3vmin, 58px) var(--type);
+  text-transform: uppercase;
+  background: linear-gradient(#fff5a4, #ffdf10 32%, #ffac00);
+  color: #0a1b41;
+  border: 0.07em solid white;
+  border-radius: 0.32em;
+  box-shadow:
+    0 0.11em #e97509,
+    0 0.21em #051331,
+    0 0 0 0.1em #051331;
+}
+#opening button span {
+  font: 700 0.65em Arial;
+}
+#skipIntro {
+  position: absolute;
+  z-index: 2;
+  right: 2%;
+  bottom: 5.5%;
+  padding: 0.35em 0.75em;
+  border-radius: 2em;
+  font: 400 clamp(14px, 2.55vmin, 24px) var(--type);
+  text-transform: uppercase;
+  background: #031637a8;
+  border: 1.5px solid #ffffffa8;
+}
+#skipIntro span {
+  color: #ffdf27;
+  letter-spacing: -0.24em;
+  margin-right: 0.24em;
+}
+#title[data-intro="loading"] #skipIntro {
+  display: none;
+}
+#replayIntro {
+  display: grid;
+  position: absolute;
+  top: 2.4%;
+  left: 2%;
+  z-index: 2;
+  place-items: center;
+  width: clamp(36px, 5vmin, 56px);
+  aspect-ratio: 1;
+  background: #0b2556bb;
+  border: 2px solid #fff9;
+  border-radius: 50%;
+  box-shadow: 0 3px #07133388;
+}
+#title[data-intro="card"] #mast {
+  animation: nameCall 1.03s both;
+}
+@keyframes nameCall {
+  0%,
+  45% {
+    clip-path: inset(-20% 52.4% -20% -15%);
+  }
+  55%,
+  100% {
+    clip-path: inset(-20% -15% -20% -15%);
+  }
+}
+#title[data-intro="card"] .kart-stamp {
+  transform-origin: 500px 240px;
+  animation: stamp 0.51s 1.06s both;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: translateY(-130px) scale(2) rotate(-7deg);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(7px) scale(0.96, 0.91);
+  }
+  74% {
+    transform: translateY(-4px) scale(1.04, 1.08);
+  }
+  to {
+    transform: none;
+  }
+}
+#title[data-intro="card"] h1 {
+  animation:
+    slam 0.49s backwards,
+    hit 0.34s 1.28s;
+}
+@keyframes hit {
+  15% {
+    translate: 0 1.2vh;
+    scale: 0.97;
+  }
+  58% {
+    translate: 0 -0.5vh;
+    scale: 1.035;
+  }
+}
+#title[data-intro="card"] .racer {
+  animation: charge 0.61s cubic-bezier(0.18, 0.72, 0.26, 1) backwards;
+}
+#title[data-intro="card"] .racer:nth-child(1) {
+  animation-delay: 0.15s;
+}
+#title[data-intro="card"] .racer:nth-child(2) {
+  animation-delay: 0.24s;
+}
+#title[data-intro="card"] .racer:nth-child(3) {
+  animation-delay: 0.37s;
+}
+#title[data-intro="card"] .racer:nth-child(4) {
+  animation-delay: 0.5s;
+}
+#title[data-intro="card"] .racer:nth-child(5) {
+  animation-delay: 0.68s;
+}
+#title[data-intro="card"] .racer:nth-child(6) {
+  animation-delay: 0.86s;
+}
+@keyframes charge {
+  0% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--from)), -115%) scale(0.15);
+  }
+  22% {
+    opacity: 1;
+  }
+  80% {
+    transform: translate(-50%, -96%) scale(1.05);
+  }
+}

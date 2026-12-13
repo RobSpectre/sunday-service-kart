@@ -1,0 +1,56 @@
+#race #map {
+  inset: 1.6vmin 1.6vmin auto auto;
+  width: clamp(146px, min(34vmin, 23vw), 304px);
+  height: auto;
+  border-radius: 0;
+  z-index: 2;
+  filter: drop-shadow(0 2px 2px #06132c83);
+}
+
+#race #chrono {
+  top: calc(4% + 20.3vmin);
+  left: 3%;
+  right: auto;
+  font-size: clamp(14px, 3.1vmin, 34px);
+  text-align: left;
+}
+
+#race:not(.parade) :is(#pause, #song) {
+  top: auto;
+  bottom: 5%;
+  right: 3%;
+  z-index: 3;
+}
+#race:not(.parade) #song {
+  right: calc(3% + clamp(36px, 5vmin, 56px) + 10px);
+}
+
+@media (max-aspect-ratio: 1/1) {
+  #race #map {
+    width: clamp(120px, 37vw, 246px);
+    top: 3.5%;
+  }
+  #race #chrono {
+    top: calc(4% + 23vw);
+    font-size: 4.4vw;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  #race:not(.parade) :is(#pause, #song) {
+    bottom: 161px;
+  }
+}
+
+@media (max-height: 510px) and (orientation: landscape) {
+  #race #map {
+    width: min(36vh, 26vw);
+  }
+  #race #chrono {
+    top: calc(4% + 21vmin);
+    font-size: 3.8vh;
+  }
+  #race:not(.parade) :is(#pause, #song) {
+    bottom: 71px;
+  }
+}

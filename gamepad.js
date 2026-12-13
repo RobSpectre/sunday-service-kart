@@ -1,0 +1,336 @@
+import { read, save } from "./championship.js";
+
+const presets = ["position", "letters", "classic"];
+const saved = typeof window === "undefined" ? null : read("controller");
+let layout = presets.includes(saved) ? saved : "position";
+let steering = 1,
+  active = false,
+  connected = false;
+export const stickPressure = () => steering;
+export const getLayout = () => layout;
+export const padActive = () => active;
+export const padConnected = () => connected;
+
+function notify() {
+  if (typeof window !== "undefined")
+    window.dispatchEvent(
+      new CustomEvent("padchange", { detail: { active, connected, layout } }),
+    );
+}
+function status(inUse, present = connected) {
+  if (active === inUse && connected === present) return;
+  active = inUse;
+  connected = present;
+  notify();
+}
+export function setLayout(next) {
+  if (!presets.includes(next) || layout === next) return;
+  layout = next;
+  save("controller", layout);
+  notify();
+}
+
+// W3C standard gamepad button indices. Keep the four stick directions in
+// their own bits so changing screens can suppress a held *physical* control
+// even when the two screens bind it to different actions.
+const bit = (i) => 1 << i;
+const stickLeft = 16,
+  stickRight = 17,
+  stickUp = 18,
+  stickDown = 19;
+// Register a nudge early, then hold that direction until the stick returns
+// towards centre. Favour the current axis near diagonals to avoid extra moves.
+function menuStick(x, y, previous) {
+  const horizontal = bit(x < 0 ? stickLeft : stickRight);
+  const vertical = bit(y < 0 ? stickUp : stickDown);
+  const ax = Math.abs(x),
+    ay = Math.abs(y);
+  const engage = 0.3,
+    release = 0.18,
+    bias = 0.12;
+  if (previous & horizontal && ax > release && ay <= ax + bias)
+    return horizontal;
+  if (previous & vertical && ay > release && ax <= ay + bias) return vertical;
+  if (Math.max(ax, ay) < engage) return 0;
+  return ax >= ay ? horizontal : vertical;
+}
+function buttons(pad, race, previous = 0) {
+  let mask = 0;
+  for (let i = 0; i < 16; i++) {
+    const b = pad.buttons[i];
+    if (b?.pressed || b?.value > (i === 6 || i === 7 ? 0.23 : 0.5))
+      mask |= bit(i);
+  }
+  const [x = 0, y = 0] = pad.axes;
+  if (race) {
+    if (Math.abs(x) > 0.18) mask |= bit(x < 0 ? stickLeft : stickRight);
+  } else if (!(mask & 0xf000)) {
+    // Menu directions are exclusive. A deliberate D-pad press wins.
+    mask |= menuStick(x, y, previous);
+  }
+  return mask;
+}
+
+function bindings(pad, mask, race, preset) {
+  const keys = new Set();
+  const down = (i) => mask & bit(i);
+  function bind(code, yes) {
+    if (yes) keys.add(code);
+  }
+  const digital = down(14) || down(15);
+  bind("ArrowLeft", digital ? down(14) : down(stickLeft));
+  bind("ArrowRight", digital ? down(15) : down(stickRight));
+  // Insert direction, throttle and braking before the jump edge. A single
+  // poll can then contain everything needed for a side hop or backflip.
+  if (!race) {
+    bind("ArrowUp", down(12) || down(stickUp));
+    bind("ArrowDown", down(13) || down(stickDown));
+    // Every racing preset uses B to select and A to go back in menus.
+    bind("Enter", down(1));
+    bind("Escape", down(0));
+    bind("KeyQ", down(4));
+    bind("KeyE", down(5));
+    bind("Settings", down(3));
+    bind("Menu", down(9));
+  } else {
+    if (preset === "classic") {
+      bind("ArrowUp", down(7));
+      bind("ArrowDown", down(6) || down(13));
+      bind("ShiftRight", down(5));
+      bind("Space", down(0));
+      bind("KeyF", down(1) || down(4));
+      bind("KeyQ", down(2) || down(12));
+      bind("KeyV", down(3));
+    } else {
+      const letters = preset === "letters";
+      bind("ArrowUp", letters ? down(0) || down(3) : down(1) || down(2));
+      bind("ArrowDown", down(letters ? 1 : 0));
+      bind("KeyQ", down(letters ? 2 : 3) || down(12));
+      bind("Space", down(5) || down(7));
+      bind("KeyF", down(4) || down(6));
+    }
+    bind("KeyV", down(11));
+    bind("KeyR", down(8));
+    bind("KeyP", down(9));
+  }
+  const analog = race && !digital && (down(stickLeft) || down(stickRight));
+  const travel = (Math.abs(pad.axes[0]) - 0.18) / 0.82;
+  return { keys, pressure: analog ? Math.min(1, 0.12 + 0.88 * travel) : 1 };
+}
+
+export function padState(pad, race, preset = layout) {
+  return bindings(pad, buttons(pad, race), race, preset);
+}
+
+function dialogAction(dialog, code) {
+  if (code === "Escape") {
+    dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    return;
+  }
+  if (code === "Menu") {
+    dialog.querySelector("footer button")?.click();
+    return;
+  }
+  const choices = Array.from(
+    dialog.querySelectorAll(
+      "button:enabled,input:enabled,select:enabled,a[href]",
+    ),
+  ).filter((c) => c.getClientRects().length);
+  if (!choices.length) return;
+  const index = choices.indexOf(document.activeElement);
+  const control = choices[index];
+  if (code === "Enter") {
+    if (!control) choices[0].focus();
+    else if (control.type === "range" || control.tagName === "SELECT")
+      choices[(index + 1) % choices.length].focus();
+    else if (control.tagName === "INPUT" && control.type === "text")
+      control.form?.requestSubmit();
+    else control.click();
+    return;
+  }
+  if (!code.startsWith("Arrow") && code !== "KeyQ" && code !== "KeyE") return;
+  const dx =
+    code === "ArrowRight" || code === "ArrowDown" || code === "KeyE" ? 1 : -1;
+  const horizontal = code === "ArrowLeft" || code === "ArrowRight";
+  if (horizontal && control?.type === "range") {
+    control.valueAsNumber = Math.max(
+      Number(control.min || 0),
+      Math.min(Number(control.max || 100), control.valueAsNumber + dx * 5),
+    );
+    control.dispatchEvent(new Event("input", { bubbles: true }));
+    control.dispatchEvent(new Event("change", { bubbles: true }));
+  } else if (horizontal && control?.tagName === "SELECT" && control.length) {
+    control.selectedIndex =
+      (control.selectedIndex + control.length + dx) % control.length;
+    control.dispatchEvent(new Event("change", { bubbles: true }));
+  } else
+    choices[
+      index === -1 ? 0 : (index + dx + choices.length) % choices.length
+    ].focus();
+}
+
+const controllerEvents = new WeakSet();
+function emit(code, type, dialog) {
+  if (dialog) {
+    if (type === "keydown") dialogAction(dialog, code);
+    return;
+  }
+  if (code === "Settings") {
+    if (type === "keydown") document.querySelector("#controller")?.click();
+    return;
+  }
+  if (code === "Menu") code = "Enter";
+  const key = code.startsWith("Key")
+    ? code.slice(-1).toLowerCase()
+    : code === "Space"
+      ? " "
+      : code;
+  const event = new KeyboardEvent(type, {
+    code,
+    key,
+    bubbles: true,
+    cancelable: true,
+  });
+  controllerEvents.add(event);
+  document.body.dispatchEvent(event);
+}
+
+function usable(p) {
+  return (
+    p?.connected &&
+    (p.mapping === "standard" ||
+      (!p.mapping &&
+        /xbox|xinput/i.test(p.id) &&
+        p.axes.length >= 2 &&
+        p.buttons.length >= 16))
+  );
+}
+
+export function installGamepad() {
+  if (!navigator.getGamepads) return () => {};
+  let owner = null,
+    mode,
+    lastLayout = layout,
+    held = 0,
+    blocked = 0,
+    frame;
+  const pressed = new Map(),
+    repeat = new Map();
+  function release() {
+    for (const [code, dialog] of pressed) emit(code, "keyup", dialog);
+    pressed.clear();
+    repeat.clear();
+    steering = 1;
+  }
+  function disconnect() {
+    release();
+    owner = null;
+    blocked = held = 0;
+    status(false, false);
+  }
+  function blur() {
+    blocked |= held;
+    release();
+  }
+  function keyboard(event) {
+    if (!controllerEvents.has(event)) status(false);
+  }
+  function unplug(event) {
+    if (event.gamepad.index === owner) disconnect();
+  }
+  function poll(now) {
+    // Keep watching idle ports. Some browsers populate getGamepads one frame
+    // after gamepadconnected, and disabled APIs can throw SecurityError.
+    frame = requestAnimationFrame(poll);
+    let pads;
+    try {
+      pads = Array.from(navigator.getGamepads()).filter(usable);
+    } catch {
+      if (connected) disconnect();
+      return;
+    }
+    if (!pads.length) {
+      if (connected) disconnect();
+      return;
+    }
+    const dialog = document.querySelector("dialog[open]");
+    const loading = document.querySelector("#loading:not([hidden])");
+    const race = document.querySelector("#race:not([hidden])");
+    const racing =
+      !!race && !race.classList.contains("parade") && !dialog && !loading;
+    const screen = dialog
+      ? dialog.querySelector("footer button") || dialog
+      : loading
+        ? "loading"
+        : racing
+          ? "race"
+          : race
+            ? "podium"
+            : document.querySelector("main")?.dataset.screen;
+    const old = pads.find((p) => p.index === owner);
+    const pad =
+      (old && buttons(old, racing, held)
+        ? old
+        : pads.find((p) => buttons(p, racing))) ||
+      old ||
+      pads[0];
+    if (owner !== pad.index) {
+      release();
+      blocked = held = 0;
+      owner = pad.index;
+    }
+    if (screen !== mode || lastLayout !== layout) {
+      release();
+      blocked |= held;
+      mode = screen;
+      lastLayout = layout;
+    }
+    const prev = held;
+    held = buttons(pad, racing, prev);
+    blocked &= held;
+    if (!document.hasFocus() || loading) {
+      blur();
+      status(active, true);
+      return;
+    }
+    const { keys, pressure } = bindings(pad, held & ~blocked, racing, layout);
+    steering = pressure;
+    status(active || !!(held & ~prev & ~blocked), true);
+    for (const [code, originalDialog] of pressed)
+      if (!keys.has(code)) {
+        emit(code, "keyup", originalDialog);
+        pressed.delete(code);
+        repeat.delete(code);
+      }
+    for (const code of keys) {
+      const heldDown = pressed.has(code);
+      if (heldDown && (!repeat.has(code) || now < repeat.get(code))) continue;
+      if (!racing && code.startsWith("Arrow"))
+        repeat.set(code, now + (heldDown ? 130 : 380));
+      if (code === "Settings" && race) continue;
+      pressed.set(code, dialog);
+      emit(code, "keydown", dialog);
+      // Do not also activate a button on the newly opened screen.
+      if (
+        code === "Enter" ||
+        code === "Menu" ||
+        code === "Escape" ||
+        code === "Settings"
+      )
+        break;
+    }
+  }
+  window.addEventListener("blur", blur);
+  window.addEventListener("gamepaddisconnected", unplug);
+  window.addEventListener("keydown", keyboard);
+  window.addEventListener("pointerdown", keyboard);
+  poll(performance.now());
+  return () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener("blur", blur);
+    window.removeEventListener("gamepaddisconnected", unplug);
+    window.removeEventListener("keydown", keyboard);
+    window.removeEventListener("pointerdown", keyboard);
+    disconnect();
+  };
+}

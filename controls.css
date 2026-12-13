@@ -1,0 +1,173 @@
+#controller {
+  position: relative;
+}
+#controller svg {
+  width: 71%;
+  height: auto;
+}
+/* Programmatic gamepad focus can be invisible after a mouse or touch input. */
+.using-pad :is(#entry, .again, dialog) :is(button, input, select, a):focus {
+  outline: 3px solid var(--sun);
+  outline-offset: 3px;
+}
+.using-pad #entry button:focus,
+.using-pad .again button:focus {
+  outline-color: white;
+  outline-offset: 0.28em;
+}
+.using-pad #entry button:focus svg {
+  display: none;
+}
+.using-pad #entry button:focus::before,
+.using-pad #setup :is(#back, #start)::before {
+  content: "B";
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.38em;
+  height: 1.38em;
+  margin: 0;
+  border-radius: 50%;
+  background: #ff7065;
+  color: #071d48;
+  box-shadow:
+    0 0 0 0.09em #071d48,
+    0 0.16em #041331;
+  font: 400 0.75em/1 var(--block);
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+  vertical-align: 0.08em;
+}
+.using-pad #setup :is(#back, #start)::before {
+  margin-right: 0.4em;
+}
+.using-pad #setup #back::before {
+  content: "A";
+  background: #79fe8c;
+}
+.again:has(#select:focus) #rematch {
+  background: #0a2555df;
+  color: white;
+}
+.again #select:focus {
+  background: var(--sun);
+  color: var(--ink);
+}
+#controller.connected::after {
+  content: "";
+  position: absolute;
+  right: -0.05em;
+  bottom: -0.05em;
+  width: 0.42em;
+  height: 0.42em;
+  border-radius: 50%;
+  background: #55ff95;
+  box-shadow:
+    0 0 0 2px #042347,
+    0 0 8px #3dffab;
+}
+.pad-panel {
+  margin: 0.6em 0 1em;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.45em 0.7em;
+  align-items: center;
+}
+.pad-panel > label {
+  font: 400 clamp(12px, 2.1vmin, 17px) var(--block);
+}
+.pad-panel > select {
+  width: 100%;
+  min-width: 0;
+  border: 2px solid #7ba4d8;
+  border-radius: 7px;
+  padding: 0.38em 0.54em;
+  color: white;
+  background: #061b48;
+  font:
+    800 clamp(15px, 2.4vmin, 20px) Barlow,
+    sans-serif;
+}
+.pad-panel > select:focus {
+  border-color: #ffda24;
+  outline: 2px solid #ffcf18;
+}
+.pad-panel > p,
+#padStatus,
+#padActions {
+  grid-column: 1/-1;
+}
+.pad-panel > p {
+  margin: 0.13em 0;
+  font-size: clamp(15px, 2.35vh, 18px);
+}
+dialog .pad-panel #padGuide {
+  margin: 0;
+  line-height: 1.17;
+  color: #cbebff;
+}
+#padStatus {
+  color: #a1f3ff;
+  font-size: 0.9em;
+}
+#padActions {
+  background: #061b48b0;
+  border-radius: 8px;
+  padding: 0.25em 0.76em;
+  margin: 0.2em 0;
+}
+#padActions div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.32em 0;
+}
+#padActions div + div {
+  border-top: 1px solid #97ceff47;
+}
+#padActions kbd {
+  background: #e3f5ff;
+  color: #071d48;
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.8em;
+  height: 1.8em;
+  border-radius: 0.5em;
+  padding: 0 0.34em;
+  box-shadow: 0 0.15em #041331;
+  font: 400 15px var(--block);
+}
+#padActions :is(.pad-A, .pad-B, .pad-X, .pad-Y) {
+  border-radius: 50%;
+}
+#padActions .pad-A {
+  background: #79fe8c;
+}
+#padActions .pad-B {
+  background: #ff7065;
+}
+#padActions .pad-X {
+  background: #52deff;
+}
+#padActions .pad-Y {
+  background: #ffe639;
+}
+#race.rear-view #road {
+  background: linear-gradient(#186de2, #103b9a);
+  border-color: #6addff;
+}
+@media (max-width: 490px) {
+  nav {
+    gap: 5px;
+  }
+  nav button {
+    width: 32px;
+  }
+  [data-screen="driver"] #setup h2 {
+    font-size: 6.8vw;
+  }
+  #controller.connected::after {
+    width: 0.32em;
+    height: 0.32em;
+  }
+}

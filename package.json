@@ -1,0 +1,39 @@
+{
+  "name": "sunday_service_kart",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node bundle.mjs",
+    "build:pages": "vite build --mode pages",
+    "test": "node tools/check-routes.mjs && node elevation.test.mjs && node minimap.test.mjs && node traffic.test.mjs && node sharon-animals.test.mjs && node tools/drift-benchmark.mjs && node temperance.test.mjs && node particles.test.mjs && node gamepad.test.mjs && node rewards.test.mjs && node items.test.mjs && node rear-items.test.mjs && node audio.test.mjs && node mechanics.test.mjs && node simulation.mjs",
+    "start": "node server.mjs",
+    "test:rooms": "node rooms.test.mjs",
+    "test:drift": "node tools/drift-benchmark.mjs --all",
+    "test:inputs": "node tools/input-check.mjs",
+    "test:intro": "node tools/intro-check.mjs",
+    "test:xbox": "node tools/xbox-check.mjs",
+    "test:audio": "node audio.test.mjs --browser",
+    "test:album": "node tools/album-check.mjs",
+    "test:browser": "node multiplayer-check.mjs",
+    "test:solo": "node tools/solo-check.mjs",
+    "test:cups": "node tools/test-cups.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/alfa-slab-one": "^5.3.1",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/bungee": "^5.3.1",
+    "@fontsource/chakra-petch": "^5.3.1",
+    "@fontsource/luckiest-guy": "^5.3.1",
+    "@fontsource/racing-sans-one": "^5.3.1",
+    "playwright": "^1.62.1",
+    "three": "^0.180.0",
+    "vite": "^7.3.0",
+    "ws": "^8.21.1"
+  }
+}

@@ -1,0 +1,45 @@
+# Hosting Sunday Service Kart
+
+One public Node service can host the entire group. It serves the game at `/` and carries the room traffic over a WebSocket at `/race` on the same port. Each browser renders its own race. There is no database, user sign-in or Suno API dependency.
+
+## For a Sunday call
+
+1. Open [Deploy to Render](https://render.com/deploy?repo=https://github.com/RobSpectre/sunday-service-kart) and sign in. Review the [blueprint](render.yaml), then deploy one web service. It requests the free plan in Ohio. You can change the region or use another WebSocket-capable host.
+2. Visit the assigned HTTPS address with `/healthz` appended. Expect `ok`. On the [free plan](https://render.com/docs/free), an idle service sleeps after 15 minutes. Open the game a little before the call to let it wake up.
+3. Open the root of the same address. Choose **Multiplayer → Create room** and **Copy invite link**. A second driver opens the link, selects **Join** and picks a driver. The host chooses the course and launches. Two to six browsers can play in a room.
+4. Leave the service running until the group finishes. Rooms are in memory, so restarting or redeploying clears them. The blueprint disables automatic deployments to avoid interrupting a race. Deploy updates between sessions.
+
+[Render's WebSocket guide](https://render.com/docs/websocket) covers TLS termination and connection lifetimes. If the service name is taken, pick a new name. A URL is assigned when deployment succeeds.
+
+## Connect the title screen
+
+The static [Pages edition](https://robspectre.github.io/sunday-service-kart/) is playable without a server. To make its Multiplayer button open your service, set the repository Actions variable `MULTIPLAYER_URL` to the public HTTPS origin, then run **Publish Sunday Service Kart** from the Actions tab. This value becomes public. Use the origin only, without credentials, path or query. The game loads from the same server as the socket so all room clients use the same build. Friends can always use the host’s direct invitation link.
+
+## Local or self-hosted
+
+Use Node 22.12+ or build the container. From the project directory run either of the following.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+```sh
+docker build -t sunday-service-kart .
+docker run --rm -p 8080:8080 sunday-service-kart
+```
+
+Open [localhost](http://localhost:8080/) for local testing. For a shared service, route an HTTPS hostname to one instance. Forward the original Host header and allow WebSocket upgrades on `/race`. Keep the proxy's idle timeout above the 15-second heartbeat. Use a single process and replica because separate instances have independent room lists.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8080` | HTTP and WebSocket listening port |
+| `HOST` | `0.0.0.0` | Bind address. Use `127.0.0.1` for local-only testing |
+| `GAME_ORIGIN` | Same host | Set to the exact public HTTPS origin if the proxy rewrites Host |
+
+Health checks use `GET /healthz` or `HEAD /healthz`. The default relay accepts up to 32 rooms and 192 sockets. A room code is a casual invitation. Anyone who has it can join an open lobby. There is no server-side verification of finishes. Keep private race links within your group.
+
+## Verify a deployment
+
+Run `npm run test:rooms` to exercise six connections against a temporary local server. With Chrome installed at `/usr/bin/google-chrome`, run `npm run test:browser` against a running local copy. To check your hosted game, prefix that command with `URL=https://your-service.example`. This creates a temporary two-player room and plays through a race.

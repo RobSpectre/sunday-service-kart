@@ -1,0 +1,25 @@
+node_modules/
+dist/
+dist-pages/
+mapdata/
+.env
+.env.*
+.aws/
+.agents/
+.codex/
+*.pem
+*.key
+*.log
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+
+# Rebuildable local releases and development captures
+/Sunday Service Kart.html
+/Sunday-Service-Kart-Server.zip
+/*.jpg
+/*.png
+/*.mp4
+/*-preview.mp3
+/temperance.mp3
