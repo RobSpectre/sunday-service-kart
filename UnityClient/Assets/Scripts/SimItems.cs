@@ -5,6 +5,7 @@ namespace SundayServiceKart
 {
     public sealed class SimItem
     {
+        public const int Wrench = 15;
         public int Type, Owner, Cut;
         public float X, Y, Z, Yaw, Life, Distance, Lane, Age;
         internal int Side, Struck;
@@ -24,7 +25,7 @@ namespace SundayServiceKart
         public static readonly string[] ItemNames = {
             "Hay bale", "Mud pail", "Tumbleweed", "Hot cider", "Rooster", "Lucky shoe",
             "Cowbell", "Corn volley", "Twister", "Fire peppers", "Farm magnet",
-            "Prickly Pear", "Pumpkin Bounce", "Beer can", "Temperance token"
+            "Prickly Pear", "Pumpkin Bounce", "Beer can", "Temperance token", "Wrench"
         };
         public readonly List<SimItem> Items = new List<SimItem>();
         public SimCoin[] Coins { get; private set; }

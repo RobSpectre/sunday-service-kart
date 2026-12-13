@@ -15,6 +15,7 @@ namespace SundayServiceKart
     public sealed class SimActor : SimHeckler
     {
         public const int Thief = 17, March = 18, SantaCon = 19, Busker = 20;
+        public const int Worker = 21, Picket = 22;
         public int Type, Signal;
         public float Lane, Pose, Spill;
         public bool Active, Braking, Smoke;
@@ -22,7 +23,7 @@ namespace SundayServiceKart
         public int TargetSeat = -1, TakenVehicle = -1;
         public float Warning, AimLane;
         public GrabPhase Phase;
-        internal int Rewarded;
+        internal int Rewarded, ContactMask;
     }
 
     public sealed partial class SimRace
@@ -78,16 +79,19 @@ namespace SundayServiceKart
                     for (int i = 0; i < count; i++)
                     {
                         var h = new SimHeckler { Distance = ClearSpot((i + 0.24f) * Length / count), Side = i % 2 == 0 ? 1 : -1 };
-                        Position(h, h.Side * (Pavement + 1.85f), -h.Side * 1.78f);
+                        Position(h, h.Side * (Pavement + 1.85f), id == 8 ? Pi + h.Side * .5f : -h.Side * 1.78f);
                         people.Add(h);
                     }
                 }
-                int events = id == 7 ? 3 : Math.Max(3, (int)(Length / 850));
+                int events = id == 0 || id == 7 ? 3 : Math.Max(3, (int)(Length / 850));
                 bool ny = id == 3 || id >= 9;
                 if (ny) events = Math.Max(events, 4);
                 for (int i = 0; i < events; i++)
                 {
                     float d = ClearSpot((i + 0.63f) * Length / events);
+                    // Two satellite rallies on the farm approaches flank the
+                    // main demonstration directly at the construction site.
+                    if (id == 0) d = i == 0 ? 594 : i == 1 ? 2465 : 4445;
                     foreach (SimHeckler h in people)
                         if (Math.Abs(Gap(h.Distance - d)) < 112) d = ClearSpot(Wrap(d + 159));
                     // Rotate the three street performances through existing
@@ -105,6 +109,7 @@ namespace SundayServiceKart
                     }
                     actors.Add(a);
                 }
+                if (id == 8) PlantCrew(actors, people);
                 if (id == 2 || id == 6 || id == 7 || id == 8) PlaceThief(actors, people);
                 if (id == 2 || id == 3 || id >= 6)
                 {
@@ -217,9 +222,12 @@ namespace SundayServiceKart
 
         void UpdateActors()
         {
-            foreach (SimHeckler h in Hecklers) Throw(h, 13);
+            foreach (SimHeckler h in Hecklers) Throw(h, Track.Id == 8 ? SimItem.Wrench : 13);
             foreach (SimActor a in Actors)
             {
+                if (a.Type == 0) { PicketLine(a); continue; }
+                if (a.Type == SimActor.Worker) { a.Pose = Time + a.Offset; continue; }
+                if (a.Type == SimActor.Picket) { PicketLine(a); continue; }
                 if (a.Type == SimActor.Thief) { Intercept(a); continue; }
                 if (a.Type >= 14 && a.Type <= 16) { Animal(a, Time); continue; }
                 if (a.Type == 1) { a.Pose = Time; Throw(a, 14); continue; }

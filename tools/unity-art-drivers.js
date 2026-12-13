@@ -14,6 +14,7 @@ export function chassis(id) {
   seat.name = "seat";
   seat.position.copy(occupant.position);
   cockpit(root, seat.position, id);
+  trimChassis(root, id);
   if (root.getObjectByName("arm") || root.getObjectByName("head"))
     throw Error("Duplicate occupant for vehicle " + id);
   return root;
@@ -22,6 +23,69 @@ export function chassis(id) {
 const ink = 0x182037;
 const cream = 0xfff8e8;
 const trim = 0xffbb28;
+
+// Add detail to surfaces visible from the chase camera. The lamps are
+// batched as a separate emissive material, controlled by Unity per kart.
+function trimChassis(root, id) {
+  const steel = 0xb8c9d6, rubber = 0x151f30;
+  const lamp = (x,y,z,w,h) => {
+    const lens = box(root, 0xff193a, x,y,z,w,h,.029,.012);
+    lens.material = new T.MeshStandardMaterial({
+      color:0xec1031,emissive:0xff1226,emissiveIntensity:.32,roughness:.15
+    });
+  };
+  for(const side of [-1,1]){
+    if(id===0) {
+      // Reflective chevrons, rear inspection lights and bolted ladder.
+      box(root, rubber, side*.782,1.795,-1.643,.4,.25,.065,.028);
+      lamp(side*.782,1.824,-1.686,.312,.098);
+      for(let j=0;j<5;j++)
+        box(root,j%2?0xf44429:0xffefb6,side*(.25+.14*j),.918,-1.454,.133,.126,.022,.009).rotation.z=side*.35;
+      for(let j=0;j<6;j++)
+        cyl(root,steel,side*.965,1.59+j*.094,-1.613,.026,.032,'z');
+      continue;
+    }
+    if(id===4) {
+      for(let j=0;j<6;j++){
+        const a=(j+.5)*Math.PI/6;
+        cyl(root,steel,side*Math.sin(a)*.425,.88+Math.cos(a)*.425,-2.065,.034,.041,'z');
+      }
+      lamp(side*.598,.875,-1.973,.111,.106);
+      continue;
+    }
+    const z=[0,1.85,1.84,1.69,0,1.96][id];
+    const paint=[0,0x25b2a5,0xaab3c4,0xff8fe4,0,0xaf85f4][id];
+    // Segmented light bars and recessed rear valance vents.
+    for(let j=0;j<7;j++){
+      let x=.359+j*.061;
+      lamp(side*x,.775+.04*j/6,-z-.078+.048*(j/6)**2,.052,.055);
+    }
+    for(let j=0;j<3;j++)
+      box(root,rubber,side*.552,.501+j*.038,-z-.016,.26,.019,.036,.007);
+    box(root,paint,side*.632,.39,-z-.019,.367,.021,.033,.008);
+    for(let j=0;j<3;j++){
+      const fin=box(root,rubber,side*(.094+j*.111),.228,-z+.063,.028,.129,.31,.009);
+      fin.rotation.x=-.135;
+    }
+    if(id===2){
+      box(root,rubber,side*.49,.974,-z+.14,.054,.15,.092,.016);
+      box(root,0xd83c28,side*.708,1.044,-z+.14,.055,.051,.18,.012);
+      for(const x of [.55,.709]){
+        cyl(root,0xedebed,side*x,.302,-z-.079,.063,.097,'z');
+        cyl(root,0x070c15,side*x,.302,-z-.133,.049,.018,'z');
+      }
+    } else if(id===1||id===5){
+      const high=id===5?1.72:1.56;
+      for(const f of [.26,.84])
+        box(root,rubber,side*.589,high+.044,-z+f,.075,.132,.136,.025);
+      box(root,steel,side*.589,high+.116,-z+.55,.074,.064,.784,.029);
+      box(root,rubber,side*.715,.244,-z+.284,.297,.235,.059,.025);
+    } else {
+      box(root,rubber,side*.508,1.008,-z+.175,.063,.224,.079,.028).rotation.x=-.31;
+      box(root,paint,side*.377,1.104,-z+.139,.762,.057,.207,.028);
+    }
+  }
+}
 
 // The empty garage preview exposes the upholstery, steering boss and dash.
 // Keep these fixed to the chassis when the driver gets out.
@@ -102,7 +166,11 @@ export function character(id) {
 }
 
 let renderer;
-export async function portrait(root, id) {
+export async function capShots(id){
+  await portrait(driver(id),id,'Driver');
+  await portrait(vehicle(id),id,'Car');
+}
+export async function portrait(root, id, series='Kart') {
   // Oversample the transparent sprite so badges and thin spokes hold up on
   // the small garage tiles. A fixed angle makes silhouettes easy to compare.
   if (!renderer) {
@@ -121,7 +189,9 @@ export async function portrait(root, id) {
     scene.add(lamp);
   }
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
-  camera.position.set(7.7, 4.6, 8.3);
+  if(series==='Driver') camera.position.set(id===0?5.45:2.68,1.12,9.9);
+  else if(series==='Car')camera.position.set(-6.5,4.3,9.9);
+  else camera.position.set(7.7, 4.6, 8.3);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();
   root.updateMatrixWorld(true);
@@ -154,5 +224,5 @@ export async function portrait(root, id) {
     o.material?.map?.dispose();
     o.material?.dispose();
   });
-  await window.saveKartPortrait(id, image.split(",")[1]);
+  await window.saveKartPortrait(id, image.split(",")[1],series);
 }

@@ -44,7 +44,9 @@ def check_streaming(streaming):
         require(path)
         route = json.loads(path.read_bytes())
         if (route.get("Id") != i or not route.get("CrossSlope") or len(route.get("Cuts", [])) != 2
-                or len(route.get("Path", [])) < 100):
+                or len(route.get("Path", [])) < 100 or not route.get("Surfaces")
+                or not route.get("Terrain")
+                or len(route["Terrain"]) != route["GroundColumns"] * route["GroundRows"]):
             raise ValueError(f"Missing or stale road data: {path}")
         for segment in [route, *route["Cuts"]]:
             points = segment.get("Path", [])
@@ -62,6 +64,10 @@ def check_source(project):
         require(project / name)
     # The generated files are ignored by git. A fresh checkout alone is incomplete.
     assets = project / "Assets"
+    require(assets / "Resources/Plant/Scab.wav")
+    require(assets / "Resources/Plant/Water.wav")
+    for i in (2, 6, 7, 8):
+        require(assets / "Resources/Encores" / f"{i}.mp3")
     check_streaming(assets / "StreamingAssets")
     resources = assets / "Resources"
     for i in range(12):
@@ -102,7 +108,7 @@ def tree(root, path, name):
 def contents(project, target):
     top = "UnityClient" if target == "source" else "Sunday Service Kart"
     yield project, top
-    for path in (project / "README.md", project.parent / "public/credits.txt"):
+    for path in (project / "README.md", project / "ENCORES.txt", project.parent / "public/credits.txt"):
         require(path)
         yield path, f"{top}/{path.name}"
 
@@ -121,6 +127,15 @@ def contents(project, target):
 
     folder, executable = PLAYERS[target]
     base = project / "Builds" / folder
+    require(base / "version.txt")
+    version = (base / "version.txt").read_text().strip()
+    if f"  bundleVersion: {version}" not in (project / "ProjectSettings/ProjectSettings.asset").read_text().splitlines():
+        raise ValueError(f"Rebuild stale {target} version {version}")
+    if target == "linux":
+        launcher = project.parent / "tools/linux-launcher.py"
+        require(launcher)
+        yield launcher, f"{top}/sunday-service-kart"
+        yield project / "Assets/Resources/UI/Car2.png", f"{top}/kart.png"
     player = base / executable
     if target == "mac":
         require(player / "Contents/Info.plist")
@@ -142,7 +157,7 @@ def mode(path):
         return stat.S_IFLNK | 0o777
     if stat.S_ISDIR(source):
         return stat.S_IFDIR | 0o755
-    executable = (source & 0o111 or path.suffix in {".x86_64", ".exe"}
+    executable = (source & 0o111 or path.name == "linux-launcher.py" or path.suffix in {".x86_64", ".exe"}
                   or path.parent.name == "MacOS" or path.name == "UnityCrashHandler64")
     return stat.S_IFREG | (0o755 if executable else 0o644)
 

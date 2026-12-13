@@ -11,7 +11,6 @@ namespace SundayServiceKart
         static readonly Color Ink = RGB(0x07152f), Navy = RGB(0x102b59), Gold = RGB(0xffda19);
         static readonly Color White = Color.white, Mint = RGB(0x24ffbc), Red = RGB(0xe92637);
         static readonly Color[] Spark = { White, RGB(0x49eaff), RGB(0xff9c1a), RGB(0xff60cc), Gold };
-        static readonly float[] Threshold = { 0, .13f, .43f, .78f, 1.18f };
         static readonly string[] Ordinal = { "", "st", "nd", "rd", "th", "th", "th" };
         static readonly string[] Laps = { "", "LAP 1/3", "LAP 2/3", "LAP 3/3" };
         readonly Roster roster;
@@ -390,7 +389,8 @@ namespace SundayServiceKart
             {
                 level = k.Level;
                 label = level == 4 ? "RELEASE!" : "DRIFT";
-                fill = level == 4 ? 1 : .25f * (level + Mathf.InverseLerp(Threshold[level], Threshold[level+1], k.Charge));
+                fill = level == 4 ? 1 : .25f * (level + Mathf.InverseLerp(
+                    SimRace.SparkThreshold(level), SimRace.SparkThreshold(level+1), k.Charge));
             }
             else if (k.Chain > 0)
             {
@@ -426,6 +426,18 @@ namespace SundayServiceKart
         {
             if (rear) { Label(block,"REAR",x,y+26*s,29*s,White,3*s); return; }
             if (k.Cut >= 0 || sim.Time < 0 || k.Finished >= 0) return;
+            // The next wall is just past the picket. Show the safe side first.
+            if (sim.Track.Id == 8 || sim.Track.Id == 0) foreach (var a in sim.Actors)
+            {
+                if ((a.Type != SimActor.Picket && a.Type != 0) || !a.Active || a.Pose > 4.6f ||
+                    sim.Wrap(a.Distance-k.Distance) > 132) continue;
+                int open = -a.Side;
+                Tag(x-170*s,y,340*s,64*s,Ink);
+                Tag(x-166*s,y+4*s,332*s,55*s,Gold);
+                Label(block,open>0?"KEEP RIGHT":"KEEP LEFT",x-open*24*s,y+32*s,29*s,Ink);
+                Sign(guides[2],open,x+open*128*s,y+9*s,46*s);
+                return;
+            }
             foreach (var h in sim.Hecklers)
             {
                 float gap = sim.Wrap(h.Distance - k.Distance + 4) - 4;
@@ -434,8 +446,9 @@ namespace SundayServiceKart
                 float w = s * 286 * pulse;
                 Tag(x-w/2-4*s,y,w+8*s,64*s,Ink);
                 Tag(x-w/2,y+4*s,w,55*s,Red);
-                Label(block,"BEER CAN!",x-h.Side*22*s,y+32*s,28*s,White);
-                Sign(guides[2],h.Side,x+h.Side*98*s,y+9*s,46*s);
+                int side = sim.Track.Id == 8 ? (h.Aim > 0 ? -1 : 1) : h.Side;
+                Label(block,sim.Track.Id==8?"WRENCH!":"BEER CAN!",x-side*22*s,y+32*s,28*s,White);
+                Sign(guides[2],side,x+side*98*s,y+9*s,46*s);
                 return;
             }
             foreach (var cut in sim.Track.Cuts)

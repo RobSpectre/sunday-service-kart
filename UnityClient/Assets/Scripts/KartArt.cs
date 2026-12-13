@@ -256,6 +256,11 @@ namespace SundayServiceKart
                 resources.Add(mat);
                 mat.mainTextureScale = new Vector2(r.ReadSingle(), r.ReadSingle());
                 mat.SetFloat("_Gloss", r.ReadSingle());
+                if(key.StartsWith("vehicle", StringComparison.Ordinal))
+                {
+                    mat.EnableKeyword("KART_FINISH");
+                    mat.SetFloat("_Satin",key=="vehicle2" ? .68f : 0);
+                }
                 mat.SetFloat("_Metal", r.ReadSingle());
                 Vector3 glow = Vec(r);
                 mat.SetVector("_Glow", new Vector4(glow.x, glow.y, glow.z, 0));
@@ -301,6 +306,9 @@ namespace SundayServiceKart
                     go.AddComponent<MeshFilter>().sharedMesh = part.mesh;
                     var renderer = go.AddComponent<MeshRenderer>();
                     renderer.sharedMaterial = part.material;
+                    if (part.material.IsKeywordEnabled("KART_FINISH") &&
+                        part.material.GetVector("_Glow").x > .28f)
+                        rig.Lights(renderer);
                     renderer.lightProbeUsage = LightProbeUsage.Off;
                     renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
                     renderer.receiveShadows = true;

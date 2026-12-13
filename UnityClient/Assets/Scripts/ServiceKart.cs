@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 namespace SundayServiceKart
 {
     [Serializable] public class PilotInfo { public string Name, Car, Trait; public int Color,Mph; }
-    [Serializable] public class TrackInfo { public string Name,Title,Artist; public int Cup,Sky,Zenith,Sun; public bool Night; }
+    [Serializable] public class TrackInfo { public string Name; public int Cup,Sky,Zenith,Sun; public bool Night; }
     [Serializable] public class CupInfo { public string Name; public int[] Tracks; }
     [Serializable] public class Roster { public PilotInfo[] Drivers; public TrackInfo[] Courses; public CupInfo[] Cups; }
 
@@ -41,7 +41,7 @@ namespace SundayServiceKart
         RaceWorld race;
         KartSound sound;
         Ghost ghost;
-        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v3";
+        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v4";
         const string Hex="0123456789ABCDEF";
         float Age => Time.unscaledTime-opened;
         int Cup => roster.Courses[course].Cup;
@@ -303,8 +303,14 @@ namespace SundayServiceKart
             if(page==Page.Garage&&Keyboard.current?.spaceKey.wasPressedThisFrame==true)
             {StartFromGarage();return;}
             if(page==Page.Join){JoinKeys();return;}
-            if(input.Y!=0){focus=Mod(focus+input.Y,RowCount());sound.Tone(1);}
             bool press=input.Accept;int direction=input.X;
+            int vertical=input.Y;
+            if(page==Page.Pause||page==Page.Finish||page==Page.Title)
+            {
+                if(vertical==0)vertical=direction;
+                direction=0;
+            }
+            if(vertical!=0){focus=Mod(focus+vertical,RowCount());sound.Tone(1);}
             if(pendingChoice>=0){focus=pendingChoice;pendingChoice=-1;direction=pendingDirection;press=direction==0;}
             if(press||direction!=0)
             {

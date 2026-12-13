@@ -6,11 +6,13 @@ namespace SundayServiceKart
     sealed class KartSound
     {
         readonly AudioSource jukebox, fx, call, motor, skid, gravel, soles;
-        readonly AudioClip blast, theft, chime;
+        readonly AudioClip blast, theft, chime, clang;
         float roughness, stride;
         readonly AudioClip[] notes = new AudioClip[8];
         float nextVoice=-10;
         string playing;
+        AudioClip encore, main;
+        bool paused;
         public float Music = PlayerPrefs.GetFloat("music",.62f);
         public float Effects = PlayerPrefs.GetFloat("effects",.8f);
 
@@ -21,6 +23,7 @@ namespace SundayServiceKart
             gravel=Source(host,true);soles=Source(host,true);
             gravel.clip=SurfaceSound(0);soles.clip=SurfaceSound(1);
             blast=SurfaceSound(2);theft=SurfaceSound(3);chime=SurfaceSound(4);
+            clang=SurfaceSound(5);
             motor.clip=Synth(1,44,0);skid.clip=Synth(1,100,1);
             for(int i=0;i<notes.Length;i++)notes[i]=Synth(i==6?.37f:.14f,190+i*95,2+i);
             Apply();
@@ -30,7 +33,7 @@ namespace SundayServiceKart
         static AudioClip SurfaceSound(int kind)
         {
             const int rate=32000;
-            float span=new[]{2f,1f,1.24f,.65f,.78f}[kind];
+            float span=new[]{2f,1f,1.24f,.65f,.78f,.55f}[kind];
             float[] samples=new float[(int)(span*rate)];
             var dice=new System.Random(315+kind);
             float low=0,mid=0,crunch=0,rattle=0,pulse=0;
@@ -62,6 +65,12 @@ namespace SundayServiceKart
                     pulse+=Mathf.PI*2*(t<.18f?480:324-191*t)/rate;
                     sound=(.44f*Mathf.Sin(pulse)+.21f*Mathf.Sin(1.5f*pulse))*Mathf.Exp(-2*t);
                 }
+                else if(kind==5)
+                {
+                    // An inharmonic metallic ring with a very short impact.
+                    sound=.55f*n*Mathf.Exp(-106*t)+.37f*Mathf.Sin(4153*t)*Mathf.Exp(-10*t)
+                        +.25f*Mathf.Sin(10463*t)*Mathf.Exp(-15*t)+.2f*Mathf.Sin(17330*t)*Mathf.Exp(-18*t);
+                }
                 else
                 {
                     // A bright plucked chord for the busker's Encore pad.
@@ -81,6 +90,8 @@ namespace SundayServiceKart
         }
         public void Impact(bool rocket){fx.PlayOneShot(rocket?blast:theft,.98f);}
         public void Encore(){fx.PlayOneShot(chime);}
+        public bool Chant(bool sharon) => Voice(sharon?"Plant/Water":"Plant/Scab",true);
+        public void Clang(){fx.PlayOneShot(clang);}
         static AudioClip Synth(float duration,int pitch,int mode)
         {
             const int rate=24000;
@@ -113,7 +124,13 @@ namespace SundayServiceKart
         {
             if(key==playing && jukebox.isPlaying)return;
             playing=key;jukebox.Stop();
-            jukebox.clip=Resources.Load<AudioClip>("Ported/"+key);
+            paused=false;
+            encore=null;
+            main=Resources.Load<AudioClip>("Ported/"+key);
+            if(key=="soundtrack/2"||key=="soundtrack/6"||key=="soundtrack/7"||key=="soundtrack/8")
+                encore=Resources.Load<AudioClip>("Encores/"+key.Substring(11));
+            jukebox.clip=encore?encore:main;
+            jukebox.loop=!encore;
             if(jukebox.clip)jukebox.Play();
         }
         public bool Voice(string key,bool force=false)
@@ -126,6 +143,13 @@ namespace SundayServiceKart
         }
         public void Engines(SimKart[] local,float time)
         {
+            // Switch only at the end of a full arrangement. Preserve pause
+            // position, including when the online race runs behind a menu.
+            if(encore && !paused && !jukebox.isPlaying)
+            {
+                jukebox.clip=jukebox.clip==main?encore:main;
+                jukebox.Play();
+            }
             float rev=0,sliding=0,rough=0,feet=0;
             bool wheels=false;
             foreach(var r in local)
@@ -159,11 +183,13 @@ namespace SundayServiceKart
         }
         public void Pause(bool value)
         {
+            paused=value;
             foreach(var s in new[]{jukebox,motor,skid,call,gravel,soles,fx})
                 if(value)s.Pause();else s.UnPause();
         }
         public void Stop()
         {
+            encore=null;main=null;paused=false;
             gravel.Stop();soles.Stop();fx.Stop();stride=roughness=0;
             motor.Stop();skid.Stop();call.Stop();jukebox.Stop();nextVoice=-10;
         }

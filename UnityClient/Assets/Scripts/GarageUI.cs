@@ -302,10 +302,10 @@ namespace SundayServiceKart
             Banner("Credits");
             float x=width/2-535;
             Box(new Rect(x,154,1070,646),Panel,23);
-            string[] lines={"Kansas   /   Aaron Traffas Band","Real Small Town   /   Red Dirt Farm   /   What’s Wrong with Me   /   Lonely Misses Me",
-                "New York   /   Adventure Capitalists","MVP by James Dennis and Rob Spectre   /   Chiptune arrangements   /   CC BY 3.0 US",
-                "Title & course arrangements   /   Suno","Synthetic voices by Kokoro   /   Roads derived from U.S. Census Bureau TIGER/Line 2024",
-                "Sunday Service Kart","Full licenses and music credits in StreamingAssets/credits.txt"};
+            string[] lines={"Sunday Service Kart","Race team   /   The Sunday regulars",
+                "Course maps","U.S. Census Bureau TIGER/Line 2024",
+                "Voices","Synthesized with Kokoro",
+                "Credits and licenses","Full attributions are included in the game folder."};
             for(int i=0;i<lines.Length;i++)
                 Text(lines[i],new Rect(x+32,189+(i/2)*137+i%2*53,1006,56),i%2==0?39:28,i%2==0?Sun:Foam,i%2==0?display:body);
             Bar(0,new Rect(x+372,703,326,63),"Back");
@@ -356,7 +356,7 @@ namespace SundayServiceKart
                 CourseArt(new Rect(x,197,680,340),course);
                 var info=roster.Courses[course];
                 Text(info.Name,new Rect(x,545,680,84),54,Sun);
-                Text(info.Title+"   /   "+info.Artist,new Rect(x,642,680,54),32,Foam,body);
+                Text(roster.Cups[info.Cup].Name+" Cup",new Rect(x,642,680,54),32,Foam,body);
                 return;
             }
             Text(page==Page.Failure?"Pit lane":connected?"Regrouping":"Connecting",new Rect(x,244,680,110),65,Sun);

@@ -112,6 +112,48 @@ static class SimulationTests
         Check(k.TurboLevel == 4 && k.Turbo == drift.Time + k.TurboDuration, "Turbo gauge lost released level");
     }
 
+    static void DriftControl()
+    {
+        foreach (int sign in new[]{-1,1})
+        foreach (int pressure in new[]{6,20,65,130,255})
+        {
+            int turn=sign>0?8:4, other=sign>0?4:8, hop=(sign>0?4:2)<<5;
+            var race=Trial(Runway());
+            var car=race.Karts[0];
+            Warp(race,car,32,-3*sign);
+            Step(race,1|turn|16|hop|(pressure<<15));
+            Step(race,1|16,8);
+            Check(car.Height > .68f && car.Height < .72f,"Hop peak");
+            Step(race,1|16,8);
+            Step(race,1|16|other|(5<<15)); // spring-back just as the wheels land
+            Check(car.Air==0 && car.Slide==sign, "Stick rebound flipped the drift");
+            Step(race,1|16|turn|(pressure<<15),12);
+            Check(car.SteerRate*sign>0 && car.Level>=1 && car.Slide==sign, "Small-angle steering response");
+            Step(race,1|16|other,14);
+            Check(car.SteerRate*sign>=0 && car.Slide==sign, "Countersteer reversed drift");
+            Step(race,1);
+            Check(car.Turbo>race.Time && car.Slide==0, "Turbo release");
+
+            var delayed=Trial(Runway());
+            car=delayed.Karts[0];
+            Warp(delayed,car,34,0);
+            Step(delayed,1|16|32);
+            Step(delayed,1|16,19);
+            Step(delayed,1|16|turn|(pressure<<15));
+            Check(car.Slide==sign,"Lost late steering");
+            var recovered=Trial(Runway());
+            car=recovered.Karts[0];
+            Warp(recovered,car,34,0);
+            Step(recovered,1|16|32);
+            Step(recovered,1|16,19);
+            Check(car.PreloadExpiry>=recovered.Time,"Late steering window never opened");
+            Step(recovered,1|16|128);
+            Step(recovered,1|16|turn|(pressure<<15));
+            Check(car.Slide==0,"Recovery reused a prior hop");
+        }
+        Console.WriteLine("Mirrored drift, stick rebound, late input, hop height and countersteer passed.");
+    }
+
     static void Stunts()
     {
         for (int kind = 1; kind <= 2; kind++)
@@ -384,9 +426,9 @@ static class SimulationTests
         Check(a.Karts[2].Distance > 400, "Vacant seat did not switch to a CPU");
     }
 
-    static void Windup()
+    static void Windup(int id)
     {
-        var sim = new SimRace(Track(0), new[] { 0, 1, 2, 3, 4, 5 });
+        var sim = new SimRace(Track(id), new[] { 0, 1, 2, 3, 4, 5 });
         var inputs = new int[6];
         for (int j = 0; j < 180; j++) sim.Step(inputs);
         SimHeckler h = sim.Hecklers[0];
@@ -398,18 +440,101 @@ static class SimulationTests
         Warp(sim, sim.Karts[0], h.Distance - 100, 3, 0);
         for (int j = 0; j < 18; j++) sim.Step(inputs);
         Check(h.Throws == 1 && sim.Items.Count == 1, "Toss release");
-        SimItem can = sim.Items[0];
-        Check(can.Type == 13 && can.Owner == -1 && can.Lane == committed && Math.Abs(committed + 2) < 0.05f, "Can target changed after windup");
-        float release = can.Y;
+        SimItem toss = sim.Items[0];
+        Check(toss.Type == (id == 8 ? SimItem.Wrench : 13) && toss.Owner == -1, "Wrong roadside item");
+        Check(toss.Lane == committed && Math.Abs(committed + 2) < 0.05f, "Target changed after windup");
+        float release = toss.Y;
         for (int j = 0; j < 18; j++) sim.Step(inputs);
-        Check(can.Y > release + 0.65f, "Can has no launch arc");
+        Check(toss.Y > release + 0.65f, "Toss has no launch arc");
         for (int j = 0; j < 30; j++) sim.Step(inputs);
         SimPose goal = sim.Sample(h.Distance, committed);
-        Check(Math.Abs(can.X - goal.X) + Math.Abs(can.Z - goal.Z) < 0.01f && can.Y < release, "Can landing");
+        Check(Math.Abs(toss.X - goal.X) + Math.Abs(toss.Z - goal.Z) < 0.01f && toss.Y < release, "Toss landing");
+        Warp(sim, sim.Karts[1], h.Distance - .1f, 4, 9);
+        Warp(sim, sim.Karts[2], h.Distance - .1f, -2, 9);
+        sim.Karts[2].Shield = sim.Time + 1;
+        sim.Step(inputs);
+        Check(sim.Items.Count == 1 && sim.Karts[1].Hit == 0 && sim.Karts[2].Hit == 0, "Cannot dodge or shield toss");
         Warp(sim, sim.Karts[0], h.Distance - 0.1f, -2, 9);
         sim.Step(inputs);
-        Check(sim.Karts[0].Hit > sim.Time && sim.Items.Count == 0, "Can contact");
+        Check(sim.Karts[0].Hit > sim.Time && sim.Items.Count == 0, "Toss contact");
         Check(h.Throws == 1, "Repeated windup during cooldown");
+    }
+
+    static void Plant()
+    {
+        int[] seats = { 0, 1, 2, 3, 4, 5 }, keys = new int[6];
+        for (int id = 0; id < 12; id++)
+        {
+            var race = new SimRace(Track(id), seats, 4);
+            Check(Array.Exists(race.Actors, a => a.Type == SimActor.Worker) == (id == 8), "Plant worker region");
+            Check(Array.FindAll(race.Actors, a => a.Type == SimActor.Picket).Length == (id == 8 ? 1 : 0), "Picket region");
+        }
+        var sim = new SimRace(Track(8), seats, 4);
+        for (int i = 0; i < 180; i++) sim.Step(keys);
+        var line = Array.Find(sim.Actors, a => a.Type == SimActor.Picket);
+        var worker = Array.Find(sim.Actors, a => a.Type == SimActor.Worker);
+        var k = sim.Karts;
+        Check(line.Signal == 1 && line.Side == 1 && !line.Active, "Picket seed");
+        float pose = worker.Pose;
+        Warp(sim, k[0], worker.Distance, worker.Lane, 15);
+        sim.Step(keys);
+        Check(worker.Active && worker.Pose > pose && k[0].Hit == 0, "Friendly worker contact");
+        Warp(sim, k[0], line.Home + sim.Length - 57, 0, 40);
+        sim.Step(keys);
+        Check(!line.Active, "Picket deployed on the wrong lap");
+        Warp(sim, k[0], line.Home - 57, 0, 40);
+        sim.Step(keys);
+        Check(line.Active && line.Warning > 1 && line.Side == 1, "Missing picket cue");
+        for (int i = 0; i < 82; i++) sim.Step(keys);
+        Check(line.Warning == 0 && line.Throws == 1 && Math.Abs(line.Lane - 3) < .01f, "Picket size or chant count");
+        Warp(sim, k[0], line.Home - .4f, 0, 25);
+        Warp(sim, k[1], line.Home - .4f, -6, 25);
+        Warp(sim, k[2], line.Home - .4f, 3, 25);
+        Warp(sim, k[3], line.Home - .4f, 6, 25);
+        k[2].Shield = sim.Time + 1;
+        keys[3] = 1 << 5;
+        sim.Step(keys);
+        Check(k[0].Message == "Picket line!" && k[0].Speed < 14, "Missing picket contact");
+        Check(k[1].Hit == 0 && k[2].Hit == 0 && k[3].Hit == 0 && k[3].Air > 0, "Picket escape path, shield or hop");
+        keys[3] = 0;
+        float hit = k[0].Hit;
+        for (int i = 0; i < 280; i++)
+        {
+            Warp(sim, k[0], line.Home, 0, 0);
+            sim.Step(keys);
+        }
+        Check(!line.Active && k[0].Hit == hit && line.Throws == 1, "Picket trapped stationary racer");
+        Console.WriteLine("Boeing crew, toss, picket timing, clearance, shield, hop and dispersal passed.");
+    }
+
+    static void Demonstration()
+    {
+        var sim = new SimRace(Track(0), new[] { 0, 1, 2, 3, 4, 5 });
+        var keys = new int[6];
+        for (int i = 0; i < 180; i++) sim.Step(keys);
+        var rallies = Array.FindAll(sim.Actors, a => a.Type == 0);
+        var site = Array.Find(rallies, a => Math.Abs(a.Home - 2465) < 1);
+        Check(site != null && rallies.Length == 3, "Missing construction site demonstration");
+        var k = sim.Karts;
+        Warp(sim, k[0], site.Home - 55, 0, 40);
+        sim.Step(keys);
+        Check(site.Active && site.Warning > 1, "Missing advance rally cue");
+        int first = site.Side;
+        for (int i = 0; i < 82; i++) sim.Step(keys);
+        Check(Math.Abs(site.Lane - first * 2.5f) < .01f && site.Warning == 0, "Rally line did not form");
+        Warp(sim, k[0], site.Home - .4f, -first * 3.4f, 32);
+        Warp(sim, k[1], site.Home - .4f, -first * 6.5f, 32);
+        Warp(sim, k[2], site.Home - .4f, first * 3f, 32);
+        keys[2] = 1 << 5;
+        sim.Step(keys);
+        Check(k[0].Hit > sim.Time + .8f && k[0].Speed < 13 && k[0].Message == "No data center!", "Rally contact");
+        Check(k[1].Hit == 0 && k[2].Hit == 0 && k[2].Air > 0, "Cannot pass rally via open lane or hop");
+        keys[2] = 0;
+        for (int i = 0; i < 280; i++) sim.Step(keys);
+        Check(!site.Active, "Crowd failed to disperse");
+        Warp(sim, k[0], site.Home + sim.Length - 55, 0, 40);
+        sim.Step(keys);
+        Check(site.Active && site.Side == -first, "Rally did not switch side");
     }
 
     static void Deadline()
@@ -488,6 +613,18 @@ static class SimulationTests
     static void Routes(int id)
     {
         var track = Track(id);
+        Check(track.Terrain != null && track.Terrain.Length == track.GroundColumns * track.GroundRows,
+            "Missing native terrain grid " + id);
+        Check(track.Surfaces != null && track.Surfaces.Length >= 3, "Missing tyre profiles " + id);
+        float crest = 0, dip = 0;
+        foreach (var p in track.Path)
+        {
+            crest = Math.Max(crest, p.Y);
+            dip = Math.Min(dip, p.Y);
+            Check(Math.Abs(track.Ground(p.X, p.Z) - p.Y) < .45f, "Scenery detached from road " + id);
+        }
+        bool prairie = id == 0 || id == 1 || id == 4 || id == 5;
+        Check(prairie ? crest > 4 && crest - dip < 9 : crest - dip > 13, "Elevation profile " + id);
         for (int i = 0; i < track.Cuts.Length; i++)
         {
             SimCut c = track.Cuts[i];
@@ -541,7 +678,7 @@ static class SimulationTests
             }
         }
         foreach (SimHeckler h in sim.Hecklers) tosses += h.Throws;
-        Console.WriteLine("Course {0,2}   {1,6:F1}–{2,6:F1}s   {3} cuts   {4} jumps   {5} hits   {6} cans", id,
+        Console.WriteLine("Course {0,2}   {1,6:F1}–{2,6:F1}s   {3} cuts   {4} jumps   {5} hits   {6} tosses", id,
             sim.Karts[sim.Order[0]].Finished, sim.Time, cuts, jumps, hits, tosses);
         foreach (SimKart r in sim.Karts)
         {
@@ -566,10 +703,14 @@ static class SimulationTests
         RocketDraws();
         FootRace();
         Drive();
+        DriftControl();
         Stunts();
         Pickups();
         Replay();
-        Windup();
+        Windup(0);
+        Windup(8);
+        Plant();
+        Demonstration();
         DraftAndContact();
         SplitRace();
         Deadline();

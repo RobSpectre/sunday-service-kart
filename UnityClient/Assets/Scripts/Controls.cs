@@ -134,7 +134,11 @@ namespace SundayServiceKart
             }
             else if(device>0 && Pad(device) is Gamepad pad)
             {
-                steer=pad.leftStick.x.ReadValue();
+                // Read the unprocessed horizontal axis once. The default radial
+                // stick deadzone followed by a second threshold erased fine turns.
+                float x=pad.leftStick.x.ReadUnprocessedValue();
+                float deflection=Mathf.InverseLerp(.085f,.95f,Mathf.Abs(x));
+                steer=Mathf.Sign(x)*Mathf.Lerp(deflection,Mathf.Sqrt(deflection),.24f);
                 if(pad.dpad.left.isPressed)steer=-1;
                 if(pad.dpad.right.isPressed)steer=1;
                 if(Layout==2)
@@ -161,7 +165,7 @@ namespace SundayServiceKart
                 reset=pad.selectButton.wasPressedThisFrame;
             }
             if(zoom)Zoom[i]=(Zoom[i]+1)%3;
-            int side=steer<-.07f?-1:steer>.07f?1:0;
+            int side=steer<-.018f?-1:steer>.018f?1:0;
             int actions=(item?64:0)|(reset?128:0);
             if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
             return ((gas||autoGas)?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|

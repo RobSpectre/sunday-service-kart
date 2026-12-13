@@ -10,6 +10,10 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 [Download the desktop preview](https://github.com/RobSpectre/sunday-service-kart/releases) or [build the Unity project](UnityClient/README.md). Pick a driver and a kart separately. Once everyone is ready, choose from all twelve illustrated tracks. The desktop game supports solo ghosts, up to four local racers and six-seat online rooms. Try the wider roads, dodge a Wichita kart thief or chase an Encore boost in New York. If New Shepard blows up, you’ll have to run to the finish.
 
+In the desktop garage, use up and down as well as left and right. Try a small steering input as you hop, hold through the bend, then release for a turbo. Look for [Traffas’s backwards cap](docs/desktop-traffas.png) and the [Sharon water rally](docs/sharon-rally.png).
+
+At the Boeing Plant, watch the [wrench landing marks](docs/boeing-wrench.png) and find the gap in the [union picket line](docs/boeing-picket.png). On Linux, run `./sunday-service-kart` to check for signed updates at launch. [Linux launcher options](UnityClient/README.md#linux-startup-updates) include offline play.
+
 Use the same desktop version as your friends. Browser and desktop groups share the server and race in separate rooms.
 
 [See all twelve course portraits in the desktop gallery](docs/desktop-courses.png)
@@ -134,13 +138,18 @@ When you touch a crate, the reel spins for just over a second. A chime and flash
 | Hot Cider | Gives 2.45 seconds of boost. |
 | Lucky Shoe | Boosts and protects you for five seconds. Watch for gold and white sparks. |
 
-## Roadside events and music
+## Roadside events
 
 All 12 circuits have moving hazards that slow any racer who fails to dodge. Watch for warnings above the kart. Steer around people or jump clear of spills. The events and characters are fictional.
 
 In Sharon, look right around the 2.16 km mark for the band and pulsing stage lights at **South by Sharon**. About 300 m later, a crane towers over the fictional Google data center construction site on your left. Zelda, a chocolate Labrador, runs alongside the course. Chickens and spotted guinea fowl sometimes cross the road. The animals keep clear of racers and appear even in time trials.
 
 On all eight Air Capitol and New York tracks, watch for drivers who change lanes and brake suddenly. Flashing amber chevrons show the direction of a lane change. Bright brake lights mean a driver is slowing down. On Towne West Mall, watch for cleaning carts and three ghost crossings per lap. Hot Topic and Spencer’s Gifts are imagined storefronts along the indoor route. Traffic and roadside hazards stay out of time trials.
+
+![Traffas and Zelda race past the farm](docs/farm.jpg)
+
+<details>
+<summary>Browser soundtrack and music credits (spoilers)</summary>
 
 | Course | Hazard | Chiptune |
 |---|---|---|
@@ -156,8 +165,6 @@ On all eight Air Capitol and New York tracks, watch for drivers who change lanes
 | Battery Park | Pigeon flock | Heartbleed |
 | Times Square | Yellow cab | No Spoilers Allowed |
 | Williamsburg Waterfront | Freight cart | WFH |
-
-![Traffas and Zelda race past the farm](docs/farm.jpg)
 
 ## Music credits
 
@@ -189,6 +196,8 @@ The GitHub Pages build fetches tracks as needed. The standalone game embeds each
 On Medicine Lodge, the trackside heckler rotates through nine original jokes voiced with a synthetic Kokoro voice. She speaks at most once per lap with at least 30 seconds between lines. The clips play offline and follow the Effects slider. The dialogue is fictional. [Kansas Historical Society](https://www.kansashistory.gov/p/carry-a-nation-part-4/10592) places Carry Nation's move to Medicine Lodge in 1890. The [City of Leavenworth](https://www.leavenworthks.gov/visitors/page/wayside-tour-3-cyclone-carry) documents the nickname “Cyclone Carry” and counts 30 arrests.
 
 For music attribution and license notices for bundled libraries and typefaces, see [credits.txt](public/credits.txt).
+
+</details>
 
 ## Maps
 

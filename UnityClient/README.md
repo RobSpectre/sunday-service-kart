@@ -2,9 +2,19 @@
 
 The desktop edition runs locally in Unity. No Unity account, web browser or internet connection is needed to play solo or on the couch. Extract the full player archive first. Keep the data folder beside the executable.
 
-* On Linux, run `./SundayServiceKart.x86_64`.
+* On Linux, run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
 * On Windows, open `SundayServiceKart.exe`.
 * On macOS, open **Sunday Service Kart.app**. The preview builds have no publisher signature or Apple notarization. Your operating system may prevent them from opening.
+
+## Hardware
+
+The Linux build targets x86-64. Allow 1 GB of free space for the player, an update and the previous version. Start with 8 GB of system memory for solo or 16 GB for four views. Those are estimates. A minimum GPU and guaranteed frame rate have yet to be established. See [Unity 6.3 desktop player requirements](https://docs.unity3d.com/6000.3/Documentation/Manual/system-requirements.html) for supported operating systems and graphics APIs.
+
+## Linux startup updates
+
+Keep the game in its own writable folder. The launcher checks this project's GitHub desktop releases on startup, including desktop previews. A newer Linux archive must have a valid Ed25519 signature over the version, filename, size and SHA-256 digest. The launcher verifies the download and its contents before swapping folders. The previous game stays beside the new one with its version number in the folder name. Preferences and ghosts live outside these folders.
+
+If the check fails or the machine is offline, the installed game still starts. Use `./sunday-service-kart --no-update` to skip one check, `--version` to print the installed version, `--check-update` to check without installing or `--update-only` to install without starting the game. Set `SSK_AUTO_UPDATE=0` to disable startup checks. Updating uses Python 3.9+, OpenSSL 3 and a Linux filesystem supporting atomic directory exchange. Windows and macOS players update manually.
 
 ## Get on the grid
 
@@ -12,11 +22,11 @@ The desktop edition runs locally in Unity. No Unity account, web browser or inte
 2. Each player locks in a unique driver, then picks a kart. All 36 combinations work. Two drivers can take the same model. Speed, launch and handling follow the kart.
 3. Confirm the kart to ready up. Once everyone is ready, choose a cup with left or right and a track with up or down. All twelve course portraits are in the gallery. Confirm again to race.
 
-On a shared keyboard the WASD player chooses with **A/D**, confirms with **Space** and goes back with **Q**. The arrows player uses **Left/Right**, **Enter** and **Backspace**. Each gamepad uses its own stick or D-pad, **B** and **A**. Choose up to four local drivers with one input per player.
+On a shared keyboard the WASD player chooses with **W/A/S/D**, confirms with **Space** and goes back with **Q**. The arrows player uses **all four arrows**, **Enter** and **Backspace**. Each gamepad uses its own stick or D-pad, **B** and **A**. Choose up to four local drivers with one input per player.
 
 * **Single race** fills the six-driver grid with CPU rivals.
 * **Grand Prix** runs four races in Barber County, Air Capitol or New York. Each round awards 10, 7, 5, 3, 2 and 1 points. The last race breaks a tie.
-* **Time trial** saves your quickest run on each course as a local ghost. Race solo without items, street events or rocket failures. The new pace has its own records and ghosts. Older files stay intact.
+* **Time trial** saves your quickest run on each course as a local ghost. Race solo without items, street events or rocket failures. The revised elevations in 0.3 have separate records and ghosts. Older files stay intact.
 * **Host online** opens a room. Press **C** to copy the six-character code. Friends choose **Join online**, set up their local group, then type, paste or enter the code with the D-pad. With two to six players ready, the host chooses the course and starts the race. Going back to change a kart reopens selection. Online races keep going while the pause menu is open. Leaving hands your seats to the CPU.
 
 The desktop and browser versions use the same room service. They have separate rooms because the desktop simulation runs in C# and the browser runs in JavaScript. Use the same desktop release as your friends. The server orders inputs and assigns seats. It does not simulate physics or reconcile divergent clients.
@@ -35,14 +45,16 @@ The desktop and browser versions use the same room service. They have separate r
 | Recover | R | Backspace | View |
 | Pause | Esc or P | Esc or P | Menu |
 
-Turn while hopping and keep the button down to slide. Release to spend the sparks on a boost. Tap hop in the air for a trick. Try the rails, wall rides and two shortcuts on each track. The red warning points to a crying heckler on the eight Kansas courses. Change lanes after the windup to dodge the can.
+Hop and hold while steering to drift. A light turn at takeoff locks in your direction. If you jump straight, you can still pick a side in the air or just after landing. Steer into the bend to tighten your line and countersteer to open it up. Watch the four spark colors and release to boost. Tap hop in the air for a trick. Try the rails, wall rides and two shortcuts on each track. On the Kansas courses outside the plant, the red warning points to a crying heckler. Change lanes after the windup to dodge the can.
 
-**Options** changes music, effects, gamepad mapping and local auto acceleration. Use **M** to toggle music during a race. See `credits.txt` for songs and third-party notices.
+**Options** changes music, effects, gamepad mapping and local auto acceleration. Use **M** to toggle music during a race. Each Air Capitol course alternates a new arrangement with the original race music. For music credits and third-party notices, see `credits.txt` and `ENCORES.txt`.
 
 ## Out on the course
 
 * The main road is 18 metres wide, with room to race four abreast. Shortcuts are tighter. Go over the edge and the motor sputters as you lose grip and speed. Steer back or use **Recover**. Stray far enough and the game brings you back automatically.
+* The ground rises and falls gently in Barber County, with steeper grades in the cities. Watch your line when the surface changes beneath the tires. In Sharon, a crowd campaigning against the data center blocks most of the road. Follow the arrow to pass through the opening.
 * In Wichita, change lanes when the thief calls out, hop over him or use a shield. A clean dodge earns a boost. If he takes your ride, keep accelerating and steering on foot. Your kart comes back after seven seconds.
+* At the **Boeing Plant**, yellow hard hats wave you on. Workers in red MAGA caps throw spinning wrenches. Watch the landing mark and change lanes. On one randomly chosen lap, seven picketers form a line, chant “Scab!” and leave one side open. Follow the yellow arrow, hop over the line or use a shield. Contact briefly slows you down.
 * In New York, watch for protesters and SantaCon stragglers. Drive through the guitarist’s floating notes for an **Encore** boost.
 * New Shepard can blow up on the last lap. Sprint to the flag with the same controls. Each eligible race has one 20% roll for the whole field, even if several players chose the rocket. After a failure is scheduled, the next four races with a human rocket choice are protected. Protection persists on the device and is shared in the room. Time trials and races without a human rocket choice do not spend protection.
 
@@ -64,5 +76,7 @@ python3 tools/unity-package.py linux
 ```
 
 For Windows and macOS use `Win64` and `OSXUniversal` respectively. Package with `windows`, `mac` or `source`. The package script writes to `Builds/Release`. The simulation suite runs independently of the editor with .NET 8 using `dotnet run -c Release --project Tests/Simulation.csproj` from this directory.
+
+For maintainers publishing an update, set the bundle version before rebuilding. After packaging, run `python3 tools/sign-linux.py` from the repository root on the signing machine. Publish the Linux tarball and its matching `Linux.ed25519` signature together under `vX.Y.Z-desktop` on GitHub. Keep the private signing key outside the repository.
 
 The Unity player defaults to the shared Render service. Override the endpoint with `--server ws://127.0.0.1:8080` or the `SSK_SERVER` environment variable. For local hosting see [HOSTING.md](https://github.com/RobSpectre/sunday-service-kart/blob/main/HOSTING.md).

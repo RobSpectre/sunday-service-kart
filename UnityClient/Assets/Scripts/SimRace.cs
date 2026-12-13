@@ -22,7 +22,7 @@ namespace SundayServiceKart
         internal int BagLeft, DrawCount, Last = -1;
         internal int[] Bag = new int[13];
         internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace, UseAt;
-        internal float LaunchFloor, Slope, JumpTime, Kick, Lift, PreloadExpiry, LastTrick;
+        internal float LaunchFloor, Slope, JumpTime, Kick, Lift, PreloadExpiry = -1, LastTrick;
         internal float RampStart, RampLane, RailEnd, WallEnd, Bank, LastHit;
         internal float ResetTimer, BeyondShoulder, RoadRoll;
         internal bool OnRamp, GrabRail, FromWall, GasDown, CPU;

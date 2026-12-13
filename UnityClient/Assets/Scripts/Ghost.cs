@@ -17,7 +17,7 @@ namespace SundayServiceKart
         Transform model;
         public Ghost(int course,int driverId,int vehicleId)
         {
-            driver=driverId;vehicle=vehicleId;path=Path.Combine(Application.persistentDataPath,"ghost-v2-"+course+".json");
+            driver=driverId;vehicle=vehicleId;path=Path.Combine(Application.persistentDataPath,"ghost-"+ServiceKart.CourseRevision+course+".json");
             try
             {
                 if(File.Exists(path))

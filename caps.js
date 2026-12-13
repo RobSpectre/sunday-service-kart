@@ -61,7 +61,7 @@ function lettering(add, white) {
     const paths = letters[ch].split("|").map((str) =>
       str.split(" ").map((s) => {
         const [x, y] = s.split(",").map(Number);
-        return new T.Vector2((left + x) * 0.019, 0.464 + y * 0.024);
+        return new T.Vector2((left + x) * 0.0142, 0.503 + y * 0.018);
       }),
     );
     const shape = new T.Shape(paths[0]);
@@ -191,8 +191,8 @@ function makeCap(backwards) {
     const a = (u - 0.5) * 2.26;
     const x = sin(a) * (0.83 + v * 0.044);
     const reach = sqrt(Math.max(0, 1 - (a / 1.13) ** 4));
-    const z = cos(a) * 0.82 + 0.505 * v * reach;
-    return new T.Vector3(x, 0.404 - x * x * curve - v * 0.039 + y, z);
+    const z = cos(a) * 0.82 + (backwards ? 0.76 : 0.505) * v * reach;
+    return new T.Vector3(x, 0.404 - x * x * curve - v * (backwards ? .091 : .039) + y, z);
   }
   add(
     cloth,
@@ -206,7 +206,7 @@ function makeCap(backwards) {
     cloth,
     surface(44, 1, (u, v) => bill(u, 1, (v - 1) * 0.057)),
   );
-  piping(backwards ? red : stitch, 0.009, 44, (u) => bill(u, 1, -0.039));
+  piping(backwards ? red : stitch, backwards ? .022 : .009, 44, (u) => bill(u, 1, -0.039));
   for (const line of [0.73, 0.87])
     piping(stitch, 0.004, 44, (u) => bill(u, line, 0.001));
 
@@ -215,7 +215,7 @@ function makeCap(backwards) {
   const strap = (u, v, lift = 0) =>
     crown(PI + u * 0.49, hem + v * 0.117, 0.017 + lift);
   add(
-    cloth,
+    backwards ? red : cloth,
     surface(24, 1, (u, v) => strap(2 * u - 1, v)),
   );
   add(
@@ -235,13 +235,40 @@ function makeCap(backwards) {
     const p = strap(j * 0.184, 0.5, 0.005);
     stud(j < -1 ? stitch : dark, p, 0.026, 0.026, 0.014);
   }
-  if (backwards) boston(add, white, red);
+  if (backwards) {
+    boston(add, white, red);
+    // Twin red stockings on the side panel identify the team from the
+    // driver's face side as well as from the chase camera.
+    for (const offset of [-.07,.09]) {
+      const sock = new T.Shape();
+      const x = -2.18 + offset, h = .813 + offset*.26;
+      sock.moveTo(x-.052,h);
+      sock.lineTo(x+.055,h);
+      sock.lineTo(x+.05,h-.188);
+      sock.quadraticCurveTo(x+.057,h-.239,x-.035,h-.238);
+      sock.lineTo(x-.116,h-.228);
+      sock.quadraticCurveTo(x-.157,h-.185,x-.098,h-.162);
+      sock.lineTo(x-.052,h-.158);
+      sock.closePath();
+      add(white,embroidery(sock,.018,.014));
+      add(red,embroidery(sock,.039));
+      const stripe=new T.Shape();
+      stripe.moveTo(x-.054,h-.028);
+      stripe.lineTo(x+.054,h-.028);
+      stripe.lineTo(x+.054,h-.048);
+      stripe.lineTo(x-.054,h-.048);
+      stripe.closePath();
+      add(white,embroidery(stripe,.058));
+    }
+  }
   else lettering(add, white);
 
   const cap = new T.Group();
   cap.name = backwards ? "Traffas · Boston" : "Rob · Hoonigan";
   cap.position.set(0, 0.016, -0.058);
-  cap.rotation.set(-0.083, backwards ? PI : 0, backwards ? 0.049 : 0.054);
+  // The visor points behind the ears. The contrasting snap strap
+  // stays forward, and the off-centre tilt gives the bill a silhouette.
+  cap.rotation.set(backwards ? .06 : -.083, backwards ? PI + .34 : 0, backwards ? .095 : .054);
   for (const [color, list] of parts) {
     const material = new T.MeshStandardMaterial({
       color,

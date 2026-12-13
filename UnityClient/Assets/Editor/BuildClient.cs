@@ -30,6 +30,8 @@ namespace SundayServiceKart
             });
             if (result.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException("Desktop build failed. See the Editor log.");
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(destination), "version.txt"),
+                PlayerSettings.bundleVersion + "\n");
             Debug.Log("Built " + destination);
         }
 
@@ -55,6 +57,10 @@ namespace SundayServiceKart
         public static void Validate()
         {
             string assets = Application.streamingAssetsPath;
+            RequireFile(Path.Combine(Application.dataPath, "Resources", "Plant", "Scab.wav"));
+            RequireFile(Path.Combine(Application.dataPath, "Resources", "Plant", "Water.wav"));
+            foreach (int course in new [] { 2, 6, 7, 8 })
+                RequireFile(Path.Combine(Application.dataPath, "Resources", "Encores", course + ".mp3"));
             string art = Path.Combine(assets, "KartArt");
             for (int i = 0; i < 6; ++i)
             {
@@ -73,6 +79,10 @@ namespace SundayServiceKart
                     !json.Contains("\"LeftY\"") || !json.Contains("\"RightY\""))
                     throw new BuildFailedException("Invalid route " + i + ". Run npm run unity:prepare to refresh edge heights.");
                 CheckLine(track.Path, i, 100);
+                if (track.GroundColumns < 2 || track.GroundRows < 2 ||
+                    track.Terrain?.Length != track.GroundColumns * track.GroundRows ||
+                    track.Surfaces == null || track.Surfaces.Length == 0)
+                    throw new BuildFailedException("Missing terrain or surfaces on course " + i);
                 foreach (var cut in track.Cuts) CheckLine(cut?.Path, i, 2);
                 RequireFile(Path.Combine(art, "course" + i + ".kart"));
                 var sim = new SimRace(track, new [] { 0, 1, 2, 3 });

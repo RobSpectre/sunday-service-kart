@@ -2,8 +2,8 @@
 import { writeFileSync, mkdirSync, copyFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { courseCurve } from '../routes.js';
+import { relief, roadSections } from './unity-relief.js';
 import { venues, circuits, cups } from '../catalog.js';
-import { songs } from '../music.js';
 import { names, cars, handling, colors, MPS_PER_MPH } from '../models.js';
 import { palettes } from '../lighting-presets.js';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ mkdirSync(routeDir,{recursive:true});
 mkdirSync(assets,{recursive:true});
 function round(n) {assert(Number.isFinite(n));return +n.toFixed(4)}
 for(const [id,name] of venues.entries()){
-  const r=courseCurve(id);
+  const r=relief(courseCurve(id),id);
   function path(start,end,cut=null) {
     const steps=Math.ceil((end-start)/(3*(cut?.ratio??1)));
     return Array.from({length:steps+1},(_,j)=>{
@@ -48,13 +48,25 @@ for(const [id,name] of venues.entries()){
   }
   assert.equal(Cuts.length,2);
   assert(Pads.some(p=>p.Type===0)&&Pads.some(p=>p.Type===2));
-  const result={Id:id,Length:round(r.length),CrossSlope:true,Path,Cuts,Walls,Pads};
+  const Surfaces=roadSections(id,r).map(([start,end,,,Grip],i,sections)=>{
+    assert(start >= (sections[i-1]?.[1] ?? 0) && end > start && end <= r.length && Grip > 0 && Grip <= 1);
+    return {Start:round(start),End:round(end),Grip};
+  });
+  const xs=Path.map(p=>p.X), zs=Path.map(p=>p.Z);
+  const GroundX=Math.floor(Math.min(...xs))-410, GroundZ=Math.floor(Math.min(...zs))-410;
+  const GroundColumns=1+Math.ceil((Math.max(...xs)+410-GroundX)/12);
+  const GroundRows=1+Math.ceil((Math.max(...zs)+410-GroundZ)/12);
+  const Terrain=[];
+  for(let row=0;row<GroundRows;row++)
+    for(let x=0;x<GroundColumns;x++) Terrain.push(+r.height(GroundX+12*x,-GroundZ-12*row).toFixed(3));
+  const result={Id:id,Length:round(r.length),CrossSlope:true,Path,Cuts,Walls,Pads,Surfaces,
+    GroundX,GroundZ,GroundColumns,GroundRows,Terrain};
   writeFileSync(routeDir+id+'.json',JSON.stringify(result));
   console.log(name,Math.round(r.length)+' m',Cuts.length+' shortcuts',Pads.length+' pads');
 }
 const Menu={
   Drivers:names.map((Name,i)=>({Name,Car:cars[i],Color:colors[i],Mph:Math.round(handling[i][0]/MPS_PER_MPH),Trait:handling[i][5]})),
-  Courses:circuits.map(({id,name,cup})=>({Name:name,Title:songs[id].title,Artist:songs[id].artist,Cup:cup,Sky:palettes[id].sky,Zenith:palettes[id].zenith,Sun:palettes[id].sun,Night:palettes[id].night})),
+  Courses:circuits.map(({id,name,cup})=>({Name:name,Cup:cup,Sky:palettes[id].sky,Zenith:palettes[id].zenith,Sun:palettes[id].sun,Night:palettes[id].night})),
   Cups:cups.map(c=>({Name:c.name,Tracks:c.tracks})),
 };
 writeFileSync(assets+'Catalog.json',JSON.stringify(Menu));

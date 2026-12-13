@@ -1,5 +1,5 @@
 import * as T from "three";
-import { character, chassis, portrait } from "./unity-art-drivers.js";
+import { character, chassis, portrait, capShots } from "./unity-art-drivers.js";
 import { circuit } from "../courses.js";
 import { itemModels } from "../item-models.js";
 import { crateEffects } from "../crate-effects.js";
@@ -292,6 +292,7 @@ export async function convert(kind, id) {
   for (let i = 0; i < raw.length; i += 1048576)
     await window.sendArtBytes(base64(raw.subarray(i, i + 1048576)));
   if (car) await portrait(root, id);
+  if (driver && (id === 0 || id === 2)) await capShots(id);
   return {
     joints: origins.length,
     materials: materials.length,

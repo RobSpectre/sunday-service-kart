@@ -4,7 +4,9 @@ namespace SundayServiceKart
 {
     public sealed partial class SimRace
     {
-        static readonly float[] Sparks = { 0.13f, 0.43f, 0.78f, 1.18f };
+        const float HopDuration = .28f, HopGravity = 72;
+        static readonly float[] Sparks = { 0, .10f, .38f, .71f, 1.08f };
+        internal static float SparkThreshold(int level) => Sparks[level];
         static readonly float[] TurboTime = { 0, 0.72f, 1.08f, 1.54f, 2.12f };
         static readonly float[] TurboGain = { 0, 9, 13, 16.5f, 20 };
         static readonly float[] TrickTime = { 0.21f, 0.39f, 0.65f, 0.96f };
@@ -78,6 +80,7 @@ namespace SundayServiceKart
             r.Air = r.Height = r.VerticalSpeed = r.SteerRate = r.Shove = r.Turn = r.Bank = r.DriftYaw = 0;
             r.Hopping = r.Rail = r.OnRamp = r.FromWall = r.Offroad = r.Braking = false;
             r.Level = r.Slide = r.Chain = r.SideHop = r.Wall = r.QueuedTrick = r.Preload = 0;
+            r.PreloadExpiry = -1;
             r.Boost = r.Turbo = r.Charge = r.WallPower = r.ResetTimer = r.BeyondShoulder = r.Draft = 0;
             Say(r, "Back on track");
         }
@@ -107,7 +110,10 @@ namespace SundayServiceKart
             }
             if ((edges & 128) != 0) { Reset(r); return; }
             if ((edges & 7) != 0 && r.Hit <= Time)
-                Jump(r, road, (edges & 2) != 0 ? -1 : (edges & 4) != 0 ? 1 : 0, (edges & 16) != 0);
+            {
+                int side = (edges & 6) == 2 ? -1 : (edges & 6) == 4 ? 1 : Math.Sign(steer);
+                Jump(r, road, side, (edges & 16) != 0);
+            }
             if ((edges & 64) != 0) Use(r);
 
             if (r.Hit > Time) { steer = 0; held = false; }
@@ -150,25 +156,36 @@ namespace SundayServiceKart
                 // Turn the front wheels in world space, then let tyre grip
                 // rotate the velocity vector. Releasing the stick holds the
                 // current bearing. Only physical contact redirects the kart.
-                float grip = r.Air > 0 ? 3.8f : r.Running ? 17 : r.Slide != 0 ? 4.9f : rough ? 8.2f : 12;
+                float grip = r.Air > 0 ? 3.8f : r.Running ? 17 : rough ? 8.2f : 12;
                 float rate = (r.Running ? 2.22f : 0.92f + Steering[r.Vehicle] * 0.029f) *
                     Math.Min(1, r.Speed / 7) * (brake ? 1.32f : 1) * (rough ? 1.17f : 1);
                 float wheel = r.Turn;
                 if (r.Slide != 0)
                 {
-                    wheel = r.Slide * 0.4f + r.Turn * (steer * r.Slide < 0 ? 1.08f : 0.82f);
-                    if (steer * r.Slide < 0) grip = 10;
+                    // Keep the rear stepped out to the same side. Feathering the
+                    // stick opens the arc, and full countersteer straightens it.
+                    float into = r.Turn * r.Slide;
+                    float arc = into < 0 ? Math.Max(0, .255f + into * .64f)
+                                         : .255f + into * (1.15f - .08f * into);
+                    wheel = r.Slide * arc;
+                    grip = into < 0 ? 11 : 6.9f;
+                }
+                if (!rough && !r.Running && r.Air <= 0 && r.Cut < 0 && Track.Surfaces != null)
+                {
+                    float station = Wrap(r.Distance);
+                    foreach (var patch in Track.Surfaces)
+                        if (station >= patch.Start && station < patch.End) { grip *= patch.Grip; break; }
                 }
                 if (r.Air > 0 && !r.Hopping) wheel *= 0.42f;
-                r.SteerRate = Ease(r.SteerRate, rate * wheel, r.Slide != 0 ? 9 : 14);
+                r.SteerRate = Ease(r.SteerRate, rate * wheel, r.Slide != 0 ? 15 : 17);
                 r.Heading = Angle(r.Heading + r.SteerRate * Dt);
                 r.Motion = Angle(r.Motion + Angle(r.Heading - r.Motion) * (1 - (float)Math.Exp(-grip * Dt)));
                 r.Shove = Ease(r.Shove, 0, 6);
                 float shift = r.Shove * Dt;
                 if (r.Hopping && r.SideHop != 0)
                 {
-                    float t = Clamp((Time - r.JumpTime) / 0.28f, 0, 1);
-                    float next = Math.Min(1, t + Dt / 0.28f);
+                    float t = Clamp((Time - r.JumpTime) / HopDuration, 0, 1);
+                    float next = Math.Min(1, t + Dt / HopDuration);
                     shift += r.SideHop * (held ? 1.26f : 1.82f) * (Cos(t * Pi) - Cos(next * Pi));
                 }
                 r.X += Sin(r.Motion) * travel + road.DZ * shift;
@@ -274,12 +291,17 @@ namespace SundayServiceKart
 
         void Drift(SimKart r, bool held, float steer, SimPose road)
         {
-            if (r.Hopping && held && steer != 0)
+            if (!held || r.Hit > Time)
             {
-                r.Preload = Math.Sign(steer);
-                r.PreloadExpiry = Time + 0.14f;
+                r.Preload = 0;
+                r.PreloadExpiry = -1;
             }
-            if (!held || Time > r.PreloadExpiry) r.Preload = 0;
+            else if (r.Hopping && r.Preload == 0 && steer != 0)
+            {
+                // A straight hop may still pick a side in flight. The first
+                // deliberate input wins, even if the stick springs past centre.
+                r.Preload = Math.Sign(steer);
+            }
             bool grip = r.Speed >= 7 && r.Air <= 0 && !r.Rail && !r.OnRamp && r.Wall == 0 && r.Hit <= Time;
             if (!held || !grip)
             {
@@ -295,13 +317,27 @@ namespace SundayServiceKart
                 r.Level = r.Slide = 0;
                 r.Charge = 0;
             }
+            else if (r.Slide == 0 && r.PreloadExpiry >= Time && steer != 0)
+                CommitSlide(r, Math.Sign(steer));
             else if (r.Slide != 0)
             {
                 float bend = Angle(Sample(r.Distance + 5, 0, r.Cut).Yaw - road.Yaw) * r.Slide;
                 r.Charge += Dt * (0.91f + 0.09f * steer * r.Slide) * (1 + Clamp(bend * 4.5f, 0, 0.65f));
-                while (r.Level < 4 && r.Charge >= Sparks[r.Level]) r.Level++;
+                while (r.Level < 4 && r.Charge >= SparkThreshold(r.Level + 1)) r.Level++;
             }
-            r.DriftYaw = Ease(r.DriftYaw, r.Slide * 0.5f + (r.Hopping ? 0.18f * r.Preload : 0), 14);
+            float yaw = r.Slide != 0 ? r.Slide * (.38f + .14f * r.Turn * r.Slide)
+                : r.Hopping ? .17f * r.Preload : 0;
+            r.DriftYaw = Ease(r.DriftYaw, yaw, r.Slide != 0 ? 17 : 21);
+        }
+
+        static void CommitSlide(SimKart r, int side)
+        {
+            r.Slide = side;
+            r.PreloadExpiry = -1;
+            // Cancel leftover steering from the previous turn without
+            // replacing the driver's world bearing with the track tangent.
+            if (r.SteerRate * side < 0) r.SteerRate = 0;
+            if (r.DriftYaw * side < 0) r.DriftYaw = 0;
         }
 
         void Jump(SimKart r, SimPose ground, int side, bool brake)
@@ -312,6 +348,10 @@ namespace SundayServiceKart
             if (r.Air > 0) { Trick(r, move); return; }
             if (r.Slide != 0) return;
             r.SideHop = side;
+            r.Preload = side;
+            r.PreloadExpiry = -1;
+            if (r.Turn * side < 0) r.Turn = 0;
+            if (r.SteerRate * side < 0) r.SteerRate = 0;
             Takeoff(r, ground, true);
         }
 
@@ -331,8 +371,8 @@ namespace SundayServiceKart
             r.LaunchFloor = road.Y;
             r.Slope = road.Grade * r.GroundSpeed;
             r.JumpTime = Time;
-            r.Air = hop ? 0.28f : 0.84f;
-            r.Kick = (hop ? 54 : 38) * r.Air / 2 - r.Lift / r.Air;
+            r.Air = hop ? HopDuration : 0.84f;
+            r.Kick = (hop ? HopGravity : 38) * r.Air / 2 - r.Lift / r.Air;
             r.VerticalSpeed = r.Kick;
         }
 
@@ -362,7 +402,7 @@ namespace SundayServiceKart
 
         void Flight(SimKart r, SimPose road, bool held, float steer)
         {
-            float t = Time - r.JumpTime, gravity = r.Hopping ? 54 : 38;
+            float t = Time - r.JumpTime, gravity = r.Hopping ? HopGravity : 38;
             float relief = 0.42f * (r.LaunchFloor + r.Slope * t - road.Y);
             r.Height = Math.Max(0, r.Lift + (r.Kick - 0.5f * gravity * t) * t + relief);
             float vy = r.VerticalSpeed = r.Kick - gravity * t + 0.42f * (r.Slope - road.Grade * r.GroundSpeed);
@@ -382,7 +422,11 @@ namespace SundayServiceKart
                     Say(r, r.FromWall ? "Wall boost!" : n == 3 ? "Triple boost!" : n == 2 ? "Double boost!" : n == 1 ? "Trick boost!" : "Hop boost!");
             }
             if (held && r.Hit <= Time && r.Speed >= 7)
-                r.Slide = steer != 0 ? Math.Sign(steer) : r.Preload;
+            {
+                int intent = r.Hopping && r.Preload != 0 ? r.Preload : Math.Sign(steer);
+                if (intent != 0) CommitSlide(r, intent);
+                else r.PreloadExpiry = Time + .13f;
+            }
             r.Landed = Time;
             r.Chain = r.SideHop = r.Preload = 0;
             r.WallPower = r.Height = r.VerticalSpeed = r.Air = 0;
@@ -404,7 +448,7 @@ namespace SundayServiceKart
             if (r.Air <= 0) return;
             if (r.Hopping)
             {
-                r.Roll -= (r.Chain > 0 ? 0.4f : 0.16f) * (r.SideHop == 0 ? 1 : r.SideHop) * Sin(Pi * (Time - r.JumpTime) / 0.28f);
+                r.Roll -= (r.Chain > 0 ? 0.4f : 0.16f) * (r.SideHop == 0 ? 1 : r.SideHop) * Sin(Pi * (Time - r.JumpTime) / HopDuration);
                 return;
             }
             r.Pitch -= r.VerticalSpeed * 0.012f;

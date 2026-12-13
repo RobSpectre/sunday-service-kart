@@ -9,6 +9,7 @@ import {
 } from "../terrain.js?original";
 import { surface } from "../detail.js";
 import { palettes } from "../lighting-presets.js";
+import { relief, roadSections } from "./unity-relief.js";
 export { makeTerrain } from "../terrain.js?original";
 
 // The inside edges of the rumble strips mark the simulation's soft limits.
@@ -31,7 +32,7 @@ function nativeLane(x, cut) {
 }
 
 export function courseCurve(id) {
-  const route = originalCourse(id);
+  const route = relief(originalCourse(id), id);
   const source = route.frame;
   route.frame = (d, lane = 0, cut = null) => ({
     ...source(d, nativeLane(lane, cut), cut),
@@ -49,7 +50,10 @@ export function ribbon(route, start, end, options = {}) {
     left *= scale;
     right *= scale;
   }
-  return strip(route, start, end, { ...options, left, right });
+  const geometry = strip(route, start, end, { ...options, left, right });
+  if (options.colorAt && !options.cut && start === 0 && end === route.length)
+    geometry.userData.pavement = { ...options, left, right };
+  return geometry;
 }
 
 export function fitRoadside(anchor, frame) {
@@ -80,6 +84,27 @@ export function alignAnchors(parent) {
 }
 
 export function shoulders(route, id) {
+  // Replace the original full-lap mesh with adjacent, perfectly abutting
+  // sections. Painting a second surface over it would flicker on steep grades.
+  if (id !== 0) {
+    const mesh = route.world.children.find(o => o.geometry?.userData.pavement);
+    if (!mesh) throw Error("Missing main road strip on course " + id);
+    const original = mesh.geometry.userData.pavement;
+    const plain = { left: original.left, right: original.right };
+    let from = 0;
+    function patch(end, m, settings) {
+      if (end > from) route.world.add(new T.Mesh(strip(route, from, end, settings), m));
+      from = end;
+    }
+    for (const [start, end, kind, color] of roadSections(id, route)) {
+      patch(start, mesh.material, original);
+      const painted = new T.MeshLambertMaterial({ map: surface(kind), color, side: T.DoubleSide });
+      patch(end, painted, plain);
+    }
+    patch(route.length, mesh.material, original);
+    mesh.removeFromParent();
+    mesh.geometry.dispose();
+  }
   // A shallow apron fills the small height step down to the terrain mesh.
   // This also gives a continuous surface either side of all four bridges.
   const prairie = [0, 1, 4, 5].includes(id);

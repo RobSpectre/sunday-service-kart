@@ -1,0 +1,86 @@
+// Shaped in world coordinates so the main road, cut-throughs and the scenery
+// around them always sample the same ground. The map stays in the XZ plane.
+// Entries are [station in metres, lift, radius, lateral offset]. Off-centre
+// stamps add banking to turns without twisting the two ends of a shortcut.
+const contours = [
+  [[565, 1.75, 124, -19], [1315, -1.5, 126, 10], [2160, 1.85, 132, 22], [3100, -1.6, 128, 0]],
+  [[460, -1.5, 140, 14], [1250, 1.6, 125, 24], [2380, 2.2, 160, -8]],
+  [[230, 3, 115, -36], [804, -5, 158, -23], [1385, 4, 145, 39], [1910, 5, 153, -40]],
+  [[305, -3, 131, 30], [678, 5, 136, -36], [1465, -4, 128, 0], [2060, 6, 147, 25]],
+  [[490, 1.6, 117, -19], [1555, -1.5, 114, 18], [1960, 1.65, 149, -29], [3150, 1.8, 136, 14]],
+  [[1190, -1.7, 120, 23], [1710, 1.6, 157, -41], [2710, 1.6, 128, 23], [3540, 2, 135, -5]],
+  [[600, -3.5, 164, 30], [1000, 4, 138, -25], [2060, -5, 127, 30], [2900, 5.5, 155, -35]],
+  [[301, -3.2, 101, 20], [775, 3.7, 135, -28], [1350, 3.4, 113, 30], [2560, 4, 117, -35]],
+  [[650, 4, 138, -22], [1550, -4, 175, 29], [2840, 6, 156, -38], [3800, -4, 164, -21], [4620, 3, 159, 30]],
+  [[330, 2, 117, 0], [1210, -3, 129, -36], [1600, -5, 144, -10], [2220, 4, 140, 41], [2700, -3.5, 145, -15]],
+  [[250, -4, 140, 0], [620, 4, 120, -41], [1310, -4, 117, -20], [1880, 4, 121, 35], [2630, -6, 127, -19]],
+  [[445, 2, 131, 12], [980, -2, 134, -19], [1710, -5, 160, -26], [2140, 5, 140, 13], [3330, -4, 128, 8], [4000, 5, 164, 25]],
+];
+
+export function relief(route, id) {
+  const base = route.height, sample = route.frame;
+  const scale = id === 3 || id >= 9 ? 2.05 : 1.28;
+  const shapes = contours[id].map(([d, lift, radius, lane]) => {
+    const { x, z } = sample(d, lane).pos;
+    return { x, z, lift, inv: 1 / (radius * radius) };
+  });
+  let zero = 0;
+  function height(x, z, frame) {
+    let y = base(x, z, frame) * scale - zero;
+    if (frame) {
+      frame.grade *= scale;
+      frame.cross *= scale;
+    }
+    for (const h of shapes) {
+      const dx = x - h.x, dz = z - h.z;
+      const q = 1 - (dx * dx + dz * dz) * h.inv;
+      if (q <= 0) continue;
+      const rise = h.lift * q * q;
+      y += rise * q;
+      if (!frame) continue;
+      const slope = -6 * rise * h.inv;
+      frame.grade += slope * (frame.f.x * dx + frame.f.z * dz);
+      frame.cross += slope * (frame.side.x * dx + frame.side.z * dz);
+    }
+    return y;
+  }
+  const origin = route.point(0);
+  zero = height(origin.x, origin.z);
+  route.height = height;
+  route.frame = (d, lane, cut) => {
+    const f = sample(d, lane, cut);
+    f.pos.y = height(f.pos.x, f.pos.z, f);
+    return f;
+  };
+  return route;
+}
+
+// Material changes are tied to each venue's specific route sectors.
+// [start, end, texture, paint, tyre grip]. Gaps use the original surface.
+export function roadSections(id, r) {
+  const stone = [ "stone", 0x97959d, .94 ];
+  const brick = [ "brick", 0xba6550, .90 ];
+  const deck = [ "boards", 0xb78050, .86 ];
+  const earth = [ "road", 0xbb7747, .83 ];
+  const asphalt = [ "road", 0x4d5361, 1 ];
+  const slab = [ "runway", 0x95949a, .98 ];
+  const glow = [ "neon", 0x613b81, .95 ];
+  const { streets: st, cuts } = r;
+  switch (id) {
+    // Sharon has its own hand-painted roadway. Match the tyres to the art.
+    case 0: return [[0, cuts[0].end+26, ...earth], [cuts[0].end+26, st[3].start, ...stone],
+      [st[6].end-236, st[7].end, ...brick], [st[9].start-50, cuts[1].end+26, ...stone],
+      [cuts[1].end+26, r.length, ...earth]];
+    case 1: return [[75, 241, ...brick], [980, 1370, ...stone], [2085, 2400, ...earth]];
+    case 2: return [[335, 548, ...stone], [1000, 1280, ...slab], [2223, 2420, ...brick]];
+    case 3: return [[450, 670, ...brick], [815, 1045, ...stone], [1775, 1990, ...glow]];
+    case 4: return [[843, 1150, ...brick], [1630, 1955, ...earth], [2660, 2930, ...slab], [3460, 3745, ...stone]];
+    case 5: return [[765, 1160, ...earth], [1960, 2260, ...stone], [2920, 3120, ...deck], [3415, 3690, ...brick]];
+    case 6: return [[339, 490, ...deck], [1165, 1490, ...slab], [1720, 1970, ...brick], [2775, 3080, ...stone]];
+    case 7: return [[210, 641, ...asphalt], [930, 1200, ...slab], [1480, 1820, ...glow], [2450, 2850, ...stone]];
+    case 8: return [[520, 918, ...asphalt], [1680, 1940, ...stone], [2440, 2760, ...asphalt], [3540, 4120, ...asphalt], [4820, 5050, ...stone]];
+    case 9: return [[195, 515, ...deck], [960, 1325, ...asphalt], [1785, 2150, ...brick], [2690, 3040, ...slab]];
+    case 10: return [[439, 743, ...asphalt], [1395, 1667, ...stone], [2150, 2425, ...glow], [2825, 3180, ...brick]];
+    case 11: return [[235, 615, ...brick], [895, 1210, ...deck], [1720, 2190, ...slab], [2890, 3170, ...stone], [3900, 4160, ...asphalt]];
+  }
+}

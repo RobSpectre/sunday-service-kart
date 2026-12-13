@@ -78,12 +78,13 @@ namespace SundayServiceKart
             for (int i = 0; i < views.Length; i++)
             {
                 var actor = sim.Actors[i];
-                if (actor.Type < 0 || actor.Type > SimActor.Busker) continue;
+                if (actor.Type < 0 || actor.Type > SimActor.Picket) continue;
                 var node = Group(root, "Crossing " + i);
                 views[i] = new View { root = node, animate = Make(node, actor, i) };
                 if (actor.Type == 3 || actor.Type == SimActor.SantaCon) views[i].spill = Spill(root);
                 node.gameObject.SetActive(false);
             }
+            if (course == 8) BuildFlightLine(sim);
             colors.Apply(false, true);
             shapes.Clear();
             positions.TrimExcess(); normals.TrimExcess(); tex.TrimExcess(); indices.TrimExcess();
@@ -196,7 +197,7 @@ namespace SundayServiceKart
         {
             switch (actor.Type)
             {
-                case 0:
+                case 0: return WaterRally(node);
                 case 1:
                 case 3:
                 case SimActor.March:
@@ -204,6 +205,8 @@ namespace SundayServiceKart
                     return Person(node, actor.Type, i);
                 case SimActor.Thief: return KartThief(node);
                 case SimActor.Busker: return Guitarist(node);
+                case SimActor.Worker: return Waver(node, i);
+                case SimActor.Picket: return Picket(node);
                 case 2: return Downtown(node, actor);
                 case 4: return Bale(node);
                 case 5: case 14: return Runner(node, actor.Type == 14);
@@ -426,15 +429,14 @@ namespace SundayServiceKart
         Action<SimActor> Person(Transform node, int type, int index)
         {
             bool march = type == SimActor.March, tipsy = type == SimActor.SantaCon;
-            var acts = new Action<SimActor>[type == 0 || march ? 3 : type == 1 ? 1 : 2];
+            var acts = new Action<SimActor>[march ? 3 : type == 1 ? 1 : 2];
             for (int i = 0; i < acts.Length; i++)
             {
                 int j = i;
                 int coat = type == 1 ? Plum : type == 3 || tipsy ? Red :
-                    march ? (j == 0 ? 0xad4397 : j == 1 ? 0xff7437 : 0x1b9dbe) :
-                    j == 0 ? 0xec851d : j == 1 ? Teal : Blue;
+                    j == 0 ? 0xad4397 : j == 1 ? 0xff7437 : 0x1b9dbe;
                 int skin = j == 1 ? 0xc87b4c : Peach;
-                string name = type == 1 ? "Carrie Nation" : (tipsy ? "Reveler " : march ? "Marcher " : type == 3 ? "Santa " : "Picket ") + j;
+                string name = type == 1 ? "Carrie Nation" : (tipsy ? "Reveler " : march ? "Marcher " : "Santa ") + j;
                 float offset = i - (acts.Length - 1) * .5f;
                 var pivot = Group(node, name, offset * .68f, 0, offset * 1.43f);
                 pivot.localScale = Vector3.one * (type == 1 ? 1.56f : type == 3 || tipsy ? 1.17f : 1);
@@ -461,12 +463,10 @@ namespace SundayServiceKart
                         Tube(Milk, 0, .19f, 0, .335f, .063f);
                     }, -.12f, -.568f, -.134f);
                 Transform board = null;
-                if (type == 0 || type == 1 || march)
+                if (type == 1 || march)
                 {
-                    string sign = march ? (j == 0 ? "NO" : j == 1 ? "SAVE" : "BIKE") :
-                        type == 1 ? "WATER" : j == 0 ? "NO DATA" : j == 1 ? "SAVE" : "FARMS";
-                    string bottom = march ? (j == 0 ? "TOLLS" : j == 1 ? "PARKS" : "LANES") :
-                        type == 1 ? "ONLY!" : j == 0 ? "CENTERS" : j == 1 ? "WATER" : "FIRST";
+                    string sign = march ? (j == 0 ? "NO" : j == 1 ? "SAVE" : "BIKE") : "WATER";
+                    string bottom = march ? (j == 0 ? "TOLLS" : j == 1 ? "PARKS" : "LANES") : "ONLY!";
                     board = Part(body, sign + bottom, () =>
                     {
                         Box(Cocoa, .39f, -.74f, .06f, .074f, 1.57f, .067f);
@@ -479,7 +479,7 @@ namespace SundayServiceKart
                 }
                 acts[j] = a =>
                 {
-                    float stride = Mathf.Sin(a.Pose * (type == 0 ? 12 : 8) + j * 2);
+                    float stride = Mathf.Sin(a.Pose * 8 + j * 2);
                     float throwPose = Mathf.Clamp01(1 - (a.Pose - a.ThrowTime) * 3);
                     float lean = type == 3 || tipsy ? Mathf.Clamp01(1 - Mathf.Abs(a.Pose - (tipsy ? 1.56f : 1.19f)) * 3) : 0;
                     pivot.localRotation = Quaternion.Euler(0, a.Side * (type == 1 ? 130 : -101), 0);
@@ -807,6 +807,7 @@ namespace SundayServiceKart
 
         public void Draw(SimRace sim, SimKart[] local)
         {
+            if (course == 8) DrawFlightLine(sim, local);
             for (int i = 0; i < views.Length; i++)
             {
                 var view = views[i];

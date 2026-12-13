@@ -40,9 +40,15 @@ namespace SundayServiceKart
                 }
                 foreach (SimActor actor in Actors)
                 {
-                    if (!actor.Active || actor.Type == 1 || (actor.Type >= 14 && actor.Type <= 16)) continue;
+                    if (!actor.Active || actor.Type == 1 || actor.Type == SimActor.Worker ||
+                        (actor.Type >= 14 && actor.Type <= 16)) continue;
                     if (actor.Type == SimActor.Thief && actor.Phase != GrabPhase.Approach) continue;
                     float gap = Wrap(actor.Distance - r.Distance);
+                    if (actor.Type == SimActor.Picket || actor.Type == 0)
+                    {
+                        if (gap < 64 && r.Shield <= Time) lane = -actor.Side * 5.85f;
+                        continue;
+                    }
                     float obstacle = actor.Type == SimActor.Thief ? actor.AimLane : actor.Lane;
                     if (gap < 38 && Math.Abs(lane - obstacle) < 2.4f)
                         lane = obstacle > 0 ? -4 : 4;

@@ -1,0 +1,21 @@
+Air Capitol • Encore arrangements
+
+These four instrumental arrangements for Sunday Service Kart draw on songs
+by the Aaron Traffas Band. The original performances and vocals are absent
+from the game audio. The new arrangements use synthesized instruments, drum
+patterns, countermelodies, tempo changes and loop edits. Original songs
+remain the property of their respective rights holders.
+
+Dirt Red Sun (2011)
+  24 Feet at a Time
+  Archipelago
+  Ghost
+https://aarontraffas.band/discography/dirt-red-sun/
+
+Enter: The Wind (2016)
+  Sometimes I Forget
+https://aarontraffas.band/discography/enter-the-wind/
+
+To render the score locally, install NumPy, SciPy and FFmpeg, then run
+python3 tools/unity-encores.py from the repository. No samples, external
+recordings or music-generation service are required.

@@ -10,6 +10,47 @@ namespace SundayServiceKart
         Transform head;
         Transform[] wheels;
         int count;
+        Vector3[] axles;
+        MeshRenderer lamps;
+        MaterialPropertyBlock stop;
+        float load, previousSpeed, lateral, lift, brakeGlow;
+        internal void Lights(MeshRenderer mesh)
+        {
+            lamps=mesh;
+            stop=new MaterialPropertyBlock();
+        }
+
+        // Body moves on the springs while contact patches stay planted.
+        internal void Suspend(SimKart k,float time,float dt,bool rough)
+        {
+            float v=k.GroundSpeed;
+            float decel=dt>0&&dt<.2f?Mathf.Clamp((previousSpeed-v)/dt,-19,35):0;
+            previousSpeed=v;
+            float phase=time-k.Landed;
+            float hit=phase>=0&&phase<.47f?Mathf.Sin(phase*22)*Mathf.Exp(-phase*8):0;
+            float bump=rough?Mathf.Min(1,v*.071f):0;
+            float ease=1-Mathf.Exp(-dt*12);
+            float turn=k.Turn*.034f+k.DriftYaw*.075f;
+            lateral=Mathf.Lerp(lateral,turn*Mathf.Clamp01(v/17),ease);
+            load=Mathf.Lerp(load,decel*.0017f,ease);
+            lift=Mathf.Lerp(lift,k.Air>0?.055f:0,ease);
+            transform.localRotation=Quaternion.Euler((load+bump*.016f*Mathf.Cos(k.Travel*2))*Mathf.Rad2Deg,
+                0,(lateral+bump*.028f*Mathf.Sin(k.Travel*1.7f))*Mathf.Rad2Deg);
+            transform.localPosition=new Vector3(0,lift-.144f*hit+.054f*bump*Mathf.Abs(Mathf.Sin(k.Travel*2.4f)),0);
+            var untilt=Quaternion.Inverse(transform.localRotation);
+            for(int i=0;i<count;i++)
+            {
+                var rest=axles[i];
+                float ripple=bump*.026f*Mathf.Sin((k.Travel+rest.z)*3+rest.x);
+                wheels[i].localPosition=untilt*(rest-transform.localPosition+Vector3.up*ripple);
+            }
+            if(lamps)
+            {
+                brakeGlow=Mathf.MoveTowards(brakeGlow,k.Braking?1:0,dt*16);
+                stop.SetVector("_Glow",new Vector4(.35f+brakeGlow*1.8f,.004f+.31f*brakeGlow,.01f+.11f*brakeGlow,0));
+                lamps.SetPropertyBlock(stop);
+            }
+        }
         Vector3 neck;
         Limb left, right;
         bool running;
@@ -60,7 +101,8 @@ namespace SundayServiceKart
                 case "shin": side.shin = node; break;
                 case "shoe": side.shoe = node; break;
                 case "wheel":
-                    if (wheels == null) wheels = new Transform[4];
+                    if (wheels == null) { wheels = new Transform[4]; axles=new Vector3[4]; }
+                    axles[count]=node.localPosition;
                     wheels[count++] = node;
                     break;
             }
@@ -84,7 +126,7 @@ namespace SundayServiceKart
             for (int i = 0; i < count; ++i)
             {
                 Transform w = wheels[i];
-                w.localRotation = Quaternion.Euler(spin, w.localPosition.z > 0 ? 20f * steer : 0, 0);
+                w.localRotation = Quaternion.Euler(spin * (.486f / Mathf.Max(.24f,axles[i].y)), w.localPosition.z > 0 ? 23f * steer : 0, 0);
             }
             if (driver) driver.Animate(steer, spin, cheer, pace);
         }

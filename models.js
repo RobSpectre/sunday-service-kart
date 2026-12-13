@@ -148,6 +148,18 @@ export function driver(i) {
   }
   if (i === 0 || i === 2) {
     head.add(baseballCap(i === 0));
+    if (i === 2) {
+      // A rounded jaw and overlapping swept locks keep the smile visible.
+      ball(head, hair, 0, -.54, .135, .635, .341, .408);
+      for(const side of [-1,1]) {
+        ball(head, hair, .566*side, -.274, .25, .161, .334, .219).rotation.z = -side*.46;
+        for(let j=0;j<4;j++) {
+          const x=.103+.147*j;
+          tuft(side*x,-.666+.312*x,.404-.085*x,.16-.008*j,.296-.006*j,
+            .185, Math.PI-side*x*.80, side*.16,j===2?0x351f28:hair);
+        }
+      }
+    }
     for (const s of [-1, 1])
       tuft(
         s * 0.579,

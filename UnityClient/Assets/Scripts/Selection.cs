@@ -19,7 +19,9 @@ namespace SundayServiceKart
         static readonly int[] sprint={18,21,15,23,26,20}, turn={10,14,11,16,12,13};
         bool Selecting=>page==Page.Drivers||page==Page.Karts||page==Page.Ready||page==Page.Courses;
         bool CanPickCourse=>room==null||lobby.host;
-        string RecordKey(int id)=>(mode==Mode.Trial?"trial-v2-":"race-v2-")+id;
+        // Ghosts store absolute heights. Keep previous times and recordings together on disk.
+        internal const string CourseRevision = "v3-";
+        string RecordKey(int id)=>(mode==Mode.Trial?"trial-":"race-")+CourseRevision+id;
         void LoadSelectionArt()
         {
             for(int i=0;i<6;i++)kartIcons[i]=Resources.Load<Texture2D>("UI/Kart"+i);
@@ -67,14 +69,20 @@ namespace SundayServiceKart
         void SeatInput(int seat,out int dir,out bool confirm,out bool cancel)
         {
             var k=Keyboard.current;
-            if(count==1){dir=input.X;confirm=input.Accept;cancel=input.Back;return;}
+            if(count==1)
+            {
+                // The portrait grid is three columns. Karts form a single carousel.
+                dir=input.X!=0?input.X:input.Y*(page==Page.Drivers?3:1);
+                confirm=input.Accept;cancel=input.Back;return;
+            }
             int device=input.Devices[seat];
             confirm=cancel=false;dir=0;
             if(device>0&&Controls.Pad(device) is Gamepad pad)
             {
-                float x=pad.dpad.x.ReadValue();
-                if(Mathf.Abs(x)<.4f)x=pad.leftStick.x.ReadValue();
-                dir=x>.45f?1:x<-.45f?-1:0;
+                Vector2 v=pad.dpad.ReadValue();
+                if(v.sqrMagnitude<.2f)v=pad.leftStick.ReadValue();
+                float axis=Mathf.Abs(v.x)>Mathf.Abs(v.y)?v.x:-v.y;
+                dir=axis>.44f?1:axis<-.44f?-1:0;
                 confirm=pad.buttonEast.wasPressedThisFrame;
                 cancel=pad.buttonSouth.wasPressedThisFrame;
             }
@@ -82,6 +90,7 @@ namespace SundayServiceKart
             {
                 bool arrows=device==Controls.Arrows;
                 dir=(arrows?k.leftArrowKey:k.aKey).isPressed?-1:(arrows?k.rightArrowKey:k.dKey).isPressed?1:0;
+                if(dir==0)dir=(arrows?k.upArrowKey:k.wKey).isPressed?-1:(arrows?k.downArrowKey:k.sKey).isPressed?1:0;
                 confirm=(arrows?k.enterKey:k.spaceKey).wasPressedThisFrame;
                 cancel=(arrows?k.backspaceKey:k.qKey).wasPressedThisFrame;
             }
@@ -109,8 +118,8 @@ namespace SundayServiceKart
                 if(input.Back){SelectionBack(0);return;}
                 if(!CanPickCourse)return;
                 int c=Cup, index=Array.IndexOf(roster.Cups[c].Tracks,course);
-                c=Mod(c+input.X,3);
-                index=Mod(index+input.Y,4);
+                c=Mod(c+(mode==Mode.Cup&&input.X==0?input.Y:input.X),3);
+                if(mode!=Mode.Cup)index=Mod(index+input.Y,4);
                 if(click>=10&&click<22)
                 {
                     c=roster.Courses[click-10].Cup;
@@ -155,6 +164,20 @@ namespace SundayServiceKart
                 if(back){SelectionBack(i);return;}
                 if(stages[i]>step||input.Devices[i]==0)continue;
                 if(ok)Pick(i,"confirm",step);
+                else if(Math.Abs(dir)==3)
+                {
+                    // Online cycle accepts one step. Use the same direct choice as
+                    // a mouse click, skipping any remote driver's locked portrait.
+                    int target=Mod(picks[i]+dir,6);
+                    if(room==null)Pick(i,"cycle",0,3);
+                    else for(int offset=0;offset<3;offset++)
+                    {
+                        int id=target/3*3+(target+offset)%3;
+                        int slot=Array.IndexOf(lobby.drivers,id);
+                        if(slot>=0&&lobby.stages[slot]!=0)continue;
+                        Pick(i,"portrait",0,id);break;
+                    }
+                }
                 else if(dir!=0)Pick(i,"cycle",step,dir);
             }
         }
@@ -248,7 +271,7 @@ namespace SundayServiceKart
         string ButtonHint(int i)
         {
             int device=input.Devices[i];
-            if(device<=0)return device==Controls.Wasd?"A / D    SPACE":device==Controls.Arrows?"LEFT / RIGHT    ENTER":"CONNECT PAD";
+            if(device<=0)return device==Controls.Wasd?"WASD    SPACE":device==Controls.Arrows?"ARROWS    ENTER":"CONNECT PAD";
             return "STICK    B";
         }
 
@@ -348,8 +371,17 @@ namespace SundayServiceKart
                 Text(locked?"":ButtonHint(i),new Rect(x+10,779,w-20,34),20,Foam,body);
             }
             Footer(room!=null?"C    Copy room code":count>1?"Lock in using your own controls":
-                driver?"LEFT / RIGHT    Choose a driver":"LEFT / RIGHT    Choose a kart");
+                driver?"MOVE    Choose a driver":"MOVE    Choose a kart");
         }
+
+        static readonly string[] courseDetails={
+            "Farm roads   /   Wheat fields   /   Grain silos", "Red bluffs   /   River crossings",
+            "Brick streets   /   Rail district", "After dark   /   Block parties",
+            "Prairie straights   /   Rail crossings", "Red Hills   /   Open range",
+            "River paths   /   Bridges", "After hours   /   Ghosts",
+            "Flight line   /   Assembly halls", "Harbor views   /   Ferry landings",
+            "Neon canyons   /   Taxi traffic", "Industrial piers   /   Sunset"
+        };
 
         void Courses()
         {
@@ -374,7 +406,7 @@ namespace SundayServiceKart
             else
             {
                 float best=PlayerPrefs.GetFloat(RecordKey(course),0);
-                Text(track.Title+"   /   "+track.Artist,new Rect(x+25,578,677,45),29,Frost,body);
+                Text(courseDetails[course],new Rect(x+25,578,677,45),29,Frost,body);
                 if(mode==Mode.Trial||best>0&&count==1&&room==null)
                     Text(best>0?"BEST   "+Clock(best):"FIRST RUN",new Rect(x+20,627,687,41),23,Teal,block);
             }
@@ -400,7 +432,7 @@ namespace SundayServiceKart
                     if(CanPickCourse)Hit(10+id,r);
                 }
             }
-            Footer(!CanPickCourse?"BACK    Change kart":grand?"LEFT / RIGHT    Pick a cup":"LEFT / RIGHT    Cup        UP / DOWN    Course");
+            Footer(!CanPickCourse?"BACK    Change kart":grand?"MOVE    Pick a cup":"LEFT / RIGHT    Cup        UP / DOWN    Course");
         }
     }
 }
