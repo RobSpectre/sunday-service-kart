@@ -1,6 +1,6 @@
 # Sunday Service Kart
 
-[**Play Sunday Service Kart**](https://robspectre.github.io/sunday-service-kart/) · [Host a multiplayer game](#online-multiplayer) · [Music credits](#music-credits) · [Course maps](MAPS.md)
+[**Play Sunday Service Kart**](https://robspectre.github.io/sunday-service-kart/) · [**Create or join a room**](https://sunday-service-kart.onrender.com/?online) · [Music credits](#music-credits) · [Course maps](MAPS.md)
 
 Six friends from a Sunday call race through Kansas and New York. Take the farm combine over a creek, drift a matte gray AMG through Old Town or barrel-roll a rocket over the Williamsburg waterfront. All twelve tracks use Three.js and work in a WebGL 2 browser.
 
@@ -30,18 +30,18 @@ See [Course geography](MAPS.md) for map sources and fictional sections. The sele
 
 ## Online multiplayer
 
-[Deploy a room server on Render](https://render.com/deploy?repo=https://github.com/RobSpectre/sunday-service-kart) · [Server setup and checks](HOSTING.md)
+Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday-service-kart/) or [open the lobby directly](https://sunday-service-kart.onrender.com/?online). The first visit after a quiet stretch can take a minute while the server wakes up. You can play with 2–6 people, one browser per driver. No account or installation is needed.
 
-[GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) serves solo play. A separate Node web service hosts both the game and live rooms. Open the address of the running service for multiplayer. The Render link opens the deployment setup for one instance and requires a Render account.
-
-For local multiplayer, run `npm ci`, `npm run build` and `npm start` in order. The standalone build and WebSocket room server run together on port 8080. Use [localhost](http://localhost:8080/) for two browsers on the same computer. For a LAN game, start the server on the host and use the host’s network address in each browser. The server listens on all interfaces by default. Set `HOST=127.0.0.1` to restrict it to local testing, or set `PORT` to change the port.
-
-For the Zoom group, run the same project on a shared Node.js host with HTTPS and WebSocket upgrades enabled at `/race`. Use the shared URL to open the game before copying invites. A local file, a localhost link and a static-only website cannot host remote players. Keep a single server instance running throughout the race. Rooms live in memory and close when empty. There are no accounts or server-side score records.
-
-1. Choose **Multiplayer → Create room** and copy the invite link. Friends can also enter the six-character code on the same server.
+1. Choose **Create room** and **Copy invite link**. Send the link to your friends. They can open it and select **Join**, or enter your six-character code in the lobby.
 2. Each player picks a unique driver. The host chooses a single race from any of the 12 courses and starts with 2–6 people. CPUs fill unused seats.
 3. Everyone uses the usual controls. Opening the menu leaves the race running. A CPU takes over a disconnected kart. Rejoining is available between races.
 4. The first human finish starts a 30-second countdown. Finished drivers automatically cruise. Remaining drivers are ranked by progress at the cutoff. Choose **Return to room** for another round. The lobby reopens once all players return or leave.
+
+### Run your own server
+
+[Server setup and checks](HOSTING.md) · [Deploy another instance on Render](https://render.com/deploy?repo=https://github.com/RobSpectre/sunday-service-kart)
+
+For local multiplayer, run `npm ci`, `npm run build` and `npm start` in order. The game and room server share port 8080. Use [localhost](http://localhost:8080/) for two browsers on one computer. For a LAN race, open the host’s network address before copying an invite. Room codes work only on the server that issued them.
 
 The server sends an ordered stream of inputs at 30 Hz. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
 

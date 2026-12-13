@@ -2,7 +2,11 @@
 
 One public Node service can host the entire group. It serves the game at `/` and carries the room traffic over a WebSocket at `/race` on the same port. Each browser renders its own race. There is no database, user sign-in or Suno API dependency.
 
-## For a Sunday call
+## Join the Sunday call
+
+The [public game](https://robspectre.github.io/sunday-service-kart/) opens the [shared Render lobby](https://sunday-service-kart.onrender.com/?online) when you select **Multiplayer**. Select **Create room** and **Copy invite link** to bring in friends. Open the lobby before the call to give an idle server time to wake up. Check [server health](https://sunday-service-kart.onrender.com/healthz) if it takes longer than expected.
+
+## Deploy your own instance
 
 1. Open [Deploy to Render](https://render.com/deploy?repo=https://github.com/RobSpectre/sunday-service-kart) and sign in. Review the [blueprint](render.yaml), then deploy one web service. It requests the free plan in Ohio. You can change the region or use another WebSocket-capable host.
 2. Visit the assigned HTTPS address with `/healthz` appended. Expect `ok`. On the [free plan](https://render.com/docs/free), an idle service sleeps after 15 minutes. Open the game a little before the call to let it wake up.
@@ -13,7 +17,9 @@ One public Node service can host the entire group. It serves the game at `/` and
 
 ## Connect the title screen
 
-The static [Pages edition](https://robspectre.github.io/sunday-service-kart/) is playable without a server. To make its Multiplayer button open your service, set the repository Actions variable `MULTIPLAYER_URL` to the public HTTPS origin, then run **Publish Sunday Service Kart** from the Actions tab. This value becomes public. Use the origin only, without credentials, path or query. The game loads from the same server as the socket so all room clients use the same build. Friends can always use the host’s direct invitation link.
+The static [Pages edition](https://robspectre.github.io/sunday-service-kart/) serves solo races even if the room server is offline. Its Multiplayer button uses the repository Actions variable `MULTIPLAYER_URL`, currently `https://sunday-service-kart.onrender.com`. Pages forwards a valid six-character `?room=` code to that host. The multiplayer game loads from the same server as the socket so all room clients use the same build.
+
+To switch hosts, check the new service’s `/healthz` endpoint and confirm two players can join a room. Set `MULTIPLAYER_URL` to the new public HTTPS origin, then run **Publish Sunday Service Kart** from the Actions tab. Use the origin only, without credentials, path or query. Changing the variable takes effect on the next Pages build. Update the direct links in this guide and the README as well.
 
 ## Local or self-hosted
 
@@ -42,4 +48,4 @@ Health checks use `GET /healthz` or `HEAD /healthz`. The default relay accepts u
 
 ## Verify a deployment
 
-Run `npm run test:rooms` to exercise six connections against a temporary local server. With Chrome installed at `/usr/bin/google-chrome`, run `npm run test:browser` against a running local copy. To check your hosted game, prefix that command with `URL=https://your-service.example`. This creates a temporary two-player room and plays through a race.
+Run `npm run test:rooms` to exercise six connections against a temporary local server. With Chrome installed at `/usr/bin/google-chrome`, run `npm run test:browser` against a running local copy. To check your hosted game, prefix that command with `URL=https://your-service.example`. This creates a temporary two-player room, starts a race and checks that the other browser receives analog steering changes.
