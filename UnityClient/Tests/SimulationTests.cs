@@ -12,7 +12,7 @@ static class SimulationTests
 
     static SimTrack Track(int id)
     {
-        string path = Path.Combine("UnityClient", "Assets", "StreamingAssets", "Routes", id + ".json");
+        string path = Path.Combine(AppContext.BaseDirectory, "Routes", id + ".json");
         return JsonSerializer.Deserialize<SimTrack>(File.ReadAllText(path), new JsonSerializerOptions { IncludeFields = true });
     }
 

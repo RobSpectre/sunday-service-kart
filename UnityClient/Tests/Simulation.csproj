@@ -8,5 +8,8 @@
   <ItemGroup>
     <Compile Include="../Assets/Scripts/Sim*.cs" />
     <Compile Include="SimulationTests.cs" />
+    <Content Include="../Assets/StreamingAssets/Routes/*.json"
+             Link="Routes/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
