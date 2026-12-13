@@ -11,6 +11,25 @@ function allowed(request, gameOrigin) {
   return origin === "https://" + host || origin === "http://" + host;
 }
 
+// A browser socket represents one seat. Native clients submit all their
+// seats together, so a host can never start with half a device joined.
+const seats = (room) => room.people.flatMap((p) => p.seats);
+
+function assign(room, choices) {
+  const free = new Set([0, 1, 2, 3, 4, 5]);
+  for (const seat of seats(room)) free.delete(seat.driver);
+  // Reserve available choices first so a fallback cannot steal a later pick.
+  const drivers = choices.map((id) => (free.delete(id) ? id : null));
+  const remaining = free.values();
+  return drivers.map((id) => ({ driver: id ?? remaining.next().value }));
+}
+
+function record(seat, packed) {
+  // Retain held buttons and analog pressure. Accumulate edges until the tick.
+  seat.held = packed & (31 | (255 << 15));
+  seat.edges |= packed & (1023 << 5);
+}
+
 export function attachRooms(
   http,
   {
@@ -35,16 +54,19 @@ export function attachRooms(
         `HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
       );
     }
-    if (request.url !== "/race") {
+    const native = request.url === "/race-v2";
+    if (!native && request.url !== "/race") {
       // Leave Vite's hot reload socket to Vite during development.
       if (exclusive) reject("404 Not Found");
       return;
     }
-    if (!allowed(request, gameOrigin)) return reject("403 Forbidden");
+    // Desktop ClientWebSocket does not send a browser Origin header.
+    if ((!native || request.headers.origin) && !allowed(request, gameOrigin))
+      return reject("403 Forbidden");
     if (wss.clients.size >= maxClients)
       return reject("503 Service Unavailable");
     wss.handleUpgrade(request, socket, head, (client) =>
-      wss.emit("connection", client, request),
+      wss.emit("connection", client, native),
     );
   });
   function send(p, data) {
@@ -59,14 +81,19 @@ export function attachRooms(
   function lobby(room) {
     room.phase = "lobby";
     room.until = Date.now() + lobbyTimeout;
-    const drivers = room.people.map((p) => p.driver);
+    const drivers = seats(room).map((seat) => seat.driver);
     for (const p of room.people)
       send(p, {
         type: "lobby",
         code: room.code,
         drivers,
         where: room.where,
-        who: p.driver,
+        ...(room.native
+          ? {
+              localIds: p.seats.map((seat) => seat.driver),
+              host: p === room.people[0],
+            }
+          : { who: p.seats[0].driver }),
       });
   }
   function synchronize(room) {
@@ -77,7 +104,7 @@ export function attachRooms(
     }
     if (room.phase === "race" && room.people.every((p) => p.back)) lobby(room);
   }
-  wss.on("connection", (p) => {
+  wss.on("connection", (p, native) => {
     let room;
     const pending = setTimeout(
       () => p.close(1008, "Join timed out"),
@@ -112,6 +139,17 @@ export function attachRooms(
       }
       if (!m || typeof m !== "object") return;
       if (!room) {
+        if (m.type !== "create" && m.type !== "join") return;
+        const choices = native ? m.drivers : [0];
+        if (
+          !Array.isArray(choices) ||
+          choices.length < 1 ||
+          choices.length > 4 ||
+          choices.some((id) => !Number.isInteger(id) || id < 0 || id >= 6)
+        ) {
+          send(p, { type: "error", message: "Choose one to four drivers." });
+          return;
+        }
         if (m.type === "create") {
           if (rooms.size >= maxRooms) {
             send(p, {
@@ -124,14 +162,19 @@ export function attachRooms(
           do {
             code = randomBytes(3).toString("hex").toUpperCase();
           } while (rooms.has(code));
-          room = { code, where: 0, people: [] };
+          const where =
+            native && Number.isInteger(m.where) && venues[m.where]
+              ? m.where
+              : 0;
+          room = { code, where, people: [], native };
           rooms.set(code, room);
-        } else if (m.type === "join") {
-          const target = rooms.get(m.code);
+        } else {
+          const candidate = rooms.get(m.code);
+          const target = candidate?.native === native ? candidate : null;
           if (
             !target ||
             target.phase !== "lobby" ||
-            target.people.length >= 6
+            seats(target).length + choices.length > 6
           ) {
             send(p, {
               type: "error",
@@ -144,25 +187,26 @@ export function attachRooms(
             return;
           }
           room = target;
-        } else return;
+        }
         clearTimeout(pending);
-        p.driver = [0, 1, 2, 3, 4, 5].find(
-          (n) => !room.people.some((q) => q.driver === n),
-        );
+        p.seats = assign(room, choices);
         room.people.push(p);
         lobby(room);
         return;
       }
       const host = p === room.people[0];
       if (room.phase === "lobby") {
+        const index = native ? m.index : 0;
         if (
           m.type === "driver" &&
+          Number.isInteger(index) &&
+          p.seats[index] &&
           Number.isInteger(m.id) &&
           m.id >= 0 &&
           m.id < 6 &&
-          !room.people.some((q) => q.driver === m.id)
+          !seats(room).some((seat) => seat.driver === m.id)
         )
-          p.driver = m.id;
+          p.seats[index].driver = m.id;
         else if (
           host &&
           m.type === "course" &&
@@ -171,35 +215,57 @@ export function attachRooms(
           m.id < venues.length
         )
           room.where = m.id;
-        else if (host && m.type === "start" && room.people.length >= 2) {
+        else if (host && m.type === "start" && seats(room).length >= 2) {
           room.phase = "loading";
           room.until = Date.now() + 60000;
-          for (const q of room.people) {
-            q.loaded = q.back = false;
-            q.mask = q.actions = 0;
-          }
-          room.grid = room.people.map((q) => q.driver);
-          broadcast(room, {
-            type: "start",
-            grid: room.grid,
-            seed: randomBytes(4).readUInt32LE(),
+          room.frame = 0;
+          for (const q of room.people) q.loaded = q.back = false;
+          room.grid = seats(room).map((seat) => {
+            seat.held = seat.edges = 0;
+            return seat.driver;
           });
+          if (native) room.grid.sort((a, b) => a - b);
+          const seed = randomBytes(4).readUInt32LE();
+          for (const q of room.people)
+            send(q, {
+              type: "start",
+              grid: room.grid,
+              seed,
+              ...(native && {
+                where: room.where,
+                localIds: q.seats.map((seat) => seat.driver),
+              }),
+            });
           return;
         } else return;
         lobby(room);
       } else {
         if (m.type === "loaded") p.loaded = true;
-        if (m.type === "back") p.back = true;
+        if (m.type === "back") {
+          p.back = true;
+          if (native) p.loaded = true;
+        }
         if (
           m.type === "input" &&
+          native &&
+          Array.isArray(m.inputs) &&
+          m.inputs.length === p.seats.length &&
+          m.inputs.every((n) => Number.isInteger(n) && n >= 0 && n <= 0x7fffff)
+        ) {
+          p.seats.forEach((seat, i) => record(seat, m.inputs[i]));
+        } else if (
+          m.type === "input" &&
+          !native &&
           Number.isInteger(m.mask) &&
           Number.isInteger(m.actions)
         ) {
           // Bits 0–4 are held inputs, 5–14 carry edges for one tick, and
           // 15–22 retain analog stick pressure between network updates.
           const pressure = Number.isInteger(m.pressure) ? m.pressure & 255 : 0;
-          p.mask = (m.mask & 31) | (pressure << 15);
-          p.actions |= m.actions & 1023;
+          record(
+            p.seats[0],
+            (m.mask & 31) | ((m.actions & 1023) << 5) | (pressure << 15),
+          );
         }
         synchronize(room);
       }
@@ -213,7 +279,7 @@ export function attachRooms(
       else synchronize(room);
     });
   });
-  // One ordered input stream for all browsers. A disconnected seat becomes CPU.
+  // Each room has one ordered input stream. Disconnected seats become CPU.
   const frames = setInterval(() => {
     const now = Date.now();
     for (const room of rooms.values()) {
@@ -224,14 +290,18 @@ export function attachRooms(
         continue;
       }
       if (room.phase !== "race") continue;
-      const tick = room.grid.map((driver) => {
-        const p = room.people.find((q) => q.driver === driver);
-        if (!p || p.back) return -1;
-        const input = p.mask | (p.actions << 5);
-        p.actions = 0;
+      const active = room.people.flatMap((p) => (p.back ? [] : p.seats));
+      const inputs = room.grid.map((driver) => {
+        const seat = active.find((s) => s.driver === driver);
+        if (!seat) return -1;
+        const input = seat.held | seat.edges;
+        seat.edges = 0;
         return input;
       });
-      broadcast(room, tick);
+      broadcast(
+        room,
+        room.native ? { type: "tick", frame: room.frame++, inputs } : inputs,
+      );
     }
   }, 1000 / 30);
   const ping = setInterval(() => {

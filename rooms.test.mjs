@@ -120,3 +120,113 @@ try {
   for (const p of peers) p.terminate();
   proxy.close();
 }
+
+const mixed = createServer();
+mixed.listen(0, "127.0.0.1");
+await once(mixed, "listening");
+attachRooms(mixed, { gameOrigin: origin, exclusive: true });
+const native = () => open(undefined, "/race-v2", mixed);
+const browser = () => open(origin, "/race", mixed);
+const message = (socket, type) => next(socket, (m) => m.type === type);
+try {
+  await assert.rejects(open("https://other.example", "/race-v2", mixed), /403/);
+  const web = await browser();
+  send(web, "create");
+  const webLobby = await message(web, "lobby");
+  const host = await native();
+  send(host, "join", { code: webLobby.code, drivers: [0] });
+  assert.equal((await message(host, "error")).message, "Room not found.");
+  send(host, "create", { drivers: [0, 1, 2, 3, 4] });
+  assert.match((await message(host, "error")).message, /four drivers/);
+  send(host, "create", { drivers: [5, 2, 4, 1], where: 8 });
+  const home = await message(host, "lobby");
+  const { code } = home;
+  assert.equal(home.where, 8);
+  assert.equal(home.host, true);
+  assert.deepEqual(home.localIds, [5, 2, 4, 1]);
+  const webGuest = await browser();
+  send(webGuest, "join", { code });
+  assert.equal((await message(webGuest, "error")).message, "Room not found.");
+  send(host, "driver", { index: 1, id: 3 });
+  assert.deepEqual((await message(host, "lobby")).drivers, [5, 3, 4, 1]);
+
+  const guest = await native();
+  send(guest, "join", { code, drivers: [1, 2, 3] });
+  assert.equal((await message(guest, "error")).message, "Room is full.");
+  send(guest, "join", { code, drivers: [5, 0] });
+  const away = await message(guest, "lobby");
+  assert.equal(away.host, false);
+  assert.deepEqual(away.drivers, [5, 3, 4, 1, 2, 0]);
+  assert.deepEqual(away.localIds, [2, 0]);
+  send(host, "course", { id: 11 });
+  assert.equal((await message(guest, "lobby")).where, 11);
+  send(guest, "course", { id: 1 });
+  send(guest, "driver", { index: 0, id: 4 });
+  send(host, "start");
+  const [a, b] = await Promise.all([
+    message(host, "start"),
+    message(guest, "start"),
+  ]);
+  assert.equal(b.where, 11);
+  assert.equal(a.seed, b.seed);
+  assert.deepEqual(a.grid, [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(b.grid, a.grid);
+  assert.deepEqual(a.localIds, [5, 3, 4, 1]);
+  assert.deepEqual(b.localIds, [2, 0]);
+
+  // Both packets precede loaded on their own socket. Edges accumulate only
+  // until the first authoritative tick, while the latest pressure persists.
+  const held = (237 << 15) | 9;
+  send(guest, "input", { inputs: [42, 16] });
+  send(guest, "input", { inputs: [held | 64, 16] });
+  send(guest, "input", { inputs: [-1, -1] });
+  send(guest, "input", { inputs: [1] });
+  send(host, "input", { inputs: [5, 3, 4, 1] });
+  send(host, "loaded");
+  send(guest, "loaded");
+  const [first, copy] = await Promise.all([
+    message(host, "tick"),
+    message(guest, "tick"),
+  ]);
+  assert.deepEqual(first, {
+    type: "tick",
+    frame: 0,
+    inputs: [16, 1, held | 96, 3, 4, 5],
+  });
+  assert.deepEqual(copy, first);
+  const second = await message(host, "tick");
+  assert.equal(second.frame, 1);
+  assert.deepEqual(second.inputs, [16, 1, held, 3, 4, 5]);
+  send(guest, "back");
+  await next(
+    host,
+    (m) => m.type === "tick" && m.inputs[0] === -1 && m.inputs[2] === -1,
+  );
+  send(host, "back");
+  assert.equal((await message(host, "lobby")).drivers.length, 6);
+
+  send(host, "start");
+  await message(guest, "start");
+  send(guest, "loaded");
+  host.close();
+  const cpu = await message(guest, "tick");
+  assert.deepEqual(cpu, {
+    type: "tick",
+    frame: 0,
+    inputs: [0, -1, 0, -1, -1, -1],
+  });
+  send(guest, "back");
+  const rematch = await message(guest, "lobby");
+  assert.equal(rematch.host, true);
+  assert.deepEqual(rematch.drivers, [2, 0]);
+  send(guest, "start");
+  assert.deepEqual((await message(guest, "start")).grid, [0, 2]);
+  send(guest, "back");
+  await message(guest, "lobby");
+  console.log(
+    "Isolated native rooms, atomic seats, sorted inputs, disconnect and rematch passed.",
+  );
+} finally {
+  for (const p of peers) p.terminate();
+  mixed.close();
+}
