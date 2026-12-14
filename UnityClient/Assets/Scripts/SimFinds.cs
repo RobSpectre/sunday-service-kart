@@ -18,7 +18,7 @@ namespace SundayServiceKart
         public const int EjectAt = 6;
         public static readonly string[] FindNames = { "BB gun", "SMG", "Shotgun", "Assault rifle" };
         static readonly int[] Marks = { 0, 1, 3, 2 };
-        static readonly float[] Beat = { .35f, .12f, .66f, .31f };
+        static readonly int[] BeatTicks = { 9, 4, 18, 3 };
         static readonly int[] BadgeOrder = { 1, 2, 0, 3, 2, 0, 1, 3 };
         public SimFind[] Finds { get; private set; } = Array.Empty<SimFind>();
 
@@ -266,7 +266,9 @@ namespace SundayServiceKart
                 int packet = Read(controls,i);
                 ReadAim(k,packet);
                 int edges = packet >> 5;
-                if (k.Find < 0 || (edges & (128|64|32|8)) != 64 || Time < k.PulseAt + Beat[k.Find]) continue;
+                if (k.Find < 0 || (edges & (128|32|8)) != 0 || (edges & (512|64)) == 0 ||
+                    Tick - k.LastPulseTick < BeatTicks[k.Find]) continue;
+                k.LastPulseTick = Tick;
                 var target = BadgeTarget(k);
                 k.PulseAt = Time;
                 k.PulseType = k.Find;
@@ -275,6 +277,12 @@ namespace SundayServiceKart
                 k.PulseEnd = AimPoint(k,target);
                 if (k.PulseType == 0) { Say(k, "Pfft!", .32f); continue; }
                 if (target == null) continue;
+                // Route arcade knockback through normal road movement so
+                // scenery still stops the slide. Repeated marks never stack it.
+                int side = target.Lane == 0 ? (target.Id%2==0 ? -1 : 1) : Math.Sign(target.Lane);
+                target.Shove = side * Math.Min(68, target.Speed * 4);
+                target.BumpedAt = Time;
+                target.BumpForce = 1;
                 target.TaggedAt = Time;
                 target.Damage += Marks[k.PulseType];
                 if (target.Damage < EjectAt) continue;

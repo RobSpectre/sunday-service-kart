@@ -20,7 +20,7 @@ namespace SundayServiceKart
         bool Selecting=>page==Page.Drivers||page==Page.Karts||page==Page.Ready||page==Page.Courses;
         bool CanPickCourse=>room==null||lobby.host;
         // Ghosts store absolute heights. Keep previous times and recordings together on disk.
-        internal const string CourseRevision = "v3-";
+        internal const string CourseRevision = "v4-";
         string RecordKey(int id)=>(mode==Mode.Trial?"trial-":"race-")+CourseRevision+id;
         void LoadSelectionArt()
         {
@@ -63,7 +63,7 @@ namespace SundayServiceKart
             int step=page==Page.Karts?1:0;
             if(stages[i]>step)Pick(i,"unlock",step);
             else if(step==1)Pick(i,"unlock",0);
-            else Leave(Page.Garage);
+            else if(room==null)Leave(Page.Garage);
         }
 
         void SeatInput(int seat,out int dir,out bool confirm,out bool cancel)
@@ -112,7 +112,7 @@ namespace SundayServiceKart
             int click=pendingChoice;pendingChoice=-1;
             var k=Keyboard.current;
             if(room!=null&&(click==90||k?.cKey.wasPressedThisFrame==true)){CopyCode();return;}
-            if(click==91){Leave(Page.Garage);return;}
+            if(click==91 || (room!=null && k?.lKey.wasPressedThisFrame==true)){Leave(Page.Garage);return;}
             if(k?.escapeKey.wasPressedThisFrame==true){SelectionBack(0);return;}
             if(page==Page.Courses)
             {
@@ -125,17 +125,24 @@ namespace SundayServiceKart
                 if(input.Back){SelectionBack(0);return;}
                 if(!CanPickCourse)return;
                 int c=Cup, index=Array.IndexOf(roster.Cups[c].Tracks,course);
-                c=Mod(c+(mode==Mode.Cup&&input.X==0?input.Y:input.X),3);
-                if(mode!=Mode.Cup)index=Mod(index+input.Y,4);
+                bool grand=GrandPrix;
+                if(room!=null)
+                {
+                    bool toggle=click==81||k?.tabKey.wasPressedThisFrame==true;
+                    foreach(var pad in Gamepad.all)toggle|=pad.buttonWest.wasPressedThisFrame;
+                    if(toggle)grand=!grand;
+                }
+                c=Mod(c+(grand&&input.X==0?input.Y:input.X),3);
+                if(!grand)index=Mod(index+input.Y,4);
                 if(click>=10&&click<22)
                 {
                     c=roster.Courses[click-10].Cup;
                     index=Array.IndexOf(roster.Cups[c].Tracks,click-10);
                 }
-                int next=roster.Cups[c].Tracks[mode==Mode.Cup?0:index];
-                if(next!=course)
+                int next=roster.Cups[c].Tracks[grand?0:index];
+                if(next!=course||grand!=GrandPrix)
                 {
-                    sound.Tone(1);course=next;room?.Course(course);
+                    sound.Tone(1);course=next;room?.Course(course,grand);
                 }
                 if(input.Accept||click==80)
                 {
@@ -394,7 +401,7 @@ namespace SundayServiceKart
         {
             float x=left+39;
             int cup=Cup;
-            bool grand=mode==Mode.Cup;
+            bool grand=GrandPrix;
             var track=roster.Courses[course];
             Box(new Rect(x,149,727,649),Panel,17);
             CourseArt(new Rect(x+12,161,703,351.5f),course);
@@ -418,8 +425,16 @@ namespace SundayServiceKart
                     Text(best>0?"BEST   "+Clock(best):"FIRST RUN",new Rect(x+20,627,687,41),23,Teal,block);
             }
             var launch=new Rect(x+19,686,689,89);
+            if(room!=null)
+            {
+                var format=new Rect(x+19,686,331,89);
+                Box(format,Tile,14);
+                Text(grand?"Grand Prix":"Single race",format,34,Teal);
+                if(CanPickCourse)Hit(81,format);
+                launch=new Rect(x+361,686,347,89);
+            }
             Box(launch,CanPickCourse?Sun:Tile,14);
-            Text(CanPickCourse?(grand?"Start cup":"Start race"):"Host is picking the course",launch,43,CanPickCourse?Ink:Foam);
+            Text(CanPickCourse?(grand?"Start cup":"Start race"):"Host choosing",launch,room==null?43:32,CanPickCourse?Ink:Foam);
             if(CanPickCourse)Hit(80,launch);
             x+=752;
             for(int c=0;c<3;c++)
@@ -439,7 +454,8 @@ namespace SundayServiceKart
                     if(CanPickCourse)Hit(10+id,r);
                 }
             }
-            Footer(!CanPickCourse?"BACK    Change kart":grand?"MOVE    Pick a cup":"LEFT / RIGHT    Cup        UP / DOWN    Course");
+            Footer(!CanPickCourse?"BACK    Change kart":room!=null?"TAB / X    Race type       MOVE    "+(grand?"Pick a cup":"Pick a course")+"       BACK    Change kart":
+                grand?"MOVE    Pick a cup":"LEFT / RIGHT    Cup        UP / DOWN    Course");
         }
     }
 }

@@ -274,7 +274,7 @@ namespace SundayServiceKart
                     }
                     else
                     {
-                        float width = o.Type == 0 ? 1.28f : mud ? 3.35f : o.Type == 8 ? 2.76f : o.Type == 7 ? 1.57f : 2.02f;
+                        float width = o.Type == 0 ? 1.50f : mud ? 3.35f : o.Type == 8 ? 2.76f : o.Type == 7 ? 1.57f : 2.02f;
                         if (Math.Abs(Gap(r.Distance - o.Distance)) > 2.2f * Ratio(r.Cut) || Math.Abs(r.Lane - o.Lane) > width) continue;
                     }
                     float duration = mud ? 1.7f : o.Type >= 13 ? 0.66f : 1.18f;

@@ -122,6 +122,15 @@ namespace SundayServiceKart
             if (combine) actor.transform.localScale = Vector3.one * .84f;
         }
 
+        internal void Carry(Transform prop,float pitch,float pop)
+        {
+            driver.right.arm.localRotation=Quaternion.Euler(13,49,0);
+            driver.right.elbow.localRotation=Quaternion.Euler(-13-pitch-6*pop,-49,0);
+            var hand=driver.right.elbow;
+            prop.SetPositionAndRotation(hand.TransformPoint(-.078f,.215f,.54f-.065f*pop),
+                hand.rotation*Quaternion.Euler(0,-90,0));
+        }
+
         internal void Pose(float steer, float spin, float cheer, float pace)
         {
             for (int i = 0; i < count; ++i)

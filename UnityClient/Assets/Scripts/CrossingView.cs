@@ -616,7 +616,7 @@ namespace SundayServiceKart
                         2.04f - .39f * n, .025f, 90);
                 }
             });
-            // 80 inches at the same exaggerated scale as the pocket bale.
+            // Large round roadside bale. Kart items use a separate scale.
             bale.localScale = Vector3.one * 1.44f;
             return a =>
             {

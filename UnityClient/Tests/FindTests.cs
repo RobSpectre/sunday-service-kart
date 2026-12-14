@@ -173,14 +173,14 @@ static partial class SimulationTests
         sim.Step(keys);
         Check(k.PulseTarget == 1 && first.Damage == 1, "Unclear initial selection");
         Warp(sim, passing, k.Distance+12, k.Lane, 0);
-        for (int i = 0; i < 8; i++) sim.Step(keys);
+        for (int i = 0; i < 4; i++) sim.Step(keys);
         Check(first.Damage == 2 && passing.Damage == 0, "Closer racer intercepted combo");
         Warp(sim, first, k.Distance-1, k.Lane, 0);
-        for (int i = 0; i < 8; i++) sim.Step(keys);
+        for (int i = 0; i < 4; i++) sim.Step(keys);
         Check(passing.Damage == 1, "Selection stuck behind player");
         passing.Damage = SimRace.EjectAt-1;
         keys[2] = -1;
-        for (int i = 0; i < 8; i++) sim.Step(keys);
+        for (int i = 0; i < 4; i++) sim.Step(keys);
         Check(passing.CPU && passing.Walking && passing.ReturnAt > sim.Time, "CPU not ejected");
         keys[0] = 0;
         for (int i = 0; i < 310; i++) sim.Step(keys);
@@ -261,14 +261,14 @@ static partial class SimulationTests
             player.Find=kind;
             foreach (var aim in new[]{0,SimRace.PackAim(0,0)})
             {
-                packet[0] = aim | (64 << 5);
+                packet[0] = aim | (512 << 5);
                 int count=0;
                 for(int i=0; i<1210; i++)
                 {
                     sim.Step(packet);
                     if(player.PulseAt==sim.Time) count++;
                 }
-                Check(count>=30 && player.Find==kind && player.PulseTarget<0 &&
+                Check(count>=new[]{134,302,67,403}[kind] && player.Find==kind && player.PulseTarget<0 &&
                     sim.Time-player.PulseAt<.7f,"Sustained use expired for badge " + kind);
             }
         }

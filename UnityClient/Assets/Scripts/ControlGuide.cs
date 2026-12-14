@@ -84,7 +84,7 @@ namespace SundayServiceKart
             GuideRow(3,"Unlock your pick","Q","Backspace","A");
             GuideRow(4,"Skip opening","Esc / Space","Esc / Enter","A / B / Menu");
             GuideRow(5,"Replay on title","R","R","X");
-            GuideRow(6,"Copy room code","C","C","Keyboard / mouse only");
+            GuideRow(6,"Copy code / leave room","C  /  L","C  /  L","Keyboard / mouse only");
             GuideRow(7,"Type / paste code","0-9   A-F   Ctrl+V","Backspace to erase","D-pad to edit, B to join");
             GuideRow(8,"Controls guide","F1   /   ?","F1   /   ?","View / Select");
             GuideRow(9,"Change help page","A / D","Left / Right","LB / RB or D-pad");
@@ -114,21 +114,21 @@ namespace SundayServiceKart
             Tip(1,"Walk / jump","Left stick, WASD or arrows. Jump with RB, Space or Right Shift.",Teal);
             Tip(2,"Get back in","Walk to your parked kart and click R3 or press the exit key again.",Teal);
             Tip(3,"Carjack a rival","Get close, then tap B, Left Ctrl or Right Ctrl on the arrow layout.",Sun);
-            Tip(4,"Pick up / swap","Follow the star. Walk over another color to swap. Your badge stays with you.",Teal);
+            Tip(4,"Pick up / swap","Follow the gun icon. Walk over another color to swap. Keep it between karts.",Teal);
             Tip(5,"Unlimited shots","Aim with the right stick. Hold RT, LB, F or Enter to fire.",Sun);
             Tip(6,"Six marks","Ejected? Get back in after landing. Stolen rides return in five seconds.",Teal);
             Tip(7,"Roam freely","Water and map edges reset you. View, R or Backspace returns to the road.",Frost);
         }
         void Unused()
         {
-            Tip(0,"Xbox in all race layouts","Right stick tilt is free in the kart and aims a badge on foot.",Teal);
+            Tip(0,"Xbox in all race layouts","Right stick tilt is free in the kart and aims a blaster on foot.",Teal);
             Tip(1,"Left stick","Click (L3) changes camera. Up and down move you on foot.",Teal);
-            Tip(2,"Right stick","Click (R3) to get out or get in. With a badge, strafe on the left stick.",Frost);
+            Tip(2,"Right stick","Click (R3) to get out or get in. With a blaster, strafe on the left stick.",Frost);
             Tip(3,"View / Select","Opens this guide in menus. Recovers your kart during a race.",Frost);
             Tip(4,"Free race letters","B   C   G   H   I   J   K   L   N   O   T   U   X   Y   Z",Sun);
-            Tip(5,"Free across all screens","G   H   I   J   K   L   N   O   T   U   X   Y   Z",Sun);
+            Tip(5,"Free across all screens","G   H   I   J   K   N   O   T   U   X   Y   Z",Sun);
             Tip(6,"Number row","0 through 9 are free in races. The lobby uses them for room codes.",Frost);
-            Tip(7,"Also free in the game","Tab, left Shift and F2 through F12. System shortcuts may still apply.",Frost);
+            Tip(7,"Online courses","Tab or X switches between Single race and Grand Prix for the host.",Teal);
         }
         void HelpScreen(Rect full)
         {

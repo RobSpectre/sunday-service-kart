@@ -40,8 +40,10 @@ On a shared keyboard the WASD player chooses with **W/A/S/D**, confirms with **S
 
 * **Single race** fills the six-driver grid with CPU rivals.
 * **Grand Prix** runs four races in Barber County, Air Capitol or New York. Each round awards 10, 7, 5, 3, 2 and 1 points. The last race breaks a tie.
-* **Time trial** saves your quickest run on each course as a local ghost. Race solo without items, street events or rocket failures. The revised elevations in 0.3 have separate records and ghosts. Older files stay intact.
-* **Host online** opens a room. Press **C** to copy the four-character code. Friends choose **Join online**, set up their local group, then type, paste or enter the code with the D-pad. With two to six players ready, the host chooses the course and starts the race. Going back to change a kart reopens selection. Online races keep going while the pause menu is open. Returning to the room lets your group choose drivers immediately while other devices finish. Leaving hands your seats to the CPU.
+* **Time trial** saves your quickest run on each course as a local ghost. Race solo without items, street events or rocket failures. The new pace in 0.8.1 has a separate set of records and ghosts. Older files stay intact.
+* **Host online** opens a room. Press **C** to copy the four-character code. Friends choose **Join online**, set up their local group, then type, paste or enter the code with the D-pad. Once two to six players are ready, the host can click **Single race** or press **Tab** or Xbox **X** to switch to **Grand Prix**. Choose a course or a four-race cup. Online and offline cups use the same tracks, points and tiebreaker.
+
+Online races continue during pause. When the first human finishes, remaining players have 90 seconds. On results, confirm or go back to advance, or wait 15 seconds. Each device keeps its seats and controller assignments. The next round starts when all connected groups advance. Single races and completed cups return you to course selection with the same room code, drivers and karts. Back unlocks a kart. Click **Leave**, press **L** in selection, or choose **Leave room** during pause to disconnect. If the host leaves, the next connected computer takes over.
 
 The desktop and browser versions use the same room service. They have separate rooms because the desktop simulation runs in C# and the browser runs in JavaScript. Use the same desktop release as your friends. The server orders inputs and assigns seats. It does not simulate physics or reconcile divergent clients.
 
@@ -63,7 +65,7 @@ Each question box disappears for everyone for ten seconds after collection. The 
 | Get out / get in | E | Delete | Right stick click |
 | Walk and turn | WASD | Arrow keys | Left stick |
 | Carjack while on foot | Left Ctrl | Right Ctrl | B |
-| Use a hidden badge on foot | Hold F | Hold Enter | Hold RT or LB |
+| Use an arcade gun on foot | Hold F | Hold Enter | Hold RT or LB |
 | Aim on foot | Turn with A/D | Turn with Left/Right | Right stick |
 | Recover | R | Backspace | View |
 | Pause | Esc or P | Esc or P | Menu |
@@ -84,11 +86,11 @@ Click **R3**, press **E** or use **Delete** on the arrow layout to hop out. Walk
 
 On foot, tap **B**, **Left Ctrl** or **Right Ctrl** on the arrow layout within nine metres of a rival. Catch the door, pull the driver out and swing into the seat while the kart brakes. An empty kart is ready to drive immediately. You keep your race progress and get the new kart's handling. A displaced racer can grab another ride or wait five seconds for a replacement.
 
-On foot, follow the gold **PICKUP** star and its distance to the nearest available badge. The side arrow tells you which way to turn when it’s out of view. Your kart has a separate return arrow. On Sharon, look for the barn on the right 70 metres past the starting line.
+On foot, follow the gold **PICKUP** gun icon and its distance to the nearest available pickup. The side arrow tells you which way to turn when it’s out of view. Your kart has a separate return arrow. On Sharon, look for the barn on the right 70 metres past the starting line.
 
-Each course has **24 pickups**, six of each color. Most are in open barns and service bays. The others are outdoors. Each spot restocks after 16 seconds. The infinity symbol means unlimited shots. Walk onto a different color to switch. Your driver keeps the badge through kart changes and equips it again the next time you step out. Your kart item stays separate.
+Each course has **24 pickups**, six of each color. Most are in open barns and service bays. The others are outdoors. Each spot restocks after 16 seconds. The infinity symbol means unlimited shots. Walk onto a different color to switch. Your driver keeps the arcade gun through kart changes and equips it again the next time you step out. Your kart item stays separate.
 
-With a badge, move and strafe on the left stick and aim on the right. The [reticle](../docs/desktop-aim.jpg) turns mint when lined up, flashes gold on a hit and disappears when you get back in. Hold **RT** or **LB** for stars, and use **RB** to hop. Hold **F** or **Enter** on the keyboard to fire forward with assisted targeting. You can also fire into open space. The portrait shows who is selected. White BB gun badges are a prank. Blue SMG, orange shotgun and purple assault rifle badges add one, three and two marks respectively. Six marks pop the driver out and leave the kart parked. Get back in after landing, or grab someone else's ride. A shield blocks marks.
+With a blaster, move and strafe on the left stick and aim on the right. The [reticle](../docs/desktop-aim.jpg) turns mint when lined up, flashes gold on a hit and disappears when you get back in. Hold **RT** or **LB** for a continuous burst, and use **RB** to hop. Hold **F** or **Enter** on the keyboard to fire forward with assisted targeting. You can also fire into open space. The portrait shows who is selected. White pickups are a prank. The blue, orange and purple blasters add one, three and two marks respectively. A hit jolts a moving kart toward the shoulder. Six marks pop the driver out and leave the kart parked. Get back in after landing, or grab someone else's ride. A shield blocks marks.
 
 A nearby shot sends people running for cover. The crowd regroups after about five quiet seconds. Startling a heckler interrupts their windup. Anything already in the air keeps moving. Pedestrians take no damage.
 
@@ -102,7 +104,7 @@ A nearby shot sends people running for cover. The crowd regroups after about fiv
 * Hit [striped barricades](../docs/breakaway.jpg), traffic cones, hay stacks, wooden fencing and removable bridge rails to knock them loose. Pieces tumble clear and leave a gap for the rest of that race. A high enough jump clears them. Ramps, wall rides, buildings and structural supports stay in place.
 * Buildings and [Kiowa’s freight cars](../docs/kiowa-train.jpg) stop karts and runners. Glancing hits slide along the wall. If you end up inside a building or barn, drive or walk out through the wall. The Old Town freight crossing leaves space to drive underneath. Buildings block shots and grabbing a kart through a wall. Both ends of a pickup bay stay open.
 * In Sun City, watch for the sheriff outside the Velvet Rose brothel opposite Buster’s Saloon. Dodge the highlighted lane, jump or use a shield. Time trials keep the street clear.
-* Kiowa’s large round hay bales cross less often. A kart fires a small rectangular Idiot Cube.
+* Kiowa’s large round hay bales cross less often. The rectangular Idiot Cubes from karts are now 80% larger in each dimension.
 * The [Sharon marchers](../docs/sharon-march.jpg) carry double-sided signs opposing the data center, including one with explicit language. The four chants rotate between encounters. The new call-and-response clips were produced offline with Kokoro and [this generator](../tools/unity-rally.py). Spectators react to passing racers, the band performs at South by Sharon, and the Boeing picketers and New York marchers gather at the verge before crossing.
 * The ground rises and falls gently in Barber County, with steeper grades in the cities. Watch your line when the surface changes beneath the tires. In Sharon, a crowd campaigning against the data center blocks most of the road. Follow the arrow to pass through the opening.
 * In Wichita, change lanes when the thief calls out, hop over him or use a shield. A clean dodge earns a boost. If he takes your ride, keep accelerating and steering on foot. Your kart comes back after seven seconds.

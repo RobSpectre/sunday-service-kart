@@ -1049,10 +1049,10 @@ static partial class SimulationTests
         Warp(sim, k[0], worker.Distance, worker.Lane, 15);
         sim.Step(keys);
         Check(worker.Active && worker.Pose > pose && k[0].Hit == 0, "Friendly worker contact");
-        Warp(sim, k[0], line.Home + sim.Length - 57, 0, 40);
+        Warp(sim, k[0], line.Home + sim.Length - 40 * SimRace.PaceScale * 1.93f, 0, 40);
         sim.Step(keys);
         Check(!line.Active, "Picket deployed on the wrong lap");
-        Warp(sim, k[0], line.Home - 57, 0, 40);
+        Warp(sim, k[0], line.Home - 40 * SimRace.PaceScale * 1.93f, 0, 40);
         sim.Step(keys);
         Check(line.Active && line.Warning > 1 && line.Side == 1, "Missing picket cue");
         for (int i = 0; i < 82; i++) sim.Step(keys);
@@ -1114,8 +1114,10 @@ static partial class SimulationTests
         for (int i = 0; i < 180; i++) sim.Step(controls);
         Warp(sim, sim.Karts[0], sim.Length * 3 - 0.2f, 0, 45);
         sim.Step(controls);
-        Check(!sim.Complete && sim.Karts[0].Finished > 0 && sim.Deadline >= 30, "Premature race end");
-        for (int i = 0; i < 1801; i++) sim.Step(controls);
+        Check(!sim.Complete && sim.Karts[0].Finished > 0 && sim.Deadline >= 90, "Premature race end");
+        for (int i = 0; i < 5399; i++) sim.Step(controls);
+        Check(!sim.Complete, "Racer lost the full 90-second grace period");
+        sim.Step(controls); sim.Step(controls);
         Check(sim.Complete && sim.Order[0] == 0 && sim.Karts[1].Finished < 0, "Deadline");
     }
 

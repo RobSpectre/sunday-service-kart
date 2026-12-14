@@ -18,7 +18,7 @@ namespace SundayServiceKart
         readonly Color[] paint = new Color[6];
         readonly GUIStyle block = Face("bungee"), race = Face("racing-sans-one"), condensed = Face("barlow-condensed");
         readonly GUIContent content = new GUIContent();
-        readonly Texture2D map, plate, star, sight, lockSight, hitFlash, endless;
+        readonly Texture2D map, plate, gunPin, sight, lockSight, hitFlash, endless;
         readonly Texture2D[] guides = new Texture2D[3];
         readonly Vector2[] pins = new Vector2[6], dots = new Vector2[6];
         readonly Vector2[,] displacement = new Vector2[4,6];
@@ -63,7 +63,7 @@ namespace SundayServiceKart
             center = (min + max) / 2;
             mapScale = MapSize * .79f / Mathf.Max(max.x - min.x, max.y - min.y, 1);
             map = BakeMap(track);
-            star = StarPin();
+            gunPin = GunPin();
             sight = Sight(false);
             lockSight = Sight(true);
             hitFlash = HitFlash();
@@ -176,7 +176,7 @@ namespace SundayServiceKart
         public void Dispose()
         {
             UnityEngine.Object.Destroy(map);
-            UnityEngine.Object.Destroy(star);
+            UnityEngine.Object.Destroy(gunPin);
             UnityEngine.Object.Destroy(sight);
             UnityEngine.Object.Destroy(lockSight);
             UnityEngine.Object.Destroy(hitFlash);
@@ -676,25 +676,24 @@ namespace SundayServiceKart
             }
         }
 
-        static Texture2D StarPin()
+        static Texture2D GunPin()
         {
-            // Five-point silhouette with a dark stroke, gold rim and lit face.
-            // Bake once per race and reuse the same texture for all four views.
             const int size=96;
-            const float sector=Mathf.PI*2/5;
             var pixels=new Color32[size*size];
-            for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+            void Line(float x,float y,float u,float v,float r,Color32 tint)=>
+                Stroke(pixels,size,new Vector2(x,y),new Vector2(u,v),r,tint);
+            for(int outline=2;outline>=0;outline--)
             {
-                float dx=x-47.5f,dy=y-44;
-                float angle=Mathf.Abs(Mathf.Repeat(Mathf.Atan2(dx,dy)+sector*.5f,sector)-sector*.5f);
-                float radius=Mathf.Sqrt(dx*dx+dy*dy);
-                Vector2 q=new Vector2(Mathf.Sin(angle)*radius,Mathf.Cos(angle)*radius-39);
-                var edge=new Vector2(19*Mathf.Sin(sector*.5f),19*Mathf.Cos(sector*.5f)-39);
-                float dist=(q-edge*Mathf.Clamp01(Vector2.Dot(q,edge)/edge.sqrMagnitude)).magnitude;
-                if(q.x*edge.y>q.y*edge.x)dist=-dist;
-                if(dist>7)continue;
-                pixels[y*size+x]=dist>2?Ink:dist>0?White:dist> -4||dy< -6?RGB(0xff9909):Gold;
+                Color32 tint=outline==2?Ink:outline==1?White:Gold;
+                int pad=outline*3;
+                Line(36,51,23,23,10+pad,tint);
+                Line(21,60,61,60,12+pad,tint);
+                Line(56,60,81,60,7+pad,tint);
+                Line(78,55,78,65,6+pad,tint);
             }
+            Line(25,64,53,64,3,White);
+            Line(25,25,31,39,4,Ink);
+            Line(63,55,63,65,2,Ink);
             return Bake(pixels,size,size);
         }
 
@@ -718,7 +717,7 @@ namespace SundayServiceKart
             if(x>pane.xMax-326*s)y=Mathf.Max(y,pane.y+325*s);
             y+=4*s*Mathf.Sin(sim.Time*4);
             float size=65*s;
-            GUI.DrawTexture(new Rect(x-size/2,y-size/2,size,size),star);
+            GUI.DrawTexture(new Rect(x-size/2,y-size/2,size,size),gunPin);
             if(outside)
                 Label(block,direction<0?"<":">",x+direction*56*s,y,40*s,Gold,3*s);
             Tag(x-91*s,y+31*s,182*s,43*s,Ink);

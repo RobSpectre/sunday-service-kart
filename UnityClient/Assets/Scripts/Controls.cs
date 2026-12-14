@@ -9,7 +9,7 @@ namespace SundayServiceKart
     sealed class Controls
     {
         public const int Wasd = -1, Arrows = -2;
-        public const int Edges = 1023 << 5;
+        public const int Edges = 511 << 5;
         public readonly int[] Devices = new int[4];
         public readonly List<int> Sources = new List<int>();
         public readonly bool[] Rear = new bool[4];
@@ -228,7 +228,7 @@ namespace SundayServiceKart
             }
             if(zoom)Zoom[i]=(Zoom[i]+1)%3;
             int side=steer<-.018f?-1:steer>.018f?1:0;
-            int actions=(exit?8:0)|(take?32:0)|(item?64:0)|(reset?128:0);
+            int actions=(exit?8:0)|(take?32:0)|(item?(badge?512:64):0)|(reset?128:0);
             if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0)|(special&&!walking?256:0);
             return ((gas||(autoGas&&!walking&&!badge&&!exit))?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
                 (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15)|aim;

@@ -41,7 +41,7 @@ namespace SundayServiceKart
         RaceWorld race;
         KartSound sound;
         Ghost ghost;
-        internal const string RoomPath="/race-v10";
+        internal const string RoomPath="/race-v11";
         public const string PublicServer="wss://sunday-service-kart.onrender.com"+RoomPath;
         SimInputBuffer frames;
         float lastReport;
@@ -49,6 +49,8 @@ namespace SundayServiceKart
         const string Hex="0123456789ABCDEF";
         float Age => Time.unscaledTime-opened;
         int Cup => roster.Courses[course].Cup;
+        bool GrandPrix => room==null ? mode==Mode.Cup : lobby!=null && lobby.grand;
+        bool NextRound => GrandPrix && round<3;
         static int Mod(int n,int m)=>((n%m)+m)%m;
         static string Clock(float time)
         {
@@ -156,6 +158,9 @@ namespace SundayServiceKart
                 else if(m.type=="start")
                 {
                     course=m.where;Array.Copy(m.localIds,picks,count);
+                    round=m.round;
+                    lobby.grand=m.grand;
+                    if(round==0)Array.Clear(points,0,points.Length);
                     Load(m.grid,unchecked((int)m.seed),m.vehicles,m.rocketSeat);
                 }
                 else if(m.type=="tick"&&sim!=null&&!sim.Complete)
@@ -238,6 +243,7 @@ namespace SundayServiceKart
         void Step(int[] packed)
         {
             if(sim.Complete)return;
+            race.CapturePose();
             sim.Step(packed);
             if(sim.Tick==60||sim.Tick==120)sound.Tone(2);
             if(sim.Tick==180){ sound.Tone(6);sound.Song("soundtrack/"+course); }
@@ -264,12 +270,10 @@ namespace SundayServiceKart
         {
             sound.Stop();input.Quiet();
             sound.Song("soundtrack/"+(Cup==2?"ny-finish":(course==0?1:0).ToString()));
-            if(mode==Mode.Cup)
+            if(GrandPrix)
             {
-                int[] prize={10,7,5,3,2,1};
-                for(int i=0;i<6;i++)points[sim.Karts[sim.Order[i]].Id]+=prize[i];
-                Array.Sort(ranks,(a,b)=>points[b]!=points[a]?points[b]-points[a]:Place(a)-Place(b));
-                if(round==3)
+                sim.ScoreRound(points,ranks);
+                if(round==3 && room==null)
                 {
                     string key="cup"+Cup;
                     PlayerPrefs.SetInt(key,Math.Min(PlayerPrefs.GetInt(key,6),Array.IndexOf(ranks,picks[0])+1));
@@ -289,13 +293,12 @@ namespace SundayServiceKart
             }
             race.Finish();Go(Page.Finish);
         }
-        int Place(int id)=>Array.Find(sim.Karts,r=>r.Id==id).Place;
         void Repeat()
         {
             if(room!=null)
             {
                 Debug.Log($"Returning to room after {Age:F2}s on results");
-                room.Back();Go(Page.Connecting);return;
+                room.Back(RocketRest>0);Go(Page.Connecting);return;
             }
             if(mode==Mode.Cup)
             {
@@ -312,7 +315,9 @@ namespace SundayServiceKart
             if(AllowsHelp && HandleHelp())return;
             if(page==Page.Title && ReplayPressed()){BeginOpening();return;}
             if(launchPending&&Time.frameCount>0&&Age>.1f){Launch();return;}
-            if(page==Page.Garage||Selecting)input.Refresh(count);
+            // Joining pins the chosen devices to local seat order, independent
+            // of the sorted race grid and transient controller disconnects.
+            if(page==Page.Garage||(Selecting&&room==null))input.Refresh(count);
             if(page==Page.Race||((page==Page.Pause||page==Page.Settings||page==Page.Credits)&&room!=null&&sim!=null))
             {
                 if(page==Page.Race)
@@ -322,11 +327,16 @@ namespace SundayServiceKart
                     {sound.Music=sound.Music>0?0:.6f;sound.Apply();}
                     Drive();
                 }
-                race.Render(Time.unscaledDeltaTime);
+                race.Render(Time.unscaledDeltaTime,frames?.Fraction ?? rest/SimRace.Dt);
                 if(sim.Complete){Finish();return;}
                 if(page==Page.Race)return;
             }
-            if(page==Page.Finish)race.Parade(Age);
+            if(page==Page.Finish)
+            {
+                race.Parade(Age);
+                if(room!=null && Age>=15){Repeat();return;}
+            }
+            if(page==Page.Connecting && connected)return;
             if(holdFrames>0){holdFrames--;return;}
             if(page==Page.Loading)return;
             if(page==Page.Pause&&input.Pause){Resume();return;}

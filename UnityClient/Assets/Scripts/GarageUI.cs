@@ -26,7 +26,7 @@ namespace SundayServiceKart
                 case Page.Garage:return LaunchButton+1;
                 case Page.Settings:return 6;
                 case Page.Pause:return 3;
-                case Page.Finish:return 2;
+                case Page.Finish:return room==null?2:1;
                 default:return 1;
             }
         }
@@ -36,6 +36,7 @@ namespace SundayServiceKart
             switch(page)
             {
                 case Page.Pause: Resume();break;
+                case Page.Finish:if(room!=null)Repeat();else Leave(Page.Garage);break;
                 case Page.Settings: PlayerPrefs.Save();Go(optionsFrom,optionsFrom==Page.Title?2:1);break;
                 case Page.Credits:Go(Page.Settings,4);break;
                 case Page.Title:focus=3;break;
@@ -109,7 +110,7 @@ namespace SundayServiceKart
                     if(focus==0)Resume();else if(focus==1)OpenSettings();else Leave(Page.Garage);
                     break;
                 case Page.Finish:
-                    if(press){if(focus==0)Repeat();else Leave(Page.Garage);}break;
+                    if(press){if(room!=null||focus==0)Repeat();else Leave(Page.Garage);}break;
                 case Page.Credits:case Page.Failure:case Page.Connecting:if(press)Back();break;
             }
         }
@@ -317,7 +318,7 @@ namespace SundayServiceKart
         void Results()
         {
             float x=width-550+550*(1-Mathf.SmoothStep(0,1,Age*1.6f));
-            bool cup=mode==Mode.Cup;
+            bool cup=GrandPrix;
             Box(new Rect(x-15,54,540,785),Panel,24);
             Text(cup?(round==3?"Final standings":"Grand Prix  "+(round+1)+"/4"):"Finish!",new Rect(x,77,505,92),63,Sun);
             if(mode==Mode.Trial)
@@ -339,8 +340,9 @@ namespace SundayServiceKart
                 Text(score,new Rect(x+313,y,165,62),30,Foam,body,TextAnchor.MiddleRight);
             }
             if(pb!=""&&mode==Mode.Single)Text(pb,new Rect(x,588,504,41),21,Sun,block);
-            Bar(0,new Rect(x+24,635,457,76),room!=null?"Return to room":cup&&round<3?"Next race":"Race again",null,true);
-            Bar(1,new Rect(x+24,733,457,68),"Garage");
+            Bar(0,new Rect(x+24,635,457,76),NextRound?"Next race":room!=null?"Return to room":"Race again",null,true);
+            if(room==null)Bar(1,new Rect(x+24,733,457,68),"Garage");
+            else Text("ROOM  "+lobby.code+"    /    "+Mathf.CeilToInt(15-Age)+"s",new Rect(x+24,733,457,68),27,Teal,block);
         }
         void Overlay()
         {
@@ -352,7 +354,7 @@ namespace SundayServiceKart
                 Text("v"+Application.version,new Rect(x,292,680,34),22,Teal,block);
                 Bar(0,new Rect(x,354,680,81),"Resume",null,true);
                 Bar(1,new Rect(x,460,680,81),"Options");
-                Bar(2,new Rect(x,566,680,81),"Leave race");
+                Bar(2,new Rect(x,566,680,81),room==null?"Leave race":"Leave room");
                 return;
             }
             if(page==Page.Loading)
@@ -363,10 +365,11 @@ namespace SundayServiceKart
                 Text(roster.Cups[info.Cup].Name+" Cup",new Rect(x,642,680,54),32,Foam,body);
                 return;
             }
-            Text(page==Page.Failure?"Pit lane":connected?"Regrouping":"Connecting",new Rect(x,244,680,110),65,Sun);
-            Text(page==Page.Failure?error:connected?"Returning to the room":"Opening a room"+new string('.',1+(int)(Age*3)%3),
+            Text(page==Page.Failure?"Pit lane":connected&&NextRound?"Next race":connected?"Regrouping":"Connecting",new Rect(x,244,680,110),65,Sun);
+            Text(page==Page.Failure?error:connected&&NextRound?"Waiting for the other racers":connected?"Returning to the room":"Opening a room"+new string('.',1+(int)(Age*3)%3),
                 new Rect(x,385,680,90),31,Foam,body);
-            Bar(0,new Rect(x+110,555,460,77),page==Page.Failure?"Back":"Cancel");
+            if(connected)Text("ROOM  "+lobby.code,new Rect(x,555,680,77),33,Teal,block);
+            else Bar(0,new Rect(x+110,555,460,77),page==Page.Failure?"Back":"Cancel");
         }
         void OnGUI()
         {

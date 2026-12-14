@@ -8,6 +8,8 @@ namespace SundayServiceKart
         sealed class Burst
         {
             public LineRenderer Arc;
+            public Transform Prop;
+            public int Equipped=-1;
             public Vector3 End;
             public float Found=-100, Fired=-100, Stung=-100, Snatched=-100, Released=-100;
         }
@@ -86,8 +88,7 @@ namespace SundayServiceKart
             cam.fieldOfView+=7*arc;
         }
 
-        // Shared world-space particle pools. The collectible throws a ribbon
-        // of candy stars and the last hit pops a little pinwheel at the seat.
+        // Shared world-space particles for colored flashes and impacts.
         void Rosette(int i,Vector3 at,Color tint,int points)
         {
             for(int j=0;j<points;j++)
@@ -104,7 +105,7 @@ namespace SundayServiceKart
         void Pulse(int i,SimKart k,Color tint)
         {
             Vector3 origin=new Vector3(k.PulseX,k.PulseY+1.6f,k.PulseZ);
-            if(k.PulseType==0) { Rosette(i,origin+Rotation(k.Heading)*Vector3.forward,tint,5);return; }
+            if(k.PulseType==0) { Rosette(i,origin+Rotation(k.Heading)*Vector3.forward,tint,12);return; }
             // The burst and its reticle use the same sampled endpoint,
             // including a free-aim miss with no rival.
             Vector3 end=new Vector3(k.PulseEnd.X,k.PulseEnd.Y,k.PulseEnd.Z);
@@ -114,14 +115,16 @@ namespace SundayServiceKart
             for(int j=0;j<n;j++)
             {
                 float t=(float)j/n, a=t*14+sim.Time*8;
-                float spread=Mathf.Sin(Mathf.PI*t)*(k.PulseType==2?1.6f:.43f);
+                float spread=Mathf.Sin(Mathf.PI*t)*(k.PulseType==2?.74f:.095f);
                 var p=Vector3.Lerp(origin,end,t)+spread*(Mathf.Sin(a)*across+(1+Mathf.Cos(a))*Vector3.up);
                 sparks[i].Emit(new ParticleSystem.EmitParams{
                     position=p,velocity=Vector3.up*.7f,startLifetime=.06f+.13f*t,
                     startSize=j%3==0?.31f:.18f,startColor=j%3==0?tint:Color.Lerp(tint,Color.white,.45f)
                 },1);
             }
-            Rosette(i,end,tint,10);
+            bool hit=k.PulseTarget>=0;
+            Rosette(i,end,hit?Color.Lerp(tint,Color.white,.5f):tint,hit?24:6);
+            if(hit)Rosette(i,end+Vector3.up*.4f,new Color(1,.78f,.13f),12);
         }
 
         // Drive the main arc from the race clock. Unity's particle time can
@@ -129,7 +132,7 @@ namespace SundayServiceKart
         void Ribbon(SimKart k,Burst b,float elapsed)
         {
             const int segments=24;
-            float duration=k.PulseType==1?.16f:.28f;
+            float duration=k.PulseType==2?.22f:k.PulseType==1?.1f:.08f;
             if(k.PulseType==0||elapsed>=duration)
             {
                 if(b.Arc&&b.Arc.enabled)b.Arc.enabled=false;
@@ -161,7 +164,7 @@ namespace SundayServiceKart
             {
                 float t=Mathf.Lerp(tail,head,(float)j/segments);
                 float angle=15*t-9*u;
-                Vector3 bend=Vector3.up*(1.36f+.28f*Mathf.Cos(angle))+.35f*Mathf.Sin(angle)*side;
+                Vector3 bend=side*(.045f*Mathf.Sin(angle));
                 b.Arc.SetPosition(j,Vector3.Lerp(p,end,t)+Mathf.Sin(Mathf.PI*t)*bend);
             }
         }
@@ -174,6 +177,20 @@ namespace SundayServiceKart
                 float t=sim.Time;
                 if(!k.Running&&t-k.SeizedAt<SimRace.GrabDuration)Snatch(i,k,t-k.SeizedAt);
                 if(k.Walking&&t-k.TossedAt<SimRace.TossDuration)Eject(i,k,t-k.TossedAt);
+                int equipped=k.Running && t-k.TossedAt>=SimRace.TossDuration ? k.Find : -1;
+                if(equipped!=b.Equipped)
+                {
+                    if(b.Prop)Object.Destroy(b.Prop.gameObject);
+                    b.Equipped=equipped;
+                    if(equipped>=0)
+                    {
+                        b.Prop=hideouts.Equip(equipped,runners[i].transform);
+                        b.Prop.localScale=Vector3.one*.73f;
+                    }
+                }
+                if(equipped>=0)
+                    runners[i].GetComponent<KartArtInstance>().Carry(b.Prop,k.AimPitch*Rad,
+                        Mathf.Clamp01(1-(t-k.PulseAt)*18));
                 int seat=System.Array.IndexOf(local,k);
                 if(b.Snatched!=k.SeizedAt)
                 {
@@ -190,7 +207,12 @@ namespace SundayServiceKart
                 {
                     b.Fired=k.PulseAt;
                     Pulse(i,k,BadgePaint[k.PulseType]);
-                    if(seat>=0){audio.Tone(k.PulseType+1);controls.Rumble(seat,.23f,.07f);}
+                    if(seat>=0)
+                    {
+                        bool hit=k.PulseType!=0 && k.PulseTarget>=0;
+                        audio.Tone(hit?6:k.PulseType+1);
+                        controls.Rumble(seat,hit?.46f:.16f,hit?.075f:.035f);
+                    }
                 }
                 Ribbon(k,b,t-k.PulseAt);
                 if(b.Stung!=k.TaggedAt)

@@ -5,16 +5,69 @@ static partial class SimulationTests
 {
     static void UpdateTests()
     {
-        // Three packets delivered together must still yield three separate frames.
+        // Simulate a 120 Hz display with six input packets arriving in
+        // a batch every 50 ms. Guard both halves, analog holds, and CPU takeover.
         var queue = new SimInputBuffer();
-        for (int i = 0; i < 180; i++)
+        int step=0, frame=0;
+        for (int i=0;i<360;i++)
         {
-            if (i % 3 == 0)
-                for (int j = i; j < i+3; j++) Check(queue.Add(j, new[]{ j }), "Rejected ordered input");
-            Check(queue.Due(1.0/60) == 1 && queue.Take()[0] == i, "Uneven 60 Hz playback");
+            if(i==0 || i%6==0)
+                for(int j=0;j<(i==0?6:3);j++)
+                {
+                    Check(queue.Add(frame++,new[]{32|1,32}), "First input sample");
+                    Check(queue.Add(frame++,new[]{64|8|((frame/2)<<15),-1}), "Second input sample");
+                }
+            int due=queue.Due(1.0/120);
+            Check(due==(i%2==0?1:0) && Math.Abs(queue.Fraction-(i%2)*.5f)<.001f, "Uneven 120 Hz display");
+            if(due==1)
+            {
+                int[] command=queue.Take();
+                Check(command[0]==(32|64|8|(++step<<15)) && command[1]==-1, "Lost edge or CPU takeover");
+            }
         }
-        Check(queue.Stalls == 0 && !queue.Add(179, null) && !queue.Add(181, null), "Missing input guard");
-        Check(queue.Due(1.0/60) == 0 && queue.Stalls == 1, "Missed network stall");
+        Check(step==180 && queue.Stalls==0 && !queue.Add(frame+1,null), "Ordered simulation clock");
+        while(queue.Count>0)if(queue.Due(1.0/60)==1)queue.Take();
+        Check(queue.Due(.1)==0 && queue.Stalls==1, "Missed network stall");
+
+        queue = new SimInputBuffer();
+        for(int i=0;i<8;i++)queue.Add(i,new[]{0});
+        Check(queue.Due(1.0/60)==1,"Buffer failed to start");
+        queue.Take();
+        for(int i=0;i<30;i++)
+        {
+            for(int n=0;n<40;n++)queue.Add(queue.Received,new[]{0});
+            int due=queue.Due(1.0/3);
+            Check(due==20,"Slow display fell behind the room clock");
+            while(due-->0)queue.Take();
+        }
+        Check(queue.Count==3 && queue.Stalls==0,"Unbounded input delay");
+
+        // The same finishes on differently ordered grids must produce
+        // identical points, with the latest finishing order breaking ties.
+        var totals=new int[6];
+        var order=new[]{0,1,2,3,4,5};
+        for(int round=0;round<4;round++)
+        {
+            var grid=round%2==0?new[]{4,2,5,0,3,1}:new[]{2,4,5,0,3,1};
+            var race=new SimRace(Runway(),grid);
+            for(int i=0;i<6;i++)race.Order[i]=i;
+            race.ScoreRound(totals,order);
+        }
+        Check(string.Join(",",totals)=="12,4,34,8,34,20" && string.Join(",",order)=="2,4,5,0,3,1","Cup standings");
+
+        var shove=WalkingGrid();
+        var buttons=new int[6];
+        buttons[0]=ToggleCar;
+        shove.Step(buttons);
+        shove.Karts[0].Find=3;
+        var rival=shove.Karts[1];
+        Warp(shove,rival,62,0,35);
+        buttons[0]=64<<5;
+        shove.Step(buttons);
+        Check(rival.BumpedAt==shove.Time && rival.BumpForce==1 && rival.Damage==2, "Missing badge impact");
+        buttons[0]=0;
+        for(int i=0;i<32;i++)shove.Step(buttons);
+        Check(!rival.OnRoad && Math.Abs(rival.Lane)>SimRace.Pavement,"Moving kart stayed on pavement");
 
         var sim = Trial(Runway());
         var k = sim.Karts[0];

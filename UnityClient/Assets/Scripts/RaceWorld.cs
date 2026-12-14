@@ -291,13 +291,31 @@ namespace SundayServiceKart
             }
             else KartArt.Pose(chassis[i],k.Turn,k.Travel*118,k.Finished>=0?1:k.Chain>0?.72f:0);
         }
-        public void Render(float dt)
+        // Snapshot the last physics step only. Rendering never changes the
+        // simulation, and every split camera uses its own kart's shown pose.
+        readonly Vector3[] prior = new Vector3[6], shown = new Vector3[6];
+        readonly Quaternion[] priorRotation = new Quaternion[6];
+        public void CapturePose()
+        {
+            foreach(var k in sim.Karts)
+            {
+                prior[k.Seat]=Position(k);
+                priorRotation[k.Seat]=Quaternion.Euler(k.Pitch*Rad,k.Yaw*Rad,k.Roll*Rad);
+            }
+        }
+        public void Render(float dt,float fraction=1)
         {
             float t=sim.Time;
             for(int i=0;i<vehicles.Length;i++)
             {
                 var k=sim.Karts[i];var vehicle=vehicles[i];var pos=Position(k);
                 var attitude=Quaternion.Euler(k.Pitch*Rad,k.Yaw*Rad,k.Roll*Rad);
+                if(sim.Tick>0 && (pos-prior[i]).sqrMagnitude<16 && k.Running==onFoot[i])
+                {
+                    pos=Vector3.Lerp(prior[i],pos,fraction);
+                    attitude=Quaternion.Slerp(priorRotation[i],attitude,fraction);
+                }
+                shown[i]=pos;
                 // Spin around the centre of the body so a flip never swings the driver
                 // through the road. Fade the offset as the wheels touch down.
                 if(k.Chain>0)
@@ -306,7 +324,7 @@ namespace SundayServiceKart
                     pos+=pivot-attitude*pivot;
                 }
                 vehicle.transform.SetPositionAndRotation(pos,attitude);
-                pos=Position(k);
+                pos=shown[i];
                 shadow[i].transform.SetPositionAndRotation(pos+Vector3.up*(.094f-k.Height),
                     Quaternion.Euler(k.Exploring?k.Pitch*Rad:-Mathf.Atan(sim.Sample(k.Distance,k.Lane,k.Cut).Grade)*Rad,k.RoadYaw*Rad,0));
                 Dress(i,k,pos,dt);
@@ -334,7 +352,7 @@ namespace SundayServiceKart
                     carried[i]=null;heldId[i]=id;
                     if(id>=0)
                     {
-                        carried[i]=KartArt.Item(id);Parent(carried[i],props).localScale=Vector3.one*.55f;
+                        carried[i]=KartArt.Item(id);Parent(carried[i],props).localScale=Vector3.one*(id==0?.99f:.55f);
                     }
                 }
                 if(carried[i])carried[i].transform.SetPositionAndRotation(
@@ -435,6 +453,7 @@ namespace SundayServiceKart
                     body=item.Type==SimItem.Wrench?crossings.Wrench(props).gameObject:
                         item.Type==13?hecklers.Beer(props):KartArt.Item(item.Type==1?14:item.Type==14?6:item.Type);
                     Parent(body,props);projectiles.Add(item,body);
+                    if(item.Type==0)body.transform.localScale=Vector3.one*1.8f;
                     if(item.Type==13)body.transform.localScale=Vector3.one*1.55f;
                 }
                 float a=item.Age*520;
@@ -478,14 +497,14 @@ namespace SundayServiceKart
             var rotation=Quaternion.Euler(0,direction[i],0);
             var f=rotation*Vector3.forward;var right=rotation*Vector3.right;
             float zoom=controls.Zoom[i]==0?0:controls.Zoom[i]==1?2.7f:-1.34f;
-            if(k.Running && k.PadAiming && k.Find>=0 && sign>0)
+            if(k.Running && k.Find>=0 && sign>0)
             {
                 // Follow the actual aiming frame. Keeping this independent
                 // of travel makes side steps and backwards movement stable.
                 direction[i]=k.Heading*Rad;
                 var aim=Quaternion.Euler(-k.AimPitch*Rad,direction[i],0);
-                var sight=Position(k)+Vector3.up*1.6f;
-                var offset=aim*new Vector3(2.14f,1.46f,-5.52f-.55f*zoom);
+                var sight=shown[k.Seat]+Vector3.up*1.6f;
+                var offset=aim*new Vector3(2.68f,1.46f,-5.92f-.55f*zoom);
                 offset.y=Mathf.Max(offset.y,-.61f);
                 camera.transform.position=CameraEye(i,sight,sight+offset,dt);
                 camera.transform.LookAt(sight+aim*Vector3.forward*48);
@@ -499,7 +518,7 @@ namespace SundayServiceKart
             float slope=k.Walking?0:k.Exploring?-Mathf.Tan(k.Pitch):sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
             float kick=sim.Time-k.Landed;
             float bob=kick>0&&kick<.38f?.21f*Mathf.Sin(kick*19)*Mathf.Exp(-kick*8):0;
-            Vector3 pos=Position(k)+Vector3.up*Mathf.Max(k.Running?-3:-.45f,rise[i]*.8f-k.Height);
+            Vector3 pos=shown[k.Seat]+Vector3.up*Mathf.Max(k.Running?-3:-.45f,rise[i]*.8f-k.Height);
             if(k.Walking)
             {
                 // Leave the middle of the doorway and the kart ahead in view.
@@ -517,7 +536,7 @@ namespace SundayServiceKart
             camera.fieldOfView=(k.Running?58:camera.aspect<1?74:67)+speed*5+surge[i]*6+impact*8;
             StuntCamera(k,camera,f,right,sign);
             // A fully obstructed view must end above the driver, never inside the head.
-            var anchor=Position(k)+Vector3.up*(k.Running?1.84f:3.45f+tall+1.85f*k.ChristPose);
+            var anchor=shown[k.Seat]+Vector3.up*(k.Running?1.84f:3.45f+tall+1.85f*k.ChristPose);
             camera.transform.position=CameraEye(i,anchor,camera.transform.position,dt);
         }
 

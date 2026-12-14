@@ -162,7 +162,7 @@ namespace SundayServiceKart
 
             if (r.Hit > Time) { steer = 0; held = false; }
             r.Braking = brake;
-            r.Turn = Ease(r.Turn, steer, r.Slide * steer < 0 ? 25 : 18);
+            r.Turn = Ease(r.Turn, steer, r.Slide != 0 ? 12 : r.Running ? 18 : 28);
             Drift(r, held, steer, road);
 
             bool protectedKart = r.Shield > Time;
@@ -227,9 +227,10 @@ namespace SundayServiceKart
                     float into = r.Turn * r.Slide;
                     float arc = into < 0 ? Math.Max(0, .255f + into * .64f)
                                          : .255f + into * (1.15f - .08f * into);
-                    wheel = r.Slide * arc;
+                    wheel = r.Slide * arc * .80f;
                     grip = into < 0 ? 11 : 6.9f;
                 }
+                else if (!r.Running && r.Air <= 0) wheel *= 1.12f;
                 if (!rough && !r.Running && r.Air <= 0 && Track.Surfaces != null &&
                     r.OnRoad && r.Cut < 0)
                 {
@@ -238,7 +239,7 @@ namespace SundayServiceKart
                         if (station >= patch.Start && station < patch.End) { grip *= patch.Grip; break; }
                 }
                 if (r.Air > 0 && !r.Hopping) wheel *= 0.42f;
-                r.SteerRate = Ease(r.SteerRate, rate * wheel, r.Slide != 0 ? 15 : 17);
+                r.SteerRate = Ease(r.SteerRate, rate * wheel, r.Slide != 0 ? 10 : r.Running ? 17 : 24);
                 r.Heading = Angle(r.Heading + r.SteerRate * Dt);
                 r.Motion = Angle(r.Motion + Angle(r.Heading - r.Motion) * (1 - (float)Math.Exp(-grip * Dt)));
                 r.Shove = Ease(r.Shove, 0, 6);

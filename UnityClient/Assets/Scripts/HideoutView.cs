@@ -23,6 +23,7 @@ namespace SundayServiceKart
         readonly Material enamel, jewel, glow;
         readonly List<Mesh> meshes=new List<Mesh>();
         readonly View[] views;
+        readonly Mesh[] icons=new Mesh[4];
 
         sealed class View
         {
@@ -54,7 +55,6 @@ namespace SundayServiceKart
             var canopies=new Mesh[4];
             Plinth();
             var plinth=Bake("Prize socket");
-            var icons=new Mesh[4];
             var glints=new Mesh[4];
             var beams=new Mesh[4];
             for(int i=0;i<views.Length;i++)
@@ -63,8 +63,8 @@ namespace SundayServiceKart
                 int kind=p.Kind;
                 if(!icons[kind])
                 {
-                    if(kind==0)Pearl();else Star(kind,.94f,Vector3.zero);
-                    icons[kind]=Bake(kind==0?"BB pearl":"Power star");
+                    Blaster(kind,1,Vector3.zero);
+                    icons[kind]=Bake(SimRace.FindNames[kind]);
                     Twinkles(kind);
                     glints[kind]=Bake("Orbiting glints");
                     Rays(kind);
@@ -253,20 +253,12 @@ namespace SundayServiceKart
             Box(Ink,0,4.16f,3.25f,1.49f,1.49f,.21f,45);
             Box(Gold,0,4.16f,3.37f,1.35f,1.35f,.08f,45);
             Box(Navy,0,4.16f,3.43f,1.25f,1.25f,.08f,45);
-            if(kind==0) RingMark();
-            else Star(kind,.79f,V(0,4.16f,3.68f));
+            Blaster(kind,.69f,V(0,4.16f,3.68f));
         }
 
-        void RingMark()
+        public Transform Equip(int kind,Transform parent)
         {
-            for(int j=0;j<16;j++)
-            {
-                float a=j*Tau/16,b=(j+1)*Tau/16;
-                var p=V(0,4.16f,3.55f);
-                var u=V(Mathf.Sin(a),Mathf.Cos(a),0);
-                var v=V(Mathf.Sin(b),Mathf.Cos(b),0);
-                Face(Ivory,p+u*.65f,p+v*.65f,p+v*.42f,p+u*.42f);
-            }
+            return Part(parent,icons[kind],jewel);
         }
 
         void Plinth()
@@ -289,62 +281,41 @@ namespace SundayServiceKart
             }
         }
 
-        // A white pearl stamped BB, with a broad specular stripe and two
-        // mirrored monograms so the dud is legible throughout its rotation.
-        void Pearl()
+        // Chunky toy silhouettes with luminous stripes. Reuse the same
+        // artwork on the shelter sign, prize stand and runner.
+        void Blaster(int kind,float scale,Vector3 center)
         {
-            for(int y=0;y<16;y++)
+            void Tile(int color,float x,float y,float z,float w,float h,float d,float angle=0)
             {
-                float a=(y-8)*Mathf.PI/16,b=(y-7)*Mathf.PI/16;
-                int tint=y<3?Steel:y<6?Shade[0]:y<8?Silver:y==11?0xffffff:Ivory;
-                for(int j=0;j<24;j++)
-                {
-                    float u=j*Tau/24,v=(j+1)*Tau/24;
-                    Face(tint,Point(a,u),Point(b,u),Point(b,v),Point(a,v));
-                }
+                var at=center+V(x,y,z)*scale;
+                Box(color,at.x,at.y,at.z,w*scale,h*scale,d*scale,angle);
             }
-            foreach(int side in Both)foreach(int letter in Both)
+            float reach=kind==0?.42f:kind==1?.65f:kind==2?.92f:1.04f;
+            float deep=kind==2?.49f:.34f;
+            Tile(Ink,-.41f,-.27f,0,.35f,.87f,.32f,-17);
+            Tile(Shade[kind],-.41f,-.27f,0,.26f,.7f,.34f,-17);
+            Tile(Gold,-.5f,-.57f,0,.34f,.11f,.35f,-17);
+            Tile(Ink,(reach-.72f)*.5f,.18f,0,reach+.72f,deep+.12f,.39f);
+            Tile(Power[kind],-.23f,.2f,0,.89f,deep+.16f,.44f);
+            Tile(Light[kind],-.25f,.23f+deep*.5f,0,.75f,.08f,.46f);
+            Tile(Shade[kind],-.21f,.1f-deep*.5f,0,.86f,.11f,.45f);
+            Tile(Gold,reach,.18f,0,.17f,deep+.19f,.48f);
+            Tile(Light[kind],reach+.1f,.18f,0,.055f,deep-.06f,.32f);
+            if(kind==1)Tile(Navy,.14f,-.21f,0,.25f,.47f,.27f,11);
+            if(kind==2)Tile(Rust,.49f,-.07f,0,.57f,.19f,.49f);
+            if(kind==3)
             {
-                float x=letter*.15f,z=side*.69f;
-                Box(Navy,x-side*.094f,0,z,.065f,.39f,.07f);
-                foreach(int s in Both)
-                    Box(Navy,x+side*.095f,s*.088f,z,.065f,.127f,.07f);
-                for(int y=-1;y<=1;y++)Box(Navy,x-side*.015f,y*.163f,z,.2f,.064f,.07f);
+                Tile(Ink,-.81f,.09f,0,.4f,.36f,.32f,12);
+                Tile(Power[kind],-.94f,.08f,0,.16f,.48f,.37f);
+                Tile(Navy,.09f,-.25f,0,.28f,.53f,.31f,18);
+                Tile(Power[kind],.14f,.52f,0,.61f,.16f,.23f);
             }
-        }
-        static Vector3 Point(float latitude,float longitude)=>
-            .71f*(Radial(longitude,Mathf.Cos(latitude))+Vector3.up*Mathf.Sin(latitude));
-
-        // Each tier adds a point to the beveled silhouette. Facets alternate
-        // in value, with a raised dark charge mark on both faces.
-        void Star(int kind,float scale,Vector3 center)
-        {
-            int n=2*(kind+3);
-            Vector3 Edge(int i)
+            foreach(int side in Both)
             {
-                float a=i*Tau/n;
-                return V(Mathf.Sin(a),Mathf.Cos(a),0)*(i%2==0?scale:.58f*scale);
-            }
-            for(int i=0;i<n;i++)
-            {
-                var a=Edge(i);var b=Edge(i+1);
-                var rim=V(0,0,scale*.106f);
-                Face(Ink,center+a+rim,center+b+rim,center+b-rim,center+a-rim);
-                foreach(int s in Both)
-                {
-                    var top=center+rim*s;
-                    var inner=top+rim*s*.64f;
-                    Face(i%2==0?Ivory:Gold,top+a,top+b,inner+b*.91f,inner+a*.91f);
-                    Face(Shade[kind],inner+a*.91f,inner+b*.91f,inner+b*.83f,inner+a*.83f);
-                    Face(i%2==0?Light[kind]:Power[kind],inner+a*.83f,inner+b*.83f,inner+rim*s*.94f);
-                }
-            }
-            foreach(int s in Both)
-            {
-                Vector3 Tip(float x,float y)=>center+V(x*s,y,.286f*s)*scale;
-                Face(Ink,Tip(-.07f,.406f),Tip(.214f,.406f),Tip(.06f,.092f),Tip(-.31f,-.05f));
-                Face(Ink,Tip(-.31f,-.05f),Tip(.06f,.092f),Tip(.294f,.092f),Tip(-.079f,-.05f));
-                Face(Ink,Tip(-.079f,-.05f),Tip(.294f,.092f),Tip(-.22f,-.43f));
+                Tile(Navy,-.27f,.19f,.23f*side,.55f,.23f,.035f);
+                for(int j=0;j<=kind;j++)
+                    Tile(Ivory,-.46f+.125f*j,.19f,.255f*side,.068f,.15f,.03f,-16);
+                Tile(Power[kind],reach*.55f,.22f,.208f*side,reach*.54f,.085f,.045f);
             }
         }
 

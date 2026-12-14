@@ -39,6 +39,7 @@ namespace SundayServiceKart
         public bool PadAiming;
         public float AimPitch;
         internal float Strafe, Ceiling;
+        internal int LastPulseTick = -100;
         public float GroundSpeed { get { return Speed * SimRace.PaceScale; } }
         public int TurboLevel;
         internal float TurboDuration;
@@ -67,7 +68,7 @@ namespace SundayServiceKart
         public const float Dt = 1f / 60f, MpsPerMph = 0.44704f;
         // Preserve the speedometer and vehicle ratings. One metre of travel
         // on the dial covers less ground, giving more time to read bends.
-        public const float PaceScale = 0.74f;
+        public const float PaceScale = 0.68f;
         public const float Pavement = 9, Shoulder = 13, CutPavement = 4.25f, CutShoulder = 6.5f;
         public const float TheftDuration = 7;
         public const float TossDuration = 1f, GrabDuration = .82f;
@@ -197,9 +198,10 @@ namespace SundayServiceKart
         }
 
         // One fixed tick, no frame-rate or wall-clock input. As in rooms.mjs,
-        // held keys occupy bits 0..4, one-shot actions 5..14, pressure 15..22,
+        // held keys occupy bits 0..4, one-shot actions 5..13,
+        // the badge hold 14, pressure 15..22,
         // and held on-foot right-stick axes occupy the high byte (23..30).
-        // Each v10 packet is consumed once, including all action edges.
+        // Each 60 Hz command is consumed once, including all action edges.
         public void Step(int[] controls)
         {
             if (Complete) return;
@@ -281,7 +283,7 @@ namespace SundayServiceKart
                 if (Read(controls, i) < 0) continue;
                 participants++;
                 if (Karts[i].Finished < 0) remaining++;
-                else Deadline = Math.Min(Deadline, Time + 30);
+                else Deadline = Math.Min(Deadline, Time + 90);
             }
             Complete = (participants > 0 ? remaining == 0 : Karts[Order[Order.Length - 1]].Finished >= 0)
                 || Time >= Deadline;
@@ -310,6 +312,21 @@ namespace SundayServiceKart
             Boost(r, 51, 1.15f);
             Say(r, "Slipstream!");
             r.Draft = 0;
+        }
+
+        // Score by driver identity. The sorted network grid can change
+        // between rounds when a device leaves and CPUs fill the open seats.
+        static readonly int[] Prizes = { 10, 7, 5, 3, 2, 1 };
+        public void ScoreRound(int[] points, int[] ranks)
+        {
+            var places = new int[Prizes.Length];
+            for (int i = 0; i < Prizes.Length; i++)
+            {
+                int id = Karts[Order[i]].Id;
+                places[id] = i;
+                points[id] += Prizes[i];
+            }
+            Array.Sort(ranks, (a,b) => points[b] != points[a] ? points[b]-points[a] : places[a]-places[b]);
         }
 
         void Contact(SimKart a, SimKart b)
