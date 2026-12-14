@@ -1,10 +1,12 @@
 # Sunday Service Kart for desktop
 
-The desktop edition runs locally in Unity. No Unity account, web browser or internet connection is needed to play solo or on the couch. Extract the full player archive first. Keep the data folder beside the executable.
+The desktop edition runs locally in Unity. No Unity account, web browser or internet connection is needed to play solo or on the couch. The [release page](https://github.com/RobSpectre/sunday-service-kart/releases) includes installers and portable archives. For a portable copy, extract the full archive and keep the data folder beside the executable.
 
 * On Linux, run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
-* On Windows, open `SundayServiceKart.exe`.
-* On macOS, open **Sunday Service Kart.app**. The preview builds have no publisher signature or Apple notarization. Your operating system may prevent them from opening.
+* On Windows, run **Sunday-Service-Kart-Setup.exe** to install for your account. Launch from Start. For a portable copy, run `SundayServiceKart.exe` inside the extracted Windows ZIP.
+* On macOS, open **Sunday-Service-Kart-macOS.dmg**. Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. The universal app supports Intel and Apple silicon.
+
+The preview installers have no publisher signature or Apple notarization. Your OS may warn or block them. The Linux launcher checks for updates. On Windows and macOS, download the new installer to update.
 
 ## Hardware
 
@@ -70,9 +72,11 @@ On foot, tap **B**, **Left Ctrl** or **Right Ctrl** on the arrow layout within n
 
 On foot, follow the gold **PICKUP** star and its distance to the nearest available badge. The side arrow tells you which way to turn when it’s out of view. Your kart has a separate return arrow. On Sharon, look for the barn on the right 70 metres past the starting line.
 
-There are eight hidden badges per course. Six are inside open barns or service bays marked with a star. Two are outdoors. Each spot restocks after 16 seconds. The badge replaces your on-foot action until it runs out or you get in a kart. Your regular item stays separate.
+Each course has **24 pickups**, six of each color. Most are in open barns and service bays. The others are outdoors. Each spot restocks after 16 seconds. The infinity symbol means unlimited shots. Walk onto a different color to switch. Your driver keeps the badge through kart changes and equips it again the next time you step out. Your kart item stays separate.
 
-With a badge, move and strafe on the left stick and aim on the right. The [reticle](../docs/desktop-aim.jpg) turns mint when lined up, flashes gold on a hit and disappears when you get back in. Hold **RT** or **LB** for stars, and use **RB** to hop. Free aiming consumes a charge even on a miss. Keyboard players can face a rival and hold **F** or **Enter** for assisted targeting. The portrait shows who is selected. White BB gun badges are a prank. Blue SMG, orange shotgun and purple assault rifle badges add one, three and two marks respectively. Six marks pop the driver out and leave the kart parked. Get back in after landing, or grab someone else's ride. A shield blocks marks.
+With a badge, move and strafe on the left stick and aim on the right. The [reticle](../docs/desktop-aim.jpg) turns mint when lined up, flashes gold on a hit and disappears when you get back in. Hold **RT** or **LB** for stars, and use **RB** to hop. Hold **F** or **Enter** on the keyboard to fire forward with assisted targeting. You can also fire into open space. The portrait shows who is selected. White BB gun badges are a prank. Blue SMG, orange shotgun and purple assault rifle badges add one, three and two marks respectively. Six marks pop the driver out and leave the kart parked. Get back in after landing, or grab someone else's ride. A shield blocks marks.
+
+A nearby shot sends people running for cover. The crowd regroups after about five quiet seconds. Startling a heckler interrupts their windup. Anything already in the air keeps moving. Pedestrians take no damage.
 
 **Roadside hazards.** On the Kansas courses outside the plant, the red warning points to a crying heckler. Change lanes after the windup to dodge the can.
 
@@ -82,6 +86,7 @@ With a badge, move and strafe on the left stick and aim on the right. The [retic
 
 * The main road is 18 metres wide, with room to race four abreast. Shortcuts are tighter. Go over the edge and the motor sputters as you lose grip and speed. Drive or walk as far as you want on dry land. Water and the edge of the map trigger automatic recovery. Bridges and roads over water are safe. When you reach pavement, the kart picks up the road or shortcut under its wheels and resumes racing there, even after a long detour. A missed finish line or a cross-map jump can leave a timing gate outstanding. Go back to that checkpoint or press **View / R** to recover there.
 * Hit [striped barricades](../docs/breakaway.jpg), traffic cones, hay stacks, wooden fencing and removable bridge rails to knock them loose. Pieces tumble clear and leave a gap for the rest of that race. A high enough jump clears them. Ramps, wall rides, buildings and structural supports stay in place.
+* Buildings and [Kiowa’s freight cars](../docs/kiowa-train.jpg) stop karts and runners. Glancing hits slide along the wall. Hold the brake after stopping off road to reverse, even with auto acceleration on. The Old Town freight crossing leaves space to drive underneath. Buildings block shots and grabbing a kart through a wall. Both ends of a pickup bay stay open.
 * The [Sharon marchers](../docs/sharon-march.jpg) carry double-sided signs opposing the data center, including one with explicit language. The four chants rotate between encounters. The new call-and-response clips were produced offline with Kokoro and [this generator](../tools/unity-rally.py). Spectators react to passing racers, the band performs at South by Sharon, and the Boeing picketers and New York marchers gather at the verge before crossing.
 * The ground rises and falls gently in Barber County, with steeper grades in the cities. Watch your line when the surface changes beneath the tires. In Sharon, a crowd campaigning against the data center blocks most of the road. Follow the arrow to pass through the opening.
 * In Wichita, change lanes when the thief calls out, hop over him or use a shield. A clean dodge earns a boost. If he takes your ride, keep accelerating and steering on foot. Your kart comes back after seven seconds.
@@ -91,7 +96,7 @@ With a badge, move and strafe on the left stick and aim on the right. The [retic
 
 ## Open the project
 
-The complete Unity source archive includes the generated art, roads and audio. For a Git checkout, run these commands at the repository root first with Node 22.12+ and Chrome or Chromium installed. The exporter uses Playwright's Chromium if it cannot find Chrome on Linux. Set `CHROME_PATH` to choose a different installation.
+The complete Unity source archive includes the generated art, roads and audio. The art exporter also generates the collision files. After changing the packed scenery, run `node tools/unity-solids.mjs` to regenerate just those files or use `--check` to verify them. For a Git checkout, run these commands at the repository root first with Node 22.12+ and Chrome or Chromium installed. The exporter uses Playwright's Chromium if it cannot find Chrome on Linux. Set `CHROME_PATH` to choose a different installation.
 
 ```sh
 npm ci

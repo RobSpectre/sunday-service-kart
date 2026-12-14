@@ -504,11 +504,11 @@ namespace SundayServiceKart
                 acts[j] = a =>
                 {
                     bool carrie = type == 1;
-                    float phase = 9*race.Time + j*2 + index;
+                    float phase = (a.Startled ? 16 : 9)*race.Time + j*2 + index;
                     float stride = Mathf.Sin(phase), beat = Mathf.Cos(phase);
                     float chant = Mathf.Sin(11*race.Time + j*.73f);
-                    float follow = Mathf.Clamp01(1 - (race.Time - a.ThrowTime) * 3);
-                    float lean = type == 3 || tipsy ? Mathf.Clamp01(1 - Mathf.Abs(a.Pose - (tipsy ? 1.56f : 1.19f)) * 3) : 0;
+                    float follow = a.Startled ? 0 : Mathf.Clamp01(1 - (race.Time - a.ThrowTime) * 3);
+                    float lean = !a.Startled && (type == 3 || tipsy) ? Mathf.Clamp01(1 - Mathf.Abs(a.Pose - (tipsy ? 1.56f : 1.19f)) * 3) : 0;
                     // These portraits face local -Z. Turn to face the field
                     // while stepping sideways in the direction of travel.
                     float yaw = carrie ? 136 : -110;
@@ -517,12 +517,16 @@ namespace SundayServiceKart
                         // Fan out from a single-file queue, avoiding a
                         // one-frame flip as the crossing direction changes.
                         float spread = a.Active ? Mathf.SmoothStep(0,1,Mathf.Min(a.Pose,3.62f-a.Pose)/.56f) : 0;
+                        spread *= 1-a.Retreat.Spread;
                         yaw = Mathf.Lerp(-90,-110,spread);
                         pivot.localPosition = new Vector3(offset*a.Side*1.48f,0,offset*1.43f*spread);
                     }
-                    pivot.localRotation = Quaternion.Euler(0, a.Side*yaw, 0);
+                    // Break up the queue, opening space between neighbours.
+                    if (!march) pivot.localPosition = new Vector3(offset*.68f,0,offset*1.43f);
+                    if (a.Startled) pivot.localPosition += new Vector3(offset*2.3f*a.Side,0,1.2f*Mathf.Cos(j*2.1f))*a.Retreat.Spread;
+                    pivot.localRotation = Quaternion.Euler(0, Mathf.LerpAngle(a.Side*yaw, 180, a.Retreat.Run), 0);
                     float look = LookAtField(race,pivot,out float near);
-                    float run = a.Active && !carrie ? 1 : 0;
+                    float run = a.Startled ? a.Retreat.Run : a.Active && !carrie ? 1 : 0;
                     body.localPosition = new Vector3(0, (.08f+.08f*run)*stride*stride, .2f*near);
                     body.localRotation = Quaternion.Euler(-lean*23-follow*12+near*10, a.Windup*19, stride*6);
                     head.localRotation = Quaternion.Euler(chant*10+lean*12, -look*34+beat*9, -stride*9);
@@ -878,11 +882,46 @@ namespace SundayServiceKart
         static float FormationProgress(SimActor a)
         {
             // Match SimRace.PicketLine's entry, hold and departure.
-            return a.Active ? Mathf.Clamp01(Mathf.Min(a.Pose, 5.8f - a.Pose) / 1.2f) : 0;
+            if (!a.Active) return 0;
+            float entry = Mathf.Clamp01(Mathf.Min(a.Pose, 5.8f - a.Pose) / 1.2f);
+            return a.Startled ? entry * (1-a.Retreat.Spread) : entry;
+        }
+
+        // Normally the picket moves as a single formation. Once the banner
+        // drops, give every marcher a different start, pace and clear refuge.
+        // The shared simulation still controls when the crossing is clear.
+        struct Escape
+        {
+            internal float signal;
+            internal CrowdRetreat route;
+        }
+        void BreakFormation(SimActor a,Transform body,ref Escape escape,int index,float offset)
+        {
+            if(!a.Startled) { escape=default; return; }
+            ref CrowdRetreat path=ref escape.route;
+            if(!path.Active || escape.signal!=a.Retreat.Start)
+            {
+                Vector3 pos=body.position;
+                var at=new SimPose{X=pos.x,Y=pos.y,Z=pos.z};
+                var shoulder=race.Sample(a.Home+offset*a.Side, a.Side*(SimRace.Pavement+1.85f));
+                float seed=a.Home+index*3.43f;
+                escape.signal=a.Retreat.Start;
+                path=default;
+                race.Scatter(ref path,at,shoulder,shoulder.Yaw+a.Side*Mathf.PI*.5f,seed);
+                path.Start=escape.signal+.083f*Mathf.Sin(seed*3);
+                path.Duration*=.83f+.16f*Mathf.Cos(seed*2.4f);
+            }
+            path.Until=a.Retreat.Until;
+            var p=race.RetreatPose(ref path);
+            float stride=Mathf.Abs(Mathf.Sin(race.Time*17+1.7f*index));
+            body.position=new Vector3(p.X,p.Y+.18f*stride*path.Run,p.Z);
+            if(path.Run>0)body.rotation=Quaternion.Slerp(body.rotation,
+                Quaternion.Euler(15,path.Facing*Rad,6*Mathf.Sin(race.Time*13+index)),Mathf.Clamp01(1.45f*path.Run));
         }
 
         static float CrossingStride(SimActor a, out float across)
         {
+            if (a.Startled) { across = 0; return a.Retreat.Run; }
             float u = FormationProgress(a);
             float speed = 4*u*(1-u);
             across = a.Side * speed * (a.Pose < 1.2f ? 1 : -1);
@@ -941,6 +980,8 @@ namespace SundayServiceKart
                 float heading = waiting ? side * 90 : (a.Yaw - road.Yaw) * Rad;
                 if (formation)
                     heading = 180 + side*89*Mathf.SmoothStep(1, 0, FormationProgress(a));
+                else if (a.Startled)
+                    heading = Mathf.LerpAngle(heading, (a.Retreat.Facing-road.Yaw)*Rad, a.Retreat.Run);
                 view.root.SetPositionAndRotation(origin, tilt * Quaternion.Euler(0,heading,0));
                 if (a.Type == 14)
                 {

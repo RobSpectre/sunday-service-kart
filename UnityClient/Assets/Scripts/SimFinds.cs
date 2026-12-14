@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace SundayServiceKart
 {
@@ -7,6 +8,7 @@ namespace SundayServiceKart
         public float Distance, Lane, X, Y, Z, Yaw, Ready = -3;
         public bool Indoor;
         public int Kind;
+        internal int Occupied;
     }
 
     public sealed partial class SimRace
@@ -15,14 +17,13 @@ namespace SundayServiceKart
         // A driver keeps accumulated marks when they voluntarily change cars.
         public const int EjectAt = 6;
         public static readonly string[] FindNames = { "BB gun", "SMG", "Shotgun", "Assault rifle" };
-        static readonly int[] Energy = { 6, 16, 5, 8 };
         static readonly int[] Marks = { 0, 1, 3, 2 };
         static readonly float[] Beat = { .35f, .12f, .66f, .31f };
         static readonly int[] BadgeOrder = { 1, 2, 0, 3, 2, 0, 1, 3 };
         public SimFind[] Finds { get; private set; } = Array.Empty<SimFind>();
 
         // Each pair is a station and signed offset measured against the
-        // exported course. Openings face the route, away from the back wall.
+        // exported course. Both ends of each shelter are open.
         static readonly float[][] Hideouts = {
             new float[] { 70, 25, 716, -24, 1427, 22, 1761, -22, 2536, -22, 3084, -22, 3602, -22, 4197, -22 },
             new float[] { 94, 26, 465, -22, 877, 22, 1153, -22, 1545, 22, 2000, -22, 2427, 22, 2853, -22 },
@@ -41,19 +42,101 @@ namespace SundayServiceKart
         void BuildFinds()
         {
             if (Trial || Track.Terrain == null || Track.Id < 0 || Track.Id >= Hideouts.Length) return;
+            // Fill the gaps between authored stops. Placement never uses race
+            // randomness, so every seat sees the same sites and item order.
             float[] locations = Hideouts[Track.Id];
-            Finds = new SimFind[locations.Length / 2];
-            for (int i = 0; i < Finds.Length; i++)
+            var sites = new List<SimFind>(24);
+            for (int group = 0; group < 3; group++)
+                for (int i = 0; i < 8; i++)
+                {
+                    float start = locations[2*i], lane = locations[2*i+1];
+                    float next = i == 7 ? Length + locations[0] : locations[2*i+2];
+                    float d = start + (next - start) * group / 3;
+                    // Put another prize near the grid, on the opposite side.
+                    if (group == 2 && i == 7)
+                    {
+                        d = Track.Id == 0 ? 132 : 35;
+                        lane = -locations[1];
+                    }
+                    bool indoor = group == 0 ? i != 2 && i != 6 : i!=7 && (i+group)%3 != 0;
+                    var f = FindSite(sites,d,lane,indoor);
+                    if (f == null && indoor) f = FindSite(sites,d,lane,false);
+                    if (f == null) continue;
+                    // Two different useful choices by the grid. Rotate the
+                    // colors by course without moving the white prank here.
+                    int kind = BadgeOrder[(i + group*2) % BadgeOrder.Length];
+                    f.Kind = kind == 0 ? 0 : 1 + (kind - 1 + Track.Id) % 3;
+                    sites.Add(f);
+                }
+            Finds = sites.ToArray();
+        }
+
+        SimFind FindSite(List<SimFind> sites,float start,float offset,bool indoor)
+        {
+            // Prefer the original shoulder. Search nearby on both sides when
+            // a building, fork, viaduct or river blocks the entrance.
+            for (int n=0; n<=40; n++)
+                for (int side=0; side<2; side++)
+                    for (int j=0; j<2; j++)
+                    {
+                        float d=Wrap(start+((n+1)/2)*(n%2==0 ? 8 : -8));
+                        float lane=(side==0 ? 1 : -1)*Math.Sign(offset)*
+                            (j==0 ? Math.Abs(offset) : indoor ? 20 : 17);
+                        var p=Sample(d,lane);
+                        if (RoadEdge(At(p.X,p.Z),p.X,p.Z,out _) < (indoor ? 3.6f : 1.7f)) continue;
+                        if (!Separated(sites,p)) continue;
+                        float yaw=Angle(p.Yaw-Math.Sign(lane)*Pi/2);
+                        var ground=TerrainPose(p.X,p.Z,yaw);
+                        if (!OpenSite(ground,Math.Abs(lane),indoor)) continue;
+                        return new SimFind { X=p.X, Z=p.Z, Y=ground.Y, Yaw=yaw,
+                            Distance=d, Lane=lane, Indoor=indoor };
+                    }
+            return null;
+        }
+
+        static bool Separated(List<SimFind> sites,SimPose p)
+        {
+            foreach (var f in sites)
             {
-                float d = locations[2*i], lane = locations[2*i+1];
-                var p = Sample(d, lane);
-                float yaw = Angle(p.Yaw - Math.Sign(lane) * Pi / 2);
-                Finds[i] = new SimFind {
-                    X = p.X, Z = p.Z, Y = TerrainPose(p.X, p.Z, yaw).Y, Yaw = yaw,
-                    Distance = d, Lane = lane, Indoor = i != 2 && i != 6,
-                    Kind = BadgeOrder[(i + Track.Id) % BadgeOrder.Length]
-                };
+                float dx=f.X-p.X, dz=f.Z-p.Z;
+                if (dx*dx+dz*dz<38*38) return false;
             }
+            return true;
+        }
+
+        bool OpenSite(SimPose p,float lateral,bool indoor)
+        {
+            if (!DryLand(p.X,p.Z) || SolidAt(p.X,p.Y,p.Z,indoor ? 5.1f : 1.65f)) return false;
+            if (indoor)
+            {
+                for (int i=-1; i<=1; i+=2)
+                    for (int j=-1; j<=1; j+=2)
+                    {
+                        float x=p.X+i*3.5f*p.DZ+j*3.1f*p.DX;
+                        float z=p.Z-i*3.5f*p.DX+j*3.1f*p.DZ;
+                        if (!DryLand(x,z) || RoadEdge(At(x,z),x,z,out _) < 0 ||
+                            Math.Abs(TerrainPose(x,z,p.Yaw).Y-p.Y)>.5f) return false;
+                    }
+            }
+            // A prize is only reachable when there's a walkable dry path
+            // back to the road and the path stays off shortcut pavement.
+            var previous=p;
+            for (int step=1; step<=lateral-Pavement+1; step++)
+            {
+                float x=p.X+step*p.DX,z=p.Z+step*p.DZ;
+                if (!DryLand(x,z)) return false;
+                var cell=At(x,z);
+                if (cell!=null)
+                    foreach (var edge in cell.Roads)
+                        if (edge.Line>0 && SegmentDistance(edge,x,z,out _,out _,out _) < 36)
+                            return false;
+                var foot=TerrainPose(x,z,p.Yaw);
+                if (Math.Abs(foot.Y-previous.Y)>.58f || SolidAt(x,foot.Y,z,1.15f)) return false;
+                previous=foot;
+            }
+            p.Y+=1;
+            previous.Y+=1;
+            return ClearFraction(previous,p,.75f)>=1;
         }
 
         // Guidance is local to a runner. Don't reveal the contents or point
@@ -95,18 +178,28 @@ namespace SundayServiceKart
             k.AimPitch = Clamp(k.AimPitch + Response(axes>>4)*1.9f*Dt,-.49f,.62f);
         }
 
-        static SimPose AimPoint(SimKart k,SimKart rival)
+        SimPose AimPoint(SimKart k,SimKart rival)
         {
             if (rival != null) return new SimPose { X=rival.X, Y=rival.Y+1.55f, Z=rival.Z };
             float range = 48*Cos(k.AimPitch);
-            return new SimPose { X=k.X+Sin(k.Heading)*range, Y=k.Y+1.6f+48*Sin(k.AimPitch), Z=k.Z+Cos(k.Heading)*range };
+            var end = new SimPose { X=k.X+Sin(k.Heading)*range, Y=k.Y+1.6f+48*Sin(k.AimPitch), Z=k.Z+Cos(k.Heading)*range };
+            var origin = PulseOrigin(k);
+            float t = ClearFraction(origin,end);
+            if (t>=1) return end;
+            return new SimPose { X=origin.X+(end.X-origin.X)*t, Y=origin.Y+(end.Y-origin.Y)*t,
+                Z=origin.Z+(end.Z-origin.Z)*t };
+        }
+
+        static SimPose PulseOrigin(SimKart k)
+        {
+            return new SimPose { X=k.X, Y=k.Y+1.6f, Z=k.Z };
         }
 
         public SimPose AimPoint(SimKart k) => AimPoint(k,BadgeTarget(k));
 
         public SimKart BadgeTarget(SimKart k)
         {
-            if (!k.Running || k.Find < 0 || k.Uses == 0 || k.Finished >= 0) return null;
+            if (!k.Running || k.Find < 0 || k.Finished >= 0) return null;
             float fx = Sin(k.Heading), fz = Cos(k.Heading), best = float.PositiveInfinity;
             SimKart target = null;
             foreach (var rival in Karts)
@@ -125,12 +218,13 @@ namespace SundayServiceKart
                     float miss = Math.Max(0, d2 + dy*dy - range*range);
                     float radius = 1.4f + range*.067f;
                     float error = miss/(radius*radius) + range*.001f;
-                    if (miss > radius*radius || error >= best) continue;
+                    if (miss > radius*radius || error >= best || ClearFraction(PulseOrigin(k),AimPoint(k,rival)) < 1) continue;
                     best = error;
                     target = rival;
                     continue;
                 }
-                if (Math.Abs(k.Y-rival.Y)>4 || ahead*ahead < .27f*d2) continue;
+                if (Math.Abs(k.Y-rival.Y)>4 || ahead*ahead < .27f*d2 ||
+                    ClearFraction(PulseOrigin(k),AimPoint(k,rival)) < 1) continue;
                 // Keep the current combo on one driver even when a
                 // passing kart briefly crosses the centre of the view.
                 if (k.PulseTarget == rival.Seat && Time < k.PulseAt + .85f) return rival;
@@ -148,33 +242,37 @@ namespace SundayServiceKart
             for (int i = 0; i < Humans; i++)
             {
                 SimKart k = Karts[i];
-                if (k.CPU || !k.Running || k.Finished >= 0 || Time < k.TossedAt + TossDuration ||
-                    k.Hit > Time || k.Height > 1.6f) continue;
+                bool active = !k.CPU && k.Running && k.Finished < 0 && Time >= k.TossedAt + TossDuration;
+                int seat = 1 << i;
                 foreach (SimFind f in Finds)
                 {
-                    if (Time < f.Ready || Math.Abs(f.Y-k.Y) > 2) continue;
                     float dx = k.X-f.X, dz = k.Z-f.Z;
-                    if (dx*dx + dz*dz > 1.85f*1.85f) continue;
+                    if (!active || Math.Abs(f.Y-k.Y)>2 || dx*dx+dz*dz>1.85f*1.85f)
+                    {
+                        f.Occupied &= ~seat;
+                        continue;
+                    }
+                    // Enter a different socket to exchange badges. Neither
+                    // its respawn nor another player's exit triggers a swap.
+                    if (k.Height>1.6f || k.Hit>Time || (k.Find>=0 && (f.Occupied & seat)!=0)) continue;
+                    f.Occupied |= seat;
+                    if (Time<f.Ready || k.Find==f.Kind) continue;
                     k.Find = f.Kind;
-                    k.Uses = Energy[f.Kind];
                     k.FoundAt = Time;
                     f.Ready = Time + 16;
                     Say(k, FindNames[f.Kind] + "!", 1.1f);
-                    break;
                 }
-
+                if (!active || k.Hit>Time) continue;
                 int packet = Read(controls,i);
                 ReadAim(k,packet);
                 int edges = packet >> 5;
                 if (k.Find < 0 || (edges & (128|64|32|8)) != 64 || Time < k.PulseAt + Beat[k.Find]) continue;
                 var target = BadgeTarget(k);
-                if (target == null && !k.PadAiming && k.Find != 0) continue;
                 k.PulseAt = Time;
                 k.PulseType = k.Find;
                 k.PulseTarget = target == null ? -1 : target.Seat;
                 k.PulseX = k.X; k.PulseY = k.Y; k.PulseZ = k.Z;
                 k.PulseEnd = AimPoint(k,target);
-                if (--k.Uses == 0) k.Find = -1;
                 if (k.PulseType == 0) { Say(k, "Pfft!", .32f); continue; }
                 if (target == null) continue;
                 target.TaggedAt = Time;

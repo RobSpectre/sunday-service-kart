@@ -23,7 +23,7 @@ namespace SundayServiceKart
         Vector3[] exitPoint;
         KartArtInstance[] bodies;
         bool[] onFoot, onDirt;
-        float[] lastEncore, nextRattle;
+        float[] lastEncore, nextRattle, prevBump, cameraReach;
         int lastAlarm=-1;
         int[] heldId;
         KartSky sky;
@@ -84,7 +84,7 @@ namespace SundayServiceKart
             bodies=new KartArtInstance[k];chassis=new GameObject[k];runners=new GameObject[k];onFoot=new bool[k];onDirt=new bool[k];
             parked=new GameObject[k];displayed=new int[k];leftBehind=new SimParked[k];
             dismount=new float[k];exitPoint=new Vector3[k];
-            lastEncore=new float[n];nextRattle=new float[n];
+            lastEncore=new float[n];nextRattle=new float[n];prevBump=new float[n];cameraReach=new float[n];
             bursts=new Burst[k];
             sparks=new ParticleSystem[k];trails=new TrailRenderer[k][];
             for(int i=0;i<k;i++)
@@ -119,6 +119,7 @@ namespace SundayServiceKart
             for(int i=0;i<n;i++)
             {
                 cameras[i]=Parent(new GameObject("P"+(i+1)+" • Chase"),world.transform).gameObject.AddComponent<Camera>();
+                cameraReach[i]=1;
                 cameras[i].nearClipPlane=.12f;cameras[i].farClipPlane=280;cameras[i].depth=i;
                 cameras[i].clearFlags=CameraClearFlags.Skybox;
                 cameras[i].allowHDR=false;direction[i]=local[i].RoadYaw*Rad;
@@ -362,6 +363,12 @@ namespace SundayServiceKart
                     {audio.Encore();lastEncore[i]=k.MessageUntil;}
                     if(onDirt[k.Seat]&&t>=nextRattle[i]&&k.Hit<=t)
                     {controls.Rumble(i,.14f,.064f);nextRattle[i]=t+.17f;}
+                    if(k.BumpedAt>prevBump[i])
+                    {
+                        prevBump[i]=k.BumpedAt;
+                        controls.Rumble(i,.22f+.58f*k.BumpForce,.12f);
+                        audio.Breakaway(true,.24f+.43f*k.BumpForce);
+                    }
                     if(k.Hit>prevHit[i])
                     {
                         controls.Rumble(i,.93f,.31f);
@@ -383,13 +390,13 @@ namespace SundayServiceKart
             }
             if(sim.Track.Id==1&&t>=lastCall)foreach(var a in sim.Actors)
             {
-                if(a.Type!=1||t-a.ThrowTime>.55f)continue;
+                if(a.Startled||a.Type!=1||t-a.ThrowTime>.55f)continue;
                 foreach(var k in local)if(Mathf.Abs(k.X-a.X)+Mathf.Abs(k.Z-a.Z)<75 &&
                    audio.Voice("Ported/temperance/"+temperance[lineIndex%9])){lineIndex++;lastCall=t+30;}
             }
             if((sim.Track.Id==8||sim.Track.Id==0)&&t>=lastCall)foreach(var a in sim.Actors)
             {
-                if((a.Type!=SimActor.Picket&&a.Type!=0)||!a.Active||a.Pose>4.6f)continue;
+                if(a.Startled||(a.Type!=SimActor.Picket&&a.Type!=0)||!a.Active||a.Pose>4.6f)continue;
                 foreach(var k in local)
                 {
                     float gap=sim.Wrap(a.Distance-k.Distance);
@@ -438,6 +445,17 @@ namespace SundayServiceKart
             }
         }
 
+        // Pull in immediately when backing against a building, then let
+        // the boom out gently. Each split pane has its own obstruction.
+        Vector3 CameraEye(int i,Vector3 focus,Vector3 eye,float dt)
+        {
+            var start=new SimPose {X=focus.x,Y=focus.y,Z=focus.z};
+            var end=new SimPose {X=eye.x,Y=eye.y,Z=eye.z};
+            float limit=sim.CameraFraction(start,end);
+            cameraReach[i]=dt==0?limit:Mathf.Min(limit,Mathf.Lerp(cameraReach[i],1,1-Mathf.Exp(-dt*5)));
+            return Vector3.Lerp(focus,eye,cameraReach[i]);
+        }
+
         void Follow(int i,SimKart k,float dt)
         {
             var camera=cameras[i];int n=local.Length;
@@ -446,7 +464,7 @@ namespace SundayServiceKart
             float speed=Mathf.Clamp01(k.Speed/81);
             float facing=Mathf.LerpAngle(k.RoadYaw*Rad,k.Motion*Rad,.72f);
             facing=Mathf.LerpAngle(facing,k.Heading*Rad,.21f);
-            if(k.Walking||k.Exploring)facing=k.Heading*Rad;
+            if(k.Running||k.Exploring)facing=k.Heading*Rad;
             direction[i]=dt==0?facing:Mathf.LerpAngle(direction[i],facing,1-Mathf.Exp(-dt*12));
             surge[i]=Mathf.Lerp(surge[i],sim.Time>=0 && k.Boost>sim.Time?1:0,1-Mathf.Exp(-dt*10));
             rise[i]=Mathf.Lerp(rise[i],k.Height,1-Mathf.Exp(-dt*14));
@@ -463,7 +481,7 @@ namespace SundayServiceKart
                 var sight=Position(k)+Vector3.up*1.6f;
                 var offset=aim*new Vector3(2.14f,1.46f,-5.52f-.55f*zoom);
                 offset.y=Mathf.Max(offset.y,-.61f);
-                camera.transform.position=sight+offset;
+                camera.transform.position=CameraEye(i,sight,sight+offset,dt);
                 camera.transform.LookAt(sight+aim*Vector3.forward*48);
                 camera.fieldOfView=camera.aspect<1?63:56;
                 return;
@@ -484,10 +502,13 @@ namespace SundayServiceKart
             camera.transform.LookAt(pos+f*(sign*6)+Vector3.up*(.92f+slope*sign*6)-right*(k.Walking||k.Exploring?0:k.Lane*.13f));
             camera.transform.Rotate(0,0,-k.Turn*.95f-k.DriftYaw*3.4f);
             float impact=Mathf.Clamp01(1-(sim.Time-k.ExplodedAt)*1.65f);
-            float vibration=impact*.18f+(onDirt[k.Seat]?.028f:0);
+            float bump=k.BumpForce*Mathf.Clamp01(1-(sim.Time-k.BumpedAt)*4.1f);
+            float vibration=impact*.18f+.16f*bump+(onDirt[k.Seat]?.028f:0);
             camera.transform.position+=right*(Mathf.Sin(sim.Time*41)*vibration)+Vector3.up*(Mathf.Sin(sim.Time*54)*vibration);
             camera.fieldOfView=58+speed*6+surge[i]*8+impact*10;
             StuntCamera(k,camera,f,right,sign);
+            var anchor=Position(k)+Vector3.up*(k.Running?1.84f:1.95f);
+            camera.transform.position=CameraEye(i,anchor,camera.transform.position,dt);
         }
 
         public void Finish()

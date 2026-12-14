@@ -174,8 +174,8 @@ namespace SundayServiceKart
         // and the surface of a prairie river. The deck itself stays level.
         float GroundY(float x, float z, SimPose bridge)
         {
-            if (Track.Terrain == null) return 0;
-            float h = Track.Ground(x,z) - .16f;
+            if (Track.Terrain == null) return BankHeight(x,z,0);
+            float h = BankHeight(x,z,Track.Ground(x,z) - .16f);
             if (bridge.DX == 0 && bridge.DZ == 0) return h;
             float u = (x-bridge.X)*bridge.DZ - (z-bridge.Z)*bridge.DX;
             float v = (x-bridge.X)*bridge.DX + (z-bridge.Z)*bridge.DZ;
@@ -208,7 +208,14 @@ namespace SundayServiceKart
 
         SimPose Underfoot(SimKart k)
         {
-            return k.Exploring ? TerrainPose(k.X,k.Z,k.Heading) : Sample(k.Distance,k.Lane,k.Cut);
+            var p = k.Exploring ? TerrainPose(k.X,k.Z,k.Heading) : Sample(k.Distance,k.Lane,k.Cut);
+            // A launch from a boxcar or low roof starts on the deck.
+            if (k.Exploring && k.Air<=0 && k.Y-p.Y>.16f)
+            {
+                p.Y=k.Y;
+                p.Grade=p.Pitch=p.Roll=0;
+            }
+            return p;
         }
 
         // Project locally while following a road. Away from its shoulder,

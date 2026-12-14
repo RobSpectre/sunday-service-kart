@@ -49,6 +49,7 @@ namespace SundayServiceKart
             int[] shirts = { 0x007656, Rose, 0x63399d, 0xe57d21, Ocean };
             int[] skin = { Peach, 0x9b5835, 0xeeb379, 0x774020, 0xf39f62 };
             var marchers = new Transform[9];
+            var escape = new Escape[marchers.Length];
             var heads = new Transform[9];
             var boots = new Transform[18];
             var fists = new Transform[18];
@@ -105,6 +106,8 @@ namespace SundayServiceKart
             {
                 float t = race.Time, beat = Mathf.Sin(8*t);
                 float run = CrossingStride(a,out float across);
+                banner.gameObject.SetActive(!a.Startled);
+                water.gameObject.SetActive(!a.Startled);
                 float groupLook = LookAtField(race, node, out float rush);
                 banner.localRotation = Quaternion.Euler(4*rush, 180, beat*3.7f);
                 banner.localPosition = new Vector3(.15f*beat, 5.22f + .23f*beat, .37f);
@@ -119,7 +122,7 @@ namespace SundayServiceKart
                 {
                     float phase = t*8 - i*.41f;
                     float chant = .5f + .5f*Mathf.Sin(phase);
-                    float step = phase + i*1.73f + across*1.4f;
+                    float step = (a.Startled ? 17*t : phase) + i*1.73f + across*1.4f;
                     float sway = Mathf.Cos(step);
                     float x = (i-4)*1.422f;
                     // The front rank ducks away from a passing kart.
@@ -128,7 +131,8 @@ namespace SundayServiceKart
                     person.localPosition = new Vector3(x + .097f*sway - .25f*look*dodge,
                         .21f*chant*chant, (i%2 == 0 ? -.21f : .193f) - .38f*dodge + .28f*run*sway);
                     person.localRotation = Quaternion.Euler(11*run-14*dodge,
-                        12*across+8*sway,5*sway+8*look*dodge);
+                        12*across+8*sway+(i-4)*9*a.Retreat.Spread,5*sway+8*look*dodge);
+                    BreakFormation(a,person,ref escape[i],i,x);
                     heads[i].localRotation = Quaternion.Euler(10-19*chant-9*dodge,
                         32*look - x*2 + 9*Mathf.Sin(t*3+i),-6*sway);
                     mouths[i].localScale = new Vector3(1, .19f+chant+.24f*dodge, 1);
@@ -148,10 +152,14 @@ namespace SundayServiceKart
                     // outside pair carries its smaller signs by the handles.
                     int side = Sides[i];
                     var carrier = fists[i == 0 ? 4 : 13];
-                    var hand = carrier.parent.InverseTransformPoint(
-                        banner.TransformPoint(-side*3.16f, -2.9f, 0)) - carrier.localPosition;
-                    carrier.localRotation = Quaternion.FromToRotation(Vector3.up, hand);
-                    carrier.localScale = new Vector3(1,Mathf.Clamp(hand.magnitude/.85f,.8f,1.65f),1);
+                    if (a.Startled) carrier.localScale=Vector3.one;
+                    else
+                    {
+                        var hand = carrier.parent.InverseTransformPoint(
+                            banner.TransformPoint(-side*3.16f, -2.9f, 0)) - carrier.localPosition;
+                        carrier.localRotation = Quaternion.FromToRotation(Vector3.up, hand);
+                        carrier.localScale = new Vector3(1,Mathf.Clamp(hand.magnitude/.85f,.8f,1.65f),1);
+                    }
                     var wrist = fists[i == 0 ? 0 : 17];
                     float pump = Mathf.Sin(8*t+i*2.17f);
                     wrist.localRotation = Quaternion.Euler(24,0,-side*(20-16*pump));

@@ -20,6 +20,7 @@ namespace SundayServiceKart
         // tile in Unity coordinates. Water stores XZ quads (ABC and ACD).
         public int[] GroundTiles;
         public float[] Water;
+        [NonSerialized] public SimScenery Scenery;
 
         // Scenery and free movement share this grid. The road has its own
         // denser centreline with independently sampled edge heights.

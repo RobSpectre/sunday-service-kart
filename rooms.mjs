@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
 
 // These clients share garage messages but simulate different race physics.
-const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5", "/race-v6", "/race-v7", "/race-v8"]);
+const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5", "/race-v6", "/race-v7", "/race-v8", "/race-v9"]);
 
 // Browser clients play on the host serving the game. Proxies which rewrite
 // Host can pin the public scheme, hostname and port with GAME_ORIGIN.
@@ -169,7 +169,7 @@ export function attachRooms(
   wss.on("connection", (p, native, garage, protocol) => {
     // v8 adds X and Y in bits 23–26 and 27–30. Leave the sign bit
     // unused so a controller can never send the CPU sentinel (-1).
-    const maxInput = protocol === "/race-v8" ? 0x7fffffff : 0x7fffff;
+    const maxInput = protocol === "/race-v8" || protocol === "/race-v9" ? 0x7fffffff : 0x7fffff;
     let room;
     const pending = setTimeout(
       () => p.close(1008, "Join timed out"),

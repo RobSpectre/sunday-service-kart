@@ -10,6 +10,10 @@
     <Compile Include="SimulationTests.cs" />
     <Compile Include="TheftTests.cs" />
     <Compile Include="FindTests.cs" />
+    <Compile Include="CrowdTests.cs" />
+    <Compile Include="SceneryTests.cs" />
+    <Content Include="../Assets/StreamingAssets/KartArt/solids*.json"
+             Link="KartArt/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Assets/StreamingAssets/Routes/*.json"
              Link="Routes/%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" />

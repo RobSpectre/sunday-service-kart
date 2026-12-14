@@ -41,7 +41,7 @@ namespace SundayServiceKart
         RaceWorld race;
         KartSound sound;
         Ghost ghost;
-        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v8";
+        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v9";
         const string Hex="0123456789ABCDEF";
         float Age => Time.unscaledTime-opened;
         int Cup => roster.Courses[course].Cup;
@@ -177,6 +177,10 @@ namespace SundayServiceKart
             {
                 var path=Path.Combine(Application.streamingAssetsPath,"Routes",course+".json");
                 var track=JsonUtility.FromJson<SimTrack>(File.ReadAllText(path));
+                var solids=Path.Combine(Application.streamingAssetsPath,"KartArt","solids"+course+".json");
+                track.Scenery=JsonUtility.FromJson<SimScenery>(File.ReadAllText(solids));
+                if(track.Scenery?.boxes==null || track.Scenery.boxes.Length==0)
+                    throw new InvalidDataException("Missing course collision data.");
                 sim=new SimRace(track,launchGrid,seed,mode==Mode.Trial,launchVehicles,rocketSeat);
                 Debug.Log($"Course {track.Id} • {mode} • {sim.Finds.Length} on-foot pickups");
                 packet=new int[count];locals=new SimKart[count];localSeats=new int[count];
@@ -223,7 +227,7 @@ namespace SundayServiceKart
         void Drive()
         {
             for(int i=0;i<count;i++)
-                packet[i]=input.Read(i,autoGas&&room==null,count==1,locals[i].Walking,locals[i].Running&&locals[i].Find>=0)|(packet[i]&Controls.Edges);
+                packet[i]=input.Read(i,autoGas&&room==null,count==1,locals[i].Running,locals[i].Running&&locals[i].Find>=0)|(packet[i]&Controls.Edges);
             if(room!=null)
             {
                 room.Input(packet);ClearEdges(packet);

@@ -1,0 +1,70 @@
+name: Verify desktop installers
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Desktop version, e.g. 0.7.0
+        required: true
+        type: string
+      mac_sha256:
+        description: SHA256 of the staged macOS ZIP
+        required: true
+        type: string
+      setup_sha256:
+        description: SHA256 of the staged Windows installer
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify the selected release file before use
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC_SHA: ${{ inputs.mac_sha256 }}
+          SETUP_SHA: ${{ inputs.setup_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            file=Sunday-Service-Kart-macOS.zip
+            expected="$MAC_SHA"
+          else
+            file=Sunday-Service-Kart-Setup.exe
+            expected="$SETUP_SHA"
+          fi
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          gh release download "v$VERSION-desktop" --pattern "$file" --repo "$GITHUB_REPOSITORY"
+          node -e 'const [file,expected]=process.argv.slice(1); require("assert").strictEqual(require("crypto").createHash("sha256").update(require("fs").readFileSync(file)).digest("hex"),expected)' "$file" "$expected"
+      - name: Build, mount and compare macOS image
+        if: runner.os == 'macOS'
+        run: bash tools/mac-installer.sh Sunday-Service-Kart-macOS.zip Sunday-Service-Kart-macOS.dmg
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: macOS-disk-image
+          path: Sunday-Service-Kart-macOS.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - name: Check install, repair and uninstall
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CHECK_HOST: ${{ runner.environment }}
+        run: ./tools/test-windows-installer.ps1 -Setup (Resolve-Path Sunday-Service-Kart-Setup.exe).Path -Version $env:VERSION

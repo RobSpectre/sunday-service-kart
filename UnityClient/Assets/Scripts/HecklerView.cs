@@ -127,15 +127,15 @@ namespace SundayServiceKart
                 float age=t-h.ThrowTime;
                 float wail=Mathf.Sin(16*t+i);
                 float look=CrossingView.LookAtField(sim,rig.Root,out float rush);
-                float beat=Mathf.Sin(7*t+i*1.61f);
+                float beat=Mathf.Sin((h.Startled?16:7)*t+i*1.61f);
                 float follow=Mathf.Clamp01(1-age*2);
                 rig.Root.localPosition=new Vector3(h.X,h.Y+.15f*beat*beat,h.Z);
-                rig.Root.localRotation=Quaternion.Euler(14*follow-11*h.Windup,
-                    h.Yaw*Mathf.Rad2Deg-h.Side*22,beat*5);
+                rig.Root.localRotation=Quaternion.Euler(14*follow-11*h.Windup+13*h.Retreat.Run,
+                    Mathf.LerpAngle(h.Yaw*Mathf.Rad2Deg-h.Side*22,h.Retreat.Facing*Mathf.Rad2Deg,h.Retreat.Run),beat*5);
                 rig.Head.localRotation=Quaternion.Euler(-6-10*h.Windup,7*wail+look*35,wail*6);
                 rig.FreeArm.localRotation=Quaternion.Euler(48+39*h.Windup,0,87+54*beat-24*rush);
                 for(int j=0;j<2;j++)
-                    rig.Legs[j].localRotation=Quaternion.Euler((1-2*j)*beat*(15+20*rush),0,0);
+                    rig.Legs[j].localRotation=Quaternion.Euler((1-2*j)*beat*(15+20*rush+29*h.Retreat.Run),0,0);
                 rig.Mouth.localScale=new Vector3(.49f,.29f+wail*.115f,.14f);
                 float wind=age<.46f?Mathf.Lerp(113,23,age/.46f):Mathf.Lerp(25+9*wail,-95,h.Windup);
                 rig.Arm.localRotation=Quaternion.Euler(wind,0,-18);
@@ -146,7 +146,7 @@ namespace SundayServiceKart
                     rig.Drops[j].localPosition=new Vector3((j%2==0?1:-1)*(.26f+u*.36f),-.07f-u*u*.81f,.654f+u*.14f);
                     rig.Drops[j].localScale=Vector3.one*(.11f*(1-u*.75f))+Vector3.up*.067f;
                 }
-                if(h.Throws!=rig.Seen && age<.65f && nearest<75*75 && sound.Voice("Hecklers/"+(voice%8)))voice+=3;
+                if(!h.Startled && h.Throws!=rig.Seen && age<.65f && nearest<75*75 && sound.Voice("Hecklers/"+(voice%8)))voice+=3;
                 rig.Seen=h.Throws;
             }
         }

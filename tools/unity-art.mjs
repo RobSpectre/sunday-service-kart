@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
+import { writeSolids } from "./unity-solids.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const output = resolve(root, "UnityClient/Assets/StreamingAssets/KartArt");
@@ -113,6 +114,7 @@ try {
     );
     const encoded = gzipSync(Buffer.concat(parts), { level: 5 });
     if (kind === "course") {
+      stats.solids = writeSolids(id, encoded);
       const actors = await page.evaluate(() => window.takeAudience());
       stats.actors = actors.length;
       await writeFile(resolve(output, "audience" + id + ".json"), JSON.stringify({ actors }));

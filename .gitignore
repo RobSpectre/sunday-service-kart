@@ -35,7 +35,9 @@ __pycache__/
 /UnityClient/.vs/
 /UnityClient/*.csproj
 /UnityClient/*.sln*
-/UnityClient/Assets/StreamingAssets/KartArt*
+/UnityClient/Assets/StreamingAssets/KartArt/*
+!/UnityClient/Assets/StreamingAssets/KartArt/solids*.json
+!/UnityClient/Assets/StreamingAssets/KartArt/solids*.json.meta
 /UnityClient/Assets/StreamingAssets/Routes*
 /UnityClient/Assets/Resources/Ported*
 /UnityClient/Tests/**/bin/

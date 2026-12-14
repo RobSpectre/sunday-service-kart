@@ -71,7 +71,7 @@ namespace SundayServiceKart
             if ((!(k.Exploring && roaming) && (cut != k.Cut || Math.Abs(Gap(distance - k.Distance)) > (GrabRadius + 1) * Ratio(cut))) ||
                 Math.Abs(k.Y - y) > 2.5f) return float.PositiveInfinity;
             float dx = k.X - x, dz = k.Z - z;
-            return dx * dx + dz * dz;
+            return dx*dx+dz*dz <= GrabRadius*GrabRadius && Reachable(k,x,y,z) ? dx*dx+dz*dz : float.PositiveInfinity;
         }
 
         public bool CanRemount(SimKart k)
@@ -85,7 +85,7 @@ namespace SundayServiceKart
                 // use a cross-country walk to move the timing point forward.
                 float dx = k.X - p.X, dz = k.Z - p.Z;
                 return k.ReturnAt < 0 && p.Distance <= k.Distance + BoardRadius &&
-                    Math.Abs(k.Y - p.Y) <= 2.5f && dx * dx + dz * dz <= BoardRadius * BoardRadius;
+                    Math.Abs(k.Y - p.Y) <= 2.5f && dx * dx + dz * dz <= BoardRadius * BoardRadius && Reachable(k,p.X,p.Y,p.Z);
             }
             return RangeSquared(k, p.Cut, p.Distance, p.X, p.Y, p.Z) <= BoardRadius * BoardRadius;
         }
@@ -116,16 +116,27 @@ namespace SundayServiceKart
             k.Parked = parked;
             if (k.Running) return; // An already empty car changed hands.
             k.Running = true;
+            k.Reversing = false;
+            k.Find = k.StoredFind;
             k.TopSpeed = RunSpeed;
             k.Speed = k.Boost = k.Turbo = k.Draft = k.Shove = k.SteerRate = k.Turn = 0;
             k.Charge = k.DriftYaw = k.Bank = k.BeyondShoulder = 0;
             k.Level = k.Slide = k.JumpLevel = k.JumpTicks = k.Preload = 0;
             k.PreloadExpiry = -1;
             if (shift == 0) shift = k.Lane > 0 ? -1.85f : 1.85f;
-            float x = k.X + Cos(k.Heading) * shift, z = k.Z - Sin(k.Heading) * shift;
-            if (k.Exploring && !DryLand(x, z)) { x = k.X; z = k.Z; shift = 0; }
+            SimPose p = default(SimPose);
+            // Prefer the other door if a dismount or toss would end inside
+            // a structure. Don't cross a thin wall to reach an empty point.
+            for (int attempt=0;attempt<3;attempt++)
+            {
+                p=k.Exploring ? TerrainPose(k.X+Cos(k.Heading)*shift,k.Z-Sin(k.Heading)*shift,k.Heading)
+                    : Sample(k.Distance,k.Lane+shift,k.Cut);
+                if (attempt==2) { p.X=k.X; p.Y=k.Y; p.Z=k.Z; break; }
+                if (DryLand(p.X,p.Z) && Math.Abs(p.Y-k.Y)<2 && !SolidAt(p.X,p.Y,p.Z) &&
+                    Reachable(k,p.X,p.Y,p.Z)) break;
+                shift = attempt==0 ? -shift : 0;
+            }
             k.Lane += shift;
-            SimPose p = k.Exploring ? TerrainPose(x, z, k.Heading) : Sample(k.Distance, k.Lane, k.Cut);
             k.X = p.X; k.Y = p.Y; k.Z = p.Z;
             k.Offroad = !k.OnRoad;
             k.Motion = k.Heading;
@@ -134,7 +145,8 @@ namespace SundayServiceKart
         void Board(SimKart k)
         {
             k.Parked = null;
-            k.Find = -1; k.Uses = 0;
+            k.StoredFind = k.Find;
+            k.Find = -1;
             k.PadAiming = false; k.Strafe = k.AimPitch = 0;
             k.Running = k.Exploring = k.Reversing = false;
             k.ReturnAt = -1;
@@ -238,13 +250,13 @@ namespace SundayServiceKart
             k.Speed = Math.Abs(speed);
             float move = (float)Math.Sqrt(speed*speed + k.Strafe*k.Strafe);
             float scale = PaceScale * Dt * Math.Min(1,Math.Max(RunSpeed,k.Speed)/Math.Max(.001f,move));
-            float travel = move*scale;
+            float travel = MoveBody(k,(Sin(k.Heading)*speed + Cos(k.Heading)*k.Strafe)*scale,
+                (Cos(k.Heading)*speed - Sin(k.Heading)*k.Strafe)*scale);
             k.Travel += travel;
-            k.X += (Sin(k.Heading)*speed + Cos(k.Heading)*k.Strafe)*scale;
-            k.Z += (Cos(k.Heading)*speed - Sin(k.Heading)*k.Strafe)*scale;
 
             road = FollowGround(k, k.Distance, travel);
             road.Y += CrossRise(road, k.Lane, k.Cut);
+            SurfaceContact(k,ref road);
             if (k.Air > 0) Flight(k, road, false, 0);
             if (Rescue(k)) return;
             k.Offroad = !k.OnRoad;

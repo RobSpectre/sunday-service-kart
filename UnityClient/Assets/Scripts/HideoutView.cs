@@ -7,7 +7,7 @@ using Object = UnityEngine.Object;
 namespace SundayServiceKart
 {
     // All dimensions are in metres. +Z is the open side facing the road.
-    // No colliders or particle simulation. The pickup clock comes from the room.
+    // SimRace.AddShelters owns collision and the room owns the pickup clock.
     sealed class HideoutView : IDisposable
     {
         const int Ink=0x182039, Navy=0x293657, Steel=0x70869d, Silver=0xbcd4d9, Ivory=0xfff9e9;
@@ -51,8 +51,7 @@ namespace SundayServiceKart
             var left=Bake("West siding");
             Wall(barn,trim,accent,1);
             var right=Bake("East siding");
-            Shelter(barn,trim,accent);
-            var canopy=Bake(barn?"Prairie loft":"Service arcade");
+            var canopies=new Mesh[4];
             Plinth();
             var plinth=Bake("Prize socket");
             var icons=new Mesh[4];
@@ -76,8 +75,13 @@ namespace SundayServiceKart
                 v.site.SetPositionAndRotation(V(p.X,p.Y,p.Z),Quaternion.Euler(0,p.Yaw*Mathf.Rad2Deg,0));
                 if(p.Indoor)
                 {
+                    if(!canopies[kind])
+                    {
+                        Shelter(barn,trim,accent,kind);
+                        canopies[kind]=Bake(barn?"Prairie loft":"Service arcade");
+                    }
                     Part(v.site,floor,enamel);
-                    v.canopy=Part(v.site,canopy,enamel);
+                    v.canopy=Part(v.site,canopies[kind],enamel);
                     v.left=Part(v.site,left,enamel);
                     v.right=Part(v.site,right,enamel);
                 }
@@ -121,7 +125,15 @@ namespace SundayServiceKart
                     if(v.left.gameObject.activeSelf!=left)v.left.gameObject.SetActive(left);
                     if(v.right.gameObject.activeSelf!=right)v.right.gameObject.SetActive(right);
                 }
-                bool live=sim.Time>=p.Ready;
+                // Keep the shelter in the landscape, but animate its three
+                // small prize meshes only near a local camera.
+                bool live=false;
+                if(sim.Time>=p.Ready)
+                    foreach(var k in players)
+                    {
+                        float dx=k.X-p.X, dz=k.Z-p.Z;
+                        if(dx*dx+dz*dz<235*235){live=true;break;}
+                    }
                 if(v.active.gameObject.activeSelf!=live)v.active.gameObject.SetActive(live);
                 if(!live)continue;
                 float time=sim.Time+i*1.419f;
@@ -199,7 +211,7 @@ namespace SundayServiceKart
             }
         }
 
-        void Shelter(bool barn,int trim,int light)
+        void Shelter(bool barn,int trim,int light,int kind)
         {
             int beam=barn?Ivory:Steel;
             foreach(int s in Both)
@@ -236,11 +248,25 @@ namespace SundayServiceKart
                 foreach(int z in Both)Box(beam,0,5.04f,z*2.9f,.15f,1.38f,.23f);
             }
             else Box(Navy,0,4.45f,0,7.41f,.23f,6.55f);
-            // The same crest marks every entrance without revealing the prize.
+            // The crest matches the pickup, so an approaching runner can
+            // decide whether to swap before stepping inside.
             Box(Ink,0,4.16f,3.25f,1.49f,1.49f,.21f,45);
             Box(Gold,0,4.16f,3.37f,1.35f,1.35f,.08f,45);
             Box(Navy,0,4.16f,3.43f,1.25f,1.25f,.08f,45);
-            Star(1,.79f,V(0,4.16f,3.68f));
+            if(kind==0) RingMark();
+            else Star(kind,.79f,V(0,4.16f,3.68f));
+        }
+
+        void RingMark()
+        {
+            for(int j=0;j<16;j++)
+            {
+                float a=j*Tau/16,b=(j+1)*Tau/16;
+                var p=V(0,4.16f,3.55f);
+                var u=V(Mathf.Sin(a),Mathf.Cos(a),0);
+                var v=V(Mathf.Sin(b),Mathf.Cos(b),0);
+                Face(Ivory,p+u*.65f,p+v*.65f,p+v*.42f,p+u*.42f);
+            }
         }
 
         void Plinth()

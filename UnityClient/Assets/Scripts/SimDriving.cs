@@ -40,6 +40,8 @@ namespace SundayServiceKart
             // Identity, chosen vehicle, lap progress and held items stay put.
             // Break any speed effects so they cannot give the runner car pace.
             r.Running = true;
+            r.Reversing = false;
+            r.Find = r.StoredFind;
             r.TopSpeed = RunSpeed;
             r.Speed = Math.Min(r.Speed * .56f, RunSpeed * .72f);
             r.Boost = r.Turbo = r.Draft = r.Charge = r.DriftYaw = r.Shove = 0;
@@ -66,7 +68,8 @@ namespace SundayServiceKart
                 if (r.ExplodedAt >= 0 || Time < r.StolenAt + TheftDuration) return;
                 r.Running = r.PadAiming = false;
                 r.AimPitch = r.Strafe = 0;
-                r.Find = -1; r.Uses = 0;
+                r.StoredFind = r.Find;
+                r.Find = -1;
                 r.TopSpeed = Mph[r.Vehicle] * MpsPerMph;
                 Say(r, "Wheels back!");
             }
@@ -103,6 +106,7 @@ namespace SundayServiceKart
             r.Air = r.Height = r.VerticalSpeed = r.SteerRate = r.Shove = r.Turn = r.Bank = r.DriftYaw = 0;
             r.Hopping = r.Rail = r.OnRamp = r.FromWall = r.Offroad = r.Braking = false;
             r.Reversing = r.Exploring = r.PadAiming = false;
+            r.Ceiling = 0;
             r.AimPitch = r.Strafe = 0;
             r.Level = r.Slide = r.Chain = r.SideHop = r.Wall = r.QueuedTrick = r.Preload = 0;
             r.JumpTicks = r.JumpLevel = r.TrickScore = r.LastTrickScore = r.LastChain = 0;
@@ -145,7 +149,7 @@ namespace SundayServiceKart
                 Reset(r);
                 return;
             }
-            if ((r.Walking || (r.Running && r.PadAiming)) && !r.CPU)
+            if (r.Running && !r.CPU)
             {
                 Walk(r, gas, brake, steer, edges, held);
                 return;
@@ -174,7 +178,22 @@ namespace SundayServiceKart
             if (boosting) pull = Math.Max(pull, 30 + 1.35f * (r.BoostSpeed - r.TopSpeed));
             float acceleration = brake ? -(r.Running ? 55 : Brakes[r.Vehicle]) : gas || boosting ? pull : -4 - r.Speed * 0.091f;
             acceleration -= 9.81f * road.Grade;
-            if (r.Air <= 0 || r.Hopping || r.JumpLevel > 0)
+            // Brake to a stop on the verge, then keep holding it to back
+            // out of a dead end. Auto-gas must never pin a kart to a wall.
+            bool canBack = !r.Running && !r.CPU && !r.OnRoad && r.Air<=0 && !r.OnRamp &&
+                r.Wall==0 && !r.Rail && r.Hit<=Time;
+            if (canBack && brake && (r.Reversing || r.Speed < .7f))
+            {
+                r.Reversing = true;
+                r.Boost = r.Turbo = 0;
+                r.Speed = Math.Min(12, r.Speed + 18*Dt);
+            }
+            else if (r.Reversing)
+            {
+                r.Speed = Math.Max(0, r.Speed - 48*Dt);
+                if (r.Speed==0 || !canBack) { r.Speed=0; r.Reversing=false; }
+            }
+            else if (r.Air <= 0 || r.Hopping || r.JumpLevel > 0)
                 r.Speed = Clamp(r.Speed + acceleration * Dt, 0, Math.Max(cap, r.Speed - (rough ? 47 + 34 * severity : 29) * Dt));
 
             float old = r.Distance;
@@ -198,7 +217,7 @@ namespace SundayServiceKart
                 float grip = r.Air > 0 ? 3.8f : r.Running ? 17 : rough ? 8.2f : 12;
                 float rate = (r.Running ? 2.22f : 0.92f + Steering[r.Vehicle] * 0.029f) *
                     Math.Min(1, r.Speed / 7) * (brake ? 1.32f : 1) * (rough ? 1.17f : 1);
-                float wheel = r.Turn;
+                float wheel = r.Reversing ? -r.Turn : r.Turn;
                 if (r.Slide != 0)
                 {
                     // Keep the rear stepped out to the same side. Feathering the
@@ -228,8 +247,9 @@ namespace SundayServiceKart
                     float next = Math.Min(1, t + Dt / HopDuration);
                     shift += r.SideHop * (held ? 1.26f : 1.82f) * (Cos(t * Pi) - Cos(next * Pi));
                 }
-                r.X += Sin(r.Motion) * travel + road.DZ * shift;
-                r.Z += Cos(r.Motion) * travel - road.DX * shift;
+                float distance = r.Reversing ? -travel : travel;
+                travel = MoveBody(r,Sin(r.Motion) * distance + road.DZ * shift,
+                    Cos(r.Motion) * distance - road.DX * shift);
                 road = r.CPU ? Locate(r, old) : FollowGround(r, old, travel);
                 if (!r.Exploring) WallContact(r, road);
             }
@@ -269,6 +289,7 @@ namespace SundayServiceKart
                 }
                 else if (r.Distance < r.RampStart - 0.1f) { r.OnRamp = false; r.Height = 0; }
             }
+            SurfaceContact(r,ref road);
             if (r.Air > 0) Flight(r, road, held, steer);
             r.Offroad = r.Air <= 0 && r.Wall == 0 && !r.Rail && !r.OnRoad;
             if (r.CPU)
@@ -490,9 +511,14 @@ namespace SundayServiceKart
         void Flight(SimKart r, SimPose road, bool held, float steer)
         {
             float t = Time - r.JumpTime, gravity = Gravity(r);
-            float relief = 0.42f * (r.LaunchFloor + r.Slope * t - road.Y);
+            float relief = (r.Exploring ? 1f : .42f) * (r.LaunchFloor + r.Slope * t - road.Y);
             r.Height = Math.Max(0, r.Lift + (r.Kick - 0.5f * gravity * t) * t + relief);
             float vy = r.VerticalSpeed = r.Kick - gravity * t + 0.42f * (r.Slope - road.Grade * r.GroundSpeed);
+            if (r.Ceiling > 0 && r.Height>r.Ceiling && vy>0)
+            {
+                Fall(r,road.Y,r.Ceiling);
+                return;
+            }
             if (t <= 0 || r.Height > 0.00001f || vy >= 0)
             {
                 r.Air = Math.Max(0.001f, (vy + (float)Math.Sqrt(vy * vy + 2 * gravity * r.Height)) / gravity);

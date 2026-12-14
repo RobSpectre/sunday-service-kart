@@ -83,7 +83,7 @@ namespace SundayServiceKart
             int chassis = -1;
             return a =>
             {
-                float t = a.Pose;
+                float t = a.Startled ? race.Time : a.Pose;
                 bool warned = a.Phase == GrabPhase.Approach;
                 bool escaping = a.Phase == GrabPhase.Escape;
                 bool missed = a.Phase == GrabPhase.Miss;
@@ -103,7 +103,7 @@ namespace SundayServiceKart
                 }
                 if (kart) kart.SetActive(escaping);
                 float watch = LookAtField(race,node,out float near);
-                float bob = Mathf.Sin(t * (warned || missed ? 17 : 6));
+                float bob = Mathf.Sin(t * (warned || missed || a.Startled ? 17 : 6));
                 if (escaping)
                 {
                     float scale = chassis == 0 ? .84f : 1;
@@ -119,7 +119,7 @@ namespace SundayServiceKart
                 {
                     float crouch = warned ? Mathf.Clamp01(1 - Mathf.Abs(t - .37f) * 3) : 0;
                     float trip = missed ? Mathf.Clamp01(1 - Mathf.Abs(t - .178f) * 4) : 0;
-                    float lean = warned || missed ? 14 : 3;
+                    float lean = warned || missed || a.Startled ? 14 : 3;
                     body.localScale = Vector3.one * 1.13f;
                     body.localPosition = new Vector3(0, .123f * Mathf.Abs(bob) - .196f * crouch, .08f * bob);
                     body.localRotation = Quaternion.Euler(lean + 12 * crouch - 31 * trip, 0, bob * 5 + trip * 38 * a.Side);
@@ -129,7 +129,7 @@ namespace SundayServiceKart
                 {
                     int s = Sides[i];
                     feet[i].gameObject.SetActive(!escaping);
-                    float stride = s * bob * (warned || missed ? 48 : 10);
+                    float stride = s * bob * (warned || missed || a.Startled ? 48 : 10);
                     feet[i].localRotation = Quaternion.Euler(stride, 0, 11 * s);
                     float reach = warned ? Mathf.Clamp01(1 - a.Warning * 2.5f) : 0;
                     float swing = escaping ? -74 + s*9*bob : Mathf.Lerp(-stride - 29, -101, reach);
@@ -236,9 +236,9 @@ namespace SundayServiceKart
             }
             return a =>
             {
-                float phase = a.Pose * 4 * Mathf.PI;
+                float phase = a.Startled ? race.Time*15 : a.Pose * 4 * Mathf.PI;
                 float beat = Mathf.Sin(phase);
-                float lift = Mathf.Clamp01(Mathf.Min(a.Pose, 4.16f - a.Pose) * 3);
+                float lift = a.Startled ? 1 : Mathf.Clamp01(Mathf.Min(a.Pose, 4.16f - a.Pose) * 3);
                 float look = LookAtField(race,node,out float near);
                 head.localRotation = Quaternion.Euler(13*beat-15*near,look*32,7*Mathf.Cos(phase));
                 mouth.localScale = new Vector3(1,.86f+.72f*beat,1);
@@ -249,11 +249,11 @@ namespace SundayServiceKart
                 fret.localRotation = Quaternion.Euler(-beat * 12, 29, 7);
                 for (int k = 0; k < 2; k++)
                 {
-                    float kick = Mathf.Max(0,beat*Sides[k]);
+                    float kick = a.Startled ? beat*Sides[k]*a.Retreat.Run*2 : Mathf.Max(0,beat*Sides[k]);
                     legs[k].localRotation = Quaternion.Euler(-kick*(24+21*near), 0, 14 * Sides[k]);
                 }
                 OnRoad(stage, race.Sample(a.Distance, a.AimLane), .095f);
-                stage.localScale = Vector3.one * lift;
+                stage.localScale = Vector3.one * (a.Startled ? 0 : lift);
                 for (int k = 0; k < 3; k++)
                 {
                     float swing = Mathf.Sin(phase + k * 2.1f);

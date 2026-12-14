@@ -135,6 +135,22 @@ namespace SundayServiceKart
             Quad(c,u+e,v+e,v-e,u-e);Quad(c,l-e,r-e,r+e,l+e);
             Quad(c,r+e,r-e,v-e,v+e);Quad(c,l-e,l+e,u+e,u-e);
         }
+        // Emit the footprint with its actual building. This layer is built
+        // once in a fixed order from the course seed, before the room is ready.
+        void Solid(float x,float y,float z,float width,float height,float depth)
+        {
+            var p=origin+bearing*V(x,y,z);
+            var axis=bearing*Vector3.forward;
+            sim.AddSolid(p.x,p.z,width*.5f,depth*.5f,Mathf.Atan2(axis.x,axis.z),
+                p.y-height*.5f,p.y+height*.5f);
+        }
+        void Structure(int color,float x,float y,float z,float w,float h,float d)
+        {
+            Box(color,x,y,z,w,h,d);
+            Solid(x,y,z,w,h,d);
+        }
+        static SimPose TerrainPoint(Vector3 p)=>new SimPose{X=p.x,Y=p.y,Z=p.z};
+
         void Beam(int c,Vector3 a,Vector3 b,float width)
         {
             var dir=b-a;
@@ -228,7 +244,6 @@ namespace SundayServiceKart
             enamel=new Material(Resources.Load<Shader>("KartArt")){name="District colors"};
             enamel.SetFloat("_Gloss",.08f);
             enamel.SetFloat("_Cull",0);
-            BuildAudience();
             Reserve();
             int count=Mathf.CeilToInt(sim.Length/96);
             float step=sim.Length/count;
@@ -252,6 +267,7 @@ namespace SundayServiceKart
                     Bake("District "+i);
                 }
             }
+            BuildAudience();
             reserved.Clear();water.Clear();
             vertices.TrimExcess();normals.TrimExcess();colors.TrimExcess();faces.TrimExcess();
         }
@@ -270,6 +286,7 @@ namespace SundayServiceKart
         void Tree(float x,float z,float h,int c,bool poplar=false)
         {
             float y=Base(x,z);
+            if(h>=8)Solid(x,y+h*.25f,z,h*.091f,h*.62f,h*.091f);
             Ring(Bark,x,y-.57f,z,h*.057f,h*.057f,h*.65f,.57f,7);
             if(poplar)
             {
@@ -402,6 +419,9 @@ namespace SundayServiceKart
                 if(j>0)for(int i=0;i<count;i++)
                 {
                     int k=(i+1)%count;
+                    var a=TerrainPoint(prev[i]);var b=TerrainPoint(prev[k]);
+                    var c1=TerrainPoint(pts[k]);var d=TerrainPoint(pts[i]);
+                    sim.AddBank(a,b,c1);sim.AddBank(a,c1,d);
                     Quad(gypsum?palette[j-1]:j>=5?0xacca45:c,prev[i],pts[i],pts[k],prev[k]);
                 }
             }
@@ -411,6 +431,7 @@ namespace SundayServiceKart
         {
             float h=farm?18:38;
             float span=farm?4.3f:17;
+            Solid(0,h*.5f,0,farm?4.8f:1.8f,h+2,farm?4.8f:1.8f);
             if(farm)
             {
                 foreach(int s in Both)foreach(int p in Both)
@@ -441,6 +462,8 @@ namespace SundayServiceKart
         void Silo(float x,float z,float h)
         {
             float y=Base(x,z);
+            Solid(x,y+h*.5f,z,7.32f,h+2,4.4f);
+            Solid(x,y+h*.5f,z,4.4f,h+2,7.32f);
             Ring(Ice,x,y-1,z,3.93f,3.93f,h+1,1,15);
             for(int i=1;i<5;i++)Ring(Steel,x,y+h*i/5,z,4,4,.162f,1,15);
             Ring(Navy,x,y+h,z,4.27f,4.27f,2.85f,.112f,15);
@@ -481,14 +504,14 @@ namespace SundayServiceKart
             if(id==0&&i%4==0)
             {
                 Silo(-5,0,15);Silo(5,0,11);
-                Box(0xc43730,0,4,-9,21,12,7);
+                Structure(0xc43730,0,4,-9,21,12,7);
                 foreach(int s in Both)Box(Navy,0,11,-9+s*1.9f,23,.533f,5.3f,0,s*30);
             }
             else if(id==4&&i%3==0)
             {
                 for(int j=-1;j<=1;j++)Silo(j*8.4f,0,19);
                 Box(Steel,0,22.56f,0,22,1.096f,1.39f);
-                Box(Cream,-11,10,0,4,26,6);
+                Structure(Cream,-11,10,0,4,26,6);
             }
             else if(id==1&&i%4==0)WaterTank(0,0,0,true);
             else if(i%3==1)Turbine(id==5||id==1);
@@ -550,7 +573,7 @@ namespace SundayServiceKart
             {
                 for(int n=-1;n<=1;n++)
                 {
-                    Box(0x9fb3c0,n*14,6.5f,0,14,22,25);
+                    Structure(0x9fb3c0,n*14,6.5f,0,14,22,25);
                     Box(BlueSteel,n*14,14,0,14,1.68f,25.23f);
                     foreach(int s in Both)
                         Box(Steel,n*14+s*3.48f,18.54f,0,7.58f,1.013f,26, -s*15);
@@ -590,7 +613,7 @@ namespace SundayServiceKart
         void Building(float x,float z,float w,float h,float depth,int shade,int stripe,bool stepped)
         {
             float y=Base(x,z);
-            Box(shade,x,y+h/2-4,z,w,h+8,depth);
+            Structure(shade,x,y+h/2-4,z,w,h+8,depth);
             Box(Ink,x,y+h,z,w+.494f,.863f,depth+.43f);
             float front=z+depth*.5f+.123f;
             int rows=Mathf.Clamp(Mathf.FloorToInt((h-3)/4.8f),3,16);
@@ -713,7 +736,7 @@ namespace SundayServiceKart
             {
                 for(int j=-1;j<=1;j++)
                 {
-                    Box(i%2==0?0x1f749b:Rust,j*8,3.98f,0,7.73f,12,10);
+                    Structure(i%2==0?0x1f749b:Rust,j*8,3.98f,0,7.73f,12,10);
                     for(int k=0;k<6;k++)Box(0x713434,j*8-3.05f+k*1.2f,4,5.12f,.301f,11,.237f);
                 }
                 Beam(Steel,V(-12,0,4),V(12,16,4),.61f);
@@ -760,7 +783,7 @@ namespace SundayServiceKart
                 for(int n=-2;n<=2;n++)
                 {
                     if(!Frame(d+17*n,side,17.65f,1.994f))continue;
-                    Box(0x553f73,0,6,0,.513f,13,.825f);
+                    Structure(0x553f73,0,6,0,.513f,13,.825f);
                     Box(0xa186bd,0,11.62f,0,2.5f,.192f,2.29f,0,6);
                     for(int j=0;j<5;j++)
                     {
@@ -775,13 +798,13 @@ namespace SundayServiceKart
             // fluorescent bays and cables hanging from the broken sign.
             for(int j=0;j<5;j++)
             {
-                Box(0x675672,0,j*4.25f,0,34,.99f,19);
+                Structure(0x675672,0,j*4.25f,0,34,.99f,19);
                 Box(j==3?0x9d527e:Navy,0,j*4.25f,9.47f,34,1.35f,.37f);
                 for(int k=-3;k<=3;k++)if(rand.Next(4)==1)
                     Box(Mint,k*4.3f,j*4.25f-.583f,8,3.894f,.15f,.478f);
             }
             foreach(int s in Both)for(int n=-3;n<=3;n++)
-                Box(0x4c405e,n*5.04f,5.75f,8.41f*s,1,24,1);
+                Structure(0x4c405e,n*5.04f,5.75f,8.41f*s,1,24,1);
             if(i%2==1)return;
             Box(0x443451,0,21.476f,0,1.699f,12,1.699f);
             Box(0x443451,0,26.232f,0,13.357f,.861f,.782f);

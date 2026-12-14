@@ -237,7 +237,7 @@ const stopGarage = attachRooms(garageServer, { exclusive: true });
 garageServer.listen(0, "127.0.0.1");
 await once(garageServer, "listening");
 try {
-  const current = "/race-v8";
+  const current = "/race-v9";
   const host = await open(undefined, current, garageServer);
   const guest = await open(undefined, current, garageServer);
   const pick = async (socket, type, fields = {}) => {
@@ -249,7 +249,7 @@ try {
   // Old clients can still play one another without joining a different
   // simulation, even when the lobby and input formats match exactly.
   const newerRooms = [code];
-  const earlierGarages = ["/race-v7", "/race-v6", "/race-v5", "/race-v4", "/race-v3"];
+  const earlierGarages = ["/race-v8", "/race-v7", "/race-v6", "/race-v5", "/race-v4", "/race-v3"];
   for (const path of [...earlierGarages, "/race-v2", "/race"]) {
     const previous = await open(undefined, path, garageServer);
     for (const newer of newerRooms) {

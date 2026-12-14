@@ -18,7 +18,7 @@ namespace SundayServiceKart
         readonly Color[] paint = new Color[6];
         readonly GUIStyle block = Face("bungee"), race = Face("racing-sans-one"), condensed = Face("barlow-condensed");
         readonly GUIContent content = new GUIContent();
-        readonly Texture2D map, plate, star, sight, lockSight, hitFlash;
+        readonly Texture2D map, plate, star, sight, lockSight, hitFlash, endless;
         readonly Texture2D[] guides = new Texture2D[3];
         readonly Vector2[] pins = new Vector2[6], dots = new Vector2[6];
         readonly Vector2[,] displacement = new Vector2[4,6];
@@ -67,6 +67,7 @@ namespace SundayServiceKart
             sight = Sight(false);
             lockSight = Sight(true);
             hitFlash = HitFlash();
+            endless = InfinityMark();
             // Slanted, glossed number plates, shared by every driver and callout.
             var pixels = new Color32[128 * 48];
             for (int y = 0; y < 48; y++)
@@ -179,6 +180,7 @@ namespace SundayServiceKart
             UnityEngine.Object.Destroy(sight);
             UnityEngine.Object.Destroy(lockSight);
             UnityEngine.Object.Destroy(hitFlash);
+            UnityEngine.Object.Destroy(endless);
             UnityEngine.Object.Destroy(plate);
             foreach (var texture in guides) UnityEngine.Object.Destroy(texture);
         }
@@ -486,7 +488,7 @@ namespace SundayServiceKart
             // The next wall is just past the picket. Show the safe side first.
             if (sim.Track.Id == 8 || sim.Track.Id == 0) foreach (var a in sim.Actors)
             {
-                if ((a.Type != SimActor.Picket && a.Type != 0) || !a.Active || a.Pose > 4.6f ||
+                if (a.Startled || (a.Type != SimActor.Picket && a.Type != 0) || !a.Active || a.Pose > 4.6f ||
                     sim.Wrap(a.Distance-k.Distance) > 132) continue;
                 int open = -a.Side;
                 Tag(x-170*s,y,340*s,64*s,Ink);
@@ -572,7 +574,7 @@ namespace SundayServiceKart
             Tag(x,y,301*s,64*s,Ink);
             Tag(x+4*s,y+4*s,8*s,56*s,color);
             Label(condensed,SimRace.FindNames[k.Find].ToUpperInvariant(),x+121*s,y+30*s,34*s,color);
-            Label(race,"×"+k.Uses,x+255*s,y+31*s,33*s,White);
+            GUI.DrawTexture(new Rect(x+226*s,y+4*s,54*s,54*s),endless);
             Tag(x,y+65*s,146*s,37*s,color);
             Label(block,"HOLD "+use,x+72*s,y+83*s,19*s,Ink);
             if(device>0)
@@ -585,6 +587,24 @@ namespace SundayServiceKart
             float ty=y+148*s;
             Badge(target.Id,new Vector2(x+25*s,ty),27*s,false);
             DamagePips(x+61*s,ty-8*s,s,target.Damage);
+        }
+
+        // The display faces do not all have an infinity glyph. Bake one
+        // smooth, high-contrast loop that stays legible in split screen.
+        static Texture2D InfinityMark()
+        {
+            const int size=96;
+            var pixels=new Color32[size*size];
+            var centre=Vector2.one*47.5f;
+            var previous=centre;
+            for(int i=1;i<=72;i++)
+            {
+                float angle=i*Mathf.PI/36;
+                var p=centre+new Vector2(36*Mathf.Sin(angle),18*Mathf.Sin(angle*2));
+                Stroke(pixels,size,previous,p,5.5f,White);
+                previous=p;
+            }
+            return Bake(pixels,size,size);
         }
 
         // Rounded, open arcs leave the kart visible. Lock adds four inward
@@ -802,7 +822,7 @@ namespace SundayServiceKart
             Tag(right-225*s,bottom-9*s,223*s*Mathf.Clamp01(k.Speed/k.TopSpeed),7*s,boost ? Spark[1] : color);
 
             if(!waiting && k.Running && k.Find<0 && k.Finished<0)PickupMarker(sim,k,index,pane,s);
-            if(!waiting && !rear && k.Running && k.Find>=0 && k.Uses>0 && k.Finished<0 && !sim.Complete)
+            if(!waiting && !rear && k.Running && k.Find>=0 && k.Finished<0 && !sim.Complete)
                 Reticle(sim,k,index,pane,s);
             if(!waiting && k.Walking && k.Finished<0)OnFoot(sim,k,index,pane.center.x,bottom-26*s,s);
             else if(!waiting)

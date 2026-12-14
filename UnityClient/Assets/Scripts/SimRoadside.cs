@@ -8,6 +8,8 @@ namespace SundayServiceKart
         public float X, Y, Z, Yaw, Distance, ThrowTime = -100, Windup;
         public int Side, Throws;
         internal float Start = -100, Aim;
+        internal CrowdRetreat Retreat;
+        public bool Startled => Retreat.Active;
     }
 
     // Types 0–11 use the course's local crossing. 12 and 13 are road traffic
@@ -222,9 +224,17 @@ namespace SundayServiceKart
 
         void UpdateActors()
         {
-            foreach (SimHeckler h in Hecklers) Throw(h, Track.Id == 8 ? SimItem.Wrench : 13);
+            foreach (var k in Karts)
+            {
+                if (k.PulseAt != Time) continue;
+                foreach (var h in Hecklers) Alarm(h,k);
+                foreach (var a in Actors) Alarm(a,k);
+            }
+            foreach (SimHeckler h in Hecklers)
+                if (!Retreat(h)) Throw(h, Track.Id == 8 ? SimItem.Wrench : 13);
             foreach (SimActor a in Actors)
             {
+                if (Retreat(a)) continue;
                 if (a.Type == 0) { PicketLine(a); continue; }
                 if (a.Type == SimActor.Worker) { a.Pose = Time + a.Offset; continue; }
                 if (a.Type == SimActor.Picket) { PicketLine(a); continue; }

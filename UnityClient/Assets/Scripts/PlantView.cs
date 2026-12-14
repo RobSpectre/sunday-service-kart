@@ -100,14 +100,15 @@ namespace SundayServiceKart
             {
                 float t = race.Time + a.Offset;
                 float swing = Mathf.Sin(9*t), sway = Mathf.Sin(4.5f*t);
+                float sprint = a.Retreat.Run;
                 float look = LookAtField(race,node,out float near);
                 w.Head.localRotation = Quaternion.Euler(sway*8, 35*look+swing*9, sway*8);
                 w.Hand.localRotation = Quaternion.Euler(21+sway*8, 0, -39+swing*38);
                 w.FreeHand.localRotation = Quaternion.Euler(22,0,Mathf.Lerp(145+18*sway,36-32*swing,near));
-                w.Body.localPosition = new Vector3(.09f*sway, .26f*near*Mathf.Abs(swing), 0);
-                w.Body.localRotation = Quaternion.Euler(0, 11*sway, 5*sway);
+                w.Body.localPosition = new Vector3(.09f*sway, .26f*Mathf.Max(near,sprint)*Mathf.Abs(swing), 0);
+                w.Body.localRotation = Quaternion.Euler(15*sprint, 11*sway, 5*sway);
                 for (int k=0; k<2; k++)
-                    MarchStep(w.Boots[k],Sides[k],9*t,near,0);
+                    MarchStep(w.Boots[k],Sides[k],(a.Startled?16:9)*t,Mathf.Max(sprint,near),0);
             };
         }
 
@@ -170,16 +171,19 @@ namespace SundayServiceKart
                 var stand = w.Body.parent.gameObject;
                 if (stand.activeSelf != visible) stand.SetActive(visible);
                 if (!visible) continue;
+                float sprint = h.Retreat.Run;
+                stand.transform.localPosition = new Vector3(h.X,h.Y,h.Z);
+                stand.transform.localRotation = Quaternion.Euler(0,Mathf.LerpAngle(h.Yaw*Rad,h.Retreat.Facing*Rad,sprint),0);
                 float age = sim.Time - h.ThrowTime;
                 float sway = Mathf.Sin(5*sim.Time+i);
                 float arm = age < .5f ? Mathf.Lerp(112, 24, age*2) : Mathf.Lerp(24+sway*8, -85, h.Windup);
                 float look = LookAtField(sim,w.Body.parent,out float near);
                 float follow = Mathf.Clamp01(1 - age*2);
-                w.Body.localRotation = Quaternion.Euler(14*follow - 11*h.Windup, 16*h.Windup - 20*follow, 4*sway);
+                w.Body.localRotation = Quaternion.Euler(16*sprint + 14*follow - 11*h.Windup, 16*h.Windup - 20*follow, 4*sway);
                 w.Head.localRotation = Quaternion.Euler(-9*h.Windup, 7*sway+32*look, 5*sway);
                 w.FreeHand.localRotation = Quaternion.Euler(30+52*h.Windup,0,112+31*sway-59*near);
                 for (int k=0; k<2; k++)
-                    MarchStep(w.Boots[k],Sides[k],sim.Time*5+i,h.Windup,0);
+                    MarchStep(w.Boots[k],Sides[k],sim.Time*(h.Startled?17:5)+i,Mathf.Max(sprint,h.Windup),0);
                 w.Hand.localRotation = Quaternion.Euler(arm, 0, -34);
                 w.Tool.gameObject.SetActive(age > .94f);
                 w.Cue.gameObject.SetActive(h.Windup > 0 || age < 1.32f);
@@ -200,6 +204,7 @@ namespace SundayServiceKart
                 foreach (int s in Sides) Box(Red, 0, .03f, s*.52f, half*2, .095f, .114f);
             }, 0, .104f, 1.244f);
             var people = new Crew[7];
+            var escape = new Escape[people.Length];
             var signs = new Transform[3];
             string[] slogans = { "FAIR PAY", "UNION", "STRIKE!" };
             for (int i = 0; i < people.Length; i++)
@@ -229,21 +234,23 @@ namespace SundayServiceKart
             {
                 float t = race.Time;
                 float run = CrossingStride(a,out float across);
-                line.gameObject.SetActive(a.Active);
+                line.gameObject.SetActive(a.Active && !a.Startled);
                 line.localScale = new Vector3(1, 1, 1 + .091f*Mathf.Sin(12*t));
-                float call = a.Active ? Mathf.Clamp01(Mathf.Min(a.Pose-.43f, 3.73f-a.Pose)*5) : 0;
+                float call = a.Active && !a.Startled ? Mathf.Clamp01(Mathf.Min(a.Pose-.43f, 3.73f-a.Pose)*5) : 0;
                 shout.localScale = Vector3.one * call * (1 + .093f*Mathf.Sin(12*t));
                 shout.localRotation = Quaternion.Euler(0, 180, 6*Mathf.Cos(6*t));
                 for (int i = 0; i < people.Length; i++)
                 {
                     float beat = Mathf.Sin(10*t - i*.782f);
-                    float phase = 9*t + i*1.84f;
+                    float phase = (a.Startled?17:9)*t + i*1.84f;
                     float stride = Mathf.Sin(phase);
                     float look = LookAtField(race,node,out float flinch,(i-3)*1.713f);
                     var w = people[i];
                     w.Body.localPosition = new Vector3((i-3)*1.713f+.13f*stride, .17f*stride*stride,
                         (i%2 == 0 ? .311f : -.235f)-.55f*flinch);
-                    w.Body.localRotation = Quaternion.Euler(11*run-11*flinch, beat*9+across*14, stride*5);
+                    w.Body.localRotation = Quaternion.Euler(11*run-11*flinch,
+                        beat*9+across*14+11*(i-3)*a.Retreat.Spread, stride*5);
+                    BreakFormation(a,w.Body,ref escape[i],i,(i-3)*1.713f);
                     w.Head.localRotation = Quaternion.Euler(beat*14, look*30-beat*7, beat*4);
                     w.Hand.localRotation = Quaternion.Euler(23+19*flinch, 0, i%2 == 0 ? -57+47*beat : -29+11*beat);
                     w.FreeHand.localRotation = Quaternion.Euler(32+23*stride, 0, 81+54*beat);

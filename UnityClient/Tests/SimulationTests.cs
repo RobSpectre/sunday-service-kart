@@ -13,7 +13,11 @@ static partial class SimulationTests
     static SimTrack Track(int id)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Routes", id + ".json");
-        return JsonSerializer.Deserialize<SimTrack>(File.ReadAllText(path), new JsonSerializerOptions { IncludeFields = true });
+        var options = new JsonSerializerOptions { IncludeFields = true };
+        var track = JsonSerializer.Deserialize<SimTrack>(File.ReadAllText(path), options);
+        string solids = Path.Combine(AppContext.BaseDirectory, "KartArt", "solids"+id+".json");
+        track.Scenery = JsonSerializer.Deserialize<SimScenery>(File.ReadAllText(solids), options);
+        return track;
     }
 
     // One long level straight straddles the start line, with no incidental
@@ -1270,6 +1274,8 @@ static partial class SimulationTests
         Walking();
         CarSwaps();
         Finds();
+        CrowdReactions();
+        SceneryContact();
         Drive();
         DriftControl();
         ChargedJumps();

@@ -25,14 +25,16 @@ namespace SundayServiceKart
         public float SeizedAt = -100, TossedAt = -100;
         public int PulledBy = -1, GrabSide;
         public float GrabX, GrabY, GrabZ;
-        public int Find = -1, Uses, Damage;
+        public int Find = -1, Damage;
+        internal int StoredFind = -1;
+        public float BumpedAt = -100, BumpForce;
         public float PulseAt = -100, TaggedAt = -100, FoundAt = -100;
         public int PulseType, PulseTarget = -1;
         public float PulseX, PulseY, PulseZ;
         public SimPose PulseEnd;
         public bool PadAiming;
         public float AimPitch;
-        internal float Strafe;
+        internal float Strafe, Ceiling;
         public float GroundSpeed { get { return Speed * SimRace.PaceScale; } }
         public int TurboLevel;
         internal float TurboDuration;
@@ -149,7 +151,9 @@ namespace SundayServiceKart
             Rank();
             BuildCoins();
             BuildActors();
+            LoadSolids();
             BuildFinds();
+            AddShelters();
         }
 
         static uint Next(uint x) { return unchecked(1664525u * x + 1013904223u); }

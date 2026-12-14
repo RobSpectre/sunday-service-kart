@@ -19,7 +19,8 @@ namespace SundayServiceKart
         sealed class Costume { public Mesh legs, body, head, hand, other, mic; }
         sealed class Performer
         {
-            public Transform feet, body, head, left, right;
+            public Transform feet, body, head, left, right, leftLeg, rightLeg, mic;
+            public CrowdRetreat retreat;
             public Vector3 centre;
             public Quaternion facing;
             public float phase, scale;
@@ -48,16 +49,30 @@ namespace SundayServiceKart
                     outfit=ghost?Spectre(style):ConcertOutfit(style,guitar);
                     costumes.Add(style,outfit);
                 }
+                var home=new SimPose{X=spot.x,Y=spot.y,Z=spot.z};
+                if(!ghost)home=sim.AudienceAnchor(home,spot.yaw*Mathf.Deg2Rad,guitar!=0);
                 var actor=new Performer {
-                    centre=V(spot.x,spot.y,spot.z),facing=Quaternion.Euler(0,spot.yaw,0),
+                    centre=V(home.X,home.Y,home.Z),facing=Quaternion.Euler(0,spot.yaw,0),
                     phase=cast.Count*2.43f,scale=ghost?1:guitar!=0?1.78f:.91f+.115f*Mathf.Cos(spot.style),
                     routine=spot.style%4, guitar=guitar, ghost=ghost
                 };
-                var feet=actor.feet=outfit.legs?PlaceMesh(outfit.legs,root,actor.centre):new GameObject("Haunting").transform;
-                if(ghost)feet.SetParent(root,false);
+                var feet=actor.feet=new GameObject(ghost?"Haunting":"Spectator").transform;
+                feet.SetParent(root,false);
+                feet.localPosition=actor.centre;
+                if(outfit.legs)
+                {
+                    actor.leftLeg=PlaceMesh(outfit.legs,feet,V(-.191f,.64f,0));
+                    actor.rightLeg=PlaceMesh(outfit.legs,feet,V(.191f,.64f,0));
+                }
                 feet.localScale=Vector3.one*actor.scale;
                 feet.localRotation=actor.facing;
-                if(outfit.mic)PlaceMesh(outfit.mic,feet,Vector3.zero);
+                if(outfit.mic)
+                {
+                    actor.mic=PlaceMesh(outfit.mic,root,actor.centre);
+                    actor.mic.localRotation=actor.facing;
+                    actor.mic.localScale=feet.localScale;
+                    actor.mic.gameObject.SetActive(false);
+                }
                 var torso=actor.body=PlaceMesh(outfit.body,feet,Vector3.zero);
                 if(outfit.head)actor.head=PlaceMesh(outfit.head,torso,V(0,.97f,0));
                 var shoulder=ghost?V(1.12f,.22f,0):V(.366f,.676f,.065f);
@@ -76,12 +91,9 @@ namespace SundayServiceKart
             int hat=guitar==0?shirt:guitar>0?White:Gold;
             int hair=style%2==0?0x472335:0x7a3821;
             var kit=new Costume();
-            foreach(int s in Both)
-            {
-                Ring(Navy,s*.191f,.11f,0,.148f,.174f,.69f);
-                Oval(Ink,s*.2f,.126f,.061f,.19f,.119f,.262f);
-                Oval(White,s*.2f,.073f,.095f,.192f,.06f,.264f);
-            }
+            Ring(Navy,0,-.53f,0,.148f,.174f,.69f);
+            Oval(Ink,0,-.514f,.061f,.19f,.119f,.262f);
+            Oval(White,0,-.567f,.095f,.192f,.06f,.264f);
             kit.legs=FinishMesh("High tops");
             Oval(shirt,0,.427f,0,.446f,.567f,.341f);
             Ring(White,0,.12f,0,.411f,.31f,.085f,1.06f);
@@ -180,11 +192,63 @@ namespace SundayServiceKart
             return new Costume{body=form,hand=FinishMesh("Spectral hand")};
         }
 
+        float lastAudienceTick=-1;
+
+        // A single retreat per actor, shared by all cameras. The microphone
+        // stays on the stage when the performers step back from it.
+        void AlertAudience()
+        {
+            foreach(var k in sim.Karts)
+            {
+                if(k.PulseAt<=lastAudienceTick)continue;
+                foreach(var actor in cast)
+                {
+                    if(actor.ghost)continue;
+                    var c=actor.centre;
+                    var home=new SimPose{X=c.x,Y=c.y,Z=c.z};
+                    if(!SimRace.Startles(k,home))continue;
+                    var from=actor.retreat.Active?sim.RetreatPose(ref actor.retreat):home;
+                    float away=actor.facing.eulerAngles.y*Mathf.Deg2Rad+Mathf.PI;
+                    sim.Scatter(ref actor.retreat,from,home,away,actor.phase,actor.guitar!=0);
+                }
+            }
+            lastAudienceTick=sim.Time;
+        }
+
+        bool RunForCover(Performer actor,float t)
+        {
+            if(!actor.retreat.Active)return false;
+            var p=sim.RetreatPose(ref actor.retreat);
+            float sprint=actor.retreat.Run;
+            float stride=Mathf.Sin(t*16+actor.phase)*sprint;
+            actor.feet.localRotation=Quaternion.Slerp(actor.facing,
+                Quaternion.Euler(0,actor.retreat.Facing*Mathf.Rad2Deg,0),Mathf.Min(1,1.5f*sprint));
+            actor.feet.localPosition=V(p.X,p.Y+.17f*Mathf.Abs(stride),p.Z);
+            actor.leftLeg.localRotation=Quaternion.Euler(39*stride,0,0);
+            actor.rightLeg.localRotation=Quaternion.Euler(-39*stride,0,0);
+            if(!actor.retreat.Active)return false;
+            actor.body.localPosition=V(0,.61f+.11f*sprint,0);
+            actor.body.localRotation=Quaternion.Euler(8+13*sprint,0,8*stride);
+            actor.head.localRotation=Quaternion.Euler(-18,32*Mathf.Sin(5*t+actor.phase),0);
+            if(actor.guitar==0)
+            {
+                actor.left.localRotation=Quaternion.Euler(12+32*stride,0,31);
+                actor.right.localRotation=Quaternion.Euler(12-32*stride,0,-31);
+            }
+            else
+            {
+                actor.left.localRotation=Quaternion.identity;
+                actor.right.localRotation=Quaternion.identity;
+            }
+            return true;
+        }
+
         // Advance a single pose per character for all cameras. The intro's
         // picture cars animate by station and do not have a live world pose.
         readonly Vector3[] viewpoints=new Vector3[6];
         void AnimateAudience(SimKart[] local,float time)
         {
+            AlertAudience();
             for(int i=0;i<local.Length;i++)
             {
                 var k=local[i];
@@ -208,7 +272,8 @@ namespace SundayServiceKart
                 }
                 bool visible=best<225*225;
                 if(actor.feet.gameObject.activeSelf!=visible)actor.feet.gameObject.SetActive(visible);
-                if(!visible)continue;
+                if(actor.mic && actor.mic.gameObject.activeSelf!=visible)actor.mic.gameObject.SetActive(visible);
+                if(!visible || RunForCover(actor,time))continue;
                 float phase=actor.phase;
                 if(actor.ghost)
                 {

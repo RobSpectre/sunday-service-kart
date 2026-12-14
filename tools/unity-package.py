@@ -45,6 +45,18 @@ def check_streaming(streaming):
         actors = json.loads(audience.read_bytes()).get("actors")
         if not isinstance(actors, list) or (i != 8 and not actors):
             raise ValueError(f"Missing animated crowd: {audience}")
+        solids = streaming / "KartArt" / f"solids{i}.json"
+        require(solids)
+        boxes = json.loads(solids.read_bytes()).get("boxes")
+        if (not isinstance(boxes, list) or not boxes or len(boxes) % 8
+                or not all(isinstance(x, (float, int)) and math.isfinite(x) for x in boxes)):
+            raise ValueError(f"Invalid scenery data: {solids}")
+        for j in range(0, len(boxes), 8):
+            _, _, width, depth, _, bottom, top, kind = boxes[j:j+8]
+            if width <= 0 or depth <= 0 or bottom >= top or kind not in (1, 2, 3):
+                raise ValueError(f"Invalid scenery volume {j // 8}: {solids}")
+        if 1 not in boxes[7::8] or (i in (2, 4) and 2 not in boxes[7::8]):
+            raise ValueError(f"Missing buildings or trains: {solids}")
         path = streaming / "Routes" / f"{i}.json"
         require(path)
         route = json.loads(path.read_bytes())
@@ -145,6 +157,7 @@ def contents(project, target):
         yield project / "Assets/Resources/UI/Car2.png", f"{top}/kart.png"
     player = base / executable
     if target == "mac":
+        yield base / "version.txt", f"{top}/version.txt"
         require(player / "Contents/Info.plist")
         check_streaming(player / "Contents/Resources/Data/StreamingAssets")
         if not any(p.is_file() for p in (player / "Contents/MacOS").iterdir()):

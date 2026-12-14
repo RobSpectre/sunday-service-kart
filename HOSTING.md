@@ -4,9 +4,9 @@ One public Node service can host the entire group. It serves the game at `/` and
 
 ## Unity desktop rooms
 
-The same Node process accepts desktop 0.6.0 connections at `/race-v8`. One connection carries a group of one to four local drivers. The host can select a course and start once all two to six players have locked a driver and readied a kart. The server sends the same vehicle order and New Shepard draw to everyone.
+The same Node process accepts desktop 0.7.0 connections at `/race-v9`. One connection carries a group of one to four local drivers. The host can select a course and start once all two to six players have locked a driver and readied a kart. The server sends the same vehicle order and New Shepard draw to everyone.
 
-Desktop clients wait for the same starting grid, course and seed, then run two 60 Hz simulation steps per 30 Hz input frame. Everyone in a room must use the same simulation so identical inputs produce the same race. Earlier releases retain separate rooms at `/race-v7` (0.5.1), `/race-v6` (0.5.0), `/race-v5` (0.4), `/race-v4` (0.3), `/race-v3` (0.2) and `/race-v2` (0.1). Browser rooms at `/race` use their own pool. The server never needs Unity, a graphics card or a second port.
+Desktop clients wait for the same starting grid, course and seed, then run two 60 Hz simulation steps per 30 Hz input frame. Everyone in a room must use the same simulation so identical inputs produce the same race. Earlier releases retain separate rooms at `/race-v8` (0.6.0), `/race-v7` (0.5.1), `/race-v6` (0.5.0), `/race-v5` (0.4), `/race-v4` (0.3), `/race-v3` (0.2) and `/race-v2` (0.1). Browser rooms at `/race` use their own pool. The server never needs Unity, a graphics card or a second port.
 
 Launch the [desktop player](UnityClient/README.md) with `--server ws://127.0.0.1:8080` for a local server. For a custom deployment set `SSK_SERVER` to the server's HTTPS origin or pass the origin via `--server`. The client appends the route automatically. Keep the service on one instance since rooms live in process memory.
 

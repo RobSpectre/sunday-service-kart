@@ -8,13 +8,15 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 ## Desktop preview
 
+[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.7.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.7.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.7.0-desktop/Sunday-Service-Kart-Linux.tar.gz)
+
 [Download the desktop preview](https://github.com/RobSpectre/sunday-service-kart/releases) or [build the Unity project](UnityClient/README.md). Pick a driver and a kart separately. Once everyone is ready, choose from all twelve illustrated tracks. The desktop game supports solo ghosts, up to four local racers and six-seat online rooms. Try the wider roads, dodge a Wichita kart thief or chase an Encore boost in New York. If New Shepard blows up, you’ll have to run to the finish.
 
 [Opening lap](docs/desktop-opening.jpg) · [Controller guide](docs/desktop-controls.jpg) · [Rodeo](docs/desktop-rodeo.jpg) · [On foot](docs/desktop-on-foot.jpg) · [Kart swap](docs/kart-swap.jpg) · [Kiowa hideout](docs/kiowa-hideout.jpg)
 
 Open **? Controls** from the desktop garage with View / Select, F1 or a click. [See the new opening and racing controls](UnityClient/README.md#opening-lap-and-controller-guide). Hold jump while driving straight to charge three levels, chain tricks, or click the right stick to get out and explore. On foot, B or Left Ctrl lets you grab another kart.
 
-Leave the road to hunt for [hidden badges](UnityClient/README.md#on-foot-and-off-course). On foot, follow the [gold pickup star](docs/sharon-pickup.jpg) to a barn, service bay or outdoor hiding spot. Six marks eject a driver and leave their kart up for grabs. Only water and the edge of the map send you back automatically.
+Find [24 pickups per course](UnityClient/README.md#on-foot-and-off-course). Follow the [gold star](docs/sharon-pickup.jpg) to a barn, service bay or outdoor hiding spot. Badges have unlimited shots and stay with the driver. On foot, use the [right stick and RT](docs/desktop-aim.jpg) or hold F or Enter. Nearby crowds scatter, and six marks eject a driver. Buildings and [freight cars](docs/kiowa-train.jpg) are solid. Hold the brake at a stop off road to reverse. Only water and the edge of the map send you back automatically.
 
 In the desktop garage, use up and down as well as left and right. Try a small steering input as you hop, hold through the bend, then release for a turbo. Look for [Traffas’s backwards cap](docs/desktop-traffas.png) and the [Sharon protest](docs/sharon-march.jpg) and the [breakaway barriers](docs/breakaway.jpg).
 

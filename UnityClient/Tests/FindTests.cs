@@ -3,8 +3,6 @@ using SundayServiceKart;
 
 static partial class SimulationTests
 {
-    static readonly int[] BadgeStock = { 6, 16, 5, 8 };
-
     static void FindLocations()
     {
         for (int id = 0; id < 12; id++)
@@ -13,13 +11,13 @@ static partial class SimulationTests
             Check(Trial(track).Finds.Length == 0, "Finds on a solo time trial");
             int inside = 0;
             var kinds = new int[4];
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 24; i++)
             {
                 string where = "Course " + id + " find " + i;
                 var sim = new SimRace(track, new[] {0,1,2,3,4,5}, 72);
                 var packet = new int[6];
                 for (int tick = 0; tick < 180; tick++) sim.Step(packet);
-                Check(sim.Finds.Length == 8, where + " count");
+                Check(sim.Finds.Length == 24, where + " count");
                 var f = sim.Finds[i];
                 if (f.Indoor) inside++;
                 kinds[f.Kind]++;
@@ -51,11 +49,8 @@ static partial class SimulationTests
                 Check(k.Walking && k.Exploring && k.Find == f.Kind && k.FoundAt == sim.Time,
                     where + " inaccessible from the road");
                 Check(sim.NearestFind(k) == null, where + " marker hid collected item");
-                Check(k.Uses == BadgeStock[f.Kind] && f.Ready == sim.Time + 16, where + " award");
-                // Eight paths to caches actually walk over a fork. These
-                // acquire the fork's station, still within the walk's length.
-                float allowed = k.Cut < 0 ? 1 : Math.Min(12, k.Travel + 1);
-                Check(!k.MissedGate && Math.Abs(k.RaceDistance - f.Distance) < allowed,
+                Check(f.Ready == sim.Time + 16, where + " award");
+                Check(!k.MissedGate && k.Cut < 0 && Math.Abs(k.RaceDistance - f.Distance) < 2,
                     where + " gave free course progress");
                 if (id == 0 && i == 0)
                 {
@@ -64,9 +59,18 @@ static partial class SimulationTests
                     k.Speed = 0;
                     packet[0] = 0;
                     for (int tick = 0; tick < 959; tick++) sim.Step(packet);
-                    Check(k.FoundAt == first, "Pickup respawned early");
+                    Check(k.FoundAt == first && f.Ready > sim.Time, "Pickup respawned early");
+                    k.Find = (f.Kind + 1) % 4;
                     sim.Step(packet);
-                    Check(k.FoundAt == sim.Time && f.Ready == sim.Time + 16, "Pickup failed to respawn");
+                    Check(k.FoundAt == first && k.Find != f.Kind && f.Ready <= sim.Time,
+                        "Respawn changed a stationary player's badge");
+                    k.X = f.X + 3 * (float)Math.Sin(f.Yaw);
+                    k.Z = f.Z + 3 * (float)Math.Cos(f.Yaw);
+                    sim.Step(packet);
+                    k.X = f.X; k.Z = f.Z;
+                    sim.Step(packet);
+                    Check(k.Find == f.Kind && f.Ready == sim.Time + 16 && k.FoundAt == sim.Time,
+                        "Walking back in failed to swap badges");
                 }
             }
             var grid = new SimRace(track, new[] {0}, 72);
@@ -74,13 +78,15 @@ static partial class SimulationTests
             Step(grid, ToggleCar);
             var walker = grid.Karts[0];
             var nearest = grid.NearestFind(walker);
-            Check(nearest != null, "Missing guidance at grid " + id);
+            Check(nearest != null && nearest.Kind != 0 &&
+                Math.Pow(nearest.X-walker.X,2) + Math.Pow(nearest.Z-walker.Z,2) < 105*105,
+                "Missing pickup at grid " + id);
             if (id == 0)
                 Check(nearest == grid.Finds[0] && nearest.Distance == 70 && nearest.Lane == 25,
                     "Sharon starting grid points to wrong barn");
             foreach (var site in grid.Finds) site.Ready = grid.Time + 1;
             Check(grid.NearestFind(walker) == null, "No active site at grid " + id);
-            Check(inside == 6 && Array.TrueForAll(kinds, n => n == 2), "Unbalanced hideouts on " + id);
+            Check(inside >= 15 && Array.TrueForAll(kinds, n => n == 6), "Unbalanced hideouts on " + id);
         }
     }
 
@@ -98,7 +104,7 @@ static partial class SimulationTests
             for (int i = 0; i < 2; i++)
             {
                 var x = a.Karts[i]; var y = b.Karts[i];
-                Check(x.Find == y.Find && x.Uses == y.Uses && x.Damage == y.Damage &&
+                Check(x.Find == y.Find && x.Damage == y.Damage &&
                     x.PulseAt == y.PulseAt && x.PulseTarget == y.PulseTarget && x.TaggedAt == y.TaggedAt &&
                     x.Walking == y.Walking && x.TossedAt == y.TossedAt && x.X == y.X && x.Z == y.Z,
                     "Badge replay diverged on " + kind + " at " + a.Tick);
@@ -111,39 +117,32 @@ static partial class SimulationTests
         {
             var k = race.Karts[0];
             k.Find = kind;
-            k.Uses = BadgeStock[kind];
             race.Karts[1].Shield = race.Time + .4f;
         }
         const int Pulse = 64 << 5;
         tick(Pulse, 0);
-        Check(rider.Damage == 0 && (kind == 0 || runner.Uses == BadgeStock[kind]), "Shield ignored");
+        Check(rider.Damage == 0 && runner.PulseTarget == -1 && runner.PulseAt == a.Time, "Shield ignored");
         for (int n = 0; n < 60; n++) tick(0, 0);
         int marks = new[] {0,1,3,2}[kind];
         Check(a.BadgeTarget(runner) == rider, "Rival missing from badge preview");
         if (kind == 0)
         {
             tick(Pulse, 0);
-            Check(runner.Uses == BadgeStock[0]-2 && rider.Damage == 0 && rider.TaggedAt < 0 &&
+            Check(runner.Find == kind && rider.Damage == 0 && rider.TaggedAt < 0 &&
                 !rider.Walking && runner.PulseAt == a.Time, "Dud affected a rival");
-            for (int i = 2; i < BadgeStock[0]; i++)
-            {
-                for (int n = 0; n < 30; n++) tick(0, 0);
-                tick(Pulse, 0);
-            }
-            Check(runner.Find < 0 && runner.Uses == 0 && rider.Damage == 0, "Spent badge retained");
             return;
         }
         for (int total = marks; total <= SimRace.EjectAt; total += marks)
         {
-            int before = runner.Uses;
             tick(Pulse, 0);
             Check(runner.PulseType == kind && runner.PulseTarget == 1 && rider.TaggedAt == a.Time &&
-                runner.Uses == before - 1 && runner.PulseAt == a.Time, "Pulse feedback missing");
+                runner.Find == kind && runner.PulseAt == a.Time, "Pulse feedback missing");
             if (total == SimRace.EjectAt) break;
             Check(rider.Damage == total && !rider.Running, "Wrong damage meter or premature ejection");
+            float before = runner.PulseAt;
             tick(0, 0);
             tick(Pulse, 0);
-            Check(rider.Damage == total && runner.Uses == before - 1, "Ignored pulse cooldown");
+            Check(rider.Damage == total && runner.PulseAt == before, "Ignored pulse cooldown");
             for (int n = 0; n < 57; n++) tick(0, 0);
         }
         Check(rider.Walking && rider.Damage == 0 && rider.TossedAt == a.Time &&
@@ -153,8 +152,11 @@ static partial class SimulationTests
         tick(0, 0);
         Check(a.CanRemount(rider), "Could not reach ejected kart");
         tick(ToggleCar, ToggleCar);
-        Check(!rider.Running && rider.Vehicle == 1 && !runner.Running && runner.Find == -1 &&
-            runner.Uses == 0, "Reboarding kept badge or lost kart");
+        Check(!rider.Running && rider.Vehicle == 1 && !runner.Running && runner.Find == -1,
+            "Reboarding left a badge active or lost the kart");
+        tick(0, 0);
+        tick(ToggleCar, 0);
+        Check(runner.Running && runner.Find == kind, "Dismount lost the stored badge");
     }
 
     static void KeepRival()
@@ -166,7 +168,7 @@ static partial class SimulationTests
         var keys = new int[6];
         keys[0] = ToggleCar;
         sim.Step(keys);
-        k.Find = 1; k.Uses = 10;
+        k.Find = 1;
         keys[0] = 64 << 5;
         sim.Step(keys);
         Check(k.PulseTarget == 1 && first.Damage == 1, "Unclear initial selection");
@@ -197,20 +199,19 @@ static partial class SimulationTests
         keys[0] = ToggleCar;
         sim.Step(keys);
         player.Find = 1;
-        player.Uses = 16;
         keys[0] = centre;
         sim.Step(keys);
         Check(player.PadAiming && sim.BadgeTarget(player)==rival,"No centred reticle");
         keys[0] = centre | fire;
         sim.Step(keys);
-        Check(player.Uses==15 && player.PulseTarget==1 && rival.Damage==1 && !player.ChargingJump, "Trigger mapped to hop");
+        Check(player.Find==1 && player.PulseTarget==1 && rival.Damage==1 && !player.ChargingJump, "Trigger mapped to hop");
         keys[0] = SimRace.PackAim(1,1);
         for (int i=0;i<9;i++) sim.Step(keys);
         var right = sim.AimPoint(player);
         Check(sim.BadgeTarget(player)==null && right.X>player.X+12 && right.Y>player.Y+7,"Right stick stuck on previous rival");
         keys[0] = centre | fire;
         sim.Step(keys);
-        Check(player.Uses==14 && player.PulseTarget==-1 && rival.Damage==1 && player.PulseEnd.Y==right.Y,
+        Check(player.Find==1 && player.PulseTarget==-1 && rival.Damage==1 && player.PulseEnd.Y==right.Y,
             "Free pulse retargeted unrelated kart");
         float angle=player.Heading, height=player.AimPitch;
         float x=player.X;
@@ -233,7 +234,6 @@ static partial class SimulationTests
         keys[0]=ToggleCar;
         sim.Step(keys);
         player.Find=1;
-        player.Uses=16;
         keys[0]=centre | fire | ToggleCar;
         sim.Step(keys);
         Check(!player.Running && player.Item==3,"Remount spent saved kart item");
@@ -246,12 +246,65 @@ static partial class SimulationTests
         Console.WriteLine("Packed right-stick aim, reticle, strafe, pulse hit and miss, recover and remount passed.");
     }
 
+    static void UnlimitedBadges()
+    {
+        // Fire off into open space on both inputs, far beyond the old stock.
+        // Lack of a rival used to prevent keyboard pulses from starting.
+        var sim = WalkingGrid();
+        var packet = new int[6];
+        packet[0] = ToggleCar;
+        sim.Step(packet);
+        var player = sim.Karts[0];
+        player.Heading = player.Motion = (float)Math.PI;
+        for (int kind=0; kind<4; kind++)
+        {
+            player.Find=kind;
+            foreach (var aim in new[]{0,SimRace.PackAim(0,0)})
+            {
+                packet[0] = aim | (64 << 5);
+                int count=0;
+                for(int i=0; i<1210; i++)
+                {
+                    sim.Step(packet);
+                    if(player.PulseAt==sim.Time) count++;
+                }
+                Check(count>=30 && player.Find==kind && player.PulseTarget<0 &&
+                    sim.Time-player.PulseAt<.7f,"Sustained use expired for badge " + kind);
+            }
+        }
+    }
+
+    static void BadgeCover()
+    {
+        foreach (int aim in new[] { 0, SimRace.PackAim(0,0) })
+        {
+            var sim = WalkingGrid();
+            var packet = new int[6];
+            packet[0] = ToggleCar;
+            sim.Step(packet);
+            var player = sim.Karts[0];
+            var rival = sim.Karts[1];
+            player.Find = 1;
+            packet[0] = aim;
+            sim.Step(packet);
+            Check(sim.BadgeTarget(player) == rival, "No preview on the open straight");
+            sim.AddSolid(0, 44, 6, .75f, 0, -1, 4);
+            packet[0] |= 64 << 5;
+            sim.Step(packet);
+            Check(player.PulseAt == sim.Time && sim.BadgeTarget(player) == null &&
+                player.PulseTarget < 0 && Math.Abs(player.PulseEnd.Z - 43.25f) < .02f &&
+                rival.Damage == 0, "Solid cover failed to block the reticle or pulse");
+        }
+    }
+
     static void Finds()
     {
         FindLocations();
+        UnlimitedBadges();
+        BadgeCover();
         KeepRival();
         StickAim();
         for (int i = 0; i < 4; i++) BadgeReplay(i);
-        Console.WriteLine("96 walk-in pickups, cooldowns, badge replays, ejection and reboarding passed.");
+        Console.WriteLine("288 accessible pickups, respawn, swapping, unlimited badges, ejection and reboarding passed.");
     }
 }
