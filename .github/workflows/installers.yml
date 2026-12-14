@@ -14,6 +14,10 @@ on:
         description: SHA256 of the staged Windows installer
         required: true
         type: string
+      dmg_sha256:
+        description: SHA256 of the published Mac disk image, if available
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -38,19 +42,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MAC_SHA: ${{ inputs.mac_sha256 }}
           SETUP_SHA: ${{ inputs.setup_sha256 }}
+          DMG_SHA: ${{ inputs.dmg_sha256 }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          download_verified() {
+            local file="$1" expected="$2"
+            [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+            gh release download "v$VERSION-desktop" --pattern "$file" --repo "$GITHUB_REPOSITORY"
+            node -e 'const [file,expected]=process.argv.slice(1); require("assert").strictEqual(require("crypto").createHash("sha256").update(require("fs").readFileSync(file)).digest("hex"),expected)' "$file" "$expected"
+          }
           if [[ "$RUNNER_OS" == macOS ]]; then
-            file=Sunday-Service-Kart-macOS.zip
-            expected="$MAC_SHA"
+            download_verified Sunday-Service-Kart-macOS.zip "$MAC_SHA"
+            if [[ -n "$DMG_SHA" ]]; then
+              download_verified Sunday-Service-Kart-macOS.dmg "$DMG_SHA"
+              mv Sunday-Service-Kart-macOS.dmg published.dmg
+            fi
           else
-            file=Sunday-Service-Kart-Setup.exe
-            expected="$SETUP_SHA"
+            download_verified Sunday-Service-Kart-Setup.exe "$SETUP_SHA"
           fi
-          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
-          gh release download "v$VERSION-desktop" --pattern "$file" --repo "$GITHUB_REPOSITORY"
-          node -e 'const [file,expected]=process.argv.slice(1); require("assert").strictEqual(require("crypto").createHash("sha256").update(require("fs").readFileSync(file)).digest("hex"),expected)' "$file" "$expected"
       - name: Build, mount and compare macOS image
         if: runner.os == 'macOS'
         run: bash tools/mac-installer.sh Sunday-Service-Kart-macOS.zip Sunday-Service-Kart-macOS.dmg
@@ -62,6 +72,9 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
+      - name: Mount and compare the downloaded disk image
+        if: runner.os == 'macOS' && inputs.dmg_sha256 != ''
+        run: bash tools/mac-installer.sh Sunday-Service-Kart-macOS.zip published.dmg --verify
       - name: Check install, repair and uninstall
         if: runner.os == 'Windows'
         shell: pwsh

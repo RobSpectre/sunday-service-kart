@@ -1,8 +1,8 @@
 #!/bin/bash
 # Create and verify a drag-to-Applications image on a Mac from the player ZIP.
 set -euo pipefail
-[[ $# == 2 && "$(uname -s)" == Darwin ]] || {
-  echo "Usage on macOS: mac-installer.sh PLAYER.zip OUTPUT.dmg" >&2
+[[ "$(uname -s)" == Darwin && ( $# == 2 || ( $# == 3 && "${3:-}" == --verify ) ) ]] || {
+  echo "Usage on macOS: mac-installer.sh PLAYER.zip IMAGE.dmg [--verify]" >&2
   exit 2
 }
 work="$(mktemp -d)"
@@ -31,9 +31,13 @@ mkdir "$work/stage" "$work/check"
 mv "$app" "$work/stage/"
 ln -s /Applications "$work/stage/Applications"
 mv "$folder" "$work/stage/Read Me"
-hdiutil create -volname "$name" -srcfolder "$work/stage" -fs HFS+ -format UDZO -imagekey zlib-level=7 "$work/player.dmg"
-hdiutil verify "$work/player.dmg"
-hdiutil attach "$work/player.dmg" -readonly -nobrowse -mountpoint "$work/check"
+image="$2"
+if [[ $# == 2 ]]; then
+  image="$work/player.dmg"
+  hdiutil create -volname "$name" -srcfolder "$work/stage" -fs HFS+ -format UDZO -imagekey zlib-level=7 "$image"
+fi
+hdiutil verify "$image"
+hdiutil attach "$image" -readonly -nobrowse -mountpoint "$work/check"
 mounted=1
 [[ "$(readlink "$work/check/Applications")" == /Applications ]]
 cd "$work/check"
@@ -43,5 +47,5 @@ diff -rq "$work/stage/$name.app" "$name.app"
 cd - >/dev/null
 hdiutil detach "$work/check"
 mounted=0
-mv "$work/player.dmg" "$2"
+if [[ $# == 2 ]]; then mv "$image" "$2"; fi
 shasum -a 256 "$2"
