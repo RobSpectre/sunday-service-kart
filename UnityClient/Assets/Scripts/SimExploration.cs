@@ -221,7 +221,7 @@ namespace SundayServiceKart
         // Project locally while following a road. Away from its shoulder,
         // leave the station at the exit until we actually touch any ribbon.
         // World position and steering are never snapped on reacquisition.
-        SimPose FollowGround(SimKart k, float old, float travel)
+        SimPose FollowGround(SimKart k, float old, float travel, float startX, float startZ)
         {
             int cut = k.Cut;
             if (!k.Exploring)
@@ -242,6 +242,21 @@ namespace SundayServiceKart
                 k.BeyondShoulder = 0;
             }
             k.BeyondShoulder += travel;
+            // Outside the road projection, sweep the actual movement across
+            // the extended finish plane. Use the same travel budget as re-entry
+            // and only arm from the final approach, never a distant parallel road.
+            float line = ((float)Math.Floor(old / Length) + 1) * Length;
+            if (cut < 0 && !k.MissedGate && old > 0 && line-old <= Math.Min(Length*.25f,32+k.BeyondShoulder*1.35f))
+            {
+                var flag = Sample(0);
+                float before = (startX-flag.X)*flag.DX + (startZ-flag.Z)*flag.DZ;
+                float after = (k.X-flag.X)*flag.DX + (k.Z-flag.Z)*flag.DZ;
+                if (before < 0 && after >= 0 && (k.Air > 0 || DryLand(k.X,k.Z)))
+                {
+                    old = k.Distance = line + after;
+                    k.BeyondShoulder = 0;
+                }
+            }
             if (FindPavement(k,out int found,out float station,out float lane,out var road))
                 return Attach(k,old,cut,found,station,lane,road,k.BeyondShoulder);
 

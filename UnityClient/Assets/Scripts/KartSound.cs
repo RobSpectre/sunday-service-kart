@@ -251,11 +251,11 @@ namespace SundayServiceKart
             if(!soles.isPlaying)soles.Play();
             float gear=rev*4;
             float pitch=.91f+rev*1.63f+.45f*(gear-Mathf.Floor(gear));
-            motor.pitch=Mathf.Lerp(motor.pitch,Mathf.Lerp(pitch,.86f+.16f*Mathf.Sin(time*41),roughness),dt*12);
+            motor.pitch=Mathf.Lerp(motor.pitch,pitch*(1-.07f*roughness),dt*12);
             motor.volume=Effects*(wheels?.08f+.11f*rev:0);
             skid.volume=Mathf.Lerp(skid.volume,Effects*sliding,dt*14);
             gravel.pitch=.68f+roughness*.37f+.09f*Mathf.Sin(time*21);
-            gravel.volume=Effects*.57f*roughness;
+            gravel.volume=Effects*.28f*roughness;
             soles.pitch=.62f+stride*.76f;soles.volume=Effects*.8f*stride;
         }
         public void Pause(bool value)

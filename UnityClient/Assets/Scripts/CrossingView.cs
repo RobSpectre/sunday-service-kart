@@ -617,11 +617,11 @@ namespace SundayServiceKart
                 }
             });
             // Large round roadside bale. Kart items use a separate scale.
-            bale.localScale = Vector3.one * 1.44f;
+            bale.localScale = Vector3.one * SimRace.BaleRadius / 1.25f;
             return a =>
             {
-                bale.localPosition = new Vector3(0, 1.8f + .125f * Mathf.Abs(Mathf.Sin(a.Pose * 9)), 0);
-                bale.localRotation = Quaternion.Euler(a.Pose * 306, 0, 0);
+                bale.localPosition = new Vector3(0, SimRace.BaleRadius + .125f * Mathf.Abs(Mathf.Sin(a.Pose * 9)), 0);
+                bale.localRotation = Quaternion.Euler(a.Pose * 306 * 1.8f / SimRace.BaleRadius, 0, 0);
             };
         }
 

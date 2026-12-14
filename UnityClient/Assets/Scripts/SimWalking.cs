@@ -250,11 +250,12 @@ namespace SundayServiceKart
             k.Speed = Math.Abs(speed);
             float move = (float)Math.Sqrt(speed*speed + k.Strafe*k.Strafe);
             float scale = PaceScale * Dt * Math.Min(1,Math.Max(RunSpeed,k.Speed)/Math.Max(.001f,move));
+            float startX = k.X, startZ = k.Z;
             float travel = MoveBody(k,(Sin(k.Heading)*speed + Cos(k.Heading)*k.Strafe)*scale,
                 (Cos(k.Heading)*speed - Sin(k.Heading)*k.Strafe)*scale);
             k.Travel += travel;
 
-            road = FollowGround(k, k.Distance, travel);
+            road = FollowGround(k, k.Distance, travel, startX, startZ);
             road.Y += CrossRise(road, k.Lane, k.Cut);
             SurfaceContact(k,ref road);
             if (k.Air > 0) Flight(k, road, false, 0);

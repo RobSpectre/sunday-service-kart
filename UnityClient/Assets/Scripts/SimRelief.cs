@@ -80,6 +80,7 @@ namespace SundayServiceKart
                 foreach (int n in cell)
                 {
                     Solid b=blocks[n];
+                    if (b.Kind==ItemWall) continue;
                     float x=k.X-b.X, z=k.Z-b.Z;
                     if (Math.Abs(x*b.C-z*b.S)>b.W || Math.Abs(x*b.S+z*b.C)>b.D) continue;
                     if (b.Top<=k.Y+.18f) deck=Math.Max(deck,b.Top);

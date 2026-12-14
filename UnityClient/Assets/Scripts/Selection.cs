@@ -18,9 +18,10 @@ namespace SundayServiceKart
         static readonly string[] chapters={"DRIVER","KART","COURSE"};
         static readonly int[] sprint={18,21,15,23,26,20}, turn={10,14,11,16,12,13};
         bool Selecting=>page==Page.Drivers||page==Page.Karts||page==Page.Ready||page==Page.Courses;
+        int formatFocus = -1; // -1 for the track grid, 0 for Single, 1 for Grand Prix
         bool CanPickCourse=>room==null||lobby.host;
         // Ghosts store absolute heights. Keep previous times and recordings together on disk.
-        internal const string CourseRevision = "v4-";
+        internal const string CourseRevision = "v5-";
         string RecordKey(int id)=>(mode==Mode.Trial?"trial-":"race-")+CourseRevision+id;
         void LoadSelectionArt()
         {
@@ -34,6 +35,7 @@ namespace SundayServiceKart
             bool field=room==null||(lobby.drivers.Length>1 && Array.TrueForAll(lobby.stages,s=>s==2));
             var next=!drivers?Page.Drivers:!karts?Page.Karts:field?Page.Courses:Page.Ready;
             if(page==next)return;
+            formatFocus=-1;
             if(mode==Mode.Cup&&next==Page.Courses)course=roster.Cups[Cup].Tracks[0];
             Go(next);
         }
@@ -126,14 +128,38 @@ namespace SundayServiceKart
                 if(!CanPickCourse)return;
                 int c=Cup, index=Array.IndexOf(roster.Cups[c].Tracks,course);
                 bool grand=GrandPrix;
-                if(room!=null)
+                bool choosing=false;
+                if(mode!=Mode.Trial)
                 {
-                    bool toggle=click==81||k?.tabKey.wasPressedThisFrame==true;
+                    bool toggle=k?.tabKey.wasPressedThisFrame==true;
                     foreach(var pad in Gamepad.all)toggle|=pad.buttonWest.wasPressedThisFrame;
-                    if(toggle)grand=!grand;
+                    if(click>=0)formatFocus=-1;
+                    if(toggle || click==81 || click==82)
+                    {
+                        grand=toggle?!grand:click==82;
+                        choosing=true;
+                    }
+                    else if(formatFocus>=0)
+                    {
+                        if(input.X>0){formatFocus=-1;sound.Tone(1);return;}
+                        if(input.Y!=0){formatFocus=1-formatFocus;sound.Tone(1);}
+                        if(!input.Accept)return;
+                        grand=formatFocus==1;
+                        choosing=true;
+                    }
+                    else if(input.X<0 && c==0)
+                    {
+                        formatFocus=grand?0:1;
+                        sound.Tone(1);
+                        return;
+                    }
                 }
-                c=Mod(c+(grand&&input.X==0?input.Y:input.X),3);
-                if(!grand)index=Mod(index+input.Y,4);
+                if(choosing)formatFocus=-1;
+                else
+                {
+                    c=Mod(c+(grand&&input.X==0?input.Y:input.X),3);
+                    if(!grand)index=Mod(index+input.Y,4);
+                }
                 if(click>=10&&click<22)
                 {
                     c=roster.Courses[click-10].Cup;
@@ -142,8 +168,11 @@ namespace SundayServiceKart
                 int next=roster.Cups[c].Tracks[grand?0:index];
                 if(next!=course||grand!=GrandPrix)
                 {
-                    sound.Tone(1);course=next;room?.Course(course,grand);
+                    sound.Tone(1);course=next;
+                    if(room!=null)room.Course(course,grand);
+                    else if(mode!=Mode.Trial)mode=grand?Mode.Cup:Mode.Single;
                 }
+                if(choosing)return; // Confirming a format never launches a race.
                 if(input.Accept||click==80)
                 {
                     sound.Tone(5);
@@ -425,16 +454,20 @@ namespace SundayServiceKart
                     Text(best>0?"BEST   "+Clock(best):"FIRST RUN",new Rect(x+20,627,687,41),23,Teal,block);
             }
             var launch=new Rect(x+19,686,689,89);
-            if(room!=null)
+            if(mode!=Mode.Trial)
             {
-                var format=new Rect(x+19,686,331,89);
-                Box(format,Tile,14);
-                Text(grand?"Grand Prix":"Single race",format,34,Teal);
-                if(CanPickCourse)Hit(81,format);
-                launch=new Rect(x+361,686,347,89);
+                for(int i=0;i<2;i++)
+                {
+                    bool active=grand==(i==1), focused=CanPickCourse&&formatFocus==i;
+                    var option=new Rect(x+19,672+58*i,331,52);
+                    Box(option,focused?Sun:active?Teal:Tile,10);
+                    Text((focused?">  ":"")+(i==0?"Single race":"Grand Prix"),option,29,focused||active?Ink:Foam);
+                    if(CanPickCourse)Hit(81+i,option);
+                }
+                launch=new Rect(x+361,672,347,110);
             }
-            Box(launch,CanPickCourse?Sun:Tile,14);
-            Text(CanPickCourse?(grand?"Start cup":"Start race"):"Host choosing",launch,room==null?43:32,CanPickCourse?Ink:Foam);
+            Box(launch,CanPickCourse&&formatFocus<0?Sun:Tile,14);
+            Text(CanPickCourse?(grand?"Start cup":"Start race"):"Host choosing",launch,mode==Mode.Trial?43:32,CanPickCourse&&formatFocus<0?Ink:Foam);
             if(CanPickCourse)Hit(80,launch);
             x+=752;
             for(int c=0;c<3;c++)
@@ -448,14 +481,15 @@ namespace SundayServiceKart
                     float y=217+j*143;
                     bool selected=grand?c==cup:id==course;
                     Rect r=new Rect(dx+4,y,178,132);
-                    Box(r,selected?Sun:Tile,9);
+                    Box(r,selected?(formatFocus<0?Sun:Teal):Tile,9);
                     CourseArt(new Rect(dx+9,y+5,168,84),id);
                     Text(roster.Courses[id].Name,new Rect(dx+10,y+90,166,37),22,selected?Ink:Foam);
                     if(CanPickCourse)Hit(10+id,r);
                 }
             }
-            Footer(!CanPickCourse?"BACK    Change kart":room!=null?"TAB / X    Race type       MOVE    "+(grand?"Pick a cup":"Pick a course")+"       BACK    Change kart":
-                grand?"MOVE    Pick a cup":"LEFT / RIGHT    Cup        UP / DOWN    Course");
+            Footer(!CanPickCourse?"BACK    Change kart":mode==Mode.Trial?"LEFT / RIGHT    Cup        UP / DOWN    Course":
+                formatFocus>=0?"UP / DOWN    Race type       ENTER / B    Select       RIGHT    Courses":
+                "LEFT    Race type       TAB / X    Switch       MOVE    "+(grand?"Pick a cup":"Pick a course")+"       BACK    Change kart");
         }
     }
 }

@@ -11,8 +11,6 @@ export function sharonRoad(world, route) {
     [streets[3].start, "asphalt"],
     [streets[4].start - 104, "concrete"], // Grain elevator loading apron
     [streets[4].start + 112, "asphalt"],
-    [streets[6].end - 236, "brick"], // St. Boniface
-    [streets[7].end, "asphalt"],
     [streets[9].start - 50, "gravel"],
     [cuts[1].end + 10, "blend"],
     [cuts[1].end + 26, "dirt"],
@@ -150,22 +148,6 @@ function paint(type) {
         ctx.fill();
       }
     }
-  } else if (type === "brick") {
-    rect("#824335", 0, 0, size, size);
-    const colors = ["#ae5441", "#bf6351", "#bb5b43", "#aa4d3d", "#be6549"];
-    for (let y = 0; y < size; y += 24)
-      for (let x = y % 48 ? -24 : 0; x < size; x += 48) {
-        rect(
-          colors[Math.floor(random() * colors.length)],
-          x + 1,
-          y + 1,
-          46,
-          22,
-        );
-        rect("#ffe2c36e", x + 1, y + 1, 45, 2);
-        rect("#75302c55", x + 1, y + 21, 46, 2);
-      }
-    for (const x of [53, 694]) rect("#ffc47799", x, 0, 21, size);
   } else {
     rect("#603418", 0, 0, size, size);
     for (let y = 0; y < size; y += 32) {

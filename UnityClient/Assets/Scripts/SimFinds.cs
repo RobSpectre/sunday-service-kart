@@ -13,12 +13,13 @@ namespace SundayServiceKart
 
     public sealed partial class SimRace
     {
-        // Star badges are a separate inventory from the kart's item reel.
+        // On-foot pickups are a separate inventory from the kart's item reel.
         // A driver keeps accumulated marks when they voluntarily change cars.
-        public const int EjectAt = 6;
-        public static readonly string[] FindNames = { "BB gun", "SMG", "Shotgun", "Assault rifle" };
-        static readonly int[] Marks = { 0, 1, 3, 2 };
-        static readonly int[] BeatTicks = { 9, 4, 18, 3 };
+        public const int EjectAt = 6, RPG = 4;
+        public const float BlastRadius = 6;
+        public static readonly string[] FindNames = { "BB gun", "SMG", "Shotgun", "Assault rifle", "RPG" };
+        static readonly int[] Marks = { 0, 1, 3, 2, EjectAt };
+        static readonly int[] BeatTicks = { 9, 4, 18, 3, 60 };
         static readonly int[] BadgeOrder = { 1, 2, 0, 3, 2, 0, 1, 3 };
         public SimFind[] Finds { get; private set; } = Array.Empty<SimFind>();
 
@@ -65,7 +66,8 @@ namespace SundayServiceKart
                     // Two different useful choices by the grid. Rotate the
                     // colors by course without moving the white prank here.
                     int kind = BadgeOrder[(i + group*2) % BadgeOrder.Length];
-                    f.Kind = kind == 0 ? 0 : 1 + (kind - 1 + Track.Id) % 3;
+                    // Replace two prank stops away from the starting grid.
+                    f.Kind = kind == 0 ? (group == 0 ? RPG : 0) : 1 + (kind - 1 + Track.Id) % 3;
                     sites.Add(f);
                 }
             Finds = sites.ToArray();
@@ -185,6 +187,16 @@ namespace SundayServiceKart
             var end = new SimPose { X=k.X+Sin(k.Heading)*range, Y=k.Y+1.6f+48*Sin(k.AimPitch), Z=k.Z+Cos(k.Heading)*range };
             var origin = PulseOrigin(k);
             float t = ClearFraction(origin,end);
+            if (k.Find==RPG && k.AimPitch<0)
+            {
+                for (int i=1;i<=48 && i/48f<=t;i++)
+                {
+                    float x=k.X+Sin(k.Heading)*range*i/48, z=k.Z+Cos(k.Heading)*range*i/48;
+                    if (origin.Y+i*Sin(k.AimPitch)>TerrainPose(x,z,k.Heading).Y+.1f) continue;
+                    t=i/48f;
+                    break;
+                }
+            }
             if (t>=1) return end;
             return new SimPose { X=origin.X+(end.X-origin.X)*t, Y=origin.Y+(end.Y-origin.Y)*t,
                 Z=origin.Z+(end.Z-origin.Z)*t };
@@ -276,24 +288,51 @@ namespace SundayServiceKart
                 k.PulseX = k.X; k.PulseY = k.Y; k.PulseZ = k.Z;
                 k.PulseEnd = AimPoint(k,target);
                 if (k.PulseType == 0) { Say(k, "Pfft!", .32f); continue; }
-                if (target == null) continue;
-                // Route arcade knockback through normal road movement so
-                // scenery still stops the slide. Repeated marks never stack it.
-                int side = target.Lane == 0 ? (target.Id%2==0 ? -1 : 1) : Math.Sign(target.Lane);
-                target.Shove = side * Math.Min(68, target.Speed * 4);
-                target.BumpedAt = Time;
-                target.BumpForce = 1;
-                target.TaggedAt = Time;
-                target.Damage += Marks[k.PulseType];
-                if (target.Damage < EjectAt) continue;
-                // Park the original vehicle exactly where its driver was
-                // bounced out. A rival may claim it once the landing ends.
-                Toss(target, new SimParked(target), -1, target.Lane > 0 ? -1 : 1);
-                target.ProtectedUntil = Time + TossDuration;
-                target.ReturnAt = target.CPU ? Time + SwapReturn : -1;
-                Say(target, "Ejected!", 1.1f);
-                Say(k, "Pop goes the driver!", 1.2f);
+                if (k.PulseType != RPG)
+                {
+                    if (target != null) Mark(k,target);
+                    continue;
+                }
+                // Evaluate every seat against the same impact point, even
+                // when the player aimed at a wall or an empty patch of ground.
+                var center = k.PulseEnd;
+                if (target == null)
+                {
+                    // Move just clear of the face hit by the reticle.
+                    center.X -= .03f * Sin(k.Heading) * Cos(k.AimPitch);
+                    center.Z -= .03f * Cos(k.Heading) * Cos(k.AimPitch);
+                    center.Y -= .03f * Sin(k.AimPitch);
+                }
+                foreach (var rival in Karts)
+                {
+                    if (!InVehicle(rival) || rival.ProtectedUntil > Time) continue;
+                    var point = AimPoint(k,rival);
+                    float x=point.X-center.X, y=point.Y-center.Y, z=point.Z-center.Z;
+                    if (x*x+y*y+z*z > BlastRadius*BlastRadius || ClearFraction(center,point)<1) continue;
+                    if (k.PulseTarget<0) k.PulseTarget=rival.Seat;
+                    Mark(k,rival);
+                }
             }
+        }
+
+        void Mark(SimKart k, SimKart target)
+        {
+            // Route arcade knockback through normal road movement so
+            // scenery still stops the slide. Repeated marks never stack it.
+            int side = target.Lane == 0 ? (target.Id%2==0 ? -1 : 1) : Math.Sign(target.Lane);
+            target.Shove = side * Math.Min(68, target.Speed * 4);
+            target.BumpedAt = Time;
+            target.BumpForce = 1;
+            target.TaggedAt = Time;
+            target.Damage += Marks[k.PulseType];
+            if (target.Damage < EjectAt) return;
+            // Park the original vehicle exactly where its driver was
+            // bounced out. A rival may claim it once the landing ends.
+            Toss(target, new SimParked(target), -1, target.Lane > 0 ? -1 : 1);
+            target.ProtectedUntil = Time + TossDuration;
+            target.ReturnAt = target.CPU ? Time + SwapReturn : -1;
+            Say(target, "Ejected!", 1.1f);
+            Say(k, "Pop goes the driver!", 1.2f);
         }
     }
 }

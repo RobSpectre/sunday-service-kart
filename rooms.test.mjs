@@ -393,96 +393,98 @@ try {
   garageServer.close();
 }
 
-// v11 keeps each computer's seat order while the race grid is sorted by driver.
-const cupServer = createServer();
-const stopCup = attachRooms(cupServer, { exclusive: true });
-cupServer.listen(0, "127.0.0.1");
-await once(cupServer, "listening");
-try {
-  const host = await open(undefined, "/race-v11", cupServer);
-  const guest = await open(undefined, "/race-v11", cupServer);
-  const old = await open(undefined, "/race-v10", cupServer);
-  const groups = [[4, 2, 5, 0], [3, 1]];
-  const both = type => Promise.all([host, guest].map(s => message(s, type)));
-  send(host, "create", { drivers: groups[0] });
-  const {code} = await message(host, "lobby");
-  assert.match(code, /^[A-F0-9]{4}$/);
-  send(old, "join", {code, drivers:[0]});
-  assert.match((await message(old, "error")).message, /not found/);
-  send(guest, "join", {code, drivers:groups[1]});
-  await both("lobby");
-  const ready = Promise.all([host,guest].map(s => next(s,m => m.stages?.every(stage => stage === 2))));
-  for (const [i, s] of [host, guest].entries())
-    for (const index of groups[i].keys())
-      for (const stage of [0, 1]) send(s, "confirm", {index, stage});
-  await ready;
-  send(guest, "course", {id:9, grand:true});
-  send(host, "course", {id:7, grand:true});
-  const choice = await both("lobby");
-  assert.ok(choice.every(c => c.grand && c.where === 2));
-  send(host, "start");
-  for (const [round, where] of [2, 6, 7, 8].entries()) {
-    const starts = await both("start");
-    for (const [i,m] of starts.entries()) {
-      assert.deepEqual(m.localIds, groups[i]);
-      assert.equal(m.round,round);
-      assert.equal(m.where,where);
-      assert.equal(m.grand,true);
-      assert.equal(m.seed,starts[0].seed);
-      assert.deepEqual(m.vehicles,[0,1,2,3,4,5]);
+// Both cup protocols keep each computer's seat order while the race grid is sorted by driver.
+for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/race-v11"]]) {
+  const cupServer = createServer();
+  const stopCup = attachRooms(cupServer, { exclusive: true });
+  cupServer.listen(0, "127.0.0.1");
+  await once(cupServer, "listening");
+  try {
+    const host = await open(undefined, protocol, cupServer);
+    const guest = await open(undefined, protocol, cupServer);
+    const old = await open(undefined, previous, cupServer);
+    const groups = [[4, 2, 5, 0], [3, 1]];
+    const both = type => Promise.all([host, guest].map(s => message(s, type)));
+    send(host, "create", { drivers: groups[0] });
+    const {code} = await message(host, "lobby");
+    assert.match(code, /^[A-F0-9]{4}$/);
+    send(old, "join", {code, drivers:[0]});
+    assert.match((await message(old, "error")).message, /not found/);
+    send(guest, "join", {code, drivers:groups[1]});
+    await both("lobby");
+    const ready = Promise.all([host,guest].map(s => next(s,m => m.stages?.every(stage => stage === 2))));
+    for (const [i, s] of [host, guest].entries())
+      for (const index of groups[i].keys())
+        for (const stage of [0, 1]) send(s, "confirm", {index, stage});
+    await ready;
+    send(guest, "course", {id:9, grand:true});
+    send(host, "course", {id:7, grand:true});
+    const choice = await both("lobby");
+    assert.ok(choice.every(c => c.grand && c.where === 2));
+    send(host, "start");
+    for (const [round, where] of [2, 6, 7, 8].entries()) {
+      const starts = await both("start");
+      for (const [i,m] of starts.entries()) {
+        assert.deepEqual(m.localIds, groups[i]);
+        assert.equal(m.round,round);
+        assert.equal(m.where,where);
+        assert.equal(m.grand,true);
+        assert.equal(m.seed,starts[0].seed);
+        assert.deepEqual(m.vehicles,[0,1,2,3,4,5]);
+      }
+      const times = [];
+      const samples = [[],[]];
+      const done = [host,guest].map((s,i) => next(s,m=>{
+        if (m.type !== "tick") return false;
+        if (!i) times.push(performance.now());
+        samples[i].push(m);
+        return m.frame === (round ? 3 : 120);
+      }));
+      for (const [i,s] of [host,guest].entries()) {
+        send(s, "input", {inputs:groups[i].map(id=>id===0 ? 1 | (512<<5) : id+1)});
+        send(s, "loaded");
+      }
+      await Promise.all(done);
+      assert.deepEqual(samples[0],samples[1]);
+      for(const [frame,m] of samples[0].entries()) {
+        assert.equal(m.frame,frame);
+        assert.deepEqual(m.inputs,[1 | (512<<5),2,3,4,5,6]);
+      }
+      if(!round) {
+        const hz = 120000 / (times[120]-times[0]);
+        assert.ok(hz>110 && hz<130, "Relay at "+hz+" Hz");
+        console.log("Six seats at "+hz.toFixed(2)+" Hz on "+protocol+".");
+      }
+      send(host, "back");
+      if(round<3) {
+        send(host, "unlock", {index:0,stage:0});
+        send(host, "course", {id:9,grand:false});
+        await next(guest,m=>m.type==="tick" && m.inputs[0]===-1);
+      } else {
+        assert.deepEqual((await message(host,"lobby")).stages,[2,2,2,2,-1,-1]);
+      }
+      send(guest, "back");
     }
-    const times = [];
-    const samples = [[],[]];
-    const done = [host,guest].map((s,i) => next(s,m=>{
-      if (m.type !== "tick") return false;
-      if (!i) times.push(performance.now());
-      samples[i].push(m);
-      return m.frame === (round ? 3 : 120);
-    }));
-    for (const [i,s] of [host,guest].entries()) {
-      send(s, "input", {inputs:groups[i].map(id=>id===0 ? 1 | (512<<5) : id+1)});
-      send(s, "loaded");
+    for(const [i,m] of (await both("lobby")).entries()) {
+      assert.equal(m.code,code);
+      assert.deepEqual(m.localIds,groups[i]);
+      assert.deepEqual(m.stages,[2,2,2,2,2,2]);
     }
-    await Promise.all(done);
-    assert.deepEqual(samples[0],samples[1]);
-    for(const [frame,m] of samples[0].entries()) {
-      assert.equal(m.frame,frame);
-      assert.deepEqual(m.inputs,[1 | (512<<5),2,3,4,5,6]);
-    }
-    if(!round) {
-      const hz = 120000 / (times[120]-times[0]);
-      assert.ok(hz>110 && hz<130, "Relay at "+hz+" Hz");
-      console.log("Six seats at "+hz.toFixed(2)+" Hz on v11.");
-    }
-    send(host, "back");
-    if(round<3) {
-      send(host, "unlock", {index:0,stage:0});
-      send(host, "course", {id:9,grand:false});
-      await next(guest,m=>m.type==="tick" && m.inputs[0]===-1);
-    } else {
-      assert.deepEqual((await message(host,"lobby")).stages,[2,2,2,2,-1,-1]);
-    }
-    send(guest, "back");
+    send(host,"course",{id:11,grand:false});
+    await both("lobby");
+    send(host,"start");
+    assert.ok((await both("start")).every(m=>!m.grand && m.round===0 && m.where===11));
+    send(host,"loaded");send(guest,"loaded");
+    await both("tick");
+    send(guest,"back");
+    await message(guest,"lobby");
+    host.close();
+    const promoted = await next(guest,m=>m.type==="lobby"&&m.host);
+    assert.equal(promoted.code,code);
+    assert.deepEqual(promoted.localIds,groups[1]);
+    console.log("Online cup, seat persistence, single rematch and host migration passed.");
+  } finally {
+    for(const p of peers)p.terminate();
+    stopCup(); cupServer.close();
   }
-  for(const [i,m] of (await both("lobby")).entries()) {
-    assert.equal(m.code,code);
-    assert.deepEqual(m.localIds,groups[i]);
-    assert.deepEqual(m.stages,[2,2,2,2,2,2]);
-  }
-  send(host,"course",{id:11,grand:false});
-  await both("lobby");
-  send(host,"start");
-  assert.ok((await both("start")).every(m=>!m.grand && m.round===0 && m.where===11));
-  send(host,"loaded");send(guest,"loaded");
-  await both("tick");
-  send(guest,"back");
-  await message(guest,"lobby");
-  host.close();
-  const promoted = await next(guest,m=>m.type==="lobby"&&m.host);
-  assert.equal(promoted.code,code);
-  assert.deepEqual(promoted.localIds,groups[1]);
-  console.log("Online cup, seat persistence, single rematch and host migration passed.");
-} finally {
-  for(const p of peers)p.terminate();
-  stopCup(); cupServer.close();
 }

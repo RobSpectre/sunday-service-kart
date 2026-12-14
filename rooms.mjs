@@ -3,8 +3,8 @@ import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
 
 // These clients share garage messages but simulate different race physics.
-const desktop = "/race-v11";
-const fastRooms = new Set(["/race-v10", desktop]);
+const cupRooms = new Set(["/race-v11", "/race-v12"]);
+const fastRooms = new Set(["/race-v10", ...cupRooms]);
 const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5", "/race-v6", "/race-v7", "/race-v8", "/race-v9", ...fastRooms]);
 
 // Browser clients play on the host serving the game. Proxies which rewrite
@@ -145,7 +145,7 @@ export function attachRooms(
             for (const s of p.seats) s.stage = 0;
       if (room.grand) room.where = cupTracks(room)[0];
       room.phase = "lobby";
-      room.until = room.protocol === desktop ? Infinity : Date.now() + lobbyTimeout;
+      room.until = cupRooms.has(room.protocol) ? Infinity : Date.now() + lobbyTimeout;
       room.round = 0;
     }
     const drivers = seats(room).map((seat) => seat.driver);
@@ -160,7 +160,7 @@ export function attachRooms(
           stages: seats(room).map((s) => s.stage),
         }),
         where: room.where,
-        ...(room.protocol === desktop && { grand: room.grand }),
+        ...(cupRooms.has(room.protocol) && { grand: room.grand }),
         ...(room.native
           ? {
               localIds: p.seats.map((seat) => seat.driver),
@@ -196,7 +196,7 @@ export function attachRooms(
       send(q, {
         type: "start",
         grid: room.grid,
-        ...(room.protocol === desktop && { grand: room.grand, round: room.round }),
+        ...(cupRooms.has(room.protocol) && { grand: room.grand, round: room.round }),
         ...choices,
         seed,
         ...(native && {
@@ -355,7 +355,7 @@ export function attachRooms(
           m.id < venues.length
         ) {
           room.where = m.id;
-          if (protocol === desktop && typeof m.grand === "boolean") room.grand = m.grand;
+          if (cupRooms.has(protocol) && typeof m.grand === "boolean") room.grand = m.grand;
           if (room.grand) room.where = cupTracks(room)[0];
         } else if (host && m.type === "start" && seats(room).length >= 2) {
           startRace(room);
@@ -364,7 +364,7 @@ export function attachRooms(
         lobby(room);
       } else {
         if (m.type === "loaded") p.loaded = true;
-        if (m.type === "back" && (protocol !== desktop || room.phase === "race")) {
+        if (m.type === "back" && (!cupRooms.has(protocol) || room.phase === "race")) {
           if (fastRooms.has(protocol) && room.phase === "race") {
             const elapsed = performance.now() - room.started;
             log?.("Race return", {
@@ -375,8 +375,8 @@ export function attachRooms(
           }
           p.back = true;
           if (fastRooms.has(protocol)) for (const seat of p.seats) {
-            seat.stage = protocol === desktop ? 2 : 0;
-            if (protocol === desktop) seat.protected = m.protectedRocket === true;
+            seat.stage = cupRooms.has(protocol) ? 2 : 0;
+            if (cupRooms.has(protocol)) seat.protected = m.protectedRocket === true;
           }
           if (native) p.loaded = true;
         }
@@ -387,7 +387,7 @@ export function attachRooms(
           m.inputs.length === p.seats.length &&
           m.inputs.every((n) => Number.isInteger(n) && n >= 0 && n <= maxInput)
         ) {
-          p.seats.forEach((seat, i) => record(seat, m.inputs[i], protocol === desktop));
+          p.seats.forEach((seat, i) => record(seat, m.inputs[i], cupRooms.has(protocol)));
         } else if (
           m.type === "input" &&
           !native &&
@@ -416,7 +416,7 @@ export function attachRooms(
   });
   // Each room has one ordered input stream. Disconnected seats become CPU.
   // Node truncates fractional timer delays. Schedule against a monotonic
-  // clock. v11 samples twice per 60 Hz simulation step. Preserve the
+  // clock. v11 and v12 sample twice per 60 Hz simulation step. Preserve the
   // original packet rates for v10 (60 Hz) and older rooms (30 Hz).
   let deadline = performance.now(), phase = 0, frames;
   function tick() {
@@ -429,7 +429,7 @@ export function attachRooms(
         continue;
       }
       if (room.phase !== "race") continue;
-      if (room.protocol !== desktop && (phase % (fastRooms.has(room.protocol) ? 2 : 4))) continue;
+      if (!cupRooms.has(room.protocol) && (phase % (fastRooms.has(room.protocol) ? 2 : 4))) continue;
       if (fastRooms.has(room.protocol)) {
         const at = performance.now();
         room.maxGap = Math.max(room.maxGap, at - room.lastTick);

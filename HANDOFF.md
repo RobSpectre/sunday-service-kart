@@ -2,6 +2,13 @@
 
 **December 13, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
 
+## Local 0.8.3 development
+
+- The local 0.8.3 build uses `/race-v12`. The production server and installed Linux player are still on 0.8.1. Run the local build with a local server for multiplayer. Keep both 120 Hz room routes isolated.
+- 0.8.3 changes grip, steering, item physics and race endings. Preserve the off-road finish plane, the kart-only finish rule and the zero points for drivers on foot at race end. The host can move left from the first column to select Grand Prix. Check the final-lap standings in split screen.
+- `AudioOutput.cs` routes the listener mix. Test a device switch, disconnect and fallback on each OS. Linux uses OpenAL, Windows uses waveOut and Mac uses the system OpenAL framework.
+- Rebuild Sharon and Riverwalk from `sharon-road.js`, `tools/unity-relief.js` and `track-worlds.js`. The course 6 collision export changed with the Keeper model.
+
 ## Where things stand
 
 - [Desktop 0.8.1 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.1-desktop) · [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
@@ -62,7 +69,7 @@ Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local mult
 
 ## Keep multiplayer compatible
 
-The Node service relays inputs. 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+The Node service relays inputs. 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
 
 If identical inputs would now produce different results, give the new client a separate route. Update both C# endpoint definitions, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). Keep prior rooms available. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
 

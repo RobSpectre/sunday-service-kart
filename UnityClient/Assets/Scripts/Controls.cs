@@ -143,6 +143,51 @@ namespace SundayServiceKart
             return last>0 && Pad(last)!=null ? last : selected;
         }
 
+        int mouseSeat=-1,mouseDriver=-1;
+        Vector2 mouseRate;
+        public bool MouseAiming(int seat) => mouseSeat==seat;
+        void CaptureMouse(int seat)
+        {
+            if(seat==mouseSeat)return;
+            mouseSeat=seat;
+            mouseRate=Vector2.zero;
+            Cursor.lockState=seat<0?CursorLockMode.None:CursorLockMode.Locked;
+            Cursor.visible=seat<0;
+        }
+        // Only one local seat owns the pointer. WASD takes precedence over
+        // arrows when two players share the keyboard.
+        public void ReadMouse(SimKart[] local)
+        {
+            var mouse=Mouse.current;
+            int owner=Array.IndexOf(Devices,Wasd,0,local.Length);
+            if(owner<0)owner=Array.IndexOf(Devices,Arrows,0,local.Length);
+            if(owner<0 && (local.Length==1 || SharedKeyboard(0)))owner=0;
+            mouseDriver=mouse!=null && Application.isFocused && owner>=0 && !local[owner].Running &&
+                local[owner].Finished<0 ? owner : -1;
+            if(mouse==null || owner<0 || !local[owner].Running || local[owner].Find<0 ||
+                local[owner].Finished>=0 || !Application.isFocused)
+            {
+                CaptureMouse(-1);
+                return;
+            }
+            var delta=mouse.delta.ReadValue();
+            if(mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame || delta.sqrMagnitude>1)
+                CaptureMouse(owner);
+            else if(mouseSeat!=owner || (Devices[owner]>0 && Pad(Devices[owner]) is Gamepad pad &&
+                pad.rightStick.ReadValue().sqrMagnitude>.04f)) CaptureMouse(-1);
+            if(mouseSeat<0)return;
+            // Send angular velocity through the right-stick channel. Smooth
+            // across a simulation tick so high-refresh frames retain small moves.
+            float dt=Mathf.Max(.001f,Time.unscaledDeltaTime);
+            mouseRate=Vector2.Lerp(mouseRate,delta/dt,1-Mathf.Exp(-dt*60));
+        }
+        static float MouseAxis(float speed)
+        {
+            // Invert the simulation's curved stick response.
+            float a=Mathf.Clamp01(Mathf.Abs(speed));
+            return Mathf.Sign(speed)*(Mathf.Sqrt(.29f*.29f+2.84f*a)-.29f)/1.42f;
+        }
+
         public int Read(int i,bool autoGas,bool solo,bool walking=false,bool badge=false)
         {
             int device=solo?SoloDevice(i,badge):Devices[i];
@@ -157,7 +202,7 @@ namespace SundayServiceKart
                 // stick deadzone followed by a second threshold erased fine turns.
                 float x=pad.leftStick.x.ReadUnprocessedValue();
                 float deflection=Mathf.InverseLerp(.085f,.95f,Mathf.Abs(x));
-                steer=Mathf.Sign(x)*Mathf.Lerp(deflection,Mathf.Sqrt(deflection),.24f);
+                steer=Mathf.Sign(x)*deflection*(.70f+.30f*deflection);
                 if(pad.dpad.left.isPressed)steer=-1;
                 if(pad.dpad.right.isPressed)steer=1;
                 if(Layout==2)
@@ -226,6 +271,18 @@ namespace SundayServiceKart
                 take|=walking&&(arrows?k.rightCtrlKey:k.leftCtrlKey).wasPressedThisFrame;
                 Rear[i]|=(arrows?k.slashKey:k.qKey).isPressed;
             }
+            if(mouseSeat==i && badge && Mouse.current is Mouse mouse)
+            {
+                aim=SimRace.PackAim(MouseAxis(mouseRate.x/1350),MouseAxis(mouseRate.y/820));
+                item|=mouse.leftButton.isPressed||mouse.leftButton.wasPressedThisFrame;
+                ActiveDevice[i]=Devices[i]==Arrows?Arrows:Wasd;
+            }
+            if(mouseDriver==i && Mouse.current is Mouse pointer)
+            {
+                item|=pointer.leftButton.wasPressedThisFrame;
+                Rear[i]|=pointer.rightButton.isPressed;
+                zoom|=pointer.middleButton.wasPressedThisFrame;
+            }
             if(zoom)Zoom[i]=(Zoom[i]+1)%3;
             int side=steer<-.018f?-1:steer>.018f?1:0;
             int actions=(exit?8:0)|(take?32:0)|(item?(badge?512:64):0)|(reset?128:0);
@@ -241,6 +298,7 @@ namespace SundayServiceKart
         }
         public void Quiet()
         {
+            CaptureMouse(-1);
             foreach(var pad in Gamepad.all) pad.SetMotorSpeeds(0,0);
             Array.Clear(stop,0,4);
         }

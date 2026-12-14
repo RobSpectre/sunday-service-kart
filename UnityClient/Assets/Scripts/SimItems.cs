@@ -8,7 +8,8 @@ namespace SundayServiceKart
         public const int Wrench = 15;
         public int Type, Owner, Cut;
         public float X, Y, Z, Yaw, Life, Distance, Lane, Age;
-        internal int Side, Struck;
+        internal int Struck;
+        internal float VX, VY, VZ;
         internal float StartX, StartY, StartZ, EndX, EndY, EndZ, Flight;
     }
 
@@ -150,11 +151,11 @@ namespace SundayServiceKart
                     for (int i = Items.Count - 1; i >= 0; i--)
                     {
                         SimItem o = Items[i];
-                        if (o.Cut == r.Cut && Math.Abs(Gap(o.Distance - r.Distance)) < 23 * Ratio(r.Cut)) Items.RemoveAt(i);
+                        if (Nearby(r,o.X,o.Y,o.Z,23)) Items.RemoveAt(i);
                     }
                     foreach (SimKart other in Karts)
-                        if (other != r && other.Cut == r.Cut && Math.Abs(Gap(other.Distance - r.Distance)) < 23 * Ratio(r.Cut))
-                            Hit(other, "Cowbell!", 0.74f, 0.57f);
+                        if (other != r && Nearby(r,other.X,other.Y,other.Z,23))
+                            Hit(other, "Cowbell!", 0.74f, 0.57f, true);
                     return;
                 case 9: Boost(r, 50, 0.96f); r.UseAt = Time + 1.13f; return;
                 case 10: r.Magnet = Time + 7; return;
@@ -162,85 +163,95 @@ namespace SundayServiceKart
             int count = type == 7 ? 1 : 0;
             for (int side = -count; side <= count; side++)
             {
+                bool rear = type == 1 || type == 11 || type == 12;
+                float yaw = r.Heading + (rear ? Pi : 0) + side * .11f;
+                float speed = PaceScale * (type == 0 ? 101 : type == 4 ? 114 : type == 7 ? 117 :
+                    type == 8 ? 108 : type == 11 ? 47 : type == 12 ? 36 : 94);
                 var item = new SimItem {
-                    Owner = r.Seat, Type = type, Lane = r.Lane, Distance = r.Distance, Cut = r.Cut,
+                    Owner = r.Seat, Type = type, X = r.X, Y = r.Y + .8f, Z = r.Z, Yaw = yaw,
                     Life = type == 1 ? 23 : type == 7 ? 3.5f : 5,
-                    Side = type == 12 ? r.Lane > 0 ? -1 : 1 : side
+                    VX = Sin(yaw)*speed, VZ = Cos(yaw)*speed, VY = type == 12 ? 8 : 0
                 };
-                if (type == 1) MoveItem(item, -3);
+                if (type == 1)
+                {
+                    // Drop mud behind the actual kart, stopping short of walls.
+                    var start = new SimPose { X=item.X,Y=item.Y,Z=item.Z };
+                    var end = new SimPose { X=item.X+3*Sin(yaw),Y=item.Y,Z=item.Z+3*Cos(yaw) };
+                    float reach = 3*ClearFraction(start,end,.2f);
+                    item.X += reach*Sin(yaw); item.Z += reach*Cos(yaw);
+                    item.Y = TerrainPose(item.X,item.Z,yaw).Y+.04f;
+                    item.VX = item.VZ = 0;
+                }
                 Items.Add(item);
             }
         }
 
-        // Travel at constant physical speed across the two route metrics.
-        // Rear items unwind the same branch through its entrance.
-        void MoveItem(SimItem item, float distance)
+        static bool Nearby(SimKart r,float x,float y,float z,float radius)
         {
-            if (item.Cut >= 0)
-            {
-                SimCut c = Track.Cuts[item.Cut];
-                float toJoin = (distance < 0 ? c.Start : c.End) - Wrap(item.Distance);
-                float inside = toJoin / Ratio(item.Cut);
-                if (Math.Abs(distance) < Math.Abs(inside))
+            float dx=x-r.X, dy=y-r.Y, dz=z-r.Z;
+            return dx*dx+dy*dy+dz*dz < radius*radius;
+        }
+
+        // Match the visible two-metre wall panels without interfering with
+        // kart wall rides or adding collision to ordinary roadside curbs.
+        void BuildItemWalls()
+        {
+            foreach (var wall in Track.Walls)
+                for (float d=wall.Start;d<wall.End;d+=2)
                 {
-                    item.Distance += distance * Ratio(item.Cut);
-                    if (item.Type == 12) Bounce(item, Math.Abs(distance) * 0.3f, CutPavement - .25f);
-                    return;
+                    var p=Sample(d+1,wall.Side*8.36f);
+                    AddSolid(p.X,p.Z,.17f,1.225f,p.Yaw,p.Y,p.Y+4.96f,ItemWall);
+                    itemWallCount++;
                 }
-                if (item.Type == 12) Bounce(item, Math.Abs(inside) * 0.3f, CutPavement - .25f);
-                item.Distance += toJoin;
-                item.Lane += c.Lane;
-                item.Cut = -1;
-                distance -= inside;
-            }
-            item.Distance += distance;
-            if (item.Type == 12) Bounce(item, Math.Abs(distance) * 0.3f, Pavement - .25f);
         }
 
-        static void Bounce(SimItem item, float travel, float edge)
+        // Sweep the projectile against the same oriented boxes used for karts.
+        // Spend the balance of this tick after impact, losing normal speed
+        // while retaining most tangential speed. An open verge is never a wall.
+        void FlyItem(SimItem item)
         {
-            item.Lane = Clamp(item.Lane, -edge, edge) + item.Side * travel;
-            if (Math.Abs(item.Lane) < edge) return;
-            item.Side = -Math.Sign(item.Lane);
-            item.Lane = -item.Side * (2 * edge - Math.Abs(item.Lane));
-        }
-
-        void Guide(SimItem item)
-        {
-            int type = item.Type;
-            int direction = type == 11 || type == 12 ? -1 : 1;
-            float speed = type == 0 ? 101 : type == 4 ? 114 : type == 7 ? 117 : type == 8 ? 108 :
-                type == 11 ? 47 : type == 12 ? 36 : 94;
-            if (type != 1) MoveItem(item, direction * speed * PaceScale * Dt);
-            float edge = (item.Cut >= 0 ? CutPavement : Pavement) - .25f;
-            if (type == 8) item.Lane = edge * 0.83f * Sin(item.Age * 4.6f);
-            if (type == 7) item.Lane += item.Side * Dt * 7.4f;
-            if (type == 2 || type == 4 || type == 11)
+            if (item.Type == 1) return;
+            float size = item.Type == 0 ? .6f : item.Type == 7 ? .24f : .48f;
+            float left = Dt;
+            item.VY -= 25*Dt;
+            for (int pass=0;pass<3 && left>0;pass++)
             {
-                float closest = type == 11 ? 165 : Length;
-                float goal = item.Lane;
-                foreach (SimKart other in Karts)
+                var a = new SimPose { X=item.X,Y=item.Y,Z=item.Z };
+                var b = new SimPose { X=a.X+left*item.VX,Y=a.Y+left*item.VY,Z=a.Z+left*item.VZ };
+                float t = Trace(a,b,size,size,size,0,0,false,out float nx,out float nz,true);
+                item.X += item.VX*left*t;
+                item.Z += item.VZ*left*t;
+                item.Y += item.VY*left*t;
+                if (t>=1) break;
+                left *= 1-t;
+                if (nx==0 && nz==0)
                 {
-                    if (other.Exploring || other.Seat == item.Owner || other.Cut != item.Cut || other.Finished >= 0 || other.Shield > Time) continue;
-                    float gap = Wrap(direction * (other.Distance - item.Distance)) / Ratio(item.Cut);
-                    if (gap >= closest) continue;
-                    closest = gap;
-                    goal = other.Lane;
+                    if (t<=0) { item.Life=0; return; }
+                    item.VY *= -.55f;
+                    item.Y += Math.Sign(item.VY)*.01f;
+                    continue;
                 }
-                float reach = Dt * (type == 4 ? 27 : type == 11 ? 14 : 12);
-                item.Lane += Clamp(goal - item.Lane, -reach, reach);
+                float normal = item.VX*nx + item.VZ*nz;
+                item.VX = .94f*item.VX - 1.69f*normal*nx;
+                item.VZ = .94f*item.VZ - 1.69f*normal*nz;
+                item.X += nx*.01f;
+                item.Z += nz*.01f;
             }
-            item.Lane = Clamp(item.Lane, -edge, edge);
-            SimPose p = Sample(item.Distance, item.Lane, item.Cut);
-            item.X = p.X;
-            item.Z = p.Z;
-            item.Y = p.Y + (type == 0 ? .54f : type == 1 ? 0.04f : type == 12 ? 0.53f + 1.24f * Math.Abs(Sin(7 * item.Age)) : 0.75f);
-            item.Yaw = p.Yaw + (direction < 0 ? Pi : 0);
+            item.Yaw = Bearing(item.VX,item.VZ);
+            if (!OnMap(item.X,item.Z)) { item.Life=0; return; }
+            var ground = TerrainPose(item.X,item.Z,item.Yaw);
+            if (item.Y > ground.Y+size) return;
+            if (!DryLand(item.X,item.Z)) { item.Life=0; return; }
+            float speed = (float)Math.Sqrt(item.VX*item.VX+item.VZ*item.VZ);
+            float slope = Clamp(ground.Grade,-.6f,.6f)*speed;
+            float fall = Math.Max(0,slope-item.VY);
+            item.Y = ground.Y+size;
+            item.VY = slope + (fall>3 ? fall*(item.Type==12?.9f:.33f) : 0);
         }
 
-        bool Hit(SimKart r, string text, float seconds, float loss)
+        bool Hit(SimKart r, string text, float seconds, float loss, bool worldContact=false)
         {
-            if (Time < r.TossedAt + TossDuration || Time < r.SeizedAt + GrabDuration || r.Exploring || r.Hit > Time || r.Shield > Time || r.Finished >= 0 || r.Wall != 0 || r.Rail || r.Air > 0) return false;
+            if (Time < r.TossedAt + TossDuration || Time < r.SeizedAt + GrabDuration || (r.Exploring && !worldContact) || r.Hit > Time || r.Shield > Time || r.Finished >= 0 || r.Wall != 0 || r.Rail || r.Air > 0) return false;
             r.Hit = Time + seconds;
             r.LastHit = Time;
             r.Boost = r.Turbo = 0;
@@ -255,30 +266,42 @@ namespace SundayServiceKart
 
         void UpdateItems()
         {
-            foreach (SimCoin c in Coins) if (!c.Active && Time >= c.Return) c.Active = true;
+            foreach (SimCoin c in Coins)
+            {
+                if (!c.Active && Time >= c.Return) c.Active = true;
+                if (!c.Active) continue;
+                // The route station freezes in the field. A magnet there
+                // reaches actual nearby coins, never ones back at the exit.
+                foreach (var k in Karts)
+                {
+                    if (!k.Exploring || k.Magnet<=Time || k.Running || k.Finished>=0 ||
+                        !Nearby(k,c.X,c.Y,c.Z,18) || !Reachable(k,c.X,c.Y-1,c.Z)) continue;
+                    c.Active=false;
+                    c.Return=Time+4;
+                    k.Coins=Math.Min(SimKart.CoinLimit,k.Coins+1);
+                    Boost(k,44,.39f);
+                    break;
+                }
+            }
             for (int i = Items.Count - 1; i >= 0; i--)
             {
                 SimItem o = Items[i];
                 o.Age += Dt;
                 o.Life -= Dt;
                 if (o.Type >= 13) TossPose(o);
-                else Guide(o);
+                else FlyItem(o);
+                if (o.Life <= 0) { Items.RemoveAt(i); continue; }
                 bool mud = o.Type == 1;
+                float radius = o.Type == 0 ? 1.62f : mud ? 3.35f : o.Type == 8 ? 2.76f :
+                    o.Type == 7 ? 1.57f : o.Type >= 13 ? 1.8f : 2.02f;
                 foreach (SimKart r in Karts)
                 {
-                    if (o.Owner == r.Seat || o.Cut != r.Cut || (o.Struck & (1 << r.Seat)) != 0) continue;
-                    if (o.Type >= 13)
-                    {
-                        float dx = r.X - o.X, dz = r.Z - o.Z;
-                        if (dx * dx + dz * dz > 3.24f || Math.Abs(r.Y + 0.8f - o.Y) > 1.1f) continue;
-                    }
-                    else
-                    {
-                        float width = o.Type == 0 ? 1.50f : mud ? 3.35f : o.Type == 8 ? 2.76f : o.Type == 7 ? 1.57f : 2.02f;
-                        if (Math.Abs(Gap(r.Distance - o.Distance)) > 2.2f * Ratio(r.Cut) || Math.Abs(r.Lane - o.Lane) > width) continue;
-                    }
+                    if (o.Owner == r.Seat || (o.Struck & (1 << r.Seat)) != 0) continue;
+                    float dx=r.X-o.X, dz=r.Z-o.Z;
+                    if (dx*dx+dz*dz > radius*radius || Math.Abs(r.Y+.8f-o.Y)>1.1f) continue;
+                    if (!Reachable(r,o.X,o.Y-.2f,o.Z)) continue;
                     float duration = mud ? 1.7f : o.Type >= 13 ? 0.66f : 1.18f;
-                    if (!Hit(r, ItemNames[o.Type] + "!", duration, o.Type >= 13 ? 0.62f : 0.32f)) continue;
+                    if (!Hit(r, ItemNames[o.Type] + "!", duration, o.Type >= 13 ? 0.62f : 0.32f, true)) continue;
                     o.Struck |= 1 << r.Seat;
                     if (o.Type != 8) { o.Life = 0; break; }
                 }

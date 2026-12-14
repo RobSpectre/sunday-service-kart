@@ -570,7 +570,7 @@ namespace SundayServiceKart
         void BadgePanel(SimRace sim,SimKart k,int index,float x,float y,float s)
         {
             int device=controls.ActiveDevice[index];
-            string use=device>0?"RT":device==Controls.Arrows?"ENTER":"F";
+            string use=controls.MouseAiming(index)?"LMB":device>0?"RT":device==Controls.Arrows?"ENTER":"F";
             var color=RaceWorld.BadgePaint[k.Find];
             Tag(x,y,301*s,64*s,Ink);
             Tag(x+4*s,y+4*s,8*s,56*s,color);
@@ -761,6 +761,20 @@ namespace SundayServiceKart
             Label(race,label+"   "+Mathf.RoundToInt(meters)+" m",x+18*s,y-31*s,34*s,White,3*s);
         }
 
+        void FinalOrder(SimRace sim, SimKart player, float x, float y, float s)
+        {
+            for(int i=0;i<sim.Order.Length;i++)
+            {
+                var driver=sim.Karts[sim.Order[i]];
+                float row=y+i*49*s;
+                bool mine=player==driver;
+                Tag(x,row,206*s,45*s,mine?Gold:Ink);
+                Label(block,(i+1).ToString(),x+21*s,row+22*s,24*s,mine?Ink:White);
+                Badge(driver.Id,new Vector2(x+61*s,row+22*s),21*s,false);
+                Label(condensed,roster.Drivers[driver.Id].Name,x+141*s,row+22*s,26*s,mine?Ink:White);
+            }
+        }
+
         void Panel(SimRace sim, SimKart k, int index, int seats, bool rear, bool waiting, Rect pane)
         {
             float s = Mathf.Min(pane.height / 900, pane.width / 1120);
@@ -793,6 +807,8 @@ namespace SundayServiceKart
                 float size = s * 275;
                 Map(sim,k,index,right-size,top-10*s,size);
             }
+            if(!sim.Trial && sim.Karts[sim.Order[0]].Lap==3)
+                FinalOrder(sim,k,x,top+286*s,s);
             if(k.Running&&k.Find>=0)BadgePanel(sim,k,index,x+11*s,top+84*s,s);
             else if(!k.Walking)Reel(k,sim.Time,seats == 3 ? right-135*s : x+11*s,top + (seats == 3 ? 8 : 84)*s,s);
 
@@ -809,8 +825,7 @@ namespace SundayServiceKart
             if(k.Finished<0 && (k.Running||k.Offroad))
             {
                 string status=k.Walking?(k.ReturnAt>sim.Time?"RETURN IN "+Mathf.CeilToInt(k.ReturnAt-sim.Time)+"s":"ON FOOT"):
-                    k.Running?(k.ExplodedAt>=0?"ON FOOT":
-                    "RETURN IN "+Mathf.CeilToInt(Mathf.Max(0,k.StolenAt+SimRace.TheftDuration-sim.Time))+"s"):"OFF ROAD";
+                    k.Running?"RETURN IN "+Mathf.CeilToInt(Mathf.Max(0,Mathf.Max(k.ExplodedAt,k.StolenAt)+SimRace.TheftDuration-sim.Time))+"s":"OFF ROAD";
                 Tag(right-225*s,bottom-153*s,224*s,44*s,Ink);
                 Label(block,status,right-113*s,bottom-131*s,22*s,k.Running?Gold:RGB(0xff9854));
             }

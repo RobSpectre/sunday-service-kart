@@ -214,35 +214,68 @@ function windmill(a) {
   cyl(a, red, 0, 13, -0.51, 0.53, 0.47, "z");
 }
 function keeper(a) {
-  // A weathered steel silhouette above the confluence.
-  for (let j = -1; j <= 1; j++)
-    ball(a, 0x905a43, j * 4, 2.25, 1, 6, 5.8 - Math.abs(j), 5.8);
-  const iron = 0x642f21;
-  cyl(a, iron, 0, 11, 0, 4.4, 9, "y", 1.68);
-  ball(a, iron, 0, 17, 0, 1.45, 1.67, 1.33);
-  for (const t of sides) {
-    beam(a, iron, t * 0.47, 14, 0, t * 5, 17, 0, 1.13);
-    beam(a, iron, t * 4.78, 16.7, 0, t * 7, 20.2, 0, 0.83);
-    for (let j = 0; j < 4; j++)
-      beam(
-        a,
-        iron,
-        t * 6.9,
-        20,
-        0,
-        t * (6.8 + j * 0.28),
-        21.12 + j * 0.2,
-        0,
-        0.23,
-      );
+  // Broadside to the approaching racer on Keeper bridge. Layer the cut-steel
+  // planes so the silhouette stays legible when seen from the footbridge too.
+  const base = group(a);
+  base.rotation.y = -0.54;
+  const rock = [0x997365, 0xc59d80, 0x825e54, 0xdab691, 0xad8369];
+  for (let layer = 0; layer < 4; layer++) {
+    const radius = 7.5 - layer * 1.35;
+    cyl(base, rock[layer], 0, 1 + layer * 2.2, 0, radius, 2.8, "y", radius - 1);
+    for (let j = 0; j < 11; j++) {
+      const angle = j * 2 * Math.PI / 11 + layer * 0.32;
+      const ledge = group(base, Math.sin(angle) * radius, 1 + layer * 2.15, Math.cos(angle) * radius);
+      ledge.rotation.y = angle;
+      const b = box(ledge, rock[(j * 7 + layer) % 5], 0, 0, 0,
+        radius * 0.57, 2.5 + Math.cos(5*j + layer) * 0.72, 2.1);
+      b.rotation.set(-0.29, 0.22 * Math.sin(j), 0.14 * Math.cos(j));
+    }
   }
-  for (let i = 0; i < 7; i++)
-    beam(a, iron, 0, 17.85, 0, -2 - i * 0.17, 19 - i * 0.66, 0.7, 0.53);
+  const figure = group(base, 0, 8.5, 0);
+  const patina = [0x472422, 0x74362a, 0x99513a, 0x331e24].map(
+    color => new T.MeshLambertMaterial({ color }),
+  );
+  function plate(tone, z, points, thickness = 0.18) {
+    const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)));
+    const steel = new T.Mesh(new T.ExtrudeGeometry(shape, {
+      depth: thickness, bevelEnabled: false,
+    }), patina[tone]);
+    steel.position.z = z;
+    figure.add(steel);
+  }
+  // Split robe, folded cape and upturned face.
+  plate(0, -0.4, [[-2.9,0],[-1.9,3],[-1.4,7],[-2.1,8.8],[0,9.6],[1.7,8.9],
+    [1.1,6.7],[2.55,0],[0.4,0],[0,2.2],[-0.48,0]], 0.85);
+  plate(1, -0.64, [[-2.8,0],[-1.35,6.7],[-2,8.7],[1.65,8.8],[0.7,5.7],[-0.9,0.7]]);
+  plate(2, -0.85, [[-2.1,8.85],[1.4,8.6],[-0.42,7.1],[-1.3,7.4]]);
+  plate(1, -0.56, [[-1,8.9],[-1.12,10.5],[-0.64,11.3],[0.35,11.65],[0.81,11.39],
+    [1.35,11.47],[1.16,11.02],[1.55,10.56],[1.37,10.11],[0.64,9.84],[0.72,8.82]], 0.87);
+  plate(3, -0.79, [[-1.19,10.15],[-0.65,11.47],[0.54,11.74],[0.74,11.43],[-0.3,11.04]]);
+  // A swept fan with daylight between the long vanes.
+  for (let i = 0; i < 10; i++) {
+    const angle = 0.35 + i * 0.22;
+    const tip = 3.3 + 1.16 * Math.sin(i * 0.36);
+    const vane = (r, w) => [-0.38 - r * Math.sin(angle) + w * Math.cos(angle),
+      10.38 + r * Math.cos(angle) + w * Math.sin(angle)];
+    plate(i % 2, 0.1, [vane(0.8, 0), vane(tip * 0.7, -0.25), vane(tip, -0.13),
+      vane(tip - 0.47, 0.21), vane(1.4, 0.1)]);
+  }
+  for (const s of sides) {
+    const mirror = points => points.map(([x,y]) => [s*x,y]);
+    plate(0, -0.32, mirror([[0.93,7.2],[2.85,6.35],[3.08,7.46],[3.4,6.7],[3.73,8.23],
+      [4.24,7.28],[4.37,9.54],[6.24,12.46],[5.68,12.99],[3.55,10.68],[1.42,9.16]]), 0.55);
+    plate(1, -0.57, mirror([[1.26,8.68],[3.7,9.46],[5.86,12.43],[3.47,10.42],[1.3,9.1]]));
+    plate(0, -0.37, mirror([[5.58,12.56],[5.31,13.64],[5.81,13.14],[6.24,13.9],
+      [7.36,14.24],[6.84,13.21],[6.12,12.21]]), 0.45);
+  }
+  // Fire bowls arc around the river side of the rock outcrop.
   for (let i = -2; i <= 2; i++) {
-    cyl(a, night, i * 3.5, 2, -5, 0.88, 4);
-    luminous(
-      cyl(a, i % 2 ? gold : 0xff742c, i * 3.5, 5.3, -5, 0.83, 3, "y", 0),
-    );
+    const pit = group(base, 9.6 * Math.sin(i * 0.57), 0, -9.6 * Math.cos(i * 0.57));
+    cyl(pit, night, 0, 1, 0, 0.36, 2);
+    cyl(pit, 0x50252a, 0, 2, 0, 0.55, 0.82, "y", 1.39);
+    for (let j = -1; j <= 1; j++)
+      luminous(cyl(pit, j ? 0xff6419 : gold, j * 0.53, 3.35, 0, 0.52,
+        j ? 2.3 : 3.8, "y", 0)).rotation.z = -j * 0.22;
   }
 }
 function rotunda(a, tone) {

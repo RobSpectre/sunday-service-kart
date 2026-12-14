@@ -24,6 +24,7 @@ namespace SundayServiceKart
         readonly Controls input=new Controls();
         readonly char[] code="0000".ToCharArray();
         int[] packet,localSeats;
+        readonly int[] heldFire=new int[4];
         int[] launchGrid, launchVehicles;
         int rocketSeat;
         const string ProtectionKey="newShepardSafeRaces";
@@ -40,8 +41,9 @@ namespace SundayServiceKart
         SimKart[] locals;
         RaceWorld race;
         KartSound sound;
+        AudioOutput audioOutput;
         Ghost ghost;
-        internal const string RoomPath="/race-v11";
+        internal const string RoomPath="/race-v12";
         public const string PublicServer="wss://sunday-service-kart.onrender.com"+RoomPath;
         SimInputBuffer frames;
         float lastReport;
@@ -65,7 +67,10 @@ namespace SundayServiceKart
             Application.targetFrameRate=120;
             backdrop=gameObject.AddComponent<Camera>();backdrop.clearFlags=CameraClearFlags.SolidColor;
             backdrop.backgroundColor=new Color32(12,30,69,255);backdrop.cullingMask=0;backdrop.depth=-10;
-            gameObject.AddComponent<AudioListener>();
+            var listener=new GameObject("Game audio");
+            listener.transform.SetParent(transform,false);
+            listener.AddComponent<AudioListener>();
+            audioOutput=listener.AddComponent<AudioOutput>();
             server=Environment.GetEnvironmentVariable("SSK_SERVER")??PublicServer;
             var args=Environment.GetCommandLineArgs();
             for(int i=0;i<args.Length-1;i++)if(args[i]=="--server")server=args[i+1];
@@ -120,6 +125,7 @@ namespace SundayServiceKart
         }
         void OpenSettings()
         {
+            audioOutput.Refresh();
             optionsFrom=page;Go(Page.Settings);
         }
         void Connect(string joinCode)
@@ -251,8 +257,14 @@ namespace SundayServiceKart
         }
         void Drive()
         {
+            input.ReadMouse(locals);
             for(int i=0;i<count;i++)
-                packet[i]=input.Read(i,autoGas&&room==null,count==1,locals[i].Running,locals[i].Running&&locals[i].Find>=0)|(packet[i]&Controls.Edges);
+            {
+                int buttons=input.Read(i,autoGas&&room==null,count==1,locals[i].Running,locals[i].Running&&locals[i].Find>=0);
+                // Preserve a brief click between local simulation steps.
+                heldFire[i]=buttons&(512<<5);
+                packet[i]=buttons|(packet[i]&(Controls.Edges|(room==null && locals[i].Running?512<<5:0)));
+            }
             if(room!=null)
             {
                 room.Input(packet);ClearEdges(packet);
@@ -262,7 +274,9 @@ namespace SundayServiceKart
                 rest+=Mathf.Min(Time.unscaledDeltaTime,.24f);
                 while(rest>=SimRace.Dt&&!sim.Complete)
                 {
-                    Step(packet);ClearEdges(packet);rest-=SimRace.Dt;
+                    Step(packet);ClearEdges(packet);
+                    for(int i=0;i<count;i++)packet[i]=(packet[i]&~(512<<5))|heldFire[i];
+                    rest-=SimRace.Dt;
                 }
             }
         }

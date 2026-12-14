@@ -12,7 +12,7 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 If you’re using the original 0.8.0 or earlier on Windows, close the game and run Setup once. Use the new Start menu or desktop shortcut for [automatic updates](UnityClient/README.md#windows-startup-updates). The portable ZIP stays manual.
 
-[Download the desktop preview](https://github.com/RobSpectre/sunday-service-kart/releases) or [build the Unity project](UnityClient/README.md). Pick a driver and a kart separately. Once everyone is ready, choose from all twelve illustrated tracks. The desktop game supports solo ghosts, up to four local racers and six-seat online rooms. Try the wider roads, dodge a Wichita kart thief or chase an Encore boost in New York. If New Shepard blows up, you’ll have to run to the finish.
+[Download the desktop preview](https://github.com/RobSpectre/sunday-service-kart/releases) or [build the Unity project](UnityClient/README.md). Pick a driver and a kart separately. Once everyone is ready, choose from all twelve illustrated tracks. The desktop game supports solo ghosts, up to four local racers and six-seat online rooms. Try the wider roads, dodge a Wichita kart thief or chase an Encore boost in New York. If New Shepard blows up, a replacement arrives after seven seconds.
 
 [Opening lap](docs/desktop-opening.jpg) · [Controller guide](docs/desktop-controls.jpg) · [Rodeo](docs/desktop-rodeo.jpg) · [On foot](docs/desktop-on-foot.jpg) · [Kart swap](docs/kart-swap.jpg) · [Kiowa hideout](docs/kiowa-hideout.jpg)
 
@@ -84,7 +84,7 @@ Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday
 
 For a LAN or private room server, run `npm ci`, `npm run build` and `npm start` in order. The game and room server share port 8080. Use [localhost](http://localhost:8080/) for two browsers on one computer. For a LAN race, open the host’s network address before copying an invite. Room codes work only on the server that issued them.
 
-The server sends browser inputs at 30 Hz. Desktop 0.8.1 rooms use a 120 Hz input stream and a 60 Hz simulation. Desktop 0.8.0 keeps its separate 60 Hz stream. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
+The server sends browser inputs at 30 Hz. Desktop 0.8.1 and 0.8.3 rooms use separate 120 Hz input streams and a 60 Hz simulation. Desktop 0.8.0 keeps its separate 60 Hz stream. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
 
 ## Racing
 
@@ -100,7 +100,7 @@ Single races and Grand Prix rounds last three laps against five computer drivers
 - Gravity pulls you down faster on a hop than on a ramp or rail jump. On level ground a hop lasts about 0.28 seconds and a full jump lasts about 0.84 seconds. A rising road can cut that time short. Start your tricks as soon as you leave the ground.
 - To **drift**, hold jump and steer through landing at 16 mph or faster. If you prefer, Shift, C or the trigger layout’s RB can take over the hold during the jump. A fresh jump is required for each drift. Once sliding, ease off steering to hold the line or countersteer to widen it. Each spark tier adds speed while you hold the slide. Turning into a bend charges faster. Listen for a rising note each time the meter fills another segment. Release for a turbo. Blue, orange, pink and gold sparks give 0.72, 1.08, 1.54 and 2.12 seconds respectively.
 - For **tricks**, tap jump again early in a hop for a kick. Orange ramps launch you automatically. Jump on a cyan rail to launch early or wait until the end. In the air, tap jump for a 360°, brake and jump for a backflip, or steer and jump for a barrel roll. Start early and leave at least 0.11 seconds between taps to chain up to three. A kick, single, double or triple landing gives 0.21, 0.39, 0.65 or 0.96 seconds of boost.
-- On Sharon, the route passes from tractor-marked farm dirt onto gravel, town asphalt, concrete around the elevator and brick by St. Boniface. Both shortcuts have timber planks. Surface textures leave the existing handling and lap distances intact.
+- On Sharon, the route passes from tractor-marked farm dirt onto gravel, town asphalt, concrete around the elevator and asphalt by St. Boniface. Both shortcuts have timber planks. Surface textures leave the existing handling and lap distances intact.
 - The Massey Ferguson retains speed off-road, the Subaru Outback balances steering and traction, the matte gray Mercedes E63 AMG reaches 186 mph before boosts, the Prius has the sharpest steering and brakes, Brock’s winged Blue Origin New Shepard rocket kart has the quickest launch, and the Chrysler Pacifica combines steady steering with strong brakes. These are arcade settings. Driver likenesses and vehicle bodies are stylized. No source photos are included.
 
 | Driver | Top speed before boosts | Launch acceleration |

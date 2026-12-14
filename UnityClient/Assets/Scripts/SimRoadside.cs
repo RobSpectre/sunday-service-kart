@@ -60,6 +60,8 @@ namespace SundayServiceKart
             h.Yaw = point.Yaw + yaw;
         }
 
+        public const float BaleRadius = 3.0f;
+
         void BuildActors()
         {
             int id = Track.Id;
@@ -301,10 +303,10 @@ namespace SundayServiceKart
                 }
                 foreach (SimKart r in Karts)
                 {
-                    if (r.Cut >= 0 || Math.Abs(Gap(r.Distance - a.Distance)) > (traffic ? 3.4f : 2.2f)) continue;
+                    if (r.Cut >= 0 || Math.Abs(Gap(r.Distance - a.Distance)) > (traffic ? 3.4f : a.Type == 4 ? BaleRadius + 1.35f : 2.2f)) continue;
                     if (a.Spill > 0 && Math.Abs(r.Lane) < 2.2f) Hit(r, "Santa spill!", 0.72f, 0.57f);
                     if (a.Smoke && (a.Pose < 0.65f || a.Pose > 1.8f)) continue;
-                    if (Math.Abs(r.Lane - a.Lane) > (a.Type == 4 ? 2.8f : a.Type == 5 ? 2.5f : a.Type == SimActor.March ? 2.32f : 1.92f)) continue;
+                    if (Math.Abs(r.Lane - a.Lane) > (a.Type == 4 ? BaleRadius + 1 : a.Type == 5 ? 2.5f : a.Type == SimActor.March ? 2.32f : 1.92f)) continue;
                     if (a.Type == SimActor.March) Hit(r, "Picket line!", .36f, .8f);
                     else if (a.Type == SimActor.SantaCon) Hit(r, "SantaCon!", .42f, .77f);
                     else Hit(r, traffic ? "Traffic!" : "Crossing!", 0.58f, 0.68f);

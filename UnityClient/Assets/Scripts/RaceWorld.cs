@@ -252,7 +252,7 @@ namespace SundayServiceKart
                 runners[i].SetActive(k.Running);
                 shadow[i].transform.localScale=k.Running?Vector3.one*.48f:Vector3.one;
                 foreach(var trail in trails[i])trail.Clear();
-                bool boom=k.ExplodedAt>=0;
+                bool boom=!k.Walking && k.ExplodedAt>k.StolenAt;
                 if(k.Running&&boom)Pop(pos);
                 for(int seat=0;seat<local.Length;seat++)
                 {
@@ -453,7 +453,7 @@ namespace SundayServiceKart
                     body=item.Type==SimItem.Wrench?crossings.Wrench(props).gameObject:
                         item.Type==13?hecklers.Beer(props):KartArt.Item(item.Type==1?14:item.Type==14?6:item.Type);
                     Parent(body,props);projectiles.Add(item,body);
-                    if(item.Type==0)body.transform.localScale=Vector3.one*1.8f;
+                    if(item.Type==0)body.transform.localScale=Vector3.one*2.05f;
                     if(item.Type==13)body.transform.localScale=Vector3.one*1.55f;
                 }
                 float a=item.Age*520;
@@ -515,7 +515,7 @@ namespace SundayServiceKart
             // even when a wall shortens the boom or a jump rises quickly.
             float tall=k.Running?0:Mathf.Max(0,bodies[k.Seat].Seat.localPosition.y-1.72f);
             float back=(k.Running?7.52f:8.45f+tall)+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f;
-            float slope=k.Walking?0:k.Exploring?-Mathf.Tan(k.Pitch):sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
+            float slope=k.Walking?0:k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
             float kick=sim.Time-k.Landed;
             float bob=kick>0&&kick<.38f?.21f*Mathf.Sin(kick*19)*Mathf.Exp(-kick*8):0;
             Vector3 pos=shown[k.Seat]+Vector3.up*Mathf.Max(k.Running?-3:-.45f,rise[i]*.8f-k.Height);
@@ -531,7 +531,7 @@ namespace SundayServiceKart
             camera.transform.Rotate(0,0,-k.Turn*.95f-k.DriftYaw*3.4f);
             float impact=Mathf.Clamp01(1-(sim.Time-k.ExplodedAt)*1.65f);
             float bump=k.BumpForce*Mathf.Clamp01(1-(sim.Time-k.BumpedAt)*4.1f);
-            float vibration=impact*.18f+.16f*bump+(onDirt[k.Seat]?.028f:0);
+            float vibration=impact*.18f+.16f*bump;
             camera.transform.position+=right*(Mathf.Sin(sim.Time*41)*vibration)+Vector3.up*(Mathf.Sin(sim.Time*54)*vibration);
             camera.fieldOfView=(k.Running?58:camera.aspect<1?74:67)+speed*5+surge[i]*6+impact*8;
             StuntCamera(k,camera,f,right,sign);
@@ -544,6 +544,12 @@ namespace SundayServiceKart
         {
             props.gameObject.SetActive(false);
             foreach(var s in sparks)s.Stop();
+            for(int i=0;i<sim.Karts.Length;i++)
+            {
+                if(!sim.Karts[i].Running)continue;
+                vehicles[i].SetActive(false);
+                shadow[i].gameObject.SetActive(false);
+            }
             foreach(var pair in trails)foreach(var t in pair)t.emitting=false;
             for(int i=1;i<cameras.Length;i++)cameras[i].enabled=false;
             cameras[0].rect=new Rect(0,0,1,1);cameras[0].fieldOfView=55;
@@ -556,12 +562,13 @@ namespace SundayServiceKart
             for(int j=0;j<sim.Order.Length;j++)
             {
                 int i=sim.Order[j];var v=vehicles[i];
+                if(sim.Karts[i].Running)continue;
                 float x=j==0?0:(j%2==1?-3.15f:3.15f);
                 var p=sim.Sample(d-((j+1)/2)*4.64f,x+.24f*Mathf.Sin(age*2+j));
                 var rot=Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,0);
                 v.transform.SetPositionAndRotation(Point(p),rot);
                 shadow[i].transform.SetPositionAndRotation(Point(p)+Vector3.up*.1f,rot);
-                KartArt.Pose(onFoot[i]?runners[i]:chassis[i],.1f*Mathf.Sin(age*3+j),age*(onFoot[i]?850:2600),j==0?1:.33f);
+                KartArt.Pose(chassis[i],.1f*Mathf.Sin(age*3+j),age*2600,j==0?1:.33f);
             }
             var lead=sim.Sample(d);var here=Point(lead);
             var camera=cameras[0];

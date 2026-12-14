@@ -10,7 +10,7 @@ static partial class SimulationTests
             var track = Track(id);
             Check(Trial(track).Finds.Length == 0, "Finds on a solo time trial");
             int inside = 0;
-            var kinds = new int[4];
+            var kinds = new int[SimRace.FindNames.Length];
             for (int i = 0; i < 24; i++)
             {
                 string where = "Course " + id + " find " + i;
@@ -60,7 +60,7 @@ static partial class SimulationTests
                     packet[0] = 0;
                     for (int tick = 0; tick < 959; tick++) sim.Step(packet);
                     Check(k.FoundAt == first && f.Ready > sim.Time, "Pickup respawned early");
-                    k.Find = (f.Kind + 1) % 4;
+                    k.Find = (f.Kind + 1) % kinds.Length;
                     sim.Step(packet);
                     Check(k.FoundAt == first && k.Find != f.Kind && f.Ready <= sim.Time,
                         "Respawn changed a stationary player's badge");
@@ -86,7 +86,7 @@ static partial class SimulationTests
                     "Sharon starting grid points to wrong barn");
             foreach (var site in grid.Finds) site.Ready = grid.Time + 1;
             Check(grid.NearestFind(walker) == null, "No active site at grid " + id);
-            Check(inside >= 15 && Array.TrueForAll(kinds, n => n == 6), "Unbalanced hideouts on " + id);
+            Check(inside >= 15 && string.Join(",",kinds)=="4,6,6,6,2", "Unbalanced hideouts on " + id);
         }
     }
 
@@ -123,7 +123,7 @@ static partial class SimulationTests
         tick(Pulse, 0);
         Check(rider.Damage == 0 && runner.PulseTarget == -1 && runner.PulseAt == a.Time, "Shield ignored");
         for (int n = 0; n < 60; n++) tick(0, 0);
-        int marks = new[] {0,1,3,2}[kind];
+        int marks = new[] {0,1,3,2,6}[kind];
         Check(a.BadgeTarget(runner) == rider, "Rival missing from badge preview");
         if (kind == 0)
         {
@@ -256,7 +256,7 @@ static partial class SimulationTests
         sim.Step(packet);
         var player = sim.Karts[0];
         player.Heading = player.Motion = (float)Math.PI;
-        for (int kind=0; kind<4; kind++)
+        for (int kind=0; kind<SimRace.FindNames.Length; kind++)
         {
             player.Find=kind;
             foreach (var aim in new[]{0,SimRace.PackAim(0,0)})
@@ -268,8 +268,8 @@ static partial class SimulationTests
                     sim.Step(packet);
                     if(player.PulseAt==sim.Time) count++;
                 }
-                Check(count>=new[]{134,302,67,403}[kind] && player.Find==kind && player.PulseTarget<0 &&
-                    sim.Time-player.PulseAt<.7f,"Sustained use expired for badge " + kind);
+                Check(count>=new[]{134,302,67,403,20}[kind] && player.Find==kind && player.PulseTarget<0 &&
+                    sim.Time-player.PulseAt<1f,"Sustained use expired for badge " + kind);
             }
         }
     }
@@ -304,7 +304,7 @@ static partial class SimulationTests
         BadgeCover();
         KeepRival();
         StickAim();
-        for (int i = 0; i < 4; i++) BadgeReplay(i);
+        for (int i = 0; i < SimRace.FindNames.Length; i++) BadgeReplay(i);
         Console.WriteLine("288 accessible pickups, respawn, swapping, unlimited badges, ejection and reboarding passed.");
     }
 }

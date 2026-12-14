@@ -20,7 +20,9 @@ namespace SundayServiceKart
         }
         readonly List<Solid> blocks = new List<Solid>();
         readonly Dictionary<long,List<int>> blockCells = new Dictionary<long,List<int>>();
-        public int SolidCount => blocks.Count;
+        const int ItemWall = -1;
+        int itemWallCount;
+        public int SolidCount => blocks.Count-itemWallCount;
 
         void LoadSolids()
         {
@@ -71,7 +73,7 @@ namespace SundayServiceKart
                     foreach (int n in cell)
                     {
                         Solid b=blocks[n];
-                        if (y+2.05f<=b.Bottom || y+.12f>=b.Top) continue;
+                        if (b.Kind==ItemWall || y+2.05f<=b.Bottom || y+.12f>=b.Top) continue;
                         float dx=x-b.X, dz=z-b.Z;
                         if (Math.Abs(dx*b.C-dz*b.S)<=b.W+radius && Math.Abs(dx*b.S+dz*b.C)<=b.D+radius) return true;
                     }
@@ -93,7 +95,7 @@ namespace SundayServiceKart
         }
 
         float Trace(SimPose a,SimPose end,float radius,float above,float below,float length,
-            float heading,bool camera,out float nx,out float nz)
+            float heading,bool camera,out float nx,out float nz,bool item=false)
         {
             float dx=end.X-a.X,dy=end.Y-a.Y,dz=end.Z-a.Z;
             float fx=length==0 ? 0 : Sin(heading)*length, fz=length==0 ? 0 : Cos(heading)*length;
@@ -108,7 +110,7 @@ namespace SundayServiceKart
                     {
                         Solid b=blocks[n];
                         // Shelter meshes already cut away for the player's view.
-                        if (camera && b.Kind==4) continue;
+                        if ((camera && b.Kind==4) || (!item && b.Kind==ItemWall)) continue;
                         float lower=b.Bottom-above, upper=b.Top+below;
                         if (Math.Max(a.Y,end.Y)<=lower || Math.Min(a.Y,end.Y)>=upper) continue;
                         float w=b.W+radius+Math.Abs(fx*b.C-fz*b.S);

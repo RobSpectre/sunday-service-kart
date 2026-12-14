@@ -88,10 +88,10 @@ namespace SundayServiceKart
         static readonly int[] Accel = { 18, 21, 15, 23, 26, 20 };
         static readonly int[] Steering = { 10, 14, 11, 16, 12, 13 };
         static readonly int[] Brakes = { 36, 42, 40, 48, 36, 43 };
-        static readonly int[] Grass = { 64, 35, 29, 38, 30, 43 };
         readonly uint seed;
         readonly int rocketSeat;
         readonly float rocketDistance;
+        bool rocketFailed;
 
         public SimRace(SimTrack track, int[] humanDriverIds, uint seed, bool trial = false,
             int[] vehicles = null, int rocketSeat = -1)
@@ -110,7 +110,7 @@ namespace SundayServiceKart
             if (vehicles != null && vehicles.Length < Humans)
                 throw new ArgumentException("Provide a vehicle for each driver on the human grid.");
             this.rocketSeat = !trial && rocketSeat >= 0 && rocketSeat < Humans ? rocketSeat : -1;
-            // The late failure leaves a playable dash to the flag. It is tied
+            // The late failure triggers a temporary loss of the kart. It is tied
             // to distance, not wall time, and never consumes a CPU/item draw.
             rocketDistance = 3 * Length - Math.Min(Length * .45f, 520 + Next(this.seed) % 241);
             Time = -3;
@@ -161,6 +161,7 @@ namespace SundayServiceKart
             LoadSolids();
             BuildFinds();
             AddShelters();
+            BuildItemWalls();
         }
 
         static uint Next(uint x) { return unchecked(1664525u * x + 1013904223u); }
@@ -171,8 +172,9 @@ namespace SundayServiceKart
             r.MessageUntil = Time + seconds;
         }
 
-        static bool Ahead(SimKart a, SimKart b)
+        bool Ahead(SimKart a, SimKart b)
         {
+            if (Complete && a.Running != b.Running) return !a.Running;
             if (a.Finished < 0 && b.Finished < 0) return a.RaceDistance > b.RaceDistance;
             return a.Finished >= 0 && (b.Finished < 0 || a.Finished < b.Finished);
         }
@@ -255,6 +257,17 @@ namespace SundayServiceKart
                     if (r.MissedGate || pending) continue;
                     if (r.Distance >= 3 * Length)
                     {
+                        if (r.Running)
+                        {
+                            // Keep physical movement free. Reset/recovery or
+                            // returning to the approach permits a driven finish.
+                            r.MissedGate = true;
+                            r.GateDistance = 3 * Length - 5;
+                            r.GateCut = -1;
+                            r.Lap = 3;
+                            Say(r, "Finish in a kart!  R / View", 2.5f);
+                            continue;
+                        }
                         r.Finished = Time - Dt * Clamp((r.Distance - 3 * Length) / (r.Distance - old), 0, 1);
                         r.Lap = 3;
                         Say(r, "Finish!", 2);
@@ -282,11 +295,14 @@ namespace SundayServiceKart
             {
                 if (Read(controls, i) < 0) continue;
                 participants++;
-                if (Karts[i].Finished < 0) remaining++;
-                else Deadline = Math.Min(Deadline, Time + 90);
+                if (Karts[i].Finished >= 0) Deadline = Math.Min(Deadline, Time + 90);
+                else if (!Karts[i].Running) remaining++;
             }
-            Complete = (participants > 0 ? remaining == 0 : Karts[Order[Order.Length - 1]].Finished >= 0)
-                || Time >= Deadline;
+            // Dismounting the whole field before anyone finishes is fine.
+            // Once a player finishes, wait only for drivers still in karts.
+            Complete = (participants > 0 ? remaining == 0 && !float.IsInfinity(Deadline)
+                : Karts[Order[Order.Length - 1]].Finished >= 0) || Time >= Deadline;
+            if (Complete) Rank();
         }
 
         void Draft(SimKart r)
@@ -324,7 +340,7 @@ namespace SundayServiceKart
             {
                 int id = Karts[Order[i]].Id;
                 places[id] = i;
-                points[id] += Prizes[i];
+                if (!Karts[Order[i]].Running) points[id] += Prizes[i];
             }
             Array.Sort(ranks, (a,b) => points[b] != points[a] ? points[b]-points[a] : places[a]-places[b]);
         }

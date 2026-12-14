@@ -29,7 +29,8 @@ namespace SundayServiceKart
         {
             if (explode)
             {
-                if (r.Chassis != rocketSeat || r.Vehicle != 4 || r.RaceDistance < rocketDistance || !InVehicle(r)) return;
+                if (rocketFailed || r.Chassis != rocketSeat || r.Vehicle != 4 || r.RaceDistance < rocketDistance || !InVehicle(r)) return;
+                rocketFailed = true;
                 r.ExplodedAt = Time;
             }
             else
@@ -47,7 +48,7 @@ namespace SundayServiceKart
             r.Boost = r.Turbo = r.Draft = r.Charge = r.DriftYaw = r.Shove = 0;
             r.Level = r.Slide = 0;
             r.JumpTicks = r.JumpLevel = 0;
-            Say(r, explode ? "Rocket blew! Run!" : "Carjacked! Run!", 1.65f);
+            Say(r, explode ? "Rocket out! Backup in 7s" : "Carjacked! Run!", 1.65f);
         }
 
         void VehicleEvents(SimKart r)
@@ -65,15 +66,16 @@ namespace SundayServiceKart
             }
             else if (r.Running)
             {
-                if (r.ExplodedAt >= 0 || Time < r.StolenAt + TheftDuration) return;
+                if (Time < Math.Max(r.ExplodedAt,r.StolenAt) + TheftDuration) return;
                 r.Running = r.PadAiming = false;
                 r.AimPitch = r.Strafe = 0;
                 r.StoredFind = r.Find;
                 r.Find = -1;
                 r.BaseSpeed = Mph[r.Vehicle] * MpsPerMph;
+                if (r.Distance >= 3 * Length) Reset(r);
                 Say(r, "Wheels back!");
             }
-            else if (r.Chassis == rocketSeat && r.RaceDistance >= rocketDistance)
+            else if (!rocketFailed && r.Chassis == rocketSeat && r.RaceDistance >= rocketDistance)
                 LoseVehicle(r, true);
         }
 
@@ -158,11 +160,16 @@ namespace SundayServiceKart
             HandleJump(r, road, edges, held, steer);
             // An on-foot action can be delivered with or just after a
             // remount. Do not treat a held trigger as the kart's item key.
-            if ((edges & (64 | 32 | 8)) == 64 && (input >> 23) == 0 && !r.Exploring) Use(r);
+            if ((edges & (64 | 32 | 8)) == 64 && (input >> 23) == 0) Use(r);
 
             if (r.Hit > Time) { steer = 0; held = false; }
             r.Braking = brake;
-            r.Turn = Ease(r.Turn, steer, r.Slide != 0 ? 12 : r.Running ? 18 : 28);
+            // Give a quick tap less lock than a sustained turn. Release or
+            // countersteer immediately so two filters never fight the driver.
+            bool steering = !r.CPU && !r.Running && r.Slide == 0 && r.Air <= 0;
+            bool unwind = steering && (steer == 0 || r.Turn * steer < 0);
+            r.Turn = Ease(r.Turn, steer, r.Slide != 0 ? 12 : r.Running ? 18 :
+                !steering ? 28 : unwind ? 54 : 17);
             Drift(r, held, steer, road);
 
             bool protectedKart = r.Shield > Time;
@@ -172,7 +179,14 @@ namespace SundayServiceKart
             if (boosting) cap = Math.Max(cap, r.BoostSpeed);
             bool rough = r.Offroad && !protectedKart && r.Air <= 0;
             float severity = rough ? ShoulderDepth(r) : 0;
-            if (rough) cap = Math.Min(cap, (r.Running ? RunSpeed * .85f : Grass[r.Vehicle]) * (1 - .34f * severity));
+            // Keep coin and boost gains on dirt. A tyre over the line
+            // barely costs speed, even on the least forgiving chassis.
+            if (rough)
+            {
+                float loss = r.Vehicle == 0 ? .07f : .15f;
+                cap = Math.Min(cap, r.TopSpeed * (1 - loss * severity) +
+                    (boosting ? Math.Max(0,r.BoostSpeed-r.TopSpeed) : 0));
+            }
             if (r.Hit > Time) cap = 11;
             if (r.Wall != 0 || r.Rail) cap = Math.Max(cap, r.TopSpeed + 3 + 10*r.Grind);
             float pull = (r.Running ? 20 : Accel[r.Vehicle]) * (1 + 0.005f * r.Coins) + (r.Slide == 0 ? 0 : 2.5f + 1.5f * r.Level);
@@ -196,7 +210,7 @@ namespace SundayServiceKart
                 if (r.Speed==0 || !canBack) { r.Speed=0; r.Reversing=false; }
             }
             else if (r.Air <= 0 || r.Hopping || r.JumpLevel > 0)
-                r.Speed = Clamp(r.Speed + acceleration * Dt, 0, Math.Max(cap, r.Speed - (rough ? 47 + 34 * severity : 29) * Dt));
+                r.Speed = Clamp(r.Speed + acceleration * Dt, 0, Math.Max(cap, r.Speed - (rough ? 6 + 9 * severity : 29) * Dt));
 
             float old = r.Distance;
             float travel = r.GroundSpeed * Dt / (float)Math.Sqrt(1 + road.Grade * road.Grade);
@@ -216,9 +230,16 @@ namespace SundayServiceKart
                 // Turn the front wheels in world space, then let tyre grip
                 // rotate the velocity vector. Releasing the stick holds the
                 // current bearing. Only physical contact redirects the kart.
-                float grip = r.Air > 0 ? 3.8f : r.Running ? 17 : rough ? 8.2f : 12;
+                float grip = r.Air > 0 ? 3.8f : r.Running ? 17 : steering ? 17 - 3 * severity : 12;
                 float rate = (r.Running ? 2.22f : 0.92f + Steering[r.Vehicle] * 0.029f) *
-                    Math.Min(1, r.Speed / 7) * (brake ? 1.32f : 1) * (rough ? 1.17f : 1);
+                    Math.Min(1, r.Speed / 7) * (brake ? 1.24f : 1);
+                if (steering)
+                {
+                    // Extra lock out of slow corners. At speed keep the full
+                    // turn available but soften small corrections and taps.
+                    float speed = Smooth((r.Speed - 22) / 55);
+                    rate *= 1.13f - .15f * speed;
+                }
                 float wheel = r.Reversing ? -r.Turn : r.Turn;
                 if (r.Slide != 0)
                 {
@@ -230,7 +251,8 @@ namespace SundayServiceKart
                     wheel = r.Slide * arc * .80f;
                     grip = into < 0 ? 11 : 6.9f;
                 }
-                else if (!r.Running && r.Air <= 0) wheel *= 1.12f;
+                else if (!r.Running && r.Air <= 0)
+                    wheel *= 1.12f * (steering ? .74f + .26f * Math.Abs(wheel) : 1);
                 if (!rough && !r.Running && r.Air <= 0 && Track.Surfaces != null &&
                     r.OnRoad && r.Cut < 0)
                 {
@@ -239,7 +261,7 @@ namespace SundayServiceKart
                         if (station >= patch.Start && station < patch.End) { grip *= patch.Grip; break; }
                 }
                 if (r.Air > 0 && !r.Hopping) wheel *= 0.42f;
-                r.SteerRate = Ease(r.SteerRate, rate * wheel, r.Slide != 0 ? 10 : r.Running ? 17 : 24);
+                r.SteerRate = Ease(r.SteerRate, rate * wheel, r.Slide != 0 ? 10 : r.Running ? 17 : unwind ? 65 : 24);
                 r.Heading = Angle(r.Heading + r.SteerRate * Dt);
                 r.Motion = Angle(r.Motion + Angle(r.Heading - r.Motion) * (1 - (float)Math.Exp(-grip * Dt)));
                 r.Shove = Ease(r.Shove, 0, 6);
@@ -251,9 +273,10 @@ namespace SundayServiceKart
                     shift += r.SideHop * (held ? 1.26f : 1.82f) * (Cos(t * Pi) - Cos(next * Pi));
                 }
                 float distance = r.Reversing ? -travel : travel;
+                float startX = r.X, startZ = r.Z;
                 travel = MoveBody(r,Sin(r.Motion) * distance + road.DZ * shift,
                     Cos(r.Motion) * distance - road.DX * shift);
-                road = r.CPU ? Locate(r, old) : FollowGround(r, old, travel);
+                road = r.CPU ? Locate(r, old) : FollowGround(r, old, travel, startX, startZ);
                 if (!r.Exploring) WallContact(r, road);
             }
 

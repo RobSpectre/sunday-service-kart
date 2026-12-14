@@ -318,14 +318,14 @@ static partial class SimulationTests
         Step(sim, 1, 3);
         Check(!r.Offroad && r.Lane > 8.6f && r.Speed > 70, "Inside new asphalt width");
         Step(sim, 1, 14);
-        Check(r.Offroad && r.Lane > 9.5f && r.Heading > .09f && r.Speed < 65, "Grass should slow, not bounce");
+        Check(r.Offroad && r.Lane > 9.5f && r.Heading > .09f && r.Speed > 70 && r.Speed < r.TopSpeed, "Grass cost too much speed on entry");
         Step(sim, 1 | 4, 22);
         for (int i = 0; i < 35 && r.Offroad; i++) Step(sim, 1);
         Check(!r.Offroad && r.Heading < 0 && r.Lane > 7 && r.Speed > 10, "Could not steer back onto pavement");
 
         Warp(sim, r, 110, -11, 20);
         Step(sim, 1, 90);
-        Check(r.Offroad && r.Lane < -10 && r.Speed < 29, "Shoulder was clamped or grass drag missing");
+        Check(r.Offroad && r.Lane < -10 && r.Speed > 38 && r.Speed < 44, "Shoulder limited acceleration too much");
         Step(sim, 128 << 5);
         Check(!r.Offroad && r.Lane == 0 && r.Speed <= 8, "Manual roadside rescue");
         Warp(sim, r, 170, SimRace.Shoulder+1, 17);
@@ -356,7 +356,7 @@ static partial class SimulationTests
         Check(s.Cut == 0 && s.Roll > 0 && !s.Offroad && Math.Abs(s.Y + .5f * 4 / SimRace.CutPavement) < .001f, "Banked shortcut");
         Warp(sloped, s, 80, 5.25f, 35, 0); // Clear the main road at X=9 too.
         Step(sloped, 1, 7);
-        Check(s.Cut == 0 && s.Offroad && s.Y > .75f && s.Lane > 4.9f && s.Speed < 34, "Shortcut shoulder");
+        Check(s.Cut == 0 && s.Offroad && s.Y > .75f && s.Lane > 4.9f && s.Speed > 36 && s.Speed < 39, "Shortcut shoulder");
         Step(sloped, 128 << 5);
         Check(s.Cut == 0 && !s.Offroad && s.Lane == 0 && s.X == 4, "Shortcut recovery jumped to main road");
     }
@@ -448,23 +448,30 @@ static partial class SimulationTests
             Step(sim, 1, ticks);
             Check(car.Exploring && car.Offroad && car.Distance == 120 && car.Z > 139, "Grass reset or free race progress");
             car.Motion = car.Heading = -(float)Math.PI / 2;
-            Step(sim, 1, 43);
+            for(int n=0;n<60 && car.X>3;n++) Step(sim,1);
             Check(car.X < SimRace.Shoulder, "Cannot drive back onto the road");
             Check(car.OnRoad && !car.MissedGate && Math.Abs(car.Distance - car.Z)<.03f, "Lost re-entry at "+ticks+" ticks "+car.X+" "+car.Z);
         }
-        var line = Trial(Runway());
-        var racer = line.Karts[0];
-        Warp(line, racer, 3 * line.Length - 6, 19, 24);
-        Step(line, 1, 42);
-        racer.Motion = racer.Heading = -(float)Math.PI / 2;
-        Step(line, 1, 43);
-        Check(!line.Complete && racer.OnRoad && racer.MissedGate && racer.Finished < 0 && racer.RaceDistance < 3 * line.Length,
-            "Finish awarded outside the timing line");
-
-        Step(line,RecoverCar);
-        Check(!racer.MissedGate && racer.OnRoad && racer.Distance < 3*line.Length,"Missed flag recovery");
-        Step(line,1,90);
-        Check(line.Complete && racer.Finished >= 0,"Cannot finish after missing line");
+        foreach (int side in new[]{-1,1})
+        for (int lap=1;lap<=3;lap++)
+        {
+            var line = Trial(Runway());
+            var racer = line.Karts[0];
+            Warp(line, racer, lap * line.Length - 6, side*19, 24);
+            Step(line, 1, 42);
+            Check(racer.Exploring && !racer.MissedGate && racer.Lap==Math.Min(3,lap+1) &&
+                line.Complete==(lap==3) && (racer.Finished>=0)==(lap==3), "Off-road line crossing");
+            if (line.Complete) continue;
+            racer.Motion = racer.Heading = -side*(float)Math.PI / 2;
+            for(int n=0;n<60 && side*racer.X>3;n++) Step(line,1);
+            Check(racer.OnRoad && !racer.MissedGate && racer.Lap==lap+1,"Lap lost on re-entry");
+        }
+        var backward=Trial(Runway());
+        var back=backward.Karts[0];
+        Warp(backward,back,3*backward.Length-4,21);
+        back.Motion=back.Heading=(float)Math.PI;
+        Step(backward,1,40);
+        Check(!backward.Complete && back.Finished<0,"Reverse crossing counted");
 
         var skip = Trial(Runway());
         var s = skip.Karts[0];
@@ -618,8 +625,8 @@ static partial class SimulationTests
         Check(r.Hopping, "Runner cannot hop");
         keys[1] = 1;
         for (int i = 0; i < 800 && r.Finished < 0; i++) sim.Step(keys);
-        Check(r.Finished > 0 && r.Running && r.ExplodedAt == exploded && r.Finished - exploded > SimRace.TheftDuration,
-            "Runner failed to finish on foot");
+        Check(r.Finished > 0 && !r.Running && r.ExplodedAt == exploded && r.Finished - exploded > SimRace.TheftDuration,
+            "Rocket replacement failed");
 
         foreach (var exempt in new[] {
             new SimRace(Runway(), new[] { 1 }, 97, true, new[] { 4 }, 0),
@@ -638,7 +645,7 @@ static partial class SimulationTests
         var cpu = vacant.Karts[0];
         Warp(vacant, cpu, 3 * vacant.Length - 830, 0, 42);
         for (int i = 0; i < 4800 && cpu.Finished < 0; i++) vacant.Step(null);
-        Check(cpu.CPU && cpu.Running && cpu.Finished > 0, "Disconnected rocket racer failed to finish on foot");
+        Check(cpu.CPU && !cpu.Running && cpu.Finished > 0, "Disconnected rocket racer failed to recover");
     }
 
     const int ToggleCar = 8 << 5, GrabCar = 32 << 5, RecoverCar = 128 << 5;
@@ -949,15 +956,15 @@ static partial class SimulationTests
         Warp(sim, c, 131, 3);
         a.Item = 11; a.Ready = 0;
         sim.Step(mask);
-        Check(sim.Items.Count == 1 && sim.Items[0].Lane > 0 && sim.Items[0].Distance < 150, "Rear targeting and shield");
+        Check(sim.Items.Count == 1 && sim.Items[0].Z < 150 && sim.Items[0].VZ<0, "Rear item direction");
         a.Item = 12;
         sim.Step(mask);
         Check(sim.Items.Count == 2, "Pumpkin");
-        sim.Items[1].Lane = SimRace.Pavement - .3f;
-        sim.Items[1].Side = 1;
+        var pumpkin=sim.Items[1];
+        sim.AddSolid(0,148,1,.05f,0,0,5);
         mask[0] = 0;
-        sim.Step(mask);
-        Check(sim.Items[1].Side == -1 && sim.Items[1].Lane < SimRace.Pavement - .25f, "Bounce");
+        for(int i=0;i<6;i++)sim.Step(mask);
+        Check(pumpkin.VZ>0 && pumpkin.Z>148 && pumpkin.Y>1,"Bounce off a thin wall");
         a.Item = 6; mask[0] = 64 << 5;
         sim.Step(mask);
         Check(b.Hit == 0 && c.Hit > sim.Time && sim.Items.Count == 0, "Cowbell");

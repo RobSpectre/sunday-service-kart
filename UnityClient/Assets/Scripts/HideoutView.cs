@@ -14,16 +14,16 @@ namespace SundayServiceKart
         const int Gold=0xffc235, Mint=0x34f7cf, Rust=0x922938, Red=0xe84838, Ochre=0xbb6c35;
         const float Tau=2*Mathf.PI;
         static readonly int[] Both={-1,1};
-        static readonly int[] Power={Ivory,0x24c7ff,0xff8b26,0xb368ff};
-        static readonly int[] Light={0xffffff,0xaaefff,0xffde74,0xf6b8ff};
-        static readonly int[] Shade={0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad};
+        static readonly int[] Power={Ivory,0x24c7ff,0xff8b26,0xb368ff,0x49f88c};
+        static readonly int[] Light={0xffffff,0xaaefff,0xffde74,0xf6b8ff,0xd8ffae};
+        static readonly int[] Shade={0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad,0x138150};
         readonly SimRace sim;
         readonly SimKart[] players;
         readonly Transform root;
         readonly Material enamel, jewel, glow;
         readonly List<Mesh> meshes=new List<Mesh>();
         readonly View[] views;
-        readonly Mesh[] icons=new Mesh[4];
+        readonly Mesh[] icons=new Mesh[SimRace.FindNames.Length];
 
         sealed class View
         {
@@ -52,11 +52,11 @@ namespace SundayServiceKart
             var left=Bake("West siding");
             Wall(barn,trim,accent,1);
             var right=Bake("East siding");
-            var canopies=new Mesh[4];
+            var canopies=new Mesh[SimRace.FindNames.Length];
             Plinth();
             var plinth=Bake("Prize socket");
-            var glints=new Mesh[4];
-            var beams=new Mesh[4];
+            var glints=new Mesh[SimRace.FindNames.Length];
+            var beams=new Mesh[SimRace.FindNames.Length];
             for(int i=0;i<views.Length;i++)
             {
                 var p=sim.Finds[i];
@@ -289,6 +289,21 @@ namespace SundayServiceKart
             {
                 var at=center+V(x,y,z)*scale;
                 Box(color,at.x,at.y,at.z,w*scale,h*scale,d*scale,angle);
+            }
+            if(kind==SimRace.RPG)
+            {
+                // Oversized green arcade prop with a bright chevron.
+                Tile(Ink,-.18f,.07f,0,1.97f,.55f,.52f);
+                Tile(Shade[kind],-.2f,.09f,0,1.7f,.48f,.56f);
+                Tile(Power[kind],-.23f,.17f,0,1.68f,.26f,.57f);
+                Tile(Gold,-1.12f,.07f,0,.17f,.75f,.68f);
+                Tile(Navy,-.36f,-.39f,0,.34f,.56f,.31f,-12);
+                Tile(Gold,.74f,.07f,0,.17f,.69f,.61f);
+                Tile(Power[kind],1.09f,.07f,0,.55f,.55f,.55f,45);
+                foreach(int side in Both)
+                    for(int j=-1;j<=1;j+=2)
+                        Tile(Ivory,.13f,j*.09f+.07f,side*.3f,.29f,.10f,.04f,-j*42);
+                return;
             }
             float reach=kind==0?.42f:kind==1?.65f:kind==2?.92f:1.04f;
             float deep=kind==2?.49f:.34f;

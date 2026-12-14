@@ -115,8 +115,8 @@ namespace SundayServiceKart
             Tip(2,"Get back in","Walk to your parked kart and click R3 or press the exit key again.",Teal);
             Tip(3,"Carjack a rival","Get close, then tap B, Left Ctrl or Right Ctrl on the arrow layout.",Sun);
             Tip(4,"Pick up / swap","Follow the gun icon. Walk over another color to swap. Keep it between karts.",Teal);
-            Tip(5,"Unlimited shots","Aim with the right stick. Hold RT, LB, F or Enter to fire.",Sun);
-            Tip(6,"Six marks","Ejected? Get back in after landing. Stolen rides return in five seconds.",Teal);
+            Tip(5,"Unlimited shots","Aim with mouse or right stick. Hold left click, RT, LB, F or Enter.",Sun);
+            Tip(6,"Six marks","Green RPG ejects nearby drivers. Get back in to finish.",Teal);
             Tip(7,"Roam freely","Water and map edges reset you. View, R or Backspace returns to the road.",Frost);
         }
         void Unused()

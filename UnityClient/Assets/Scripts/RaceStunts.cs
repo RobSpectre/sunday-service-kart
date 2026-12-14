@@ -18,7 +18,7 @@ namespace SundayServiceKart
         static Vector3 Hips(SimKart k)=>Position(k)+Vector3.up*1.957f;
         internal static readonly Color[] BadgePaint={
             new Color32(255,249,233,255),new Color32(36,199,255,255),
-            new Color32(255,139,38,255),new Color32(179,104,255,255)};
+            new Color32(255,139,38,255),new Color32(179,104,255,255),new Color32(73,248,140,255)};
 
         void Snatch(int i,SimKart k,float t)
         {
@@ -110,63 +110,53 @@ namespace SundayServiceKart
             // including a free-aim miss with no rival.
             Vector3 end=new Vector3(k.PulseEnd.X,k.PulseEnd.Y,k.PulseEnd.Z);
             bursts[i].End=end;
-            Vector3 across=Vector3.Cross((end-origin).normalized,Vector3.up);
-            int n=k.PulseType==1?15:k.PulseType==2?36:27;
-            for(int j=0;j<n;j++)
+            if(k.PulseType==SimRace.RPG)
             {
-                float t=(float)j/n, a=t*14+sim.Time*8;
-                float spread=Mathf.Sin(Mathf.PI*t)*(k.PulseType==2?.74f:.095f);
-                var p=Vector3.Lerp(origin,end,t)+spread*(Mathf.Sin(a)*across+(1+Mathf.Cos(a))*Vector3.up);
-                sparks[i].Emit(new ParticleSystem.EmitParams{
-                    position=p,velocity=Vector3.up*.7f,startLifetime=.06f+.13f*t,
-                    startSize=j%3==0?.31f:.18f,startColor=j%3==0?tint:Color.Lerp(tint,Color.white,.45f)
-                },1);
+                Pop(end-Vector3.up*1.65f);
+                for(int j=0;j<48;j++)
+                {
+                    float angle=j*Mathf.PI/24;
+                    sparks[i].Emit(new ParticleSystem.EmitParams{
+                        position=end, velocity=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*SimRace.BlastRadius/.32f,
+                        startLifetime=.32f,startColor=tint,startSize=.43f
+                    },1);
+                }
+                audio.Impact(true);
             }
-            bool hit=k.PulseTarget>=0;
-            Rosette(i,end,hit?Color.Lerp(tint,Color.white,.5f):tint,hit?24:6);
-            if(hit)Rosette(i,end+Vector3.up*.4f,new Color(1,.78f,.13f),12);
+            Rosette(i,origin+Rotation(k.Heading)*Vector3.forward,tint,5);
+            if(k.PulseTarget>=0)Rosette(i,end,Color.Lerp(tint,Color.white,.6f),k.PulseType==SimRace.RPG?48:12);
         }
 
-        // Drive the main arc from the race clock. Unity's particle time can
-        // advance by a whole effect lifetime on a slow display or room catch-up.
-        void Ribbon(SimKart k,Burst b,float elapsed)
+        // Short, straight streak with a bright tip. Only the visual moves:
+        // the hit and cover checks use the same snapshot on every machine.
+        void Tracer(SimKart k,Burst b,float elapsed)
         {
-            const int segments=24;
-            float duration=k.PulseType==2?.22f:k.PulseType==1?.1f:.08f;
+            bool heavy=k.PulseType==SimRace.RPG;
+            float duration=heavy?.16f:k.PulseType==3?.05f:.065f;
             if(k.PulseType==0||elapsed>=duration)
             {
-                if(b.Arc&&b.Arc.enabled)b.Arc.enabled=false;
+                if(b.Arc)b.Arc.enabled=false;
                 return;
             }
             if(!b.Arc)
             {
-                b.Arc=Parent(new GameObject("Comet"),props).gameObject.AddComponent<LineRenderer>();
+                b.Arc=Parent(new GameObject("Tracer"),props).gameObject.AddComponent<LineRenderer>();
                 b.Arc.useWorldSpace=true;
-                b.Arc.positionCount=segments+1;
+                b.Arc.positionCount=2;
                 b.Arc.sharedMaterial=glow;
-                b.Arc.numCornerVertices=2;
-                b.Arc.numCapVertices=3;
-                b.Arc.widthCurve=new AnimationCurve(new Keyframe(0,0),new Keyframe(.55f,.4f),
-                    new Keyframe(.94f,1),new Keyframe(1,0));
+                b.Arc.numCapVertices=4;
             }
-            float u=elapsed/duration;
+            var start=new Vector3(k.PulseX,k.PulseY+1.6f,k.PulseZ);
+            var travel=b.End-start;
+            float head=Mathf.Lerp(.16f,1,elapsed/duration);
+            float tail=Mathf.Max(0,head-(heavy?2.6f:1.65f)/Mathf.Max(.01f,travel.magnitude));
             b.Arc.enabled=true;
-            var color=BadgePaint[k.PulseType];
-            b.Arc.startColor=new Color(color.r,color.g,color.b,.67f);
-            b.Arc.endColor=Color.Lerp(color,Color.white,.7f);
-            b.Arc.widthMultiplier=(k.PulseType==2?.45f:.29f)*(1-Curve(.57f,1,u));
-            var p=new Vector3(k.PulseX,k.PulseY+1.65f,k.PulseZ);
-            var end=b.End;
-            Vector3 side=Vector3.Cross((end-p).normalized,Vector3.up);
-            p-=side*.6f;
-            float tail=Curve(.05f,1,u),head=.33f+.67f*Curve(0,.48f,u);
-            for(int j=0;j<=segments;j++)
-            {
-                float t=Mathf.Lerp(tail,head,(float)j/segments);
-                float angle=15*t-9*u;
-                Vector3 bend=side*(.045f*Mathf.Sin(angle));
-                b.Arc.SetPosition(j,Vector3.Lerp(p,end,t)+Mathf.Sin(Mathf.PI*t)*bend);
-            }
+            b.Arc.startColor=BadgePaint[k.PulseType];
+            b.Arc.endColor=new Color(1,.96f,.64f);
+            b.Arc.startWidth=heavy?.14f:.032f;
+            b.Arc.endWidth=heavy?.46f:.115f;
+            b.Arc.SetPosition(0,start+travel*tail);
+            b.Arc.SetPosition(1,start+travel*head);
         }
 
         void DrawStunts()
@@ -214,7 +204,7 @@ namespace SundayServiceKart
                         controls.Rumble(seat,hit?.46f:.16f,hit?.075f:.035f);
                     }
                 }
-                Ribbon(k,b,t-k.PulseAt);
+                Tracer(k,b,t-k.PulseAt);
                 if(b.Stung!=k.TaggedAt)
                 {
                     b.Stung=k.TaggedAt;

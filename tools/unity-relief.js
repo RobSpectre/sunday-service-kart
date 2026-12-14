@@ -61,6 +61,7 @@ export function roadSections(id, r) {
   const stone = [ "stone", 0x97959d, .94 ];
   const brick = [ "brick", 0xba6550, .90 ];
   const deck = [ "boards", 0xb78050, .86 ];
+  const gravel = [ "road", 0xb9a589, .94 ];
   const earth = [ "road", 0xbb7747, .83 ];
   const asphalt = [ "road", 0x4d5361, 1 ];
   const slab = [ "runway", 0x95949a, .98 ];
@@ -68,8 +69,8 @@ export function roadSections(id, r) {
   const { streets: st, cuts } = r;
   switch (id) {
     // Sharon has its own hand-painted roadway. Match the tyres to the art.
-    case 0: return [[0, cuts[0].end+26, ...earth], [cuts[0].end+26, st[3].start, ...stone],
-      [st[6].end-236, st[7].end, ...brick], [st[9].start-50, cuts[1].end+26, ...stone],
+    case 0: return [[0, cuts[0].end+26, ...earth], [cuts[0].end+26, st[3].start, ...gravel],
+      [st[9].start-50, cuts[1].end+26, ...gravel],
       [cuts[1].end+26, r.length, ...earth]];
     case 1: return [[75, 241, ...brick], [980, 1370, ...stone], [2085, 2400, ...earth]];
     case 2: return [[335, 548, ...stone], [1000, 1280, ...slab], [2223, 2420, ...brick]];

@@ -3,8 +3,113 @@ using SundayServiceKart;
 
 static partial class SimulationTests
 {
+    static void HandlingAndFinish()
+    {
+        foreach(int id in new[]{0,1,2,3,4,5})
+        {
+            var sim=Trial(Runway(),id);
+            var car=sim.Karts[0];
+            Warp(sim,car,45,23,car.TopSpeed);
+            Step(sim,1,150);
+            Check(car.Exploring && car.Speed>=car.TopSpeed*.84f && car.Speed<car.TopSpeed,
+                "Deep grass pace "+id);
+            float grass=car.Speed;
+            Step(sim,1|(64<<5),25);
+            Check(car.Boost>sim.Time && car.Speed>grass+5,"Boost on grass");
+            sim=Trial(Runway(),id);
+            car=sim.Karts[0];
+            Warp(sim,car,100,0,car.TopSpeed);
+            Step(sim,9,4);
+            Step(sim,1,8);
+            Check(car.Heading>.01f && car.Heading<.075f && Math.Abs(car.SteerRate)<.01f,"Short tap overshoot");
+            Step(sim,9,11);
+            Step(sim,5,3);
+            Check(car.SteerRate<0,"Late countersteering");
+        }
+        var race=new SimRace(Runway(),new[]{0,1,2});
+        int[] keys={0,0,0};
+        for(int i=0;i<180;i++)race.Step(keys);
+        var runner=race.Karts[1];
+        Warp(race,runner,3*race.Length-1,0,0);
+        keys[1]=ToggleCar;
+        race.Step(keys);
+        keys[1]=1;
+        for(int i=0;i<40;i++)race.Step(keys);
+        Check(runner.Walking && runner.Finished<0 && runner.MissedGate && !race.Complete,"On-foot finish");
+        Warp(race,race.Karts[0],3*race.Length-.1f,-4,40);
+        race.Step(keys);
+        Check(!race.Complete,"Active driver lost their chance to finish");
+        Warp(race,race.Karts[2],3*race.Length-.1f,4,40);
+        race.Step(keys);
+        var points=new int[6];
+        race.ScoreRound(points,new[]{0,1,2,3,4,5});
+        Check(race.Complete && runner.Finished<0 && runner.Place==6 && points[1]==0 &&
+            points[0]==10 && points[2]==7,"Runner delayed the finish or scored");
+        var solo=new SimRace(Runway(),new[]{0});
+        Step(solo,0,180);
+        Warp(solo,solo.Karts[0],3*solo.Length-1,0,0);
+        Step(solo,ToggleCar);
+        Step(solo,1,45);
+        Check(!solo.Complete && solo.Karts[0].Finished<0,"All on foot ended the race");
+        Step(solo,RecoverCar);
+        Step(solo,1,100);
+        Check(solo.Complete && !solo.Karts[0].Running && solo.Karts[0].Finished>0,"Finishing after recovery");
+        Console.WriteLine("Six handling profiles, dirt boosts, countersteering and kart-only race endings passed.");
+    }
+
+    static void WorldItems()
+    {
+        var race=WalkingGrid();
+        int[] keys=new int[6];
+        var driver=race.Karts[0];
+        Warp(race,driver,90,28,0);
+        race.Step(keys);
+        driver.Item=0;
+        driver.Motion=driver.Heading=(float)Math.PI/2;
+        keys[0]=64<<5;
+        race.Step(keys);
+        var item=race.Items[0];
+        Check(driver.Exploring && driver.Item<0 && item.X>28 && Math.Abs(item.Z-90)<.01f,"Off-road item origin");
+        keys[0]=0;
+        race.AddSolid(34,90,.1f,8,(float)Math.PI/4,0,4);
+        for(int i=0;i<10;i++)race.Step(keys);
+        Check(item.VZ>48 && item.VX<12 && item.Z>94,"Angled wall reflection");
+        Warp(race,race.Karts[1],item.Z+3,item.X,0);
+        for(int i=0;i<4;i++)race.Step(keys);
+        Check(race.Karts[1].Hit>race.Time && race.Items.Count==0,"Off-road world contact");
+        var track=Runway();
+        track.Walls=new[]{new SimWall{Start=80,End=100,Side=1}};
+        var trial=Trial(track);
+        driver=trial.Karts[0];
+        Warp(trial,driver,90,0,0);
+        driver.Heading=driver.Motion=(float)Math.PI/2;
+        driver.Item=0;
+        Step(trial,64<<5);
+        Step(trial,0,8);
+        Check(trial.Items[0].VX<0 && trial.Items[0].X<8,"Failed to rebound from rideable wall");
+        race=WalkingGrid();
+        keys[0]=ToggleCar;
+        race.Step(keys);
+        var k=race.Karts;
+        k[0].Find=SimRace.RPG;
+        Warp(race,k[1],55,0,0);
+        Warp(race,k[2],55,-4,0);
+        Warp(race,k[3],55,4,0);
+        Warp(race,k[4],59,0,0);
+        Warp(race,k[5],65,0,0);
+        k[4].Shield=5;
+        race.AddSolid(2,55,.1f,2,0,0,6);
+        keys[0]=512<<5;
+        race.Step(keys);
+        Check(k[1].Walking && k[2].Walking && !k[3].Running && !k[4].Running && !k[5].Running,
+            "RPG direct hit, splash, wall, shield or distance");
+        Console.WriteLine("Off-road launch, scenery bounce, grass collision and RPG area effect passed.");
+    }
+
     static void UpdateTests()
     {
+        HandlingAndFinish();
+        WorldItems();
         // Simulate a 120 Hz display with six input packets arriving in
         // a batch every 50 ms. Guard both halves, analog holds, and CPU takeover.
         var queue = new SimInputBuffer();
