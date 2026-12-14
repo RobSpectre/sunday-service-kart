@@ -6,9 +6,9 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 [![Rob and Jess lead the field in Sharon](docs/grid.jpg)](https://robspectre.github.io/sunday-service-kart/)
 
-## [Desktop preview 0.8.3](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.3-desktop)
+## [Desktop preview 0.8.4](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.4-desktop)
 
-[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.3-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.3-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.3-desktop/Sunday-Service-Kart-Linux.tar.gz)
+[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.4-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.4-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.4-desktop/Sunday-Service-Kart-Linux.tar.gz)
 
 If you’re using the original 0.8.0 or earlier on Windows, close the game and run Setup once. Use the new Start menu or desktop shortcut for [automatic updates](UnityClient/README.md#windows-startup-updates). The portable ZIP stays manual.
 
@@ -20,11 +20,13 @@ Open **? Controls** from the desktop garage with View / Select, F1 or a click. [
 
 Find [24 pickups per course](UnityClient/README.md#on-foot-and-off-course). Follow the gold **PICKUP** icon to a barn, service bay or outdoor hiding spot. The arcade guns have unlimited shots and stay with the driver. On foot, use the [right stick and RT](docs/desktop-aim.jpg) or hold F or Enter. Nearby crowds scatter, and six marks eject a driver. Buildings and [freight cars](docs/kiowa-train.jpg) are solid. Hold the brake at a stop to reverse. If you get inside a building, you can drive out through the wall. Only water and the edge of the map send you back automatically.
 
+In 0.8.4, hops give airtime without a speed bonus. Land a trick or hold a drift through a turn to earn a boost. Previous records and ghosts stay on disk, and the new physics use a fresh set.
+
 In the desktop garage, use up and down as well as left and right. Try a small steering input as you hop, hold through the bend, then release for a turbo. Look for [Traffas’s backwards cap](docs/desktop-traffas.png) and the [Sharon protest](docs/sharon-march.jpg) and the [breakaway barriers](docs/breakaway.jpg).
 
 At the Boeing Plant, watch the [wrench landing marks](docs/boeing-wrench.png) and find the gap in the [union picket line](docs/boeing-picket.png). On Linux, run `./sunday-service-kart` to check for signed updates at launch. [Linux launcher options](UnityClient/README.md#linux-startup-updates) include offline play.
 
-Use the same desktop version as your friends. In 0.8.3, once everyone is ready, the host can click **Grand Prix** or move **Left** from the first course column and confirm with **Enter** or Xbox **B**. **Tab** or Xbox **X** also switches race type. All four races use the same tracks and scoring as the offline cup. Browser and desktop groups share the server and race in separate rooms.
+Use the same desktop version as your friends. In 0.8.4, once everyone is ready, the host can click **Grand Prix** or move **Left** from the first course column and confirm with **Enter** or Xbox **B**. **Tab** or Xbox **X** also switches race type. All four races use the same tracks and scoring as the offline cup. Browser and desktop groups share the server and race in separate rooms.
 
 [See all twelve course portraits in the desktop gallery](docs/desktop-courses.png)
 

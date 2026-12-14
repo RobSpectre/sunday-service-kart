@@ -2,25 +2,23 @@
 
 **December 13, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
 
-## Local changes since 0.8.3
+## Desktop 0.8.4
 
-Plain hops and charged jumps grant no automatic speed bonus. Manual jump tricks need a moving start and a one-second break after a rewarded landing. Keep the speed limit on grass hops, separate boost timers, turn-based spark charging, blue turbo limit and same-direction kart drafting. Recovery must not sweep up pickups between timing stations. The development client uses `/race-v13` and separate race records and ghosts. Use a local server until the next deployment.
+Plain hops and charged jumps grant no automatic speed bonus. Manual jump tricks need a moving start and a one-second break after a rewarded landing. Keep the speed limit on grass hops, separate boost timers, turn-based spark charging, blue turbo limit and same-direction kart drafting. Recovery must not sweep up pickups between timing stations. The live client uses `/race-v13` and separate race records and ghosts.
 
-## Desktop 0.8.3
-
-- The production server runs 0.8.3 rooms at `/race-v12` and 0.8.1 rooms at `/race-v11`. Keep both 120 Hz room routes isolated. 0.8.2 was a local test build only.
+- Existing rooms can close during deployment. 0.8.3 and 0.8.1 clients still have separate routes. 0.8.2 was a local test build only.
 - 0.8.3 changes grip, steering, item physics and race endings. Preserve the off-road finish plane, the kart-only finish rule and the zero points for drivers on foot at race end. The host can move left from the first column to select Grand Prix. Check the final-lap standings in split screen.
 - `AudioOutput.cs` routes the listener mix. Test a device switch, disconnect and fallback on each OS. Linux uses OpenAL, Windows uses waveOut and Mac uses the system OpenAL framework.
 - Rebuild Sharon and Riverwalk from `sharon-road.js`, `tools/unity-relief.js` and `track-worlds.js`. The course 6 collision export changed with the Keeper model.
 
 ## Where things stand
 
-- [Desktop 0.8.3 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.3-desktop) · [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
-- The published desktop preview and live Render server use [`017cd7b`](https://github.com/RobSpectre/sunday-service-kart/commit/017cd7bc73e5526ddd8cf1236dc86ca4989f7d02). Keep the previous releases and routes available. The signed updates, archives, installers, Unity source and final checksums in `UnityClient/Builds/Release` matched all nine GitHub assets at publication.
-- Six clients on the public server received 1,801 identical ordered samples each at about 120 Hz. Lobby replies took 23–25 ms. A separate live test exercised all four Grand Prix rounds with simulated finishes, a rematch and host migration. Local tests covered 72 CPU finishes, virtual controllers and a single-race rematch. Unity ran with software rendering. Measure frame rates separately on gaming hardware.
+- [Desktop 0.8.4 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.4-desktop) · [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
+- The published desktop preview and live Render server use [`31fdabd`](https://github.com/RobSpectre/sunday-service-kart/commit/31fdabdff9dce6ef7fb34a6c5526ebd06ad4f161). The signed updates, archives, installers, Unity source and final checksums in `UnityClient/Builds/Release` matched all nine GitHub assets at publication.
+- Six clients on the public server received 1,801 identical ordered samples each at about 120 Hz. Lobby replies took 22–29 ms. A separate live test exercised all four Grand Prix rounds with simulated finishes, a rematch and host migration. Local tests covered 72 CPU finishes, 216 browser drift comparisons and a single-race rematch. Unity ran with software rendering. Measure frame rates separately on gaming hardware.
 - Windows installations from the original 0.8.0 or earlier require one manual upgrade. The refreshed 0.8.0 installer and later versions include the launcher. Launch from Start or the desktop shortcut for signed updates. The Windows portable ZIP and Mac app require manual updates.
-- A temporary Linux installation upgraded from 0.8.1 to 0.8.3 via the signed launcher. All 375 files matched the release archive. The packaged game launched in a virtual display. The regular installation was last checked at 0.8.1. Verify with `~/.local/bin/sunday-service-kart --version`. Use `UnityClient/Builds/Linux` to test unpublished changes.
-- [Final Windows and Mac installer checks](https://github.com/RobSpectre/sunday-service-kart/actions/runs/49207100734) cover the Windows upgrade and shortcuts, signed startup updates, repair and removal, the universal Mac app and the published disk image. Full races and audio device switching on Windows and Mac remain unverified.
+- A temporary Linux installation upgraded from 0.8.3 to 0.8.4 via the signed launcher. All 375 files matched the release archive. The packaged game launched in a virtual display. The regular installation was last checked at 0.8.3. Verify with `~/.local/bin/sunday-service-kart --version`. Use `UnityClient/Builds/Linux` to test unpublished changes.
+- [Final Windows and Mac installer checks](https://github.com/RobSpectre/sunday-service-kart/actions/runs/49210646512) cover the Windows upgrade and shortcuts, signed startup updates, repair and removal, the universal Mac app and the published disk image. Full races and audio device switching on Windows and Mac remain unverified.
 
 ## Product decisions to preserve
 
