@@ -2,21 +2,21 @@
 
 **December 13, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
 
-## Local 0.8.3 development
+## Desktop 0.8.3
 
-- The local 0.8.3 build uses `/race-v12`. The production server and installed Linux player are still on 0.8.1. Run the local build with a local server for multiplayer. Keep both 120 Hz room routes isolated.
+- The production server runs 0.8.3 rooms at `/race-v12` and 0.8.1 rooms at `/race-v11`. Keep both 120 Hz room routes isolated. 0.8.2 was a local test build only.
 - 0.8.3 changes grip, steering, item physics and race endings. Preserve the off-road finish plane, the kart-only finish rule and the zero points for drivers on foot at race end. The host can move left from the first column to select Grand Prix. Check the final-lap standings in split screen.
 - `AudioOutput.cs` routes the listener mix. Test a device switch, disconnect and fallback on each OS. Linux uses OpenAL, Windows uses waveOut and Mac uses the system OpenAL framework.
 - Rebuild Sharon and Riverwalk from `sharon-road.js`, `tools/unity-relief.js` and `track-worlds.js`. The course 6 collision export changed with the Keeper model.
 
 ## Where things stand
 
-- [Desktop 0.8.1 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.1-desktop) · [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
-- The published desktop preview and live Render server use `99e96c7`. The new rooms use `/race-v11`. Keep the previous releases and routes available. The signed updates, archives, installers, Unity source and final checksums in `UnityClient/Builds/Release` matched all nine GitHub assets at publication.
-- Six clients on the public server received 1,801 identical ordered samples each at about 120 Hz. Lobby replies took 23–29 ms. A separate live test exercised all four Grand Prix rounds with simulated finishes, a rematch and host migration. Local tests covered 72 CPU finishes, virtual controllers and a single-race rematch. Unity ran with software rendering. Measure frame rates separately on gaming hardware.
-- Windows installations from the original 0.8.0 or earlier require one manual upgrade. The refreshed 0.8.0 installer and 0.8.1 installer include the launcher. Launch from Start or the desktop shortcut for signed updates. The Windows portable ZIP and Mac app require manual updates.
-- The Linux launcher upgraded this machine to 0.8.1. All 375 installed files matched the archive, and the game launched successfully. Check with `~/.local/bin/sunday-service-kart --version`. The installation is in `~/.local/opt/sunday-service-kart` with the previous version beside it in `sunday-service-kart-0.8.0`. Use `UnityClient/Builds/Linux` to test unpublished changes.
-- [Final Windows and Mac installer checks](https://github.com/RobSpectre/sunday-service-kart/actions/runs/49202359546) cover the Windows upgrade and shortcuts, signed startup updates, repair and removal, the universal Mac app and the published disk image. Full races on Windows and Mac remain unverified.
+- [Desktop 0.8.3 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.3-desktop) · [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
+- The published desktop preview and live Render server use [`017cd7b`](https://github.com/RobSpectre/sunday-service-kart/commit/017cd7bc73e5526ddd8cf1236dc86ca4989f7d02). Keep the previous releases and routes available. The signed updates, archives, installers, Unity source and final checksums in `UnityClient/Builds/Release` matched all nine GitHub assets at publication.
+- Six clients on the public server received 1,801 identical ordered samples each at about 120 Hz. Lobby replies took 23–25 ms. A separate live test exercised all four Grand Prix rounds with simulated finishes, a rematch and host migration. Local tests covered 72 CPU finishes, virtual controllers and a single-race rematch. Unity ran with software rendering. Measure frame rates separately on gaming hardware.
+- Windows installations from the original 0.8.0 or earlier require one manual upgrade. The refreshed 0.8.0 installer and later versions include the launcher. Launch from Start or the desktop shortcut for signed updates. The Windows portable ZIP and Mac app require manual updates.
+- A temporary Linux installation upgraded from 0.8.1 to 0.8.3 via the signed launcher. All 375 files matched the release archive. The packaged game launched in a virtual display. The regular installation was last checked at 0.8.1. Verify with `~/.local/bin/sunday-service-kart --version`. Use `UnityClient/Builds/Linux` to test unpublished changes.
+- [Final Windows and Mac installer checks](https://github.com/RobSpectre/sunday-service-kart/actions/runs/49207100734) cover the Windows upgrade and shortcuts, signed startup updates, repair and removal, the universal Mac app and the published disk image. Full races and audio device switching on Windows and Mac remain unverified.
 
 ## Product decisions to preserve
 
@@ -35,7 +35,7 @@ Unity loads `UnityClient/Assets/Scenes/Sunday.unity` and creates most of the wor
 | Game flow, controller input, menus | `ServiceKart.cs`, `Controls.cs`, `ControlGuide.cs`, `GarageUI.cs`, `Selection.cs` |
 | Driving and race rules | `SimRace.cs`, `SimDriving.cs`, `SimTrack.cs`, `SimItems.cs`, `SimRocketChance.cs` |
 | Walking, pickups, crowd response, collision | `SimWalking.cs`, `SimFinds.cs`, `SimCrowd.cs`, `SimExploration.cs`, `SimSolids.cs` |
-| Visuals, cameras, opening, sound | `RaceWorld.cs`, `RaceHUD.cs`, `CourseAudience.cs`, `CourseScenery.cs`, `OpeningRide.cs`, `KartSound.cs` |
+| Visuals, cameras, opening, sound | `RaceWorld.cs`, `RaceHUD.cs`, `CourseAudience.cs`, `CourseScenery.cs`, `OpeningRide.cs`, `KartSound.cs`, `AudioOutput.cs` |
 | Online play | `NativeRoom.cs`, `ServiceKart.cs`, then root `rooms.mjs` and `server.mjs` |
 
 For shared content, start with [map provenance](MAPS.md), `routes.js`, `courses.js`, `models.js`, `faces.js` and `caps.js`. The exporters are `tools/unity-routes.mjs`, `tools/unity-art.mjs` and `tools/unity-solids.mjs`. Edit the source and regenerate. Most exported content is ignored by Git. The 12 `solids*.json` files are tracked. Review their diffs and keep Unity metadata paired with its assets.
