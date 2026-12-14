@@ -1,6 +1,8 @@
 """Build and check Sunday-Service-Kart-Setup.exe with NSIS 3, FFmpeg and 7-Zip."""
 
+import argparse
 import filecmp
+import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -82,7 +84,36 @@ def verify(work, files):
     print(f'7-Zip integrity test and byte comparison of {len(files)} files passed.')
 
 
-def build():
+def build_launcher(work, env):
+    output = work / 'SundayServiceKartLauncher.exe'
+    env = dict(env, GOOS='windows', GOARCH='amd64', CGO_ENABLED='0')
+    local_go = LOCAL.parent / 'go/usr/lib/go-1.22'
+    if (local_go / 'bin/go').is_file():
+        env['GOROOT'] = str(local_go)
+        env['GOCACHE'] = str(LOCAL.parents[1] / 'go-cache')
+        env['PATH'] = str(local_go / 'bin') + os.pathsep + env['PATH']
+    source = TOOLS / 'windows-launcher'
+    subprocess.run(['go', 'build', '-trimpath', '-buildvcs=false', '-ldflags=-H windowsgui -s -w',
+                    '-o', output, '.'], cwd=source, env=env, check=True)
+    return output
+
+
+def sign_setup(version, path):
+    signing = runpy.run_path(str(TOOLS / 'sign-linux.py'))
+    pinned = runpy.run_path(str(TOOLS / 'linux-launcher.py'))['PUBLIC_KEY']
+    public = subprocess.check_output(['openssl', 'pkey', '-in', signing['KEY'], '-pubout'], text=True)
+    if public.strip() != pinned.strip() or pinned.strip() not in (TOOLS / 'windows-launcher/update.go').read_text():
+        raise ValueError('Signing key does not match the pinned launcher key')
+    digest = hashlib.sha256()
+    with path.open('rb') as src:
+        for chunk in iter(lambda: src.read(1024 * 1024), b''):
+            digest.update(chunk)
+    message = f'v{version}-desktop\n{path.name}\n{path.stat().st_size}\n{digest.hexdigest()}\n'.encode('ascii')
+    signing['sign'](message, path.with_name('Windows.ed25519'))
+    print('Signed Windows installer', digest.hexdigest())
+
+
+def build(sign=False):
     version, files = payload()
     release = PROJECT / 'Builds/Release'
     release.mkdir(exist_ok=True)
@@ -98,6 +129,8 @@ def build():
                         *[arg for i, n in enumerate(sizes) for arg in (f'-s:v:{i}', f'{n}x{n}')],
                         '-c:v', 'bmp', '-pix_fmt', 'bgra', work / 'Kart.ico'], check=True)
         files[PurePosixPath('Kart.ico')] = work / 'Kart.ico'
+        launcher = build_launcher(work, env)
+        files[PurePosixPath(launcher.name)] = launcher
         write_scripts(work, version, files)
         # NSIS constructs the uninstaller at run time. It doesn't always
         # appear in 7-Zip's file list, so check the compiler's summary.
@@ -107,9 +140,17 @@ def build():
         if not re.search(r'Uninstall code\+data:\s+[1-9]', report.stdout):
             raise ValueError('Missing uninstaller')
         verify(work, files)
+        if sign:
+            sign_setup(version, work / OUTPUT)
         (work / OUTPUT).replace(release / OUTPUT)
+        if sign:
+            (work / 'Windows.ed25519').replace(release / 'Windows.ed25519')
+        elif (release / 'Windows.ed25519').exists():
+            (release / 'Windows.ed25519').unlink()
     print(f'Built Windows {version}: {release / OUTPUT}')
 
 
 if __name__ == '__main__':
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sign', action='store_true', help='Sign Setup for Windows startup updates')
+    build(parser.parse_args().sign)

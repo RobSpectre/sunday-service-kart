@@ -18,6 +18,10 @@ on:
         description: SHA256 of the published Mac disk image, if available
         required: false
         type: string
+      startup_update:
+        description: Exercise Windows startup update to the latest signed release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -60,6 +64,9 @@ jobs:
             fi
           else
             download_verified Sunday-Service-Kart-Setup.exe "$SETUP_SHA"
+            if [[ "${{ inputs.startup_update }}" == true ]]; then
+              gh release download v0.7.0-desktop --pattern Sunday-Service-Kart-Setup.exe --dir previous --repo "$GITHUB_REPOSITORY"
+            fi
           fi
       - name: Build, mount and compare macOS image
         if: runner.os == 'macOS'
@@ -82,4 +89,5 @@ jobs:
         shell: pwsh
         env:
           CHECK_HOST: ${{ runner.environment }}
+          STARTUP_UPDATE: ${{ inputs.startup_update }}
         run: ./tools/test-windows-installer.ps1 -Setup (Resolve-Path Sunday-Service-Kart-Setup.exe).Path -Version $env:VERSION

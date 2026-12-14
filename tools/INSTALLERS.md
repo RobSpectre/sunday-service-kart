@@ -4,7 +4,11 @@ Build all three 64-bit players from the same revision. Check that the Windows an
 
 ## Windows
 
-Run `python3 tools/windows-installer.py` with NSIS 3, FFmpeg and 7-Zip installed. This produces `UnityClient/Builds/Release/Sunday-Service-Kart-Setup.exe`. The build checks extracted files against the Windows player. Setup installs for the current user and leaves saves and unrelated files alone. The smoke test runs only on a fresh hosted Windows runner.
+Run `python3 tools/windows-installer.py --sign` with Go 1.22+, NSIS 3, FFmpeg, 7-Zip and OpenSSL 3 installed. This produces `UnityClient/Builds/Release/Sunday-Service-Kart-Setup.exe`. The build checks extracted files against the Windows player. Setup installs for the current user and leaves saves and unrelated files alone. The smoke test runs only on a fresh hosted Windows runner.
+
+Publish Setup and `Windows.ed25519` together under `vX.Y.Z-desktop`, including for previews. Signing uses the same private key as Linux and binds the tag, installer name, byte count and SHA-256. Include both signatures in `SHA256SUMS.txt`. Omitting `--sign` produces a local installer that cannot be distributed as an automatic update. Only the installer includes the launcher. Keep the Windows ZIP manual.
+
+Run `SSK_TEST_RELEASE="$PWD/../../UnityClient/Builds/Release" go test -count=1 ./...` from `tools/windows-launcher` after signing. For the newest signed desktop release, enable **Exercise Windows startup update** in the hosted checks. This upgrades a checksum-verified 0.7.0 installation, verifies both shortcuts, lowers the disposable version marker to trigger a real signed download and confirms a second launch skips installation.
 
 ## macOS
 

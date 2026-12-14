@@ -1,12 +1,12 @@
 # Sunday Service Kart · Agent handoff
 
-**December 13, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. The last feature request, downloadable Windows and Mac installers, is complete. There is no pending deployment. Use the owner's next request to set scope.
+**December 13, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
 
 ## Where things stand
 
-- [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Desktop 0.7.0 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.7.0-desktop) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
-- The desktop prerelease `v0.7.0-desktop` and Render deployment use `e5a2356`. The two subsequent commits through `a4410a9` only changed Mac packaging, CI and documentation. Use the scripts on `main` for future releases.
-- The local Linux launcher updated from 0.6.0 to 0.7.0. All 372 installed files matched the signed archive. Check with `~/.local/bin/sunday-service-kart --version`. The installed copy in `~/.local/opt/sunday-service-kart` is separate from `UnityClient/Builds/Linux`. Run the latter to test unpublished changes.
+- [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Desktop 0.8.0 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.0-desktop) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
+- The 0.8.0 player and server use `21b1d91`. The refreshed 0.8.0 Windows installer adds the launcher separately. Older installations, including the original 0.8.0, require one manual upgrade. Use Start or the desktop shortcut for future signed updates.
+- The local Linux launcher updated to 0.8.0. Check with `~/.local/bin/sunday-service-kart --version`. The installed copy in `~/.local/opt/sunday-service-kart` is separate from `UnityClient/Builds/Linux`. Run the latter to test unpublished changes.
 - [Final Windows and Mac checks](https://github.com/RobSpectre/sunday-service-kart/actions/runs/49187867736) passed. Windows installed, reinstalled and uninstalled. macOS checked the universal app and mounted the published DMG. The first Mac files had signature problems and were replaced. Use the current downloads. Full races on Windows and Mac remain unverified.
 
 ## Product decisions to preserve
@@ -69,7 +69,7 @@ If identical inputs would now produce different results, give the new client a s
 1. A push to `main` triggers Pages. Render deploys and desktop releases are separate. Render holds rooms in memory, so coordinate server updates between races. Deploy the matching revision before distributing a client that needs a new route.
 2. Set `bundleVersion` in `UnityClient/ProjectSettings/ProjectSettings.asset`. Build `Linux64`, `Win64` and `OSXUniversal` sequentially. Check all three `version.txt` files under `UnityClient/Builds`. Confirm the intended commit before tagging.
 3. Follow [desktop packaging](UnityClient/README.md#open-the-project) and [installer instructions](tools/INSTALLERS.md). `python3 tools/prepare-desktop-release.py` packages existing builds, signs Linux and prints a proposed release command. It omits the EXE and DMG. Build those separately and regenerate `SHA256SUMS.txt` for the final files. Keep the private signing key and local credentials out of Git.
-4. Publish the Linux archive and matching `Linux.ed25519` together under `vX.Y.Z-desktop`. Even a published prerelease reaches Linux auto-updaters. Windows and Mac currently require manual updates. There is no Windows publisher certificate, Apple Developer ID signature or Apple notarization. OS warnings or blocks are possible.
+4. Publish the Linux archive and matching `Linux.ed25519` together under `vX.Y.Z-desktop`. Build Setup with `python3 tools/windows-installer.py --sign` and publish it with `Windows.ed25519`. Published previews reach both launchers. Windows portable ZIPs and Mac require manual updates. There is no Windows publisher certificate, Apple Developer ID signature or Apple notarization. OS warnings or blocks are possible.
 5. Run **Verify desktop installers** from `main` against the published release. Its read-only token cannot fetch drafts. Supply the numeric version and **all three SHA-256 values** for the Mac ZIP, Windows EXE and Mac DMG. If the Mac build repairs a signature, use its verified portable ZIP under the canonical Mac ZIP name. Recheck the public files after any replacement.
 
 For further QA, prioritize a real controller race on Windows and Apple silicon, then a mixed-platform lobby. These are coverage gaps. No new release or purchase is required for this handoff.

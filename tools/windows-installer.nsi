@@ -4,6 +4,7 @@ Target amd64-unicode
 !include "build.nsh"
 !define GAME "Sunday Service Kart"
 !define PLAYER "SundayServiceKart.exe"
+!define LAUNCHER "SundayServiceKartLauncher.exe"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SundayServiceKart"
 !define HOME "$LOCALAPPDATA\Programs\${GAME}"
 
@@ -28,10 +29,10 @@ VIAddVersionKey "LegalCopyright" "Sunday Service Kart contributors"
 !define MUI_UNICON "Kart.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Sunday Service Kart $\r$\n${VERSION} for Windows"
-!define MUI_WELCOMEPAGE_TEXT "Close the game before installing or upgrading.$\r$\n$\r$\nSetup installs the game for your account in $INSTDIR and adds Desktop and Start menu shortcuts.$\r$\n$\r$\nYour settings and saved runs are kept when you upgrade or uninstall."
+!define MUI_WELCOMEPAGE_TEXT "Close the game before installing or upgrading.$\r$\n$\r$\nSetup installs the game for your account in $INSTDIR and adds Desktop and Start menu shortcuts.$\r$\n$\r$\nThe shortcuts check for signed updates at launch. Your settings and saved runs are kept when you upgrade or uninstall."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${PLAYER}"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${LAUNCHER}"
 !define MUI_FINISHPAGE_RUN_TEXT "Play ${GAME}"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -92,8 +93,8 @@ Section
     IfErrors failed
     !include "payload.nsh"
     SetOutPath "$INSTDIR"
-    CreateShortcut "$SMPROGRAMS\${GAME}.lnk" "$INSTDIR\${PLAYER}" "" "$INSTDIR\Kart.ico"
-    CreateShortcut "$DESKTOP\${GAME}.lnk" "$INSTDIR\${PLAYER}" "" "$INSTDIR\Kart.ico"
+    CreateShortcut "$SMPROGRAMS\${GAME}.lnk" "$INSTDIR\${LAUNCHER}" "" "$INSTDIR\Kart.ico"
+    CreateShortcut "$DESKTOP\${GAME}.lnk" "$INSTDIR\${LAUNCHER}" "" "$INSTDIR\Kart.ico"
     Goto done
   failed:
     MessageBox MB_OK|MB_ICONSTOP "Setup could not complete. Close the game and try again." /SD IDOK
@@ -113,6 +114,7 @@ Section "Uninstall"
   Delete "$DESKTOP\${GAME}.lnk"
   SetOutPath "$TEMP"
   !include "remove.nsh"
+  Delete "$INSTDIR\SundayServiceKartLauncher.previous.exe"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${KEY}"

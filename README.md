@@ -10,6 +10,8 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 [Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.0-desktop/Sunday-Service-Kart-Linux.tar.gz)
 
+On Windows, run the refreshed installer once, even if you already have the original 0.8.0. Use the new Start menu or desktop shortcut for [automatic updates](UnityClient/README.md#windows-startup-updates). The portable ZIP stays manual.
+
 [Download the desktop preview](https://github.com/RobSpectre/sunday-service-kart/releases) or [build the Unity project](UnityClient/README.md). Pick a driver and a kart separately. Once everyone is ready, choose from all twelve illustrated tracks. The desktop game supports solo ghosts, up to four local racers and six-seat online rooms. Try the wider roads, dodge a Wichita kart thief or chase an Encore boost in New York. If New Shepard blows up, you’ll have to run to the finish.
 
 [Opening lap](docs/desktop-opening.jpg) · [Controller guide](docs/desktop-controls.jpg) · [Rodeo](docs/desktop-rodeo.jpg) · [On foot](docs/desktop-on-foot.jpg) · [Kart swap](docs/kart-swap.jpg) · [Kiowa hideout](docs/kiowa-hideout.jpg)

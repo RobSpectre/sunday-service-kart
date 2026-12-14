@@ -33,8 +33,7 @@ def release_message(player):
     return f"{tag}\n{player.name}\n{size}\n{digest.hexdigest()}\n".encode("ascii")
 
 
-def main():
-    message = release_message(PLAYER)
+def sign(message, destination):
     # Ed25519 one-shot signing needs a seekable input with a known size.
     with tempfile.TemporaryDirectory(dir=RELEASE) as work:
         manifest = Path(work) / "manifest"
@@ -45,9 +44,14 @@ def main():
         )
         if len(result.stdout) != 64:
             raise ValueError("Expected a 64-byte Ed25519 signature")
-        staged = Path(work) / SIGNATURE.name
+        staged = Path(work) / destination.name
         staged.write_bytes(result.stdout)
-        staged.replace(SIGNATURE)
+        staged.replace(destination)
+
+
+def main():
+    message = release_message(PLAYER)
+    sign(message, SIGNATURE)
     print(message.decode("ascii"), end="")
     print(SIGNATURE)
 

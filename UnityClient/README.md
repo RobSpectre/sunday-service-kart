@@ -3,10 +3,16 @@
 The desktop edition runs locally in Unity. No Unity account, web browser or internet connection is needed to play solo or on the couch. The [release page](https://github.com/RobSpectre/sunday-service-kart/releases) includes installers and portable archives. For a portable copy, extract the full archive and keep the data folder beside the executable.
 
 * On Linux, run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
-* On Windows, run **Sunday-Service-Kart-Setup.exe** to install for your account. Launch from Start. For a portable copy, run `SundayServiceKart.exe` inside the extracted Windows ZIP.
+* On Windows, run **Sunday-Service-Kart-Setup.exe** to install for your account. Launch from Start or the desktop shortcut for automatic updates. For a portable copy, run `SundayServiceKart.exe` inside the extracted Windows ZIP.
 * On macOS, open **Sunday-Service-Kart-macOS.dmg**. Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. The universal app supports Intel and Apple silicon.
 
-The preview installers have no publisher signature or Apple notarization. Your OS may warn or block them. The Linux launcher checks for updates. On Windows and macOS, download the new installer to update.
+The preview installers have no publisher certificate or Apple notarization. Your OS may warn or block them. The Windows portable ZIP and macOS app require manual updates.
+
+## Windows startup updates
+
+If you installed an earlier version or the original 0.8.0, close the game and run the [refreshed 0.8.0 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.0-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy. Keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
+
+The shortcuts run `SundayServiceKartLauncher.exe`. It checks GitHub for newer desktop releases, including previews, and verifies the Ed25519 signature, download size and SHA-256 before running Setup. If the check fails or you're offline, it starts the installed game. See `%LOCALAPPDATA%\Sunday Service Kart\launcher.log` for the latest check. Use `--no-update` to skip one check, `--update-only` to update without playing, or set `SSK_AUTO_UPDATE=0` to disable automatic checks.
 
 ## Hardware
 
@@ -16,7 +22,7 @@ The Linux build targets x86-64. Allow 1 GB of free space for the player, an upda
 
 The title and pause screens show the running version. Quit all running copies before you relaunch to install an update. Keep the game in its own writable folder. The launcher checks this project's GitHub desktop releases on startup, including desktop previews. A newer Linux archive must have a valid Ed25519 signature over the version, filename, size and SHA-256 digest. The launcher verifies the download and its contents before swapping folders. The previous game stays beside the new one with its version number in the folder name. Preferences and ghosts live outside these folders.
 
-If the check fails or the machine is offline, the installed game still starts. Use `./sunday-service-kart --no-update` to skip one check, `--version` to print the installed version, `--check-update` to check without installing or `--update-only` to install without starting the game. Set `SSK_AUTO_UPDATE=0` to disable startup checks. Updating uses Python 3.9+, OpenSSL 3 and a Linux filesystem supporting atomic directory exchange. Windows and macOS players update manually.
+If the check fails or the machine is offline, the installed game still starts. Use `./sunday-service-kart --no-update` to skip one check, `--version` to print the installed version, `--check-update` to check without installing or `--update-only` to install without starting the game. Set `SSK_AUTO_UPDATE=0` to disable startup checks. Updating uses Python 3.9+, OpenSSL 3 and a Linux filesystem supporting atomic directory exchange.
 
 ## Opening lap and controller guide
 
