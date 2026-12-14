@@ -1,0 +1,75 @@
+# Sunday Service Kart · Agent handoff
+
+**December 13, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. The last feature request, downloadable Windows and Mac installers, is complete. There is no pending deployment. Use the owner's next request to set scope.
+
+## Where things stand
+
+- [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Desktop 0.7.0 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.7.0-desktop) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
+- The desktop prerelease `v0.7.0-desktop` and Render deployment use `e5a2356`. The two subsequent commits through `a4410a9` only changed Mac packaging, CI and documentation. Use the scripts on `main` for future releases.
+- The local Linux launcher updated from 0.6.0 to 0.7.0. All 372 installed files matched the signed archive. Check with `~/.local/bin/sunday-service-kart --version`. The installed copy in `~/.local/opt/sunday-service-kart` is separate from `UnityClient/Builds/Linux`. Run the latter to test unpublished changes.
+- [Final Windows and Mac checks](https://github.com/RobSpectre/sunday-service-kart/actions/runs/49187867736) passed. Windows installed, reinstalled and uninstalled. macOS checked the universal app and mounted the published DMG. The first Mac files had signature problems and were replaced. Use the current downloads. Full races on Windows and Mac remain unverified.
+
+## Product decisions to preserve
+
+The active game is a standalone **Unity desktop client**. The original Three.js game still works and supplies much of the source art and course data. For a general gameplay request, start in Unity. Keep solo, up to four local players and six-player online rooms with mixed split-screen groups working. Aim for an arcade game with readable action, expressive motion and little overlay text. Keep the illustrated track portraits, animated opening and surprise soundtrack.
+
+- Drivers are Traffas, Keegan, Rob, Jess, Brock and Curly. Players pick a driver, then a vehicle independently, then ready up before course selection. Preserve the order of IDs in `models.js` and `catalog.js`. The 12 course IDs differ from cup display order.
+- Xbox menus use **B to confirm**, **A to back out**, both stick axes and the D-pad. Space or RB handles hops, charged jumps and tricks. Drifting follows a hop. View opens the guide at the title. See the [full controls](UnityClient/README.md#driving).
+- 0.7.0 has 24 arcade badge pickups per course, nearby crowd dispersal, building and freight-car collision, and improved off-road movement. Badges have unlimited uses and stay with the driver across kart swaps. Dry land is explorable. Re-enter pavement anywhere while respecting timing gates. Test road, shortcut and bridge re-entry separately.
+
+## Where to edit
+
+Unity loads `UnityClient/Assets/Scenes/Sunday.unity` and creates most of the world at runtime. The following C# files live under `UnityClient/Assets/Scripts/`.
+
+| Task | Start here |
+| --- | --- |
+| Game flow, controller input, menus | `ServiceKart.cs`, `Controls.cs`, `ControlGuide.cs`, `GarageUI.cs`, `Selection.cs` |
+| Driving and race rules | `SimRace.cs`, `SimDriving.cs`, `SimTrack.cs`, `SimItems.cs`, `SimRocketChance.cs` |
+| Walking, pickups, crowd response, collision | `SimWalking.cs`, `SimFinds.cs`, `SimCrowd.cs`, `SimExploration.cs`, `SimSolids.cs` |
+| Visuals, cameras, opening, sound | `RaceWorld.cs`, `RaceHUD.cs`, `CourseAudience.cs`, `CourseScenery.cs`, `OpeningRide.cs`, `KartSound.cs` |
+| Online play | `NativeRoom.cs`, `ServiceKart.cs`, then root `rooms.mjs` and `server.mjs` |
+
+For shared content, start with [map provenance](MAPS.md), `routes.js`, `courses.js`, `models.js`, `faces.js` and `caps.js`. The exporters are `tools/unity-routes.mjs`, `tools/unity-art.mjs` and `tools/unity-solids.mjs`. Edit the source and regenerate. Most exported content is ignored by Git. The 12 `solids*.json` files are tracked. Review their diffs and keep Unity metadata paired with its assets.
+
+## Set up and verify
+
+Run commands from the repository root. A fresh checkout needs Node 22.12+, Chrome or Chromium, the .NET 8 SDK on `PATH`, and `npm ci`. Run `npm run unity:prepare` on a fresh checkout or after shared asset changes. Set `CHROME_PATH` if needed. The original Linux workspace has generated content and used a temporary SDK at `/tmp/ssk-dotnet`. It may disappear after reboot. Use a trusted SDK installation for the checks below.
+
+```bash
+dotnet --version
+npm run test:unity
+node tools/unity-solids.mjs --check
+npm run test:rooms
+npm test
+python3 -B tools/test_linux_launcher.py
+```
+
+These checks passed at handoff, including 72 CPU finishes and 14 updater tests. The room tests open a temporary loopback port. A sandbox `listen EPERM` requires permission for localhost. The .NET suite covers the `Sim*.cs` game logic. Verify UI, rendering, audio and controller changes in an actual Unity build.
+
+Unity **6000.3.30f1** is installed locally. Close any editor using this project before a batch build. Run one target at a time.
+
+```bash
+.unity-local/Editor/Unity -batchmode -nographics -quit \
+  -projectPath "$PWD/UnityClient" -buildTarget Linux64 -job-worker-count 2 \
+  -executeMethod SundayServiceKart.BuildClient.Build -logFile /tmp/ssk-build-linux.log
+```
+
+Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local multiplayer, use `npm run build` then `HOST=127.0.0.1 PORT=8081 npm start` in another terminal. Pass `--server ws://127.0.0.1:8081` to the game. An older process may already own port 8080. Leave unrelated sessions alone.
+
+**First playtest.** Watch the opening, navigate vertically with the left stick and start a solo race in Sharon. Leave the road, exit the kart with R3 and look for the barn on the right about 70 metres past the start. Collect a badge, reboard and return to pavement. Check that grip and engine sound recover even if a timing gate is still outstanding. Exit again to confirm the badge returns. For solid scenery, try the Kiowa train and the Old Town underpass.
+
+## Keep multiplayer compatible
+
+The Node service relays inputs. Each desktop client runs two deterministic 60 Hz steps per 30 Hz input frame. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+
+If identical inputs would now produce different results, give the new client a separate route. Update both C# endpoint definitions, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). Keep prior rooms available. Test a four-plus-two lobby, a rematch and version isolation. The last live six-seat test matched 50 frames. A healthy HTTP endpoint alone cannot verify room compatibility.
+
+## When a release is requested
+
+1. A push to `main` triggers Pages. Render deploys and desktop releases are separate. Render holds rooms in memory, so coordinate server updates between races. Deploy the matching revision before distributing a client that needs a new route.
+2. Set `bundleVersion` in `UnityClient/ProjectSettings/ProjectSettings.asset`. Build `Linux64`, `Win64` and `OSXUniversal` sequentially. Check all three `version.txt` files under `UnityClient/Builds`. Confirm the intended commit before tagging.
+3. Follow [desktop packaging](UnityClient/README.md#open-the-project) and [installer instructions](tools/INSTALLERS.md). `python3 tools/prepare-desktop-release.py` packages existing builds, signs Linux and prints a proposed release command. It omits the EXE and DMG. Build those separately and regenerate `SHA256SUMS.txt` for the final files. Keep the private signing key and local credentials out of Git.
+4. Publish the Linux archive and matching `Linux.ed25519` together under `vX.Y.Z-desktop`. Even a published prerelease reaches Linux auto-updaters. Windows and Mac currently require manual updates. There is no Windows publisher certificate, Apple Developer ID signature or Apple notarization. OS warnings or blocks are possible.
+5. Run **Verify desktop installers** from `main` against the published release. Its read-only token cannot fetch drafts. Supply the numeric version and **all three SHA-256 values** for the Mac ZIP, Windows EXE and Mac DMG. If the Mac build repairs a signature, use its verified portable ZIP under the canonical Mac ZIP name. Recheck the public files after any replacement.
+
+For further QA, prioritize a real controller race on Windows and Apple silicon, then a mixed-platform lobby. These are coverage gaps. No new release or purchase is required for this handoff.
