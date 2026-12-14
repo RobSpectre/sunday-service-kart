@@ -237,7 +237,7 @@ const stopGarage = attachRooms(garageServer, { exclusive: true });
 garageServer.listen(0, "127.0.0.1");
 await once(garageServer, "listening");
 try {
-  const current = "/race-v9";
+  const current = "/race-v10";
   const host = await open(undefined, current, garageServer);
   const guest = await open(undefined, current, garageServer);
   const pick = async (socket, type, fields = {}) => {
@@ -248,8 +248,9 @@ try {
   const {code} = await pick(host,"create",{drivers:[3,1],where:0});
   // Old clients can still play one another without joining a different
   // simulation, even when the lobby and input formats match exactly.
+  assert.match(code, /^[A-F0-9]{4}$/);
   const newerRooms = [code];
-  const earlierGarages = ["/race-v8", "/race-v7", "/race-v6", "/race-v5", "/race-v4", "/race-v3"];
+  const earlierGarages = ["/race-v9", "/race-v8", "/race-v7", "/race-v6", "/race-v5", "/race-v4", "/race-v3"];
   for (const path of [...earlierGarages, "/race-v2", "/race"]) {
     const previous = await open(undefined, path, garageServer);
     for (const newer of newerRooms) {
@@ -259,6 +260,7 @@ try {
     if (earlierGarages.includes(path)) {
       const lobby = await pick(previous, "create", { drivers: [4, 5], where: 8 });
       assert.deepEqual(lobby.stages, [0, 0]);
+      assert.match(lobby.code, /^[A-F0-9]{6}$/);
       newerRooms.push(lobby.code);
       send(guest, "join", { code: lobby.code, drivers: [0] });
       assert.match((await message(guest, "error")).message, /not found/);
@@ -299,8 +301,12 @@ try {
   assert.equal(copy.rocketSeat,-1);
   assert.equal(race.where,7);
   send(host,"back");
+  assert.deepEqual((await message(host,"lobby")).stages,[0,0,-1]);
+  const picking = await pick(host,"confirm",{index:0,stage:0});
+  assert.deepEqual(picking.stages,[1,0,-1]);
+  send(host,"start");
   send(guest,"back");
-  assert.deepEqual((await message(host,"lobby")).stages,[0,0,0]);
+  assert.deepEqual((await message(host,"lobby")).stages,[1,0,0]);
   console.log("Garage locks, kart selection, rocket protection, version isolation and rematch passed.");
 
   // Four local seats on one socket, in a different order from the grid.
@@ -339,6 +345,48 @@ try {
   send(couch, "input", { inputs: [0, 0, 0, 0] });
   await next(couch, (m) => m.type === "tick" && m.inputs.every((n) => n === 0));
   console.log("Four-seat dismount, carjack, badge edges, both sticks and packet limits passed.");
+
+  // Compare a full field on two devices over two seconds of real ticks.
+  const four = await open(undefined, current, garageServer);
+  const two = await open(undefined, current, garageServer);
+  const full = await pick(four, "create", { drivers: [0, 1, 2, 3] });
+  await pick(two, "join", { code: full.code, drivers: [4, 5] });
+  for (const [socket, count] of [[four, 4], [two, 2]]) {
+    for (let index = 0; index < count; index++) {
+      for (const stage of [0, 1]) await pick(socket, "confirm", { index, stage });
+    }
+  }
+  send(four, "start");
+  await Promise.all([message(four, "start"), message(two, "start")]);
+  const samples = [[], []];
+  const times = [];
+  const received = [four, two].map((socket, i) => next(socket, m => {
+    if (m.type !== "tick") return false;
+    samples[i].push(m);
+    if (i === 0) times.push(performance.now());
+    return m.frame === 120;
+  }));
+  send(four, "input", { inputs: [1, 2, 3, 4] });
+  send(two, "input", { inputs: [5, 6] });
+  send(four, "loaded");
+  send(two, "loaded");
+  await Promise.all(received);
+  assert.deepEqual(samples[0], samples[1]);
+  assert.equal(samples[0].length, 121);
+  for (const [frame, packet] of samples[0].entries()) {
+    assert.equal(packet.frame, frame);
+    assert.deepEqual(packet.inputs, [1, 2, 3, 4, 5, 6]);
+  }
+  const hz = 120000 / (times[120] - times[0]);
+  assert.ok(hz > 55 && hz < 65, `Relay at ${hz} Hz`);
+  const backAt = performance.now();
+  const returned = await pick(four, "back");
+  const latency = performance.now() - backAt;
+  assert.deepEqual(returned.stages, [0, 0, 0, 0, -1, -1]);
+  const ongoing = await next(two, m => m.type === "tick" && m.inputs[0] === -1);
+  assert.deepEqual(ongoing.inputs, [-1, -1, -1, -1, 5, 6]);
+  assert.deepEqual((await pick(two, "back")).stages, [0, 0, 0, 0, 0, 0]);
+  console.log(`Six seats: ${hz.toFixed(2)} Hz, 121 identical ticks, lobby reply in ${latency.toFixed(1)} ms.`);
 } finally {
   for (const p of peers) p.terminate();
   stopGarage();

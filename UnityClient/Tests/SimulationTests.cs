@@ -66,6 +66,7 @@ static partial class SimulationTests
         for (int i = 0; i < 6; i++)
         {
             var sim = Trial(Runway(), i);
+            foreach (var coin in sim.Coins) coin.Lane = 8; // Measure the unmodified speed cap.
             var r = sim.Karts[0];
             Step(sim, 1, 60);
             if (i != 2) Check(r.Speed > slow.Karts[0].Speed && r.TopSpeed < slow.Karts[0].TopSpeed, "AMG balance");
@@ -401,7 +402,7 @@ static partial class SimulationTests
 
         foreach (int side in new[] { -1,1 })
         {
-            var sim = WalkingGrid();
+            var sim = WalkingGrid(withCrate: true);
             var r = sim.Karts[3];
             var keys = new int[6];
             Warp(sim, r, 120, side*20, 24);
@@ -423,7 +424,7 @@ static partial class SimulationTests
 
             var coin = sim.Coins[0];
             coin.Distance = r.Z + 10; coin.Lane = r.X;
-            sim.Track.Pads = new[] { new SimPad { Type = 0, D = r.Z + 14 } };
+            sim.Track.Pads[0].D = r.Z + 14;
             keys[3] = 1;
             for (int tick = 0; tick < 150; tick++) sim.Step(keys);
             Check(r.Speed > 50 && !r.Offroad && r.Z > coin.Distance + 25 && Math.Abs(r.Distance-r.Z)<.1f &&
@@ -642,9 +643,11 @@ static partial class SimulationTests
 
     const int ToggleCar = 8 << 5, GrabCar = 32 << 5, RecoverCar = 128 << 5;
 
-    static SimRace WalkingGrid(int rocketSeat = -1)
+    static SimRace WalkingGrid(int rocketSeat = -1, bool withCrate = false)
     {
-        var sim = new SimRace(Runway(), new[] { 0, 1, 2, 3, 4, 5 }, 48, false, null, rocketSeat);
+        var track = Runway();
+        if (withCrate) track.Pads = new[] { new SimPad { D = 650 } };
+        var sim = new SimRace(track, new[] { 0, 1, 2, 3, 4, 5 }, 48, false, null, rocketSeat);
         var packet = new int[6];
         for (int tick = 0; tick < 180; tick++) sim.Step(packet);
         for (int i = 0; i < 6; i++) Warp(sim, sim.Karts[i], 30 + 32 * i, 0, 0);
@@ -1264,6 +1267,7 @@ static partial class SimulationTests
 
     static void Main()
     {
+        UpdateTests();
         TheftTests.Run();
         VehicleChoice();
         Shoulders();

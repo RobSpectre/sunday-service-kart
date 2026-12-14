@@ -22,7 +22,7 @@ namespace SundayServiceKart
         readonly int[] points=new int[6];
         readonly int[] ranks={0,1,2,3,4,5};
         readonly Controls input=new Controls();
-        readonly char[] code="000000".ToCharArray();
+        readonly char[] code="0000".ToCharArray();
         int[] packet,localSeats;
         int[] launchGrid, launchVehicles;
         int rocketSeat;
@@ -41,7 +41,11 @@ namespace SundayServiceKart
         RaceWorld race;
         KartSound sound;
         Ghost ghost;
-        public const string PublicServer="wss://sunday-service-kart.onrender.com/race-v9";
+        internal const string RoomPath="/race-v10";
+        public const string PublicServer="wss://sunday-service-kart.onrender.com"+RoomPath;
+        SimInputBuffer frames;
+        float lastReport;
+        int renders, lastTick;
         const string Hex="0123456789ABCDEF";
         float Age => Time.unscaledTime-opened;
         int Cup => roster.Courses[course].Cup;
@@ -81,7 +85,7 @@ namespace SundayServiceKart
         void DisposeWorld()
         {
             raceHUD?.Dispose();raceHUD=null;
-            race?.Dispose();race=null; sim=null; ghost=null;
+            race?.Dispose();race=null; sim=null; ghost=null; frames=null;
             input.Quiet();sound.Stop();backdrop.enabled=true;
             launchPending=false;
         }
@@ -92,6 +96,7 @@ namespace SundayServiceKart
         }
         void Fail(string why)
         {
+            Debug.LogWarning("Session ended: "+why);
             error=why;Leave(Page.Failure);
         }
         void OnDestroy(){openingRide?.Dispose();room?.Dispose();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
@@ -132,6 +137,8 @@ namespace SundayServiceKart
                 if(m.type=="error"){Fail(m.message);return;}
                 if(m.type=="lobby")
                 {
+                    if(connected && page==Page.Connecting)
+                        Debug.Log($"Room return reply in {Age*1000:F0} ms, {m.drivers.Length} seats");
                     if(!connected||page==Page.Connecting||sim!=null)
                     {
                         DisposeWorld();sound.Song("intro");
@@ -153,12 +160,19 @@ namespace SundayServiceKart
                 }
                 else if(m.type=="tick"&&sim!=null&&!sim.Complete)
                 {
-                    if(m.frame!=sim.Tick/2){Fail("Room clock lost. Rejoin between races.");return;}
-                    networkStarted=true;
-                    Step(m.inputs);
-                    ClearEdges(m.inputs);
-                    Step(m.inputs);
+                    if(!frames.Add(m.frame,m.inputs)){Fail("Room clock lost. Rejoin between races.");return;}
                 }
+            }
+            if(frames==null || sim.Complete)return;
+            int due=frames.Due(Time.unscaledDeltaTime);
+            if(due>0)networkStarted=true;
+            for(int i=0;i<due && !sim.Complete;i++)Step(frames.Take());
+            renders++;
+            float elapsed=Time.unscaledTime-lastReport;
+            if(elapsed>=15 || sim.Complete)
+            {
+                Debug.Log($"Online {sim.Tick} ticks, {renders/elapsed:F1} fps, {(sim.Tick-lastTick)/elapsed:F1} Hz, {frames.Count} queued, {frames.Stalls} stalls total");
+                lastReport=Time.unscaledTime;lastTick=sim.Tick;renders=0;
             }
         }
         void Load(int[] grid=null,int? raceSeed=null,int[] vehicles=null,int scheduled=-1)
@@ -205,7 +219,12 @@ namespace SundayServiceKart
                     PlayerPrefs.Save();
                 }
                 Go(Page.Race);
-                room?.Loaded();
+                if(room!=null)
+                {
+                    frames=new SimInputBuffer();
+                    lastReport=Time.unscaledTime;lastTick=renders=0;
+                    room.Loaded();
+                }
             }
             catch(Exception ex)
             {
@@ -273,7 +292,11 @@ namespace SundayServiceKart
         int Place(int id)=>Array.Find(sim.Karts,r=>r.Id==id).Place;
         void Repeat()
         {
-            if(room!=null){room.Back(); Go(Page.Connecting);return;}
+            if(room!=null)
+            {
+                Debug.Log($"Returning to room after {Age:F2}s on results");
+                room.Back();Go(Page.Connecting);return;
+            }
             if(mode==Mode.Cup)
             {
                 round=(round+1)%4;if(round==0)Array.Clear(points,0,6);

@@ -64,6 +64,67 @@ namespace SundayServiceKart
             return can.gameObject;
         }
 
+        void Sheriff(Rig rig)
+        {
+            var p=rig.Root;
+            p.name="Sun City sheriff";
+            const int Gold=0xffc126, Leather=0x7c351e;
+            Ball(p,Leather,0,1.3f,0,1.3f,1.52f,1);
+            Ball(p,White,0,1.42f,.33f,.72f,1,.4f);
+            Ball(p,Ink,0,.89f,0,1.32f,.31f,1.05f);
+            Ball(p,Red,0,1.78f,0,1.32f,.34f,1.1f);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Ball(p,Ink,s*.32f,.61f,0,.52f,.93f,.61f);
+                Ball(p,Leather,s*.34f,.18f,.11f,.65f,.42f,.84f);
+            }
+            var head=rig.Head=Bone(p,new Vector3(0,2.41f,0));
+            Ball(head,Skin,0,0,0,1.57f,1.51f,1.44f);
+            Ball(head,Leather,0,.46f,0,2.6f,.19f,2.19f);
+            Ball(head,0xe5a248,0,.75f,0,1.58f,.99f,1.47f);
+            Ball(head,Ink,0,.61f,0,1.67f,.24f,1.53f);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Ball(head,White,s*.26f,.09f,.63f,.41f,.41f,.18f);
+                Ball(head,Ink,s*.23f,.07f,.72f,.16f,.22f,.048f);
+                Ball(head,Ink,s*.26f,.29f,.72f,.5f,.1f,.072f).localEulerAngles=new Vector3(0,0,s*17);
+                Ball(head,Leather,s*.31f,-.28f,.72f,.78f,.28f,.19f).localEulerAngles=new Vector3(0,0,-s*18);
+            }
+            Ball(head,0xff945c,0,-.12f,.73f,.36f,.29f,.25f);
+            for(int j=0;j<5;j++)
+                Part(head,PrimitiveType.Cube,Gold,0,.69f,.79f,.105f,.46f,.06f).localEulerAngles=new Vector3(0,0,j*72);
+            var arm=rig.Arm=Bone(p,new Vector3(.31f,1.44f,.46f));
+            Ball(arm,Leather,0,0,.32f,.54f,.52f,1.15f);
+            Ball(arm,Skin,-.5f,0,.48f,.52f,.48f,.54f);
+            for(int s=-1;s<=1;s+=2)
+                Part(arm,PrimitiveType.Cylinder,Ink,-.29f+s*.16f,.18f,.85f,.31f,.78f,.31f).localEulerAngles=Vector3.right*90;
+            rig.Can=Ball(arm,Gold,-.29f,.18f,1.76f,1,1,1);
+            for(int j=0;j<6;j++)rig.Drops[j]=Ball(p,j%2==0?Gold:White,0,0,0,.25f,.25f,.25f);
+        }
+
+        void DrawSheriff(SimRace sim,SimHeckler h,Rig rig,float age,float nearest)
+        {
+            float pop=Mathf.Clamp01(1-age*4);
+            rig.Root.localPosition=new Vector3(h.X,h.Y,h.Z);
+            rig.Root.localRotation=Quaternion.Euler(0,Mathf.LerpAngle(h.Yaw* Mathf.Rad2Deg,
+                h.Retreat.Facing*Mathf.Rad2Deg,h.Retreat.Run),0);
+            rig.Head.localRotation=Quaternion.Euler(9*h.Windup,18*Mathf.Sin(sim.Time*3)*(1-h.Windup),0);
+            rig.Arm.localRotation=Quaternion.Euler(26*(1-h.Windup)*(1-pop)-19*pop,0,0);
+            rig.Can.localScale=Vector3.one*(1.35f*pop);
+            if(h.Throws!=rig.Seen && nearest<75*75 && age<.35f)sound.Breakaway(false,.95f);
+            rig.Seen=h.Throws;
+            var target=sim.Sample(h.Distance,h.Aim);
+            for(int j=0;j<6;j++)
+            {
+                var spark=rig.Drops[j];
+                float angle=j*Mathf.PI/3;
+                var end=new Vector3(target.X,.18f+target.Y,target.Z)+
+                    Quaternion.Euler(0,target.Yaw*Mathf.Rad2Deg,0)*new Vector3(2.75f*Mathf.Cos(angle),0,6*Mathf.Sin(angle));
+                spark.position=Vector3.Lerp(end,rig.Can.position,pop);
+                spark.localScale=Vector3.one*(pop*.72f+h.Windup*.46f);
+            }
+        }
+
         public HecklerView(Transform root,SimRace sim,KartSound audio)
         {
             // CrossingView provides the plant-specific uniforms and wrench animation.
@@ -76,6 +137,7 @@ namespace SundayServiceKart
                 var p=rig.Root=Bone(root,new Vector3(h.X,h.Y,h.Z));
                 p.name="The bleachers • "+(i+1);
                 p.localRotation=Quaternion.Euler(0,h.Yaw*Mathf.Rad2Deg-h.Side*22,0);
+                if(h.Sheriff){Sheriff(rig);continue;}
                 int denim=0x23396a, shirt=i%2==0?0x205dc6:0x932542;
                 Ball(p,shirt,0,1.22f,0,1.21f,1.22f,.93f);
                 Ball(p,denim,0,.82f,0,1,.49f,.8f);
@@ -125,6 +187,7 @@ namespace SundayServiceKart
                 rig.Root.gameObject.SetActive(near);
                 if(!near)continue;
                 float age=t-h.ThrowTime;
+                if(h.Sheriff){DrawSheriff(sim,h,rig,age,nearest);continue;}
                 float wail=Mathf.Sin(16*t+i);
                 float look=CrossingView.LookAtField(sim,rig.Root,out float rush);
                 float beat=Mathf.Sin((h.Startled?16:7)*t+i*1.61f);

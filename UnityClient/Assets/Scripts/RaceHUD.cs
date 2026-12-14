@@ -439,6 +439,7 @@ namespace SundayServiceKart
                 fill = k.Armed ? 1 : time+1;
                 level = k.Armed ? 4 : 1;
             }
+            else if (k.Rail) { label = "GRIND"; fill = k.Grind; level = 1 + (int)(3*k.Grind); }
             else if (k.ChargingJump) { JumpMeter(k,x,y,s);return; }
             else if (k.Chain>0) { Combo(k,x,y,s,time,false);return; }
             else if (k.JumpLevel>0 && k.Air>0) {
@@ -500,13 +501,13 @@ namespace SundayServiceKart
             foreach (var h in sim.Hecklers)
             {
                 float gap = sim.Wrap(h.Distance - k.Distance + 4) - 4;
-                if (gap > 115 || (h.Windup <= 0 && sim.Time - h.ThrowTime > 1.32f)) continue;
+                if (gap > 115 || (h.Windup <= 0 && sim.Time - h.ThrowTime > (h.Sheriff?.32f:1.32f))) continue;
                 float pulse = 1 + .055f * Mathf.Sin(sim.Time * 25);
                 float w = s * 286 * pulse;
                 Tag(x-w/2-4*s,y,w+8*s,64*s,Ink);
                 Tag(x-w/2,y+4*s,w,55*s,Red);
-                int side = sim.Track.Id == 8 ? (h.Aim > 0 ? -1 : 1) : h.Side;
-                Label(block,sim.Track.Id==8?"WRENCH!":"BEER CAN!",x-side*22*s,y+32*s,28*s,White);
+                int side = h.Sheriff || sim.Track.Id == 8 ? (h.Aim > 0 ? -1 : 1) : h.Side;
+                Label(block,h.Sheriff?"SHERIFF!":sim.Track.Id==8?"WRENCH!":"BEER CAN!",x-side*22*s,y+32*s,28*s,White);
                 Sign(guides[2],side,x+side*98*s,y+9*s,46*s);
                 return;
             }
@@ -786,6 +787,8 @@ namespace SundayServiceKart
             Box(coin+15*s,top+18*s,8*s,23*s,RGB(0xe07b09),4*s);
             Label(block,k.Coins.ToString("00"),coin+76*s,top+29*s,33*s,Gold,3*s);
 
+            if(!k.Running && k.Coins>0)
+                Label(condensed,"+"+k.Coins+"%",coin+164*s,top+29*s,35*s,Gold,3*s);
             if (seats != 3)
             {
                 float size = s * 275;
@@ -816,7 +819,7 @@ namespace SundayServiceKart
             bool boost = sim.Time >= 0 && k.Boost > sim.Time && !k.Braking;
             int mph = Mathf.RoundToInt(k.Speed / SimRace.MpsPerMph);
             Color speed = boost ? Spark[1] : k.Offroad ? RGB(0xff9954) : White;
-            Label(race,mph.ToString(),right-(mph < 100 ? 126 : 148)*s,bottom-56*s,88*s,speed,5*s);
+            Label(race,(k.Reversing?"−":"")+mph,right-(mph < 100 ? 126 : 148)*s,bottom-56*s,88*s,speed,5*s);
             Label(condensed,"MPH",right-33*s,bottom-42*s,36*s,White,3*s);
             Tag(right-227*s,bottom-11*s,227*s,11*s,Ink);
             Tag(right-225*s,bottom-9*s,223*s*Mathf.Clamp01(k.Speed/k.TopSpeed),7*s,boost ? Spark[1] : color);

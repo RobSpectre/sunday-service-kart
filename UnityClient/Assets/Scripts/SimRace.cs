@@ -7,7 +7,11 @@ namespace SundayServiceKart
     {
         public int Id, Vehicle, Place, Lap = 1, Item = -1, Level, Chain, Coins, Slide, Cut = -1, Wall, Peppers;
         public float X, Y, Z, Yaw, Pitch, Roll, Speed, Turn, Height, Distance, Lane, Air, Charge, WallPower, Draft;
-        public float RoadYaw, Heading, TopSpeed, VerticalSpeed, Travel, Landed = -10;
+        public float RoadYaw, Heading, VerticalSpeed, Travel, Landed = -10;
+        public const int CoinLimit = 20;
+        public float SpeedFactor => Running ? 1 : 1 + .01f * Coins;
+        public float TopSpeed => BaseSpeed * SpeedFactor;
+        internal float BaseSpeed;
         // Absolute race-clock times. Air, unlike these timers, is remaining flight time.
         public float Boost, Hit, Shield, Ready, Finished = -1, Magnet, Turbo, MessageUntil;
         public float ExplodedAt = -100, StolenAt = -100;
@@ -42,6 +46,7 @@ namespace SundayServiceKart
         public bool ChargingJump => JumpTicks != 0;
         public float JumpCharge => Math.Min(1f, JumpTicks / (3f * SimRace.JumpTierTicks));
         public string LastCombo = "";
+        public float Grind, ChristPose;
         public bool Rail, Hopping, Braking, Armed, Offroad;
         public string Message = "", Trick = "";
 
@@ -133,7 +138,7 @@ namespace SundayServiceKart
                 int vehicle = i < Humans && vehicles != null ? vehicles[i] : id;
                 if (vehicle < 0 || vehicle >= Mph.Length) throw new ArgumentException("Invalid vehicle ID.");
                 var r = new SimKart {
-                    Id = id, Vehicle = vehicle, Seat = i, Chassis = i, TopSpeed = Mph[vehicle] * MpsPerMph,
+                    Id = id, Vehicle = vehicle, Seat = i, Chassis = i, BaseSpeed = Mph[vehicle] * MpsPerMph,
                     Distance = -15 + 6 * (i / 2), Lane = trial ? 0 : i % 2 == 0 ? -2.6f : 2.6f,
                     Item = trial ? 3 : -1, Peppers = trial ? 3 : 0
                 };
@@ -150,6 +155,7 @@ namespace SundayServiceKart
             }
             Rank();
             BuildCoins();
+            crateReady = new int[track.Pads.Length * 3];
             BuildActors();
             LoadSolids();
             BuildFinds();
@@ -193,7 +199,7 @@ namespace SundayServiceKart
         // One fixed tick, no frame-rate or wall-clock input. As in rooms.mjs,
         // held keys occupy bits 0..4, one-shot actions 5..14, pressure 15..22,
         // and held on-foot right-stick axes occupy the high byte (23..30).
-        // A caller replaying a 30 Hz packet clears the edges on its second tick.
+        // Each v10 packet is consumed once, including all action edges.
         public void Step(int[] controls)
         {
             if (Complete) return;

@@ -57,43 +57,16 @@ function glint(x, y, size, color = white) {
   );
 }
 
-// Rolled hay with a spiral end grain, leather belts and loose straw.
+// Two twine bands around a rectangular field bale.
 function hay() {
-  const binding = (x, y) =>
-    `<g transform="translate(${x} ${y})">` +
-    cut("M0 0L9-2C-16 14-11 71 13 82L4 84C-19 73-24 15 0 0Z", "#974025") +
-    line("M-4 8Q-11 17-11 29", "#ffb376", 3) +
-    line("M-11 48Q-10 59-5 67", "#bd5c27", 3) +
-    "</g>";
   return turn(
-    -13,
-    cut(
-      "M34 24L86 24C124 24 124 106 86 107L32 107C4 106 1 26 34 24Z",
-      "url(#straw)",
-    ) +
-      paint("M13 43L3 34L17 37L12 23L26 33L34 20L34 39Z", "#ffe52b") +
-      paint("M44 32L37 10L47 25L55 14L50 32Z", "#ffc427") +
-      line(
-        "M25 39H42M41 34H73M18 47H55M45 56H78M23 72H64M28 95H47M46 99H77",
-        "#fff882",
-        4,
-      ) +
-      line(
-        "M19 55L29 54M37 64H53M53 46H71M17 82L37 81M47 85L74 83",
-        "#d4650b",
-        3.5,
-      ) +
-      binding(37, 24) +
-      binding(68, 24) +
-      oval(89, 65, 30, 41, amber, ink) +
-      oval(89, 65, 24, 35, "none", "#fff458", 4) +
-      line(
-        "M84 99C58 90 61 31 89 34C115 37 115 92 91 92C68 92 67 42 89 44C106 46 106 85 90 82C79 80 78 53 89 54Q96 56 94 69",
-        "#aa4218",
-        4,
-      ) +
-      line("M75 42Q86 25 99 39M81 54Q90 42 97 56", lemon, 3) +
-      glint(32, 41, 9),
+    -14,
+    cut("M9 49L32 33H119V78L96 95H9Z", "url(#straw)") +
+      paint("M13 50L34 36H112L93 50Z", lemon) +
+      paint("M96 54L116 40V77L96 91Z", "#d4710f") +
+      line("M17 62H63M37 73H87M16 85H78", "#fff288", 5) +
+      line("M29 93V51L52 35M73 93V51L96 35", "#79331f", 8) +
+      glint(16, 50, 9),
   );
 }
 

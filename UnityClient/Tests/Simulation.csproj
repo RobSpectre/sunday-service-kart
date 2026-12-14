@@ -12,6 +12,7 @@
     <Compile Include="FindTests.cs" />
     <Compile Include="CrowdTests.cs" />
     <Compile Include="SceneryTests.cs" />
+    <Compile Include="UpdateTests.cs" />
     <Content Include="../Assets/StreamingAssets/KartArt/solids*.json"
              Link="KartArt/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Assets/StreamingAssets/Routes/*.json"

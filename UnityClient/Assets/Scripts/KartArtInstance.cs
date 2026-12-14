@@ -132,6 +132,22 @@ namespace SundayServiceKart
             if (driver) driver.Animate(steer, spin, cheer, pace);
         }
 
+        internal void ChristAir(float pose)
+        {
+            var d=driver;
+            d.staged=true;
+            d.transform.localPosition=Vector3.up*(1.85f*pose);
+            d.left.arm.localRotation=Quaternion.Euler(0,-94*pose,0);
+            d.right.arm.localRotation=Quaternion.Euler(0,94*pose,0);
+            d.left.elbow.localRotation=d.right.elbow.localRotation=Quaternion.identity;
+            d.left.thigh.gameObject.SetActive(pose>.28f);
+            d.right.thigh.gameObject.SetActive(pose>.28f);
+            d.left.thigh.localRotation=Quaternion.Euler(-12*pose,0,-10*pose);
+            d.right.thigh.localRotation=Quaternion.Euler(-12*pose,0,10*pose);
+            d.left.shin.localRotation=d.right.shin.localRotation=Quaternion.Euler(20*pose,0,0);
+            d.head.localRotation=Quaternion.Euler(-18*pose,0,0);
+        }
+
         internal Transform Seat => driver.transform.parent;
         bool staged;
 

@@ -915,6 +915,34 @@ function landmark(a, s, name, sign, i, poster) {
     case "Railroad Avenue":
       mill(a);
       return;
+    case "Velvet Rose": {
+      const wine = 0x851736, rose = 0xd53450, gilt = 0xffcf79;
+      stripe(a, wine, 0, 4.6, 0, 12, 9.2, 20, "boards");
+      for (const y of [4.2, 9.2]) {
+        box(a, timber, 1.5 * s, y, 0, 16, 0.46, 21);
+        box(a, gilt, 9.5 * s, y, 0, 0.2, 0.21, 21);
+      }
+      for (let z = -10; z <= 10; z += 4) {
+        box(a, rose, s * 9, 4.6, z, 0.3, 9.2, 0.3);
+        lamp(a, s * 9, 3.4, z, 0xff3156, 0.42);
+      }
+      for (let z = -8; z <= 8; z += 4) {
+        for (const y of [2, 6.7]) {
+          box(a, gilt, s * 6, y, z, 0.38, 3.46, 2.72);
+          box(a, z || y > 2 ? 0xff863e : night, s * 6.2, y, z, 0.22, 3.1, 2.4);
+          for (const side of [-1, 1])
+            box(a, rose, s * 6.4, y, z + side, 0.22, 3.24, 0.48).rotation.x = side * 0.18;
+        }
+      }
+      for (let z = -10; z <= 10; z += 0.5)
+        box(a, gilt, s * 9, 5, z, 0.12, 1.3, 0.12);
+      box(a, rose, s * 9, 5.7, 0, 0.3, 0.26, 20.4);
+      box(a, wine, s * 7, 10.8, 0, 0.6, 3.6, 17);
+      box(a, gilt, s * 7, 12.65, 0, 0.84, 0.25, 17.4);
+      sign(a, "VELVET ROSE", s * 7.4, 10.8, 0, 16, 3, "#941435", -s * 1.57);
+      sign(a, "BROTHEL", 0, 6.5, -10.1, 11, 3, "#941435");
+      return;
+    }
     case "Buster’s Saloon":
       saloon(a, s, sign);
       return;

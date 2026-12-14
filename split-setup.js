@@ -102,7 +102,7 @@ export function splitSetup({
       <div class="crew-go">
         <button id="localRace">Race here ▶</button>
         <button id="localHost">Host online</button>
-        <form><input id="localCode" autocomplete="off" aria-label="Room code" placeholder="Code" maxlength="6" required pattern="[a-fA-F0-9]{6}"><button>Join</button></form>
+        <form><input id="localCode" autocomplete="off" aria-label="Room code" placeholder="Code" maxlength="4" required pattern="[a-fA-F0-9]{4}"><button>Join</button></form>
       </div>
     </section>`,
     { Back: back },

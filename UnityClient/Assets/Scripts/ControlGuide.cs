@@ -12,7 +12,7 @@ namespace SundayServiceKart
         static readonly string[] GuideTabs={"Racing","Tricks","On foot","Menus","Free inputs"};
         static readonly string[] RearKey={"Y / D-pad up","X / D-pad up","X / D-pad up"};
         static readonly string[] CameraKey={"L3","L3","Y / L3"};
-        static readonly string[] RaceActions={"Accelerate","Brake","Steer","Jump / drift / trick","Use item","Look back","Exit / get in","Camera","Recover","Pause","Music"};
+        static readonly string[] RaceActions={"Accelerate","Brake / reverse","Steer","Jump / drift / trick","Use item","Look back","Exit / get in","Camera","Recover","Pause","Music"};
         static readonly string[] WasdKeys={"W","S","A / D","Space","F","Q","E","V","R","Esc / P","M"};
         static readonly string[] ArrowKeys={"Up","Down","Left / Right","Right Shift","Enter","Slash","Delete","Period","Backspace","Esc / P","M"};
         bool AllowsHelp=>Selecting||page==Page.Garage||page==Page.Title||page==Page.Pause||page==Page.Settings||page==Page.Join;
@@ -105,7 +105,8 @@ namespace SundayServiceKart
             Tip(4,"Kickflip   /   Heelflip","Tap jump with left or right in the air.",Teal);
             Tip(5,"Backflip","Hold brake and tap jump in the air.",Teal);
             Tip(6,"Corkscrew   /   Rodeo","Add left or right to a backflip.",Teal);
-            Tip(7,"Link three moves","Tap again before landing. Vary the moves for a bigger turbo.",Sun);
+            Tip(7,"Christ Air","Ctrl or right stick up + jump in the air. Add a turn for 360 Flip.",Sun);
+            Tip(8,"Rail grind","Blue ramps lock on. Jump off or ride to the end for a 360 Flip.",Sun);
         }
         void FootGuide()
         {

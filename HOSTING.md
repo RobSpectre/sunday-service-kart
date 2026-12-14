@@ -4,9 +4,9 @@ One public Node service can host the entire group. It serves the game at `/` and
 
 ## Unity desktop rooms
 
-The same Node process accepts desktop 0.7.0 connections at `/race-v9`. One connection carries a group of one to four local drivers. The host can select a course and start once all two to six players have locked a driver and readied a kart. The server sends the same vehicle order and New Shepard draw to everyone.
+The same Node process accepts desktop 0.8.0 connections at `/race-v10`. One connection carries a group of one to four local drivers. The host can select a course and start once all two to six players have locked a driver and readied a kart. The server sends the same vehicle order and New Shepard draw to everyone.
 
-Desktop clients wait for the same starting grid, course and seed, then run two 60 Hz simulation steps per 30 Hz input frame. Everyone in a room must use the same simulation so identical inputs produce the same race. Earlier releases retain separate rooms at `/race-v8` (0.6.0), `/race-v7` (0.5.1), `/race-v6` (0.5.0), `/race-v5` (0.4), `/race-v4` (0.3), `/race-v3` (0.2) and `/race-v2` (0.1). Browser rooms at `/race` use their own pool. The server never needs Unity, a graphics card or a second port.
+Desktop clients wait for the same starting grid, course and seed, then simulate one tick per ordered 60 Hz input frame. The player buffers two ticks to absorb short bursts. Returning groups can select drivers before the last device leaves the race. Log lines for race start and return include loading time, tick rate and the longest server tick gap. They omit room codes and inputs. Everyone in a room must use the same simulation so identical inputs produce the same race. Earlier releases retain six-character rooms and 30 Hz packets at `/race-v9` (0.7.0), `/race-v8` (0.6.0), `/race-v7` (0.5.1), `/race-v6` (0.5.0), `/race-v5` (0.4), `/race-v4` (0.3), `/race-v3` (0.2) and `/race-v2` (0.1). Browser rooms at `/race` use their own pool. The server never needs Unity, a graphics card or a second port.
 
 Launch the [desktop player](UnityClient/README.md) with `--server ws://127.0.0.1:8080` for a local server. For a custom deployment set `SSK_SERVER` to the server's HTTPS origin or pass the origin via `--server`. The client appends the route automatically. Keep the service on one instance since rooms live in process memory.
 
@@ -25,7 +25,7 @@ The [public game](https://robspectre.github.io/sunday-service-kart/) opens the [
 
 ## Connect the title screen
 
-The static [Pages edition](https://robspectre.github.io/sunday-service-kart/) serves solo and local split-screen races even if the room server is offline. Its Multiplayer button uses the repository Actions variable `MULTIPLAYER_URL`, currently `https://sunday-service-kart.onrender.com`. Pages forwards a valid six-character `?room=` code to that host. The multiplayer game loads from the same server as the socket so all room clients use the same build. When updating the game, deploy the latest commit on Render between sessions so the room server has the current controls and split-screen setup.
+The static [Pages edition](https://robspectre.github.io/sunday-service-kart/) serves solo and local split-screen races even if the room server is offline. Its Multiplayer button uses the repository Actions variable `MULTIPLAYER_URL`, currently `https://sunday-service-kart.onrender.com`. Pages forwards a valid four-character `?room=` code to that host. The multiplayer game loads from the same server as the socket so all room clients use the same build. When updating the game, deploy the latest commit on Render between sessions so the room server has the current controls and split-screen setup.
 
 To switch hosts, check the new service’s `/healthz` endpoint and confirm two players can join a room. Set `MULTIPLAYER_URL` to the new public HTTPS origin, then run **Publish Sunday Service Kart** from the Actions tab. Use the origin only, without credentials, path or query. Changing the variable takes effect on the next Pages build. Update the direct links in this guide and the README as well.
 

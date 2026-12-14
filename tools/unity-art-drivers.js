@@ -1,5 +1,5 @@
 import * as T from "three";
-import { vehicle, driver, group, ball, cyl, box, colors } from "../models.js";
+import { vehicle, driver, group, ball, cyl, box, suitColor } from "../models.js";
 
 // models.js places a character, two arms and a wheel in the car. Keep the
 // steering wheel, but replace the entire occupant with a single socket.
@@ -54,7 +54,7 @@ function trimChassis(root, id) {
       continue;
     }
     const z=[0,1.85,1.84,1.69,0,1.96][id];
-    const paint=[0,0x25b2a5,0xaab3c4,0xff8fe4,0,0xaf85f4][id];
+    const paint=[0,0x25b2a5,0xaab3c4,0x504860,0,0xaf85f4][id];
     // Segmented light bars and recessed rear valance vents.
     for(let j=0;j<7;j++){
       let x=.359+j*.061;
@@ -90,7 +90,7 @@ function trimChassis(root, id) {
 // The empty garage preview exposes the upholstery, steering boss and dash.
 // Keep these fixed to the chassis when the driver gets out.
 function cockpit(root, socket, id) {
-  const accent = [0xf43a29, 0x35c8bc, 0xb4c0ca, 0xff77c2, 0x5293f1, 0xbf76ff][id];
+  const accent = [0xf43a29, 0x35c8bc, 0xb4c0ca, 0x675275, 0x5293f1, 0xbf76ff][id];
   const cloth = 0x32405a;
   const bed = [1.69, 1.21, 1.095, 1.095, 1.53, 1.14][id];
   const tub = group(root, 0, bed, socket.z);
@@ -122,10 +122,11 @@ function cockpit(root, socket, id) {
 // and hides both leg chains when the same model sits in any vehicle.
 export function character(id) {
   const root = driver(id);
-  const top = id === 5 ? 0x099baf : colors[id];
-  const pants = [0x315580, 0x18213e, 0x222234, 0x472469, 0x224270, 0x087e91][id];
-  const sneaker = [0xb65726, 0xdb2135, 0x146cef, 0xe6238c, 0xe0631c, 0xeafbf7][id];
-  const stripe = id === 5 ? top : cream;
+  const top = suitColor(id);
+  const pants = [0x315580, 0x18213e, 0x222234, 0x100f18, 0x224270, 0x087e91][id];
+  const sneaker = [0xb65726, 0xdb2135, 0x146cef, 0x201d2c, 0xe0631c, 0xeafbf7][id];
+  const stripe = id === 3 ? 0xa898b8 : id === 5 ? top : cream;
+  const glove = id === 3 ? 0x292433 : cream;
   const joint = (name, x, y, z = 0) => {
     const node = group(root, x, y, z);
     node.name = name;
@@ -139,9 +140,9 @@ export function character(id) {
     const elbow = joint("elbow", s * 0.471, -0.56, 0.34);
     ball(elbow, top, -s * 0.034, 0, 0.112, 0.149, 0.148, 0.224);
     const grip = group(elbow, -s * 0.078, 0.045, 0.317);
-    ball(grip, cream, 0, 0, 0, 0.192, 0.183, 0.197);
-    ball(grip, cream, -s * 0.129, 0.059, 0.078, 0.092, 0.104, 0.101);
-    ball(grip, cream, 0, -0.013, -0.155, 0.194, 0.181, 0.073);
+    ball(grip, glove, 0, 0, 0, 0.192, 0.183, 0.197);
+    ball(grip, glove, -s * 0.129, 0.059, 0.078, 0.092, 0.104, 0.101);
+    ball(grip, glove, 0, -0.013, -0.155, 0.194, 0.181, 0.073);
 
     const hip = joint("thigh", s * 0.218, -0.986);
     ball(hip, pants, 0, -0.15, 0, 0.235, 0.35, 0.222);
@@ -149,15 +150,15 @@ export function character(id) {
     cyl(hip, top, 0, -0.337, 0, 0.187, 0.048, "y", 0.202);
     const knee = joint("shin", s * 0.218, -1.386);
     ball(knee, pants, 0, -0.037, 0, 0.167, 0.208, 0.169);
-    cyl(knee, cream, 0, -0.23, 0, 0.119, 0.243, "y", 0.149);
+    cyl(knee, glove, 0, -0.23, 0, 0.119, 0.243, "y", 0.149);
     for (const y of [-0.16, -0.212]) cyl(knee, top, 0, y, 0, 0.149, 0.027);
     const ankle = joint("shoe", s * 0.218, -1.776);
     box(ankle, ink, 0, -0.134, 0.082, 0.388, 0.094, 0.625, 0.046);
-    box(ankle, cream, 0, -0.091, 0.082, 0.398, 0.108, 0.636, 0.052);
+    box(ankle, glove, 0, -0.091, 0.082, 0.398, 0.108, 0.636, 0.052);
     ball(ankle, sneaker, 0, -0.039, 0.079, 0.195, 0.165, 0.298);
     ball(ankle, sneaker, 0, 0.033, -0.048, 0.177, 0.152, 0.18);
     ball(ankle, stripe, 0, -0.022, 0.267, 0.178, 0.098, 0.126);
-    box(ankle, trim, 0, 0.028, -0.214, 0.194, 0.081, 0.049, 0.02);
+    box(ankle, id === 3 ? stripe : trim, 0, 0.028, -0.214, 0.194, 0.081, 0.049, 0.02);
     for (let j = 0; j < 3; ++j)
       box(ankle, stripe, 0, 0.123 - 0.018 * j, 0.094 + j * 0.053,
         0.205, 0.031, 0.033, 0.014).rotation.y = (j % 2 ? 1 : -1) * 0.16;

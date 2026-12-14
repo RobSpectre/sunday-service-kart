@@ -8,7 +8,7 @@ import { terrainTiles } from '../terrain.js';
 import { bridges } from '../elevation.js';
 import { riverChannel } from '../river.js';
 import { bankGeometry } from '../track-worlds.js';
-import { venues, circuits, cups } from '../catalog.js';
+import { venues, circuits, cups, padLength } from '../catalog.js';
 import { names, cars, handling, colors, MPS_PER_MPH } from '../models.js';
 import { palettes } from '../lighting-presets.js';
 import assert from 'node:assert/strict';
@@ -95,8 +95,8 @@ for(const [id,name] of venues.entries()){
     for(let u=0;u<len-182;u+=182){
       const d=st.start+front+(!id&&!j?39:84)+u;
       const rail=(j+u/182)%2===0 && len-u>210;
-      const Size=rail?37:7;
-      if(r.cuts.some(c=>d+Size>c.start-15&&d<c.start+15)) continue;
+      const Size=padLength(d,rail,r.cuts);
+      if(!Size) continue;
       Pads.push({D:round(d),X:rail?4:-2,Size,Type:rail?2:1});
     }
   }

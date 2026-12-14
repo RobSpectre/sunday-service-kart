@@ -35,11 +35,15 @@ On a shared keyboard the WASD player chooses with **W/A/S/D**, confirms with **S
 * **Single race** fills the six-driver grid with CPU rivals.
 * **Grand Prix** runs four races in Barber County, Air Capitol or New York. Each round awards 10, 7, 5, 3, 2 and 1 points. The last race breaks a tie.
 * **Time trial** saves your quickest run on each course as a local ghost. Race solo without items, street events or rocket failures. The revised elevations in 0.3 have separate records and ghosts. Older files stay intact.
-* **Host online** opens a room. Press **C** to copy the six-character code. Friends choose **Join online**, set up their local group, then type, paste or enter the code with the D-pad. With two to six players ready, the host chooses the course and starts the race. Going back to change a kart reopens selection. Online races keep going while the pause menu is open. Leaving hands your seats to the CPU.
+* **Host online** opens a room. Press **C** to copy the four-character code. Friends choose **Join online**, set up their local group, then type, paste or enter the code with the D-pad. With two to six players ready, the host chooses the course and starts the race. Going back to change a kart reopens selection. Online races keep going while the pause menu is open. Returning to the room lets your group choose drivers immediately while other devices finish. Leaving hands your seats to the CPU.
 
 The desktop and browser versions use the same room service. They have separate rooms because the desktop simulation runs in C# and the browser runs in JavaScript. Use the same desktop release as your friends. The server orders inputs and assigns seats. It does not simulate physics or reconcile divergent clients.
 
 ## Driving
+
+A connected controller and the keyboard both work for a single local driver. In split screen, a spare keyboard controls P1. A keyboard assigned to a specific player stays with that player. Hold brake at zero speed to reverse, including with auto acceleration enabled.
+
+Each question box disappears for everyone for ten seconds after collection. The other boxes in its row stay available. Each coin adds one percentage point to top speed up to 20 coins (+20%). A hit costs two coins.
 
 | Action | Keyboard 1 | Keyboard 2 | Xbox default |
 | --- | --- | --- | --- |
@@ -64,6 +68,10 @@ Hop and hold while steering to drift. A light turn at takeoff locks in your dire
 
 **Tricks.** Tap jump again in the air for a 360 or a nose grab on a short hop. Add left or right for a kickflip or heelflip. Hold brake while tapping to backflip, or combine brake with left or right for a corkscrew or rodeo. Chain up to three moves. Repeating a command can add a big spin, a 720 or a hardflip. Varied, harder moves earn bigger landing boosts.
 
+**Christ Air and 360 Flip.** While airborne in a kart, hold the matching Ctrl key or push the right stick up and tap jump. Stay straight to lift out of the seat for a Christ Air. Steer either way to spin and roll the kart in a 360 Flip.
+
+**Grinds.** Ride onto the cyan ramp. Queue a trick on entry, jump off during the grind, or ride to the end for an automatic 360 Flip. Longer grinds build speed, points and airtime.
+
 ### On foot and off course
 
 Click **R3**, press **E** or use **Delete** on the arrow layout to hop out. Walk back within 5.5 metres of your parked kart and use the same button to get in. Time trials, rocket failures and the Wichita thief have separate exit rules.
@@ -86,7 +94,9 @@ A nearby shot sends people running for cover. The crowd regroups after about fiv
 
 * The main road is 18 metres wide, with room to race four abreast. Shortcuts are tighter. Go over the edge and the motor sputters as you lose grip and speed. Drive or walk as far as you want on dry land. Water and the edge of the map trigger automatic recovery. Bridges and roads over water are safe. When you reach pavement, the kart picks up the road or shortcut under its wheels and resumes racing there, even after a long detour. A missed finish line or a cross-map jump can leave a timing gate outstanding. Go back to that checkpoint or press **View / R** to recover there.
 * Hit [striped barricades](../docs/breakaway.jpg), traffic cones, hay stacks, wooden fencing and removable bridge rails to knock them loose. Pieces tumble clear and leave a gap for the rest of that race. A high enough jump clears them. Ramps, wall rides, buildings and structural supports stay in place.
-* Buildings and [Kiowa’s freight cars](../docs/kiowa-train.jpg) stop karts and runners. Glancing hits slide along the wall. Hold the brake after stopping off road to reverse, even with auto acceleration on. The Old Town freight crossing leaves space to drive underneath. Buildings block shots and grabbing a kart through a wall. Both ends of a pickup bay stay open.
+* Buildings and [Kiowa’s freight cars](../docs/kiowa-train.jpg) stop karts and runners. Glancing hits slide along the wall. If you end up inside a building or barn, drive or walk out through the wall. The Old Town freight crossing leaves space to drive underneath. Buildings block shots and grabbing a kart through a wall. Both ends of a pickup bay stay open.
+* In Sun City, watch for the sheriff outside the Velvet Rose brothel opposite Buster’s Saloon. Dodge the highlighted lane, jump or use a shield. Time trials keep the street clear.
+* Kiowa’s large round hay bales cross less often. A kart fires a small rectangular Idiot Cube.
 * The [Sharon marchers](../docs/sharon-march.jpg) carry double-sided signs opposing the data center, including one with explicit language. The four chants rotate between encounters. The new call-and-response clips were produced offline with Kokoro and [this generator](../tools/unity-rally.py). Spectators react to passing racers, the band performs at South by Sharon, and the Boeing picketers and New York marchers gather at the verge before crossing.
 * The ground rises and falls gently in Barber County, with steeper grades in the cities. Watch your line when the surface changes beneath the tires. In Sharon, a crowd campaigning against the data center blocks most of the road. Follow the arrow to pass through the opening.
 * In Wichita, change lanes when the thief calls out, hop over him or use a shield. A clean dodge earns a boost. If he takes your ride, keep accelerating and steering on foot. Your kart comes back after seven seconds.

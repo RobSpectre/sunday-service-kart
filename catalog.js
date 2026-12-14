@@ -43,3 +43,11 @@ export const circuits = venues.map((name, id) => {
     round: cups[cup].tracks.indexOf(id),
   };
 });
+
+// Leave 15 metres clear for a shortcut entrance. Keep the shorter grind
+// on approaches such as Sharon's opening straight.
+export function padLength(d, rail, cuts) {
+  const blocked = size => cuts.some(c => d + size > c.start - 15 && d < c.start + 15);
+  const size = rail ? (blocked(69) ? 37 : 69) : 7;
+  return blocked(size) ? 0 : size;
+}

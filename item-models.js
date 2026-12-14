@@ -123,67 +123,13 @@ function sculpture(type) {
   }
   switch (type) {
     case 0: {
-      // Bound wheat roll with a tight spiral on each cut end.
-      part(
-        new T.CylinderGeometry(0.91, 0.91, 1.94, 28),
-        gold,
-        0,
-        0,
-        0,
-        0,
-        0,
-        Math.PI / 2,
-      );
-      for (let i = 0; i < 26; i++) {
-        const a = (i * tau) / 26;
-        ball(
-          [lemon, 0xe48308, 0xffce35, 0xf9a20d][i % 4],
-          0,
-          Math.cos(a) * 0.895,
-          Math.sin(a) * 0.895,
-          1.02 + 0.04 * Math.sin(i * 7),
-          0.106,
-          0.118,
-          0,
-          8,
-        );
-      }
-      for (const s of both) {
-        const coil = Array.from({ length: 48 }, (_, i) => {
-          const r = 0.06 + i * 0.017,
-            a = i * 0.47;
-          return [s * 0.982, Math.cos(a) * r, Math.sin(a) * r];
-        });
-        stroke(copper, coil, 0.045, 0.033, 78);
-        stroke(
-          lemon,
-          coil.map(([x, y, z]) => [x, y * 1.1, z * 1.1]),
-          0.025,
-          0.045,
-          78,
-        );
-        part(
-          new T.CylinderGeometry(1.013, 1.013, 0.164, 28, 1, true),
-          0x622418,
-          s * 0.59,
-          0,
-          0,
-          0,
-          0,
-          Math.PI / 2,
-        );
-        for (const edge of both)
-          part(
-            new T.TorusGeometry(1.015, 0.022, 5, 28),
-            0xc37739,
-            s * 0.59 + edge * 0.08,
-            0,
-            0,
-            0,
-            Math.PI / 2,
-          );
-        box(copper, s * 0.59, 0, -1.014, 0.28, 0.21, 0.05, 0.02);
-        ball(lemon, s * 0.59, 0, -1.053, 0.052);
+      // Twelve by four by four, at the same cartoon scale as the 80-inch roll.
+      box(gold, 0, 0, 0, 0.54, 0.18, 0.18, 0.015);
+      for (const side of both) {
+        for (let j = -2; j <= 2; j++)
+          box(j % 2 ? lemon : 0xe48c0b, 0, j * 0.032, side * 0.09,
+            0.53 + j * 0.008, 0.023, 0.008, 0.003);
+        box(0x75371c, side * 0.153, 0, 0, 0.023, 0.196, 0.198, 0.008);
       }
       break;
     }

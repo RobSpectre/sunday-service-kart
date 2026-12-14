@@ -825,7 +825,7 @@ export function play({
               r.useAt = time + 1.8 + j * 0.54;
               if (local) beep(680, 0.18);
             }
-          } else if (Math.abs(r.x - p.x) < (p.type === "rail" ? 1.62 : 2.75)) {
+          } else if (Math.abs(r.x - p.x) < (p.type === "rail" ? 2.55 : 2.75)) {
             r.ramp = { start: old + gap, p };
           }
         }

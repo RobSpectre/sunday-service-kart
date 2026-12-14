@@ -69,7 +69,7 @@ try {
   await host.click("#localHost");
   await host.waitForSelector("#invite");
   const code = (await host.locator("dialog h2").textContent()).split(" ").pop();
-  assert.match(code, /^[0-9A-F]{6}$/);
+  assert.match(code, /^[0-9A-F]{4}$/);
   assert.equal(await host.locator(".seats .mine").count(), 4);
   assert.equal(await host.inputValue("#roomCourse"), "2");
   const guest = await open(0, "?room=" + code);

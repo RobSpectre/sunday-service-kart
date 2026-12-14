@@ -53,7 +53,7 @@ test("two split groups share six seats, one input stream and rematches", async (
   const host = connect({ drivers: [5, 2, 4, 3], where: 10 });
   await until(() => host.lobby, "four seats");
   const { code } = host.lobby;
-  assert.match(code, /^[A-F0-9]{6}$/);
+  assert.match(code, /^[A-F0-9]{4}$/);
   assert.deepEqual(host.lobby.localIds, [5, 2, 4, 3]);
   assert.equal(host.lobby.host, true);
   // Player 1 requested a taken driver. Leave 0 available for player 2.

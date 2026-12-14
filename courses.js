@@ -12,7 +12,7 @@ export { courseCurve };
 import { group, box, cyl, ball, batch, luminous } from "./scenery-parts.js";
 import { palettes } from "./lighting-presets.js";
 import { landscapeTrack } from "./track-worlds.js";
-import { venues } from "./catalog.js";
+import { venues, padLength } from "./catalog.js";
 const V = T.Vector3,
   white = 0xfff6dd,
   ink = 0x17223a;
@@ -795,9 +795,8 @@ export function circuit(scene, id, trial = false) {
         rail = (j + u / 182) % 2 === 0 && len - u > 210;
       const x = rail ? 4 : -2,
         a = at(d, x);
-      const size = rail ? 37 : 7;
-      if (cuts.some((c) => d + size > c.start - 15 && d < c.start + 15))
-        continue;
+      const size = padLength(d, rail, cuts);
+      if (!size) continue;
       pads.push({ d, x, type: rail ? "rail" : "jump", size });
       box(
         a,

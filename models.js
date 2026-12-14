@@ -23,7 +23,7 @@ export const handling = [
   [174 * MPS_PER_MPH, 20, 13, 43, 43, "Steady ride"],
 ];
 export const colors = [
-  0x27a34c, 0xee3523, 0x2782ec, 0xf94191, 0xff8e11, 0x8942e6,
+  0x27a34c, 0xee3523, 0x2782ec, 0xb79ad8, 0xff8e11, 0x8942e6,
 ];
 const black = 0x182037,
   white = 0xfff8e8,
@@ -84,20 +84,24 @@ export function cyl(g, c, x, y, z, r, h, axis = "y", top = r) {
 function ring(g, c, x, y, z, r, t) {
   return part(g, c, new T.TorusGeometry(r, t, 8, 32), x, y, z);
 }
+export function suitColor(i) {
+  return i === 3 ? 0x16131f : i === 5 ? 0x099baf : colors[i];
+}
+
 // The head pivots independently for the menu pose and racing posture.
 export function driver(i) {
   const g = group(),
     head = group(g, 0, 0.17, 0.03);
   head.name = "head";
   const skin = [0xffbb86, 0xf9ae7b, 0xf5ad82, 0xffc19a, 0xffc393, 0xffbf9b][i],
-    hair = [0x663114, 0x482323, 0x2c1820, 0xa53c14, 0x9a4316, 0x482032][i],
-    col = i === 5 ? 0x099baf : colors[i],
+    hair = [0x663114, 0x482323, 0x2c1820, 0x100d19, 0x9a4316, 0x482032][i],
+    col = suitColor(i),
     girl = i === 3 || i === 5;
   ball(g, col, 0, -0.71, 0, 0.61, 0.55, 0.43);
-  ball(g, white, 0, -0.53, 0, 0.51, 0.145, 0.43);
+  ball(g, i === 3 ? 0x41374e : white, 0, -0.53, 0, 0.51, 0.145, 0.43);
   for (const s of [-1, 1]) {
     ball(g, col, s * 0.49, -0.735, 0.1, 0.22, 0.27, 0.28);
-    ball(g, gold, s * 0.23, -0.78, 0.391, 0.068);
+    ball(g, i === 3 ? steel : gold, s * 0.23, -0.78, 0.391, 0.068);
   }
   const skull = ball(head, skin, 0, 0, 0, 0.75, 0.68, 0.68);
   skull.geometry = new T.SphereGeometry(1, 64, 44);
@@ -108,7 +112,7 @@ export function driver(i) {
   for (const s of [-1, 1]) {
     ball(head, skin, s * 0.733, -0.07, 0.013, 0.154, 0.193, 0.135);
     ball(head, 0xf6895d, s * 0.783, -0.066, 0.123, 0.068, 0.099, 0.033);
-    if (girl) ball(head, gold, s * 0.788, -0.22, 0.125, 0.068);
+    if (girl) ball(head, i === 3 ? steel : gold, s * 0.788, -0.22, 0.125, 0.068);
     const lock = ball(head, hair, s * 0.662, 0.21, 0.205, 0.098, 0.27, 0.166);
     lock.rotation.z = s * 0.2;
     if (i === 1 || i === 2)
@@ -248,12 +252,12 @@ export function driver(i) {
         return geo;
       }
       const coil = locks(true).rotateX(Math.PI / 2);
-      const copper = new T.MeshStandardMaterial({
+      const raven = new T.MeshStandardMaterial({
         color: hair,
         vertexColors: true,
         roughness: 0.55,
       });
-      const back = new T.Mesh(locks(false), copper);
+      const back = new T.Mesh(locks(false), raven);
       back.position.set(0, 0.115, -0.18);
       back.scale.set(0.79, 0.715, 0.68);
       head.add(back);
@@ -262,8 +266,8 @@ export function driver(i) {
         part.rotation.z = s * 0.12;
         const tie = group(head, s * 0.57, 0.595, -0.12);
         tie.rotation.z = -s * 0.79;
-        ring(tie, col, 0, 0, 0, 0.3, 0.06).rotation.x = Math.PI / 2;
-        const bun = new T.Mesh(coil, copper);
+        ring(tie, 0x87739e, 0, 0, 0, 0.3, 0.06).rotation.x = Math.PI / 2;
+        const bun = new T.Mesh(coil, raven);
         bun.name = "Space bun";
         bun.position.set(s * 0.699, 0.746, -0.12);
         bun.rotation.y = s * 0.28;
@@ -318,13 +322,13 @@ export function driver(i) {
       );
       tuft(s * 0.394, 0.557, 0.42, 0.215, 0.414, 0.171, -s * 2.11, -s * 0.29);
     }
-    if (i === 3) badge(head, 0.628, 0.395, 0.56, white);
+    if (i === 3) badge(head, 0.628, 0.395, 0.56, steel);
   }
   return g;
 }
 export function vehicle(i) {
   let g = group(),
-    c = [0xda1826, 0x168787, 0x686b70, 0xf94191, 0xff8e11, 0x8942e6][i],
+    c = [0xda1826, 0x168787, 0x686b70, 0x10101a, 0xff8e11, 0x8942e6][i],
     farm = i === 0,
     van = i === 5;
   // Rear badging stays visible in the chase camera.
@@ -384,7 +388,7 @@ export function vehicle(i) {
     arm.name = "arm";
     ball(
       arm,
-      i === 5 ? 0x099baf : c,
+      i === 3 || i === 5 ? suitColor(i) : c,
       0,
       0,
       0.33,
@@ -393,9 +397,10 @@ export function vehicle(i) {
       0.406,
     ).rotation.x = 0.025;
     const grip = group(arm, -s * 0.078, 0.045, farm ? 0.608 : 0.657);
-    ball(grip, white, 0, 0, 0, 0.192, 0.183, 0.197);
-    ball(grip, white, -s * 0.129, 0.059, 0.078, 0.092, 0.104, 0.101);
-    ball(grip, white, 0, -0.013, -0.155, 0.194, 0.181, 0.073);
+    const glove = i === 3 ? 0x292433 : white;
+    ball(grip, glove, 0, 0, 0, 0.192, 0.183, 0.197);
+    ball(grip, glove, -s * 0.129, 0.059, 0.078, 0.092, 0.104, 0.101);
+    ball(grip, glove, 0, -0.013, -0.155, 0.194, 0.181, 0.073);
   }
   ring(g, black, 0, y - 0.7, farm ? 1.02 : 0.72, 0.384, 0.058).rotation.x = farm
     ? -0.39

@@ -74,7 +74,7 @@ namespace SundayServiceKart
             steer = Clamp(4.1f * error - r.SteerRate * 0.13f, -1, 1);
 
             // Read the next bend while there is still room to shed speed.
-            float targetSpeed = r.Running ? RunSpeed : r.Pace;
+            float targetSpeed = r.Running ? RunSpeed : r.Pace * r.SpeedFactor;
             float braking = r.Running ? 55 : Brakes[r.Vehicle];
             float far = 20 + speed * speed * PaceScale / (2 * braking);
             for (int j = 0; j < 4; j++)

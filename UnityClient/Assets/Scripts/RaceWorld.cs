@@ -43,7 +43,7 @@ namespace SundayServiceKart
         ParticleSystem victory;
         readonly Dictionary<SimItem,GameObject> projectiles=new Dictionary<SimItem,GameObject>();
         readonly List<SimItem> expired=new List<SimItem>();
-        readonly List<(Transform t, Vector3 start, float d)> crates=new List<(Transform,Vector3,float)>();
+        readonly List<(Transform t, Vector3 start, int pad, int column)> crates=new List<(Transform,Vector3,int,int)>();
         readonly string[] temperance={"arrests","booze","cup","cyclone","draft","dry","hooch","juice","root"};
         int lineIndex;
         float lastCall;
@@ -130,13 +130,14 @@ namespace SundayServiceKart
                 var c=sim.Coins[i];coins[i]=KartArt.Item(15);
                 var t=Parent(coins[i],props);t.position=new Vector3(c.X,c.Y,c.Z);
             }
-            if(!sim.Trial)foreach(var pad in sim.Track.Pads)
+            if(!sim.Trial)for(int i=0;i<sim.Track.Pads.Length;i++)
             {
+                var pad=sim.Track.Pads[i];
                 if(pad.Type!=0)continue;
                 for(int x=-4;x<=4;x+=4)
                 {
                     var t=Parent(KartArt.Crate(),props);var pos=Point(sim.Sample(pad.D,x))+Vector3.up*1.36f;
-                    t.position=pos;crates.Add((t,pos,pad.D));
+                    t.position=pos;crates.Add((t,pos,i,x/4+1));
                 }
             }
         }
@@ -309,21 +310,22 @@ namespace SundayServiceKart
                 shadow[i].transform.SetPositionAndRotation(pos+Vector3.up*(.094f-k.Height),
                     Quaternion.Euler(k.Exploring?k.Pitch*Rad:-Mathf.Atan(sim.Sample(k.Distance,k.Lane,k.Cut).Grade)*Rad,k.RoadYaw*Rad,0));
                 Dress(i,k,pos,dt);
+                if(!k.Running && k.ChristPose>0)bodies[i].ChristAir(k.ChristPose);
                 bool hot=t>=0&&k.Boost>t,shield=t>=0&&k.Shield>t;
-                Color tint=shield?Color.HSVToRGB(Mathf.Repeat(t*2,1),.93f,1):k.Level>0?charges[k.Level]:new Color(1,.63f,.03f);
+                Color tint=k.Rail?Color.Lerp(Color.cyan,charges[4],k.Grind):shield?Color.HSVToRGB(Mathf.Repeat(t*2,1),.93f,1):k.Level>0?charges[k.Level]:new Color(1,.63f,.03f);
                 int tier=Mathf.Max(k.JumpLevel,k.Chain);
                 if(tier>0&&!shield)tint=charges[tier==1?1:tier+1];
                 foreach(var trail in trails[i])
                 {
                     trail.emitting=hot||shield||k.Rail||k.Level>0||tier>0;
-                    trail.time=k.Chain>0?.235f:.14f;
+                    trail.time=k.Rail?.18f+.18f*k.Grind:k.Chain>0?.235f:.14f;
                     trail.widthMultiplier=k.Chain>0?.25f:.16f;
                     trail.startColor=tint;
                 }
                 if(k.Level>0||k.Wall!=0||k.Rail||shield||hot||tier>0)
                 {
                     var start=sparks[i].main;start.startColor=tint;
-                    if(dt>0)sparks[i].Emit(Mathf.Clamp(Mathf.RoundToInt(dt*(60+20*k.Level)),1,6));
+                    if(dt>0)sparks[i].Emit(Mathf.Clamp(Mathf.RoundToInt(dt*(60+20*k.Level+(k.Rail?115*k.Grind:0))),1,6));
                 }
                 int id=!k.Walking && k.Item>=0 && t>=k.Ready?k.Item:-1;
                 if(heldId[i]!=id)
@@ -346,8 +348,12 @@ namespace SundayServiceKart
             }
             foreach(var p in crates)
             {
-                p.t.localPosition=p.start+Vector3.up*(.13f*Mathf.Sin(t*3+p.d));
-                p.t.localRotation=Quaternion.Euler(8,t*55+p.d,6);
+                bool active=sim.CrateAvailable(p.pad,p.column);
+                if(p.t.gameObject.activeSelf!=active)p.t.gameObject.SetActive(active);
+                if(!active)continue;
+                float d=sim.Track.Pads[p.pad].D;
+                p.t.localPosition=p.start+Vector3.up*(.13f*Mathf.Sin(t*3+d));
+                p.t.localRotation=Quaternion.Euler(8,t*55+d,6);
             }
             DrawStunts();
             DrawItems();
@@ -486,18 +492,21 @@ namespace SundayServiceKart
                 camera.fieldOfView=camera.aspect<1?63:56;
                 return;
             }
-            float back=7.52f+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f;
+            // Preserve headroom in the high New Shepard and combine seats,
+            // even when a wall shortens the boom or a jump rises quickly.
+            float tall=k.Running?0:Mathf.Max(0,bodies[k.Seat].Seat.localPosition.y-1.72f);
+            float back=(k.Running?7.52f:8.45f+tall)+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f;
             float slope=k.Walking?0:k.Exploring?-Mathf.Tan(k.Pitch):sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
             float kick=sim.Time-k.Landed;
             float bob=kick>0&&kick<.38f?.21f*Mathf.Sin(kick*19)*Mathf.Exp(-kick*8):0;
-            Vector3 pos=Position(k)+Vector3.up*(rise[i]*.65f-k.Height);
+            Vector3 pos=Position(k)+Vector3.up*Mathf.Max(k.Running?-3:-.45f,rise[i]*.8f-k.Height);
             if(k.Walking)
             {
                 // Leave the middle of the doorway and the kart ahead in view.
                 float stride=Mathf.Clamp01((sim.Time-dismount[k.Seat])/.36f);
                 pos+=right*(1.27f*stride)+Vector3.up*(.45f*stride);
             }
-            camera.transform.position=pos-f*(back*sign)+Vector3.up*(4.7f-speed*.55f+.45f*zoom-slope*sign*back-bob)
+            camera.transform.position=pos-f*(back*sign)+Vector3.up*((k.Running?4.7f:5.35f+tall*1.55f)-speed*.37f+.35f*zoom-slope*sign*back-bob)
                 -right*(k.Turn*.55f+k.Wall*1.8f);
             camera.transform.LookAt(pos+f*(sign*6)+Vector3.up*(.92f+slope*sign*6)-right*(k.Walking||k.Exploring?0:k.Lane*.13f));
             camera.transform.Rotate(0,0,-k.Turn*.95f-k.DriftYaw*3.4f);
@@ -505,9 +514,10 @@ namespace SundayServiceKart
             float bump=k.BumpForce*Mathf.Clamp01(1-(sim.Time-k.BumpedAt)*4.1f);
             float vibration=impact*.18f+.16f*bump+(onDirt[k.Seat]?.028f:0);
             camera.transform.position+=right*(Mathf.Sin(sim.Time*41)*vibration)+Vector3.up*(Mathf.Sin(sim.Time*54)*vibration);
-            camera.fieldOfView=58+speed*6+surge[i]*8+impact*10;
+            camera.fieldOfView=(k.Running?58:camera.aspect<1?74:67)+speed*5+surge[i]*6+impact*8;
             StuntCamera(k,camera,f,right,sign);
-            var anchor=Position(k)+Vector3.up*(k.Running?1.84f:1.95f);
+            // A fully obstructed view must end above the driver, never inside the head.
+            var anchor=Position(k)+Vector3.up*(k.Running?1.84f:3.45f+tall+1.85f*k.ChristPose);
             camera.transform.position=CameraEye(i,anchor,camera.transform.position,dt);
         }
 

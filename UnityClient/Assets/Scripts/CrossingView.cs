@@ -616,10 +616,12 @@ namespace SundayServiceKart
                         2.04f - .39f * n, .025f, 90);
                 }
             });
+            // 80 inches at the same exaggerated scale as the pocket bale.
+            bale.localScale = Vector3.one * 1.44f;
             return a =>
             {
-                bale.localPosition = new Vector3(0, 1.25f + .125f * Mathf.Abs(Mathf.Sin(a.Pose * 9)), 0);
-                bale.localRotation = Quaternion.Euler(a.Pose * 423, 0, 0);
+                bale.localPosition = new Vector3(0, 1.8f + .125f * Mathf.Abs(Mathf.Sin(a.Pose * 9)), 0);
+                bale.localRotation = Quaternion.Euler(a.Pose * 306, 0, 0);
             };
         }
 

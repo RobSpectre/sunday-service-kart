@@ -56,7 +56,7 @@ namespace SundayServiceKart
             var endpoint = new UriBuilder(address)
             {
                 Scheme = address.Scheme == "https" || address.Scheme == "wss" ? "wss" : "ws",
-                Path = "/race-v9", Query = "", Fragment = ""
+                Path = ServiceKart.RoomPath, Query = "", Fragment = ""
             };
             held = new int[drivers.Length];
             code = (code ?? "").Trim().ToUpperInvariant();
@@ -86,7 +86,7 @@ namespace SundayServiceKart
         public void Dispose() => Stop(null);
 
         // Outgoing inputs are in localIds order. The server remaps these
-        // into grid order for the two simulation steps of each network tick.
+        // into grid order for one simulation step per network tick.
         public void Input(int[] packedLocalInputs)
         {
             if (held == null || packedLocalInputs.Length != held.Length)
@@ -215,8 +215,8 @@ namespace SundayServiceKart
                 }
                 else return;
 
-                // Preserve even a whole suspended race (15 minutes at 30 Hz).
-                if (incoming.Count >= 32768)
+                // Preserve even a whole suspended race (15 minutes at 60 Hz).
+                if (incoming.Count >= 65536)
                 {
                     Stop("The race queue filled. Please rejoin the room.");
                     return;

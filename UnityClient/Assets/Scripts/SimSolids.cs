@@ -16,7 +16,7 @@ namespace SundayServiceKart
         struct Solid
         {
             public float X, Z, W, D, C, S, Bottom, Top;
-            public int Kind;
+            public int Kind, ExitSide;
         }
         readonly List<Solid> blocks = new List<Solid>();
         readonly Dictionary<long,List<int>> blockCells = new Dictionary<long,List<int>>();
@@ -31,12 +31,12 @@ namespace SundayServiceKart
                 AddSolid(b[i],b[i+1],b[i+2],b[i+3],b[i+4],b[i+5],b[i+6],(int)b[i+7]);
         }
 
-        internal void AddSolid(float x,float z,float w,float d,float yaw,float bottom,float top,int kind=1)
+        internal void AddSolid(float x,float z,float w,float d,float yaw,float bottom,float top,int kind=1,int exitSide=0)
         {
             if (w<=0 || d<=0 || top<=bottom) throw new ArgumentException("Invalid scenery dimensions");
             float c=Cos(yaw), s=Sin(yaw);
             int index=blocks.Count;
-            blocks.Add(new Solid { X=x,Z=z,W=w,D=d,C=c,S=s,Bottom=bottom,Top=top,Kind=kind });
+            blocks.Add(new Solid { X=x,Z=z,W=w,D=d,C=c,S=s,Bottom=bottom,Top=top,Kind=kind,ExitSide=exitSide });
             float rx=Math.Abs(c)*w+Math.Abs(s)*d, rz=Math.Abs(s)*w+Math.Abs(c)*d;
             int right=CellOf(x+rx), end=CellOf(z+rz);
             for (int i=CellOf(x-rx);i<=right;i++)
@@ -57,7 +57,7 @@ namespace SundayServiceKart
                 // Leave both the front and the rear doorway unobstructed.
                 for (int side=-1;side<=1;side+=2)
                     AddSolid(f.X+side*3.38f*Cos(f.Yaw),f.Z-side*3.38f*Sin(f.Yaw),
-                        .22f,3.06f,f.Yaw,f.Y-.7f,f.Y+4.35f,4);
+                        .22f,3.06f,f.Yaw,f.Y-.7f,f.Y+4.35f,4,side);
                 AddSolid(f.X,f.Z,3.67f,3.3f,f.Yaw,f.Y+3.65f,f.Y+4.82f,4);
             }
         }
@@ -115,6 +115,10 @@ namespace SundayServiceKart
                         float d=b.D+radius+Math.Abs(fx*b.S+fz*b.C);
                         float x=a.X-b.X,z=a.Z-b.Z;
                         float u=x*b.C-z*b.S,v=x*b.S+z*b.C;
+                        // Only movement can exit a barn through the inside face.
+                        // Camera and visibility queries still see both sides.
+                        bool body=below<0;
+                        if (body && b.ExitSide!=0 && u*b.ExitSide<=0 && (dx*b.C-dz*b.S)*b.ExitSide>0) continue;
                         float t=-float.MaxValue, far=best, hitX=0,hitZ=0;
                         if (!Slab(u,dx*b.C-dz*b.S,w,b.C,-b.S,ref t,ref far,ref hitX,ref hitZ) ||
                             !Slab(v,dx*b.S+dz*b.C,d,b.S,b.C,ref t,ref far,ref hitX,ref hitZ) ||
@@ -122,9 +126,11 @@ namespace SundayServiceKart
                             far<=0 || t>=best) continue;
                         if (t<0)
                         {
-                            // Only a body sweep uses a negative lower padding
-                            // (clearance over rails and steps).
-                            if (below>=0) return 0;
+                            if (!body) return 0;
+                            // A body already inside the real footprint may leave
+                            // by any face. Keep the guard on exterior padding so
+                            // rotating next to a wall cannot push through it.
+                            if (Math.Abs(u)<b.W && Math.Abs(v)<b.D) continue;
                             // Rotation or an ejection can start us just inside the
                             // expanded face. Always permit a move back out.
                             if (w-Math.Abs(u)<d-Math.Abs(v))

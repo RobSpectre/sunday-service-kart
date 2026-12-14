@@ -86,6 +86,13 @@ namespace SundayServiceKart
                 confirm=pad.buttonEast.wasPressedThisFrame;
                 cancel=pad.buttonSouth.wasPressedThisFrame;
             }
+            if(input.SharedKeyboard(seat))
+            {
+                if(k.leftArrowKey.isPressed||k.aKey.isPressed||k.upArrowKey.isPressed||k.wKey.isPressed)dir=-1;
+                else if(k.rightArrowKey.isPressed||k.dKey.isPressed||k.downArrowKey.isPressed||k.sKey.isPressed)dir=1;
+                confirm|=k.enterKey.wasPressedThisFrame||k.spaceKey.wasPressedThisFrame;
+                cancel|=k.backspaceKey.wasPressedThisFrame||k.qKey.wasPressedThisFrame;
+            }
             else if(device<0&&k!=null)
             {
                 bool arrows=device==Controls.Arrows;
@@ -263,7 +270,7 @@ namespace SundayServiceKart
                 Picture(portraits[id],dx+81,dy+87,144);
                 Picture(kartIcons[kart],dx+254,dy+88,189);
                 Text(nicknames[id],new Rect(dx,dy+157,176,60),32,Foam);
-                Text(state==2?"READY":state==1?"PICKING KART":"DRIVER",new Rect(dx+177,dy+157,185,60),21,state==2?Teal:Sun,block);
+                Text(state<0?"ON TRACK":state==2?"READY":state==1?"PICKING KART":"DRIVER",new Rect(dx+177,dy+157,185,60),21,state==2?Teal:Sun,block);
             }
             Footer("C    Copy room code          BACK    Change kart");
         }
@@ -272,7 +279,7 @@ namespace SundayServiceKart
         {
             int device=input.Devices[i];
             if(device<=0)return device==Controls.Wasd?"WASD    SPACE":device==Controls.Arrows?"ARROWS    ENTER":"CONNECT PAD";
-            return "STICK    B";
+            return count==1||input.SharedKeyboard(i)?"STICK  B   /   ENTER":"STICK    B";
         }
 
         void Meter(string name,float value,float x,float y,float w,Color hue)

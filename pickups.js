@@ -1,7 +1,7 @@
 export { itemIcons } from "./item-art.js";
 
 export const items = [
-  "Hay bale",
+  "Idiot Cube",
   "Mud pail",
   "Tumbleweed",
   "Hot cider",

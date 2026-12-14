@@ -80,10 +80,11 @@ namespace SundayServiceKart
                 x=k.leftArrowKey.isPressed||k.aKey.isPressed?-1:k.rightArrowKey.isPressed||k.dKey.isPressed?1:0;
                 y=k.upArrowKey.isPressed||k.wKey.isPressed?-1:k.downArrowKey.isPressed||k.sKey.isPressed?1:0;
             }
+            bool keyboardMove=x!=0||y!=0;
             foreach(var pad in Gamepad.all)
             {
-                var a=pad.dpad.ReadValue();
-                if(a.sqrMagnitude<0.2f) a=pad.leftStick.ReadValue();
+                var a=keyboardMove ? Vector2.zero : pad.dpad.ReadValue();
+                if(!keyboardMove&&a.sqrMagnitude<0.2f) a=pad.leftStick.ReadValue();
                 if(Mathf.Abs(a.x)>.44f && Mathf.Abs(a.x)>Mathf.Abs(a.y)) x=a.x<0?-1:1;
                 else if(Mathf.Abs(a.y)>.44f)y=a.y>0?-1:1;
                 Accept|=pad.buttonEast.wasPressedThisFrame;
@@ -103,10 +104,12 @@ namespace SundayServiceKart
             lastX=x;lastY=y;
         }
 
-        // A solo driver can start from the keyboard and pick up a pad mid-race.
-        // Keep its neutral stick report until the next keyboard input. Split
-        // seats always keep the device assigned in the garage.
-        int SoloDevice(int seat,bool badge)
+        // An unassigned keyboard remains available to P1, including
+        // a single local seat in an online room. Never borrow a split seat.
+        public bool SharedKeyboard(int seat) => seat==0 && Keyboard.current!=null &&
+            Array.IndexOf(Devices,Wasd)<0 && Array.IndexOf(Devices,Arrows)<0;
+
+        static int KeyboardLayout()
         {
             if(Keyboard.current is Keyboard keys)
             {
@@ -120,6 +123,11 @@ namespace SundayServiceKart
                     keys.deleteKey.isPressed||keys.rightCtrlKey.isPressed)
                     return Arrows;
             }
+            return 0;
+        }
+
+        int SoloDevice(int seat,bool badge)
+        {
             int selected=Devices[seat];
             if(selected>0 && Pad(selected)!=null)return selected;
             foreach(var candidate in Gamepad.all)
@@ -139,28 +147,11 @@ namespace SundayServiceKart
         {
             int device=solo?SoloDevice(i,badge):Devices[i];
             int aim=0;
-            bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,exit=false,take=false;
+            bool special=false,gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,exit=false,take=false;
             ActiveDevice[i]=device;
             float steer=0;
             Rear[i]=false;
-            if(device<0 && Keyboard.current!=null)
-            {
-                var k=Keyboard.current;
-                bool arrows=device==Arrows;
-                gas=(arrows?k.upArrowKey:k.wKey).isPressed;
-                brake=(arrows?k.downArrowKey:k.sKey).isPressed;
-                steer=((arrows?k.rightArrowKey:k.dKey).isPressed?1:0)-((arrows?k.leftArrowKey:k.aKey).isPressed?1:0);
-                var hop=arrows?k.rightShiftKey:k.spaceKey;
-                hold=hop.isPressed;jump=hop.wasPressedThisFrame;
-                var use=arrows?k.enterKey:k.fKey;
-                item=use.wasPressedThisFrame||(badge&&use.isPressed);
-                reset=(arrows?k.backspaceKey:k.rKey).wasPressedThisFrame;
-                zoom=(arrows?k.periodKey:k.vKey).wasPressedThisFrame;
-                exit=(arrows?k.deleteKey:k.eKey).wasPressedThisFrame;
-                take=walking&&(arrows?k.rightCtrlKey:k.leftCtrlKey).wasPressedThisFrame;
-                Rear[i]=(arrows?k.slashKey:k.qKey).isPressed;
-            }
-            else if(device>0 && Pad(device) is Gamepad pad)
+            if(device>0 && Pad(device) is Gamepad pad)
             {
                 // Read the unprocessed horizontal axis once. The default radial
                 // stick deadzone followed by a second threshold erased fine turns.
@@ -188,6 +179,7 @@ namespace SundayServiceKart
                     Rear[i]=(Layout==1?pad.buttonWest:pad.buttonNorth).isPressed;
                 }
                 brake|=pad.dpad.down.isPressed;
+                special=pad.rightStick.y.ReadValue()>.5f;
                 Rear[i]|=pad.dpad.up.isPressed;
                 zoom=pad.leftStickButton.wasPressedThisFrame||(Layout==2&&pad.buttonNorth.wasPressedThisFrame);
                 exit=pad.rightStickButton.wasPressedThisFrame;
@@ -213,10 +205,31 @@ namespace SundayServiceKart
                 }
                 reset=pad.selectButton.wasPressedThisFrame;
             }
+            int layout=solo||SharedKeyboard(i)?KeyboardLayout():device;
+            if(layout<0 && Keyboard.current!=null)
+            {
+                var k=Keyboard.current;
+                ActiveDevice[i]=layout;
+                bool arrows=layout==Arrows;
+                gas|=(arrows?k.upArrowKey:k.wKey).isPressed;
+                brake|=(arrows?k.downArrowKey:k.sKey).isPressed;
+                float keys=((arrows?k.rightArrowKey:k.dKey).isPressed?1:0)-((arrows?k.leftArrowKey:k.aKey).isPressed?1:0);
+                if(keys!=0)steer=keys;
+                var hop=arrows?k.rightShiftKey:k.spaceKey;
+                hold|=hop.isPressed;jump|=hop.wasPressedThisFrame;
+                var use=arrows?k.enterKey:k.fKey;
+                item|=use.wasPressedThisFrame||(badge&&use.isPressed);
+                reset|=(arrows?k.backspaceKey:k.rKey).wasPressedThisFrame;
+                zoom|=(arrows?k.periodKey:k.vKey).wasPressedThisFrame;
+                exit|=(arrows?k.deleteKey:k.eKey).wasPressedThisFrame;
+                special|=(arrows?k.rightCtrlKey:k.leftCtrlKey).isPressed;
+                take|=walking&&(arrows?k.rightCtrlKey:k.leftCtrlKey).wasPressedThisFrame;
+                Rear[i]|=(arrows?k.slashKey:k.qKey).isPressed;
+            }
             if(zoom)Zoom[i]=(Zoom[i]+1)%3;
             int side=steer<-.018f?-1:steer>.018f?1:0;
             int actions=(exit?8:0)|(take?32:0)|(item?64:0)|(reset?128:0);
-            if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
+            if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0)|(special&&!walking?256:0);
             return ((gas||(autoGas&&!walking&&!badge&&!exit))?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
                 (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15)|aim;
         }

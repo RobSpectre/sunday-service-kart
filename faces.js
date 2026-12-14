@@ -66,7 +66,10 @@ export function face(id, skin, hair) {
         oval(x, y, 6, 6, "#b45133");
     c.translate(116, -30);
     c.rotate([0.09, 0.18, 0.11, -0.05, 0.01, -0.12][id]);
-    if (id === 3) c.scale(1.04, 0.93);
+    if (id === 3) {
+      c.scale(1.04, 0.93);
+      oval(5, -20, 92, 113, gradient(-135, 224, "#281332", "#64406d", "#4f234500"), 0.17);
+    }
     if (id === 5)
       shape(
         "M38 -86Q86 -84 109 -111Q105 -73 63 -50L106 -61Q98 -33 66 -27Z",
@@ -101,10 +104,10 @@ export function face(id, skin, hair) {
   );
   const mouth = shape(
     "M-125 -30Q-119 -43 -85 -32Q0 -10 98 -39Q136 -52 121 -19Q75 82 0 82Q-79 82 -125 -30",
-    "#47122b",
+    id === 3 ? "#210e24" : "#47122b",
   );
   c.clip(mouth);
-  oval(10, 90, 86, 49, "#ff5372");
+  oval(10, 90, 86, 49, id === 3 ? "#9e385d" : "#ff5372");
   shape("M-118 -32Q-4 2 119 -36L94 -2Q14 40 -97 -2Z", "#fffdf4");
   c.restore();
   const map = new T.CanvasTexture(canvas);

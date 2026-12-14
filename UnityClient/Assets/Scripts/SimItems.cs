@@ -23,7 +23,7 @@ namespace SundayServiceKart
     public sealed partial class SimRace
     {
         public static readonly string[] ItemNames = {
-            "Hay bale", "Mud pail", "Tumbleweed", "Hot cider", "Rooster", "Lucky shoe",
+            "Idiot Cube", "Mud pail", "Tumbleweed", "Hot cider", "Rooster", "Lucky shoe",
             "Cowbell", "Corn volley", "Twister", "Fire peppers", "Farm magnet",
             "Prickly Pear", "Pumpkin Bounce", "Beer can", "Temperance token", "Wrench"
         };
@@ -62,6 +62,10 @@ namespace SundayServiceKart
             Coins = coins.ToArray();
         }
 
+        // One shared cooldown per individual question box, in simulation ticks.
+        readonly int[] crateReady;
+        public bool CrateAvailable(int pad, int column) => !Trial && Tick >= crateReady[3*pad+column];
+
         void Collect(SimKart r, float old)
         {
             if (r.Walking || r.Wall != 0 || r.Height > 1.7f) return;
@@ -73,20 +77,24 @@ namespace SundayServiceKart
                 if (gap <= 0 || gap > moved) continue;
                 coin.Active = false;
                 coin.Return = Time + 4;
-                r.Coins = Math.Min(10, r.Coins + 1);
+                r.Coins = Math.Min(SimKart.CoinLimit, r.Coins + 1);
                 if (r.Magnet > Time) Boost(r, 44, 0.39f);
                 if (!r.Rail && r.Hit <= Time) r.Speed = Math.Min(Math.Max(r.Speed, r.TopSpeed), r.Speed + 1.7f);
             }
             if (r.Cut >= 0 || r.Air > 0 || r.Rail || r.OnRamp) return;
-            foreach (SimPad pad in Track.Pads)
+            for (int i=0; i<Track.Pads.Length; i++)
             {
+                SimPad pad=Track.Pads[i];
                 float gap = Wrap(pad.D - old);
                 if (gap <= 0 || gap > moved) continue;
                 if (pad.Type == 0)
                 {
-                    if (!Trial && r.Item < 0 && Math.Abs(r.Lane) < 5.8f) RollItem(r);
+                    int column = r.Lane < -2 ? 0 : r.Lane < 2 ? 1 : 2;
+                    if (r.Item >= 0 || Math.Abs(r.Lane) >= 5.8f || !CrateAvailable(i,column)) continue;
+                    crateReady[3*i+column] = Tick + 10*60;
+                    RollItem(r);
                 }
-                else if (Math.Abs(r.Lane - pad.X) < (pad.Type == 2 ? 1.62f : 2.75f))
+                else if (Math.Abs(r.Lane - pad.X) < (pad.Type == 2 ? 2.55f : 2.75f))
                 {
                     r.OnRamp = true;
                     r.RampStart = old + gap;
@@ -226,7 +234,7 @@ namespace SundayServiceKart
             SimPose p = Sample(item.Distance, item.Lane, item.Cut);
             item.X = p.X;
             item.Z = p.Z;
-            item.Y = p.Y + (type == 1 ? 0.04f : type == 12 ? 0.53f + 1.24f * Math.Abs(Sin(7 * item.Age)) : 0.75f);
+            item.Y = p.Y + (type == 0 ? .54f : type == 1 ? 0.04f : type == 12 ? 0.53f + 1.24f * Math.Abs(Sin(7 * item.Age)) : 0.75f);
             item.Yaw = p.Yaw + (direction < 0 ? Pi : 0);
         }
 
@@ -266,7 +274,7 @@ namespace SundayServiceKart
                     }
                     else
                     {
-                        float width = mud ? 3.35f : o.Type == 8 ? 2.76f : o.Type == 7 ? 1.57f : 2.02f;
+                        float width = o.Type == 0 ? 1.28f : mud ? 3.35f : o.Type == 8 ? 2.76f : o.Type == 7 ? 1.57f : 2.02f;
                         if (Math.Abs(Gap(r.Distance - o.Distance)) > 2.2f * Ratio(r.Cut) || Math.Abs(r.Lane - o.Lane) > width) continue;
                     }
                     float duration = mud ? 1.7f : o.Type >= 13 ? 0.66f : 1.18f;

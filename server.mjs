@@ -62,6 +62,7 @@ http.maxConnections = 512;
 http.setTimeout(60_000);
 const stopRooms = attachRooms(http, {
   exclusive: true,
+  log: (event, stats) => console.log(event, JSON.stringify(stats)),
   gameOrigin:
     process.env.GAME_ORIGIN && new URL(process.env.GAME_ORIGIN).origin,
 });

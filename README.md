@@ -8,7 +8,7 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 ## Desktop preview
 
-[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.7.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.7.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.7.0-desktop/Sunday-Service-Kart-Linux.tar.gz)
+[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.0-desktop/Sunday-Service-Kart-Linux.tar.gz)
 
 [Download the desktop preview](https://github.com/RobSpectre/sunday-service-kart/releases) or [build the Unity project](UnityClient/README.md). Pick a driver and a kart separately. Once everyone is ready, choose from all twelve illustrated tracks. The desktop game supports solo ghosts, up to four local racers and six-seat online rooms. Try the wider roads, dodge a Wichita kart thief or chase an Encore boost in New York. If New Shepard blows up, you’ll have to run to the finish.
 
@@ -16,7 +16,7 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 Open **? Controls** from the desktop garage with View / Select, F1 or a click. [See the new opening and racing controls](UnityClient/README.md#opening-lap-and-controller-guide). Hold jump while driving straight to charge three levels, chain tricks, or click the right stick to get out and explore. On foot, B or Left Ctrl lets you grab another kart.
 
-Find [24 pickups per course](UnityClient/README.md#on-foot-and-off-course). Follow the [gold star](docs/sharon-pickup.jpg) to a barn, service bay or outdoor hiding spot. Badges have unlimited shots and stay with the driver. On foot, use the [right stick and RT](docs/desktop-aim.jpg) or hold F or Enter. Nearby crowds scatter, and six marks eject a driver. Buildings and [freight cars](docs/kiowa-train.jpg) are solid. Hold the brake at a stop off road to reverse. Only water and the edge of the map send you back automatically.
+Find [24 pickups per course](UnityClient/README.md#on-foot-and-off-course). Follow the [gold star](docs/sharon-pickup.jpg) to a barn, service bay or outdoor hiding spot. Badges have unlimited shots and stay with the driver. On foot, use the [right stick and RT](docs/desktop-aim.jpg) or hold F or Enter. Nearby crowds scatter, and six marks eject a driver. Buildings and [freight cars](docs/kiowa-train.jpg) are solid. Hold the brake at a stop to reverse. If you get inside a building, you can drive out through the wall. Only water and the edge of the map send you back automatically.
 
 In the desktop garage, use up and down as well as left and right. Try a small steering input as you hop, hold through the bend, then release for a turbo. Look for [Traffas’s backwards cap](docs/desktop-traffas.png) and the [Sharon protest](docs/sharon-march.jpg) and the [breakaway barriers](docs/breakaway.jpg).
 
@@ -71,7 +71,7 @@ With three players, the fourth panel shows the map and standings. With four, eac
 
 Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday-service-kart/) or [open the lobby directly](https://sunday-service-kart.onrender.com/?online). The first visit after a quiet stretch can take a minute while the server wakes up. A room holds six drivers total. For example, four on one screen can race two on another, or two friends on separate computers. No account or installation is needed.
 
-1. Choose **Create room** and **Copy invite link**. Send the link to your friends. They can open it and select **Join**, or enter your six-character code in the lobby.
+1. Choose **Create room** and **Copy invite link**. Send the link to your friends. They can open it and select **Join**, or enter your four-character code in the lobby.
 2. Each player picks a unique driver. The host chooses a single race from any of the 12 courses and starts with 2–6 people. CPUs fill unused seats.
 3. Everyone uses the usual controls. Opening the menu leaves the race running. A CPU takes over a disconnected kart. Rejoining is available between races.
 4. The first human finish starts a 30-second countdown. Finished drivers automatically cruise. Remaining drivers are ranked by progress at the cutoff. Choose **Return to room** for another round. The lobby reopens once all players return or leave.
@@ -82,7 +82,7 @@ Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday
 
 For a LAN or private room server, run `npm ci`, `npm run build` and `npm start` in order. The game and room server share port 8080. Use [localhost](http://localhost:8080/) for two browsers on one computer. For a LAN race, open the host’s network address before copying an invite. Room codes work only on the server that issued them.
 
-The server sends an ordered stream of inputs at 30 Hz. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
+The server sends browser inputs at 30 Hz. Desktop 0.8.0 rooms use a separate 60 Hz stream. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
 
 ## Racing
 

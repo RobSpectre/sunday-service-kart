@@ -16,6 +16,7 @@ function shadow(root, w, d) {
 }
 
 function hay(root) {
+  root.scale.setScalar(1.46);
   shadow(root, 1.24, 1.13);
   const wheel = group(root, 0, 1.22, 0);
   for (let i = 0; i < 24; i++) {
@@ -251,7 +252,7 @@ function traffic(root, id) {
 }
 
 const variants = [
-  ["Runaway bale", hay, 1.97, 4.5],
+  ["Runaway bale", hay, 2.8, 12],
   ["Bison crossing", bison, 2.42, 5.2],
   ["Geese crossing", (r) => birds(r, true), 1.53, 4.85],
   ["Mall ghosts", specter, 1.81, 4.2],

@@ -118,7 +118,7 @@ namespace SundayServiceKart
             k.Running = true;
             k.Reversing = false;
             k.Find = k.StoredFind;
-            k.TopSpeed = RunSpeed;
+            k.BaseSpeed = RunSpeed;
             k.Speed = k.Boost = k.Turbo = k.Draft = k.Shove = k.SteerRate = k.Turn = 0;
             k.Charge = k.DriftYaw = k.Bank = k.BeyondShoulder = 0;
             k.Level = k.Slide = k.JumpLevel = k.JumpTicks = k.Preload = 0;
@@ -150,7 +150,7 @@ namespace SundayServiceKart
             k.PadAiming = false; k.Strafe = k.AimPitch = 0;
             k.Running = k.Exploring = k.Reversing = false;
             k.ReturnAt = -1;
-            k.TopSpeed = Mph[k.Vehicle] * MpsPerMph;
+            k.BaseSpeed = Mph[k.Vehicle] * MpsPerMph;
         }
 
         void Mount(SimKart k, SimParked seat, float speed)

@@ -116,15 +116,15 @@ namespace SundayServiceKart
         void JoinKeys()
         {
             var k=Keyboard.current;
-            if(input.Accept||pendingChoice==6){Connect(new string(code));return;}
+            if(input.Accept||pendingChoice==code.Length){Connect(new string(code));return;}
             if(pendingChoice>=0){cursor=pendingChoice;pendingChoice=-1;return;}
             if(k!=null)
             {
                 if(k.ctrlKey.isPressed&&k.vKey.wasPressedThisFrame)
                 {
                     string paste=GUIUtility.systemCopyBuffer.Trim().ToUpperInvariant();
-                    if(paste.Length==6&&Array.TrueForAll(paste.ToCharArray(),c=>Hex.Contains(c)))
-                    {paste.CopyTo(0,code,0,6);cursor=5;}
+                    if(paste.Length==code.Length&&Array.TrueForAll(paste.ToCharArray(),c=>Hex.Contains(c)))
+                    {paste.CopyTo(0,code,0,code.Length);cursor=code.Length-1;}
                     return;
                 }
                 if(k.backspaceKey.wasPressedThisFrame){cursor=Math.Max(cursor-1,0);code[cursor]='0';return;}
@@ -132,10 +132,10 @@ namespace SundayServiceKart
                 {
                     var key=c>='A'?Key.A+(c-'A'):c=='0'?Key.Digit0:Key.Digit1+(c-'1');
                     if(!k[key].wasPressedThisFrame)continue;
-                    code[cursor]=c;cursor=Math.Min(5,cursor+1);sound.Tone(2);return;
+                    code[cursor]=c;cursor=Math.Min(code.Length-1,cursor+1);sound.Tone(2);return;
                 }
             }
-            cursor=Mod(cursor+input.X,6);
+            cursor=Mod(cursor+input.X,code.Length);
             if(input.Y!=0)code[cursor]=Hex[Mod(Hex.IndexOf(code[cursor])-input.Y,16)];
         }
 
@@ -266,13 +266,13 @@ namespace SundayServiceKart
             float x=width/2;
             Box(new Rect(x-500,228,1000,438),Panel,30);
             Text("Room code",new Rect(x-380,259,760,77),56,Foam);
-            for(int i=0;i<6;i++)
+            for(int i=0;i<code.Length;i++)
             {
-                Rect r=new Rect(x-408+i*138,360,126,133);
+                Rect r=new Rect(x-code.Length*69+6+i*138,360,126,133);
                 Box(r,cursor==i?Sun:Tile,12);
                 Text(code[i].ToString(),r,72,cursor==i?Ink:Foam,block);Hit(i,r);
             }
-            Bar(6,new Rect(x-210,547,420,78),"Join lobby",null,true);
+            Bar(code.Length,new Rect(x-210,547,420,78),"Join lobby",null,true);
             Footer("Type or paste a code     /     D-pad to change digits");
         }
         void Options()
@@ -364,7 +364,7 @@ namespace SundayServiceKart
                 return;
             }
             Text(page==Page.Failure?"Pit lane":connected?"Regrouping":"Connecting",new Rect(x,244,680,110),65,Sun);
-            Text(page==Page.Failure?error:connected?"Waiting for the field to return":"Opening a room"+new string('.',1+(int)(Age*3)%3),
+            Text(page==Page.Failure?error:connected?"Returning to the room":"Opening a room"+new string('.',1+(int)(Age*3)%3),
                 new Rect(x,385,680,90),31,Foam,body);
             Bar(0,new Rect(x+110,555,460,77),page==Page.Failure?"Back":"Cancel");
         }

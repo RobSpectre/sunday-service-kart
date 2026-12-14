@@ -682,7 +682,7 @@ function online(message = "") {
     const target = import.meta.env.VITE_MULTIPLAYER_URL;
     if (target && /^https:\/\//i.test(target)) {
       const url = new URL("/", target);
-      url.search = /^[A-F0-9]{6}$/.test(roomCode)
+      url.search = /^[A-F0-9]{4}$/.test(roomCode)
         ? "?room=" + roomCode
         : "?online";
       location.assign(url.href);
@@ -705,11 +705,11 @@ function online(message = "") {
   }
   show(
     "Multiplayer",
-    '<section class="connect"><p>2–6 drivers · Up to 4 per screen</p><button id="create">Create room</button><form><input id="code" autocomplete="off" aria-label="Room code" placeholder="Room code" maxlength="6" required pattern="[a-fA-F0-9]{6}"><button>Join</button></form><button id="onlineSplit">Split screen · 2–4 here</button><p id="networkError"></p></section>',
+    '<section class="connect"><p>2–6 drivers · Up to 4 per screen</p><button id="create">Create room</button><form><input id="code" autocomplete="off" aria-label="Room code" placeholder="Room code" maxlength="4" required pattern="[a-fA-F0-9]{4}"><button>Join</button></form><button id="onlineSplit">Split screen · 2–4 here</button><p id="networkError"></p></section>',
     { Back: () => {} },
   );
   $("#networkError").textContent = message;
-  if (/^[A-F0-9]{6}$/.test(roomCode)) $("#code").value = roomCode;
+  if (/^[A-F0-9]{4}$/.test(roomCode)) $("#code").value = roomCode;
   $("#create").onclick = () => connect();
   $("#onlineSplit").onclick = () => setupCrew($("#code").value.toUpperCase());
   $(".connect form").onsubmit = (e) => {
@@ -828,7 +828,7 @@ $("#online").onclick = (e) => {
 const params = new URLSearchParams(location.search);
 if (params.has("split")) {
   savedCrew = splitFromLink(params);
-  setupCrew(/^[A-F0-9]{6}$/.test(roomCode) ? roomCode : "", "", !!savedCrew);
+  setupCrew(/^[A-F0-9]{4}$/.test(roomCode) ? roomCode : "", "", !!savedCrew);
 } else if (roomCode || location.search === "?online") online();
 else if (matchMedia("(prefers-reduced-motion: reduce)").matches)
   opening.dismiss();

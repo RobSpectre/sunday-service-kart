@@ -7,6 +7,7 @@ namespace SundayServiceKart
     {
         public float X, Y, Z, Yaw, Distance, ThrowTime = -100, Windup;
         public int Side, Throws;
+        public bool Sheriff;
         internal float Start = -100, Aim;
         internal CrowdRetreat Retreat;
         public bool Startled => Retreat.Active;
@@ -85,7 +86,14 @@ namespace SundayServiceKart
                         people.Add(h);
                     }
                 }
-                int events = id == 0 || id == 7 ? 3 : Math.Max(3, (int)(Length / 850));
+                if (id == 5)
+                {
+                    // Main Street, opposite Buster's and in front of the Velvet Rose.
+                    var sheriff = new SimHeckler { Sheriff = true, Distance = 131.2f, Side = -1 };
+                    Position(sheriff, -Pavement-1.85f, Pi*.5f);
+                    people.Add(sheriff);
+                }
+                int events = id == 4 ? 2 : id == 0 || id == 7 ? 3 : Math.Max(3, (int)(Length / 850));
                 bool ny = id == 3 || id >= 9;
                 if (ny) events = Math.Max(events, 4);
                 for (int i = 0; i < events; i++)
@@ -169,6 +177,28 @@ namespace SundayServiceKart
             });
         }
 
+        // One telegraphed arcade blast across the marked lane. All karts
+        // use the same contact window, irrespective of driver or position.
+        void SheriffBurst(SimHeckler h)
+        {
+            if (Time-h.ThrowTime < 1.8f) return;
+            if (h.Start < 0 || h.Start < h.ThrowTime)
+            {
+                var target = Approaching(h.Distance, .85f);
+                if (target == null || target.Running) return;
+                h.Start = Time;
+                h.Aim = Clamp(target.Lane, -Pavement, Pavement);
+            }
+            h.Windup = Clamp((Time-h.Start)/.74f, 0, 1);
+            if (h.Windup < 1) return;
+            h.Windup = 0;
+            h.ThrowTime = Time;
+            h.Throws++;
+            foreach (var k in Karts)
+                if (!k.Running && k.Cut < 0 && Math.Abs(Gap(k.Distance-h.Distance)) <= 7 &&
+                    Math.Abs(k.Lane-h.Aim) <= 2.75f) Hit(k, "Sheriff!", .56f, .56f);
+        }
+
         static void TossPose(SimItem o)
         {
             float t = Math.Min(1, o.Age / o.Flight);
@@ -231,7 +261,11 @@ namespace SundayServiceKart
                 foreach (var a in Actors) Alarm(a,k);
             }
             foreach (SimHeckler h in Hecklers)
-                if (!Retreat(h)) Throw(h, Track.Id == 8 ? SimItem.Wrench : 13);
+            {
+                if (Retreat(h)) continue;
+                if (h.Sheriff) SheriffBurst(h);
+                else Throw(h, Track.Id == 8 ? SimItem.Wrench : 13);
+            }
             foreach (SimActor a in Actors)
             {
                 if (Retreat(a)) continue;
@@ -247,7 +281,7 @@ namespace SundayServiceKart
                 {
                     float span = a.Type == SimActor.March ? 3.62f : a.Type == SimActor.SantaCon ? 3.12f :
                         a.Type == SimActor.Busker ? 4.16f : 2.38f;
-                    if (!a.Active && Time - a.Start > span + 3 && Approaching(a.Distance, span * .5f) != null)
+                    if (!a.Active && Time - a.Start > span + (a.Type == 4 ? 12 : 3) && Approaching(a.Distance, span * .5f) != null)
                     {
                         a.Active = true;
                         a.Start = Time;
@@ -270,7 +304,7 @@ namespace SundayServiceKart
                     if (r.Cut >= 0 || Math.Abs(Gap(r.Distance - a.Distance)) > (traffic ? 3.4f : 2.2f)) continue;
                     if (a.Spill > 0 && Math.Abs(r.Lane) < 2.2f) Hit(r, "Santa spill!", 0.72f, 0.57f);
                     if (a.Smoke && (a.Pose < 0.65f || a.Pose > 1.8f)) continue;
-                    if (Math.Abs(r.Lane - a.Lane) > (a.Type == 5 ? 2.5f : a.Type == SimActor.March ? 2.32f : 1.92f)) continue;
+                    if (Math.Abs(r.Lane - a.Lane) > (a.Type == 4 ? 2.8f : a.Type == 5 ? 2.5f : a.Type == SimActor.March ? 2.32f : 1.92f)) continue;
                     if (a.Type == SimActor.March) Hit(r, "Picket line!", .36f, .8f);
                     else if (a.Type == SimActor.SantaCon) Hit(r, "SantaCon!", .42f, .77f);
                     else Hit(r, traffic ? "Traffic!" : "Crossing!", 0.58f, 0.68f);

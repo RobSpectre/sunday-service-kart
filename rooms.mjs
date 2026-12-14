@@ -3,7 +3,8 @@ import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
 
 // These clients share garage messages but simulate different race physics.
-const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5", "/race-v6", "/race-v7", "/race-v8", "/race-v9"]);
+const desktop = "/race-v10";
+const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5", "/race-v6", "/race-v7", "/race-v8", "/race-v9", desktop]);
 
 // Browser clients play on the host serving the game. Proxies which rewrite
 // Host can pin the public scheme, hostname and port with GAME_ORIGIN.
@@ -53,7 +54,7 @@ function choose(room, seat, msg) {
     for (let step = 1; step < 6; step++) {
       const pick = portrait ? msg.dir : (seat.driver + step * msg.dir + 6) % 6;
       const other = field.find((s) => s.driver === pick);
-      if (other?.stage > 0) continue;
+      if (other && other.stage !== 0) continue;
       if (other) other.vehicle = other.driver = seat.driver;
       seat.vehicle = seat.driver = pick;
       break;
@@ -90,6 +91,7 @@ export function attachRooms(
   {
     gameOrigin,
     exclusive = false,
+    log,
     maxClients = 192,
     maxRooms = 32,
     joinTimeout = 15_000,
@@ -128,19 +130,24 @@ export function attachRooms(
   function send(p, data) {
     if (p.readyState === 1) {
       if (p.bufferedAmount > 256000) p.terminate();
-      else p.send(JSON.stringify(data));
+      else p.send(typeof data === "string" ? data : JSON.stringify(data));
     }
   }
-  function broadcast(room, message) {
-    for (const p of room.people) send(p, message);
-  }
-  function lobby(room) {
-    if (room.garage && room.phase && room.phase !== "lobby")
-      for (const s of seats(room)) s.stage = 0;
-    room.phase = "lobby";
-    room.until = Date.now() + lobbyTimeout;
+
+  // v10 drivers can choose their next kart while other screens are still
+  // showing results. Never change an active seat or send it a lobby mid-race.
+  function lobby(room, partial = false) {
+    if (!partial) {
+      if (room.garage && room.phase && room.phase !== "lobby")
+        for (const p of room.people)
+          if (room.protocol !== desktop || !p.back)
+            for (const s of p.seats) s.stage = 0;
+      room.phase = "lobby";
+      room.until = Date.now() + lobbyTimeout;
+    }
     const drivers = seats(room).map((seat) => seat.driver);
-    for (const p of room.people)
+    for (const p of room.people) {
+      if (partial && !p.back) continue;
       send(p, {
         type: "lobby",
         code: room.code,
@@ -157,19 +164,27 @@ export function attachRooms(
             }
           : { who: p.seats[0].driver }),
       });
+    }
   }
-  function synchronize(room) {
+  function synchronize(room, changed = false) {
     if (!room.people.length) return;
     if (room.phase === "loading" && room.people.every((p) => p.loaded)) {
       room.phase = "race";
+      if (room.protocol === desktop) {
+        room.started = performance.now();
+        room.lastTick = room.started;
+        room.maxGap = 0;
+        log?.("Race ready", { course: room.where, seats: room.grid.length, loadMs: Math.round(room.started - room.loading) });
+      }
       room.until = Date.now() + 15 * 60 * 1000;
     }
     if (room.phase === "race" && room.people.every((p) => p.back)) lobby(room);
+    else if (changed && room.protocol === desktop) lobby(room, true);
   }
   wss.on("connection", (p, native, garage, protocol) => {
     // v8 adds X and Y in bits 23–26 and 27–30. Leave the sign bit
     // unused so a controller can never send the CPU sentinel (-1).
-    const maxInput = protocol === "/race-v8" || protocol === "/race-v9" ? 0x7fffffff : 0x7fffff;
+    const maxInput = protocol === desktop || protocol === "/race-v8" || protocol === "/race-v9" ? 0x7fffffff : 0x7fffff;
     let room;
     const pending = setTimeout(
       () => p.close(1008, "Join timed out"),
@@ -225,7 +240,7 @@ export function attachRooms(
           }
           let code;
           do {
-            code = randomBytes(3).toString("hex").toUpperCase();
+            code = randomBytes(!native || protocol === desktop ? 2 : 3).toString("hex").toUpperCase();
           } while (rooms.has(code));
           const where =
             native && Number.isInteger(m.where) && venues[m.where]
@@ -234,7 +249,7 @@ export function attachRooms(
           room = { code, where, people: [], native, garage, protocol, rocketRest: 0 };
           rooms.set(code, room);
         } else {
-          const candidate = rooms.get(m.code);
+          const candidate = typeof m.code === "string" && rooms.get(m.code.trim().toUpperCase());
           // Clients simulate collisions locally. Even a single different
           // roadside event can change race results with identical inputs.
           const target = candidate?.protocol === protocol ? candidate : null;
@@ -266,13 +281,15 @@ export function attachRooms(
         return;
       }
       const host = p === room.people[0];
-      if (room.phase === "lobby") {
+      const returned = protocol === desktop && room.phase !== "lobby" && p.back;
+      if (room.phase === "lobby" || returned) {
         const index = native ? m.index : 0;
         if (garage && ["cycle", "confirm", "unlock", "portrait"].includes(m.type)) {
           if (Number.isInteger(index)) choose(room, p.seats[index], m);
-          lobby(room);
+          lobby(room, returned);
           return;
         }
+        if (returned) return;
         if (garage && (seats(room).length < 2 || seats(room).some((s) => s.stage !== 2))) return;
         if (
           !garage && m.type === "driver" &&
@@ -294,6 +311,7 @@ export function attachRooms(
           room.where = m.id;
         else if (host && m.type === "start" && seats(room).length >= 2) {
           room.phase = "loading";
+          room.loading = performance.now();
           room.until = Date.now() + 60000;
           room.frame = 0;
           for (const q of room.people) q.loaded = q.back = false;
@@ -304,6 +322,7 @@ export function attachRooms(
           if (native) room.grid.sort((a, b) => a - b);
           const seed = randomBytes(4).readUInt32LE();
           const choices = garage ? garageGrid(room) : {};
+          if (protocol === desktop) for (const seat of seats(room)) seat.stage = -1;
           for (const q of room.people)
             send(q, {
               type: "start",
@@ -321,7 +340,16 @@ export function attachRooms(
       } else {
         if (m.type === "loaded") p.loaded = true;
         if (m.type === "back") {
+          if (protocol === desktop && room.phase === "race") {
+            const elapsed = performance.now() - room.started;
+            log?.("Race return", {
+              course: room.where, ticks: room.frame, elapsedMs: Math.round(elapsed),
+              hz: Math.round(room.frame * 10000 / Math.max(1, elapsed)) / 10,
+              maxGapMs: Math.round(room.maxGap), otherDevices: room.people.filter(q => q !== p && !q.back).length,
+            });
+          }
           p.back = true;
+          if (protocol === desktop) for (const seat of p.seats) seat.stage = 0;
           if (native) p.loaded = true;
         }
         if (
@@ -346,7 +374,7 @@ export function attachRooms(
             (m.mask & 31) | ((m.actions & 1023) << 5) | (pressure << 15),
           );
         }
-        synchronize(room);
+        synchronize(room, m.type === "back");
       }
     });
     p.on("close", () => {
@@ -355,11 +383,15 @@ export function attachRooms(
       room.people = room.people.filter((q) => q !== p);
       if (!room.people.length) rooms.delete(room.code);
       else if (room.phase === "lobby") lobby(room);
-      else synchronize(room);
+      else synchronize(room, true);
     });
   });
   // Each room has one ordered input stream. Disconnected seats become CPU.
-  const frames = setInterval(() => {
+  // Node truncates fractional timer delays. Schedule against a monotonic
+  // clock so 60 Hz stays 60 Hz and transient event-loop stalls don't drift.
+  // Older players integrate two steps per packet and keep their 30 Hz feed.
+  let deadline = performance.now(), phase = 0, frames;
+  function tick() {
     const now = Date.now();
     for (const room of rooms.values()) {
       if (now > room.until) {
@@ -368,7 +400,12 @@ export function attachRooms(
         } else lobby(room);
         continue;
       }
-      if (room.phase !== "race") continue;
+      if (room.phase !== "race" || (phase && room.protocol !== desktop)) continue;
+      if (room.protocol === desktop) {
+        const at = performance.now();
+        room.maxGap = Math.max(room.maxGap, at - room.lastTick);
+        room.lastTick = at;
+      }
       const active = room.people.flatMap((p) => (p.back ? [] : p.seats));
       const inputs = room.grid.map((driver) => {
         const seat = active.find((s) => s.driver === driver);
@@ -377,12 +414,19 @@ export function attachRooms(
         seat.edges = 0;
         return input;
       });
-      broadcast(
-        room,
+      const payload = JSON.stringify(
         room.native ? { type: "tick", frame: room.frame++, inputs } : inputs,
       );
+      for (const p of room.people)
+        if (!p.back || room.protocol !== desktop) send(p, payload);
     }
-  }, 1000 / 30);
+    phase ^= 1;
+    const nowMs = performance.now();
+    // Bound catch-up after a long host suspension.
+    deadline = Math.max(deadline + 1000 / 60, nowMs - 50);
+    frames = setTimeout(tick, Math.max(1, Math.ceil(deadline - nowMs)));
+  }
+  tick();
   const ping = setInterval(() => {
     for (const p of wss.clients) {
       if (!p.alive) p.terminate();
@@ -393,7 +437,7 @@ export function attachRooms(
     }
   }, 15000);
   http.on("close", () => {
-    clearInterval(frames);
+    clearTimeout(frames);
     clearInterval(ping);
     wss.close();
   });
