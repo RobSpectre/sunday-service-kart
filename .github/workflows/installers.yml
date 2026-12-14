@@ -68,7 +68,9 @@ jobs:
         if: runner.os == 'macOS'
         with:
           name: macOS-disk-image
-          path: Sunday-Service-Kart-macOS.dmg
+          path: |
+            Sunday-Service-Kart-macOS.dmg
+            Sunday-Service-Kart-macOS-portable.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 3

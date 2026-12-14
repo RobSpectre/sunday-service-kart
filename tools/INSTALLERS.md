@@ -15,10 +15,10 @@ cd UnityClient/Builds/Release
 bash ../../../tools/mac-installer.sh Sunday-Service-Kart-macOS.zip Sunday-Service-Kart-macOS.dmg
 ```
 
-The script checks both architectures, prepares the application and Applications shortcut, and mounts the resulting image read-only to verify its contents. The app uses a local signature. The build does not request a Developer ID certificate or notarization.
+The script checks both architectures, prepares the application and Applications shortcut, and mounts the resulting image read-only to verify its contents. The app uses a local signature. The build does not request a Developer ID certificate or notarization. If Unity's local signature needed repair, the script also creates and verifies `Sunday-Service-Kart-macOS-portable.zip`. Publish that file as `Sunday-Service-Kart-macOS.zip` in place of the original export. Run the same command with `--verify` appended to test both final downloads without modifying either.
 
 ## Hosted checks
 
 Use a published GitHub desktop release with the Windows setup file and macOS ZIP. Read-only runners cannot download a draft. Run **Verify desktop installers** with the three-part version and the two SHA-256 digests. If the DMG is already available, supply its SHA-256 too. Both runners verify the uploaded bytes before use. The Windows job installs, reinstalls and removes the game in a disposable profile. The macOS job builds its own verified DMG as the workflow artifact `macOS-disk-image` and separately mounts and compares the published image when provided.
 
-Download the artifact and compare its SHA-256 with the runner log. Add the DMG and EXE hashes to the release's SHA256SUMS.txt and verify all release assets. The workflow has read-only repository access and cannot publish a release.
+Compare the SHA-256 of each file in the artifact with the runner log. Update SHA256SUMS.txt for every file you publish and check all release assets. The workflow has read-only repository access and cannot publish a release.

@@ -21,10 +21,17 @@ lipo "$app/Contents/MacOS/$name" -verify_arch x86_64 arm64
 plutil -lint "$app/Contents/Info.plist"
 [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == com.sundayservice.kart ]]
 [[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$(cat "$folder/version.txt")" ]]
-# Unity's local signature may have been invalidated during export.
+# Only repair a Unity export when building. Verify published files untouched.
 # Ad-hoc signing checks integrity only. It is not a Developer ID signature.
-if ! codesign --verify --deep --strict "$app"; then
+if [[ $# == 2 ]] && ! codesign --verify --deep --strict "$app"; then
   codesign --force --deep --sign - --timestamp=none "$app"
+  portable="${2%.dmg}-portable.zip"
+  ditto -c -k --norsrc --keepParent "$folder" "$work/portable.zip"
+  ditto -x -k "$work/portable.zip" "$work/portable"
+  codesign --verify --deep --strict "$work/portable/$name/$name.app"
+  diff -rq "$folder" "$work/portable/$name"
+  mv "$work/portable.zip" "$portable"
+  shasum -a 256 "$portable"
 fi
 codesign --verify --deep --strict "$app"
 mkdir "$work/stage" "$work/check"
