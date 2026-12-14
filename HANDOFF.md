@@ -4,10 +4,12 @@
 
 ## Where things stand
 
-- [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Desktop 0.8.0 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.0-desktop) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
-- The 0.8.0 player and server use `21b1d91`. The refreshed 0.8.0 Windows installer adds the launcher separately. Older installations, including the original 0.8.0, require one manual upgrade. Use Start or the desktop shortcut for future signed updates.
-- The local Linux launcher updated to 0.8.0. Check with `~/.local/bin/sunday-service-kart --version`. The installed copy in `~/.local/opt/sunday-service-kart` is separate from `UnityClient/Builds/Linux`. Run the latter to test unpublished changes.
-- [Final Windows and Mac checks](https://github.com/RobSpectre/sunday-service-kart/actions/runs/49187867736) passed. Windows installed, reinstalled and uninstalled. macOS checked the universal app and mounted the published DMG. The first Mac files had signature problems and were replaced. Use the current downloads. Full races on Windows and Mac remain unverified.
+- [Desktop 0.8.1 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.1-desktop) · [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
+- The published desktop preview and live Render server use `99e96c7`. The new rooms use `/race-v11`. Keep the previous releases and routes available. The signed updates, archives, installers, Unity source and final checksums in `UnityClient/Builds/Release` matched all nine GitHub assets at publication.
+- Six clients on the public server received 1,801 identical ordered samples each at about 120 Hz. Lobby replies took 23–29 ms. A separate live test exercised all four Grand Prix rounds with simulated finishes, a rematch and host migration. Local tests covered 72 CPU finishes, virtual controllers and a single-race rematch. Unity ran with software rendering. Measure frame rates separately on gaming hardware.
+- Windows installations from the original 0.8.0 or earlier require one manual upgrade. The refreshed 0.8.0 installer and 0.8.1 installer include the launcher. Launch from Start or the desktop shortcut for signed updates. The Windows portable ZIP and Mac app require manual updates.
+- The Linux launcher upgraded this machine to 0.8.1. All 375 installed files matched the archive, and the game launched successfully. Check with `~/.local/bin/sunday-service-kart --version`. The installation is in `~/.local/opt/sunday-service-kart` with the previous version beside it in `sunday-service-kart-0.8.0`. Use `UnityClient/Builds/Linux` to test unpublished changes.
+- [Final Windows and Mac installer checks](https://github.com/RobSpectre/sunday-service-kart/actions/runs/49202359546) cover the Windows upgrade and shortcuts, signed startup updates, repair and removal, the universal Mac app and the published disk image. Full races on Windows and Mac remain unverified.
 
 ## Product decisions to preserve
 
@@ -15,7 +17,7 @@ The active game is a standalone **Unity desktop client**. The original Three.js 
 
 - Drivers are Traffas, Keegan, Rob, Jess, Brock and Curly. Players pick a driver, then a vehicle independently, then ready up before course selection. Preserve the order of IDs in `models.js` and `catalog.js`. The 12 course IDs differ from cup display order.
 - Xbox menus use **B to confirm**, **A to back out**, both stick axes and the D-pad. Space or RB handles hops, charged jumps and tricks. Drifting follows a hop. View opens the guide at the title. See the [full controls](UnityClient/README.md#driving).
-- 0.7.0 has 24 arcade badge pickups per course, nearby crowd dispersal, building and freight-car collision, and improved off-road movement. Badges have unlimited uses and stay with the driver across kart swaps. Dry land is explorable. Re-enter pavement anywhere while respecting timing gates. Test road, shortcut and bridge re-entry separately.
+- 0.8.1 has 24 arcade gun pickups per course, nearby crowd dispersal, building and freight-car collision, and improved off-road movement. Pickups have unlimited uses and stay with the driver across kart swaps. Dry land is explorable. Re-enter pavement anywhere while respecting timing gates. Test road, shortcut and bridge re-entry separately.
 
 ## Where to edit
 
@@ -49,20 +51,20 @@ These checks passed at handoff, including 72 CPU finishes and 14 updater tests. 
 Unity **6000.3.30f1** is installed locally. Close any editor using this project before a batch build. Run one target at a time.
 
 ```bash
-.unity-local/Editor/Unity -batchmode -nographics -quit \
+"$HOME/Unity/Hub/Editor/6000.3.30f1/Editor/Unity" -batchmode -nographics -quit \
   -projectPath "$PWD/UnityClient" -buildTarget Linux64 -job-worker-count 2 \
   -executeMethod SundayServiceKart.BuildClient.Build -logFile /tmp/ssk-build-linux.log
 ```
 
 Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local multiplayer, use `npm run build` then `HOST=127.0.0.1 PORT=8081 npm start` in another terminal. Pass `--server ws://127.0.0.1:8081` to the game. An older process may already own port 8080. Leave unrelated sessions alone.
 
-**First playtest.** Watch the opening, navigate vertically with the left stick and start a solo race in Sharon. Leave the road, exit the kart with R3 and look for the barn on the right about 70 metres past the start. Collect a badge, reboard and return to pavement. Check that grip and engine sound recover even if a timing gate is still outstanding. Exit again to confirm the badge returns. For solid scenery, try the Kiowa train and the Old Town underpass.
+**First playtest.** Watch the opening, navigate vertically with the left stick and start a solo race in Sharon. Leave the road, exit the kart with R3 and look for the barn on the right about 70 metres past the start. Collect a blaster, reboard and return to pavement. Check that grip and engine sound recover even if a timing gate is still outstanding. Exit again to confirm the blaster returns. For solid scenery, try the Kiowa train and the Old Town underpass.
 
 ## Keep multiplayer compatible
 
-The Node service relays inputs. Each desktop client runs two deterministic 60 Hz steps per 30 Hz input frame. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+The Node service relays inputs. 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
 
-If identical inputs would now produce different results, give the new client a separate route. Update both C# endpoint definitions, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). Keep prior rooms available. Test a four-plus-two lobby, a rematch and version isolation. The last live six-seat test matched 50 frames. A healthy HTTP endpoint alone cannot verify room compatibility.
+If identical inputs would now produce different results, give the new client a separate route. Update both C# endpoint definitions, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). Keep prior rooms available. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
 
 ## When a release is requested
 
