@@ -31,10 +31,16 @@ namespace SundayServiceKart
             foreach(var pad in Gamepad.all)if(pad.buttonWest.wasPressedThisFrame)return true;
             return false;
         }
+        // Launch clicks can arrive while Unity is still displaying its splash.
+        // Discard those edges instead of queuing them for the first game frame.
+        bool CanSkipOpening => primed && film >= .55f;
         void AdvanceOpening()
         {
-            if(input.Accept||input.Back||input.Pause||skipOpening)
-            { ShowTitle(false);return; }
+            if(CanSkipOpening && (input.Accept||input.Back||input.Pause||skipOpening))
+            {
+                Debug.Log($"Opening skipped at {film:F2}s by "+(skipOpening?"click":"menu input"));
+                ShowTitle(false);return;
+            }
             if(holdFrames>0){holdFrames--;return;}
             try
             {
@@ -174,7 +180,7 @@ namespace SundayServiceKart
         {
             if(!Drawing)
             {
-                if(Event.current.button==0){skipOpening=true;Event.current.Use();}
+                if(Event.current.button==0){skipOpening=CanSkipOpening;Event.current.Use();}
                 return;
             }
             float matte=1-Mathf.SmoothStep(0,1,(film-12.5f)/1.03f);
@@ -184,7 +190,7 @@ namespace SundayServiceKart
             if(film<.51f)Box(full,new Color(.015f,.039f,.097f,1-Mathf.SmoothStep(0,1,film/.51f)));
             Studio(film-.46f,false);
             Studio(film-3.25f,true);
-            if(film<12.5f)
+            if(CanSkipOpening && film<12.5f)
                 Text(Gamepad.all.Count>0?"A   SKIP":"ESC   SKIP",new Rect(width-245,842,205,44),21,Frost,block,TextAnchor.MiddleRight);
             if(film>=OpeningRide.Reveal)TitleHit(film-OpeningRide.Reveal);
             if(film>OpeningRide.End-.36f)FlagWipe((film-OpeningRide.End+.36f)/.36f);

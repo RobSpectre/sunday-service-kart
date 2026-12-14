@@ -28,6 +28,7 @@ namespace SundayServiceKart
         int[] heldId;
         KartSky sky;
         CourseScenery scenery;
+        BreakawayScenery breakables;
         CrossingView crossings;
         HecklerView hecklers;
         Camera[] cameras;
@@ -60,6 +61,7 @@ namespace SundayServiceKart
             sim=race;local=players;controls=input;audio=sound;ghost=replay;
             int id=sim.Track.Id,n=local.Length,k=sim.Karts.Length;
             scene=Parent(KartArt.Course(id),world.transform);
+            breakables=new BreakawayScenery(scene,sim,local,audio);
             var bounds=new Bounds(Position(local[0]),Vector3.zero);
             int close=0,tiles=0;
             foreach(var renderer in scene.GetComponentsInChildren<MeshRenderer>())
@@ -348,6 +350,7 @@ namespace SundayServiceKart
             }
             DrawStunts();
             DrawItems();
+            breakables.Draw();
             scenery.Draw(local,t);
             crossings.Draw(sim,local);hecklers.Draw(sim,local);ghost?.Draw(t);
             for(int i=0;i<local.Length;i++)
@@ -390,7 +393,7 @@ namespace SundayServiceKart
                 foreach(var k in local)
                 {
                     float gap=sim.Wrap(a.Distance-k.Distance);
-                    if(k.Cut>=0 || gap<0 || gap>62 || k.Finished>=0)continue;
+                    if(k.Exploring || k.Cut>=0 || gap>62 || k.Finished>=0)continue;
                     if(audio.Chant(a.Type==0))lastCall=t+(a.Type==0?17:8);
                     break;
                 }

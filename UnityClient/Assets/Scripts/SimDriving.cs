@@ -29,7 +29,7 @@ namespace SundayServiceKart
         {
             if (explode)
             {
-                if (r.Chassis != rocketSeat || r.Vehicle != 4 || r.Distance < rocketDistance || !InVehicle(r)) return;
+                if (r.Chassis != rocketSeat || r.Vehicle != 4 || r.RaceDistance < rocketDistance || !InVehicle(r)) return;
                 r.ExplodedAt = Time;
             }
             else
@@ -69,7 +69,7 @@ namespace SundayServiceKart
                 r.TopSpeed = Mph[r.Vehicle] * MpsPerMph;
                 Say(r, "Wheels back!");
             }
-            else if (r.Chassis == rocketSeat && r.Distance >= rocketDistance)
+            else if (r.Chassis == rocketSeat && r.RaceDistance >= rocketDistance)
                 LoseVehicle(r, true);
         }
 
@@ -81,10 +81,16 @@ namespace SundayServiceKart
             r.Boost = Math.Max(r.Boost, Time + seconds);
         }
 
-        void Reset(SimKart r)
+        void Reset(SimKart r, bool recover = true)
         {
             // Rejoin this ribbon of road. Jumping sideways to the main route
             // halfway along a shortcut could move the kart an entire block.
+            if (recover && r.MissedGate)
+            {
+                r.Distance = r.GateDistance;
+                r.Cut = r.GateCut;
+                r.MissedGate = false;
+            }
             r.Lane = 0;
             SimPose p = Sample(r.Distance, 0, r.Cut);
             Place(r, p);
@@ -108,7 +114,7 @@ namespace SundayServiceKart
         void Drive(SimKart r, int input)
         {
             // A remote seat can be handed to a CPU while outside the circuit.
-            if (r.CPU && r.Exploring) Reset(r);
+            if (r.CPU && (r.Exploring || r.MissedGate)) Reset(r);
             SimPose road = Underfoot(r);
             bool brake, gas, held = false;
             float steer;
@@ -200,8 +206,9 @@ namespace SundayServiceKart
                     grip = into < 0 ? 11 : 6.9f;
                 }
                 if (!rough && !r.Running && r.Air <= 0 && Track.Surfaces != null &&
-                    OnPavement(r,out int localCut,out float station) && localCut < 0)
+                    r.OnRoad && r.Cut < 0)
                 {
+                    float station = Wrap(r.Distance);
                     foreach (var patch in Track.Surfaces)
                         if (station >= patch.Start && station < patch.End) { grip *= patch.Grip; break; }
                 }
@@ -259,7 +266,7 @@ namespace SundayServiceKart
                 else if (r.Distance < r.RampStart - 0.1f) { r.OnRamp = false; r.Height = 0; }
             }
             if (r.Air > 0) Flight(r, road, held, steer);
-            r.Offroad = r.Air <= 0 && r.Wall == 0 && !r.Rail && !OnPavement(r,out _,out _);
+            r.Offroad = r.Air <= 0 && r.Wall == 0 && !r.Rail && !r.OnRoad;
             if (r.CPU)
             {
                 float outside = Math.Abs(r.Lane) - (r.Cut < 0 ? Shoulder : CutShoulder);

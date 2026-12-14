@@ -13,7 +13,8 @@ namespace SundayServiceKart
         readonly Font font=Resources.Load<Font>("UI/bungee");
         sealed class Rig
         {
-            public Transform Root,Arm,Head,Mouth,Can;
+            public Transform Root,Arm,FreeArm,Head,Mouth,Can;
+            public readonly Transform[] Legs=new Transform[2];
             public Transform[] Drops=new Transform[6];
             public int Seen;
         }
@@ -80,8 +81,9 @@ namespace SundayServiceKart
                 Ball(p,denim,0,.82f,0,1,.49f,.8f);
                 for(int s=-1;s<=1;s+=2)
                 {
-                    Ball(p,denim,s*.24f,.49f,0,.45f,.95f,.54f);
-                    Ball(p,Ink,s*.27f,.15f,.1f,.52f,.31f,.74f);
+                    var leg=rig.Legs[(s+1)/2]=Bone(p,new Vector3(s*.24f,.823f,0));
+                    Ball(leg,denim,0,-.333f,0,.45f,.95f,.54f);
+                    Ball(leg,Ink,s*.03f,-.673f,.1f,.52f,.31f,.74f);
                 }
                 var head=rig.Head=Bone(p,new Vector3(0,2.11f,.08f));
                 Ball(head,Skin,0,0,0,1.38f,1.35f,1.28f);
@@ -101,8 +103,9 @@ namespace SundayServiceKart
                 Ball(head,0xf96766,0,-.32f,.627f,.32f,.12f,.052f);
                 Ball(head,0xff9264,0,-.057f,.642f,.25f,.18f,.24f);
                 for(int j=0;j<rig.Drops.Length;j++)rig.Drops[j]=Ball(head,Blue,0,0,0,.093f,.18f,.089f);
-                Ball(p,shirt,-.59f,1.33f,0,.35f,.69f,.44f);
-                Ball(p,Skin,-.57f,1.06f,.24f,.43f,.48f,.42f);
+                var free=rig.FreeArm=Bone(p,new Vector3(-.56f,1.52f,0));
+                Ball(free,shirt,0,.19f,0,.35f,.69f,.44f);
+                Ball(free,Skin,0,.60f,.09f,.43f,.48f,.42f);
                 var arm=rig.Arm=Bone(p,new Vector3(.6f,1.52f,0));
                 Ball(arm,shirt,0,.23f,0,.42f,.6f,.45f);
                 Ball(arm,Skin,0,.56f,0,.35f,.53f,.34f);
@@ -123,7 +126,16 @@ namespace SundayServiceKart
                 if(!near)continue;
                 float age=t-h.ThrowTime;
                 float wail=Mathf.Sin(16*t+i);
-                rig.Head.localRotation=Quaternion.Euler(-6-10*h.Windup,7*wail,wail*6);
+                float look=CrossingView.LookAtField(sim,rig.Root,out float rush);
+                float beat=Mathf.Sin(7*t+i*1.61f);
+                float follow=Mathf.Clamp01(1-age*2);
+                rig.Root.localPosition=new Vector3(h.X,h.Y+.15f*beat*beat,h.Z);
+                rig.Root.localRotation=Quaternion.Euler(14*follow-11*h.Windup,
+                    h.Yaw*Mathf.Rad2Deg-h.Side*22,beat*5);
+                rig.Head.localRotation=Quaternion.Euler(-6-10*h.Windup,7*wail+look*35,wail*6);
+                rig.FreeArm.localRotation=Quaternion.Euler(48+39*h.Windup,0,87+54*beat-24*rush);
+                for(int j=0;j<2;j++)
+                    rig.Legs[j].localRotation=Quaternion.Euler((1-2*j)*beat*(15+20*rush),0,0);
                 rig.Mouth.localScale=new Vector3(.49f,.29f+wail*.115f,.14f);
                 float wind=age<.46f?Mathf.Lerp(113,23,age/.46f):Mathf.Lerp(25+9*wail,-95,h.Windup);
                 rig.Arm.localRotation=Quaternion.Euler(wind,0,-18);

@@ -102,7 +102,8 @@ namespace SundayServiceKart
                     seat = kart.transform.Find("seat").localPosition;
                 }
                 if (kart) kart.SetActive(escaping);
-                float bob = Mathf.Sin(t * 17);
+                float watch = LookAtField(race,node,out float near);
+                float bob = Mathf.Sin(t * (warned || missed ? 17 : 6));
                 if (escaping)
                 {
                     float scale = chassis == 0 ? .84f : 1;
@@ -111,7 +112,7 @@ namespace SundayServiceKart
                     KartArt.Pose(kart, a.Side * .42f, t * 1270, 0);
                     body.localPosition = (seat - Vector3.up * (1.574f * scale)) * fade;
                     body.localScale = Vector3.one * (scale * fade);
-                    body.localRotation = Quaternion.Euler(9, 0, -6 * a.Side);
+                    body.localRotation = Quaternion.Euler(9 + 3*bob, 0, -6 * a.Side + 4*bob);
                     head.localRotation = Quaternion.Euler(-9, a.Side * 92 * Mathf.Clamp01(1 - t), bob * 7);
                 }
                 else
@@ -122,16 +123,18 @@ namespace SundayServiceKart
                     body.localScale = Vector3.one * 1.13f;
                     body.localPosition = new Vector3(0, .123f * Mathf.Abs(bob) - .196f * crouch, .08f * bob);
                     body.localRotation = Quaternion.Euler(lean + 12 * crouch - 31 * trip, 0, bob * 5 + trip * 38 * a.Side);
-                    head.localRotation = Quaternion.Euler(-lean, 11 * Mathf.Sin(t * 4), 0);
+                    head.localRotation = Quaternion.Euler(-lean-12*crouch, 26*watch + 12*Mathf.Sin(t*4), 7*bob);
                 }
                 for (int i = 0; i < 2; i++)
                 {
                     int s = Sides[i];
                     feet[i].gameObject.SetActive(!escaping);
-                    float stride = (warned || missed) ? s * bob * 48 : 0;
+                    float stride = s * bob * (warned || missed ? 48 : 10);
                     feet[i].localRotation = Quaternion.Euler(stride, 0, 11 * s);
                     float reach = warned ? Mathf.Clamp01(1 - a.Warning * 2.5f) : 0;
-                    float swing = escaping ? -74 : Mathf.Lerp(-stride - 29, -101, reach);
+                    float swing = escaping ? -74 + s*9*bob : Mathf.Lerp(-stride - 29, -101, reach);
+                    if (a.Phase == GrabPhase.Watching)
+                        swing -= 31 + s*24*bob + 20*near;
                     hands[i].localRotation = Quaternion.Euler(swing, 0, s * (missed ? 84 : 19));
                 }
             };
@@ -150,6 +153,11 @@ namespace SundayServiceKart
                 Tube(Red, 0, .835f, 0, .914f, .04f);
                 Tube(Red, 0, 1.49f, 0, .732f, .177f);
                 Oval(Red, -.395f, 1.448f, 0, .36f, .208f, .2f, -34);
+                Box(Leather, -.165f, 1.311f, .307f, .109f, .667f, .078f, 37);
+            });
+            var head = Group(torso, "Hat tip", 0, 1.48f, 0);
+            Part(head, "Busker", () =>
+            {
                 Oval(0x743515, 0, 1.923f, -.143f, 1.211f, 1.044f, .868f);
                 Oval(Peach, 0, 1.915f, 0, 1.085f, 1.04f, .977f);
                 foreach (int s in Sides)
@@ -161,13 +169,12 @@ namespace SundayServiceKart
                 }
                 Box(Ink, 0, 1.95f, .478f, .173f, .064f, .072f);
                 Oval(Tan, 0, 1.87f, .472f, .182f, .127f, .183f);
-                Oval(Ink, 0, 1.681f, .427f, .206f, .147f, .092f);
                 Oval(Milk, 0, 2.294f, 0, 1.91f, .161f, 1.505f);
                 Tube(Milk, 0, 2.543f, 0, 1.19f, .517f, 0, 0, .232f);
                 Tube(Leather, 0, 2.432f, 0, 1.156f, .142f, 0, 0, .08f);
                 Oval(Gold, 0, 2.44f, .577f, .227f, .211f, .058f);
-                Box(Leather, -.165f, 1.311f, .307f, .109f, .667f, .078f, 37);
-            });
+            },0,-1.48f,0);
+            var mouth = Part(head,"Singing cowboy", () => Oval(Ink,0,0,0,.206f,.147f,.092f),0,.201f,.427f);
             var guitar = Part(torso, "Maple guitar", () =>
             {
                 foreach (int s in Sides)
@@ -232,12 +239,19 @@ namespace SundayServiceKart
                 float phase = a.Pose * 4 * Mathf.PI;
                 float beat = Mathf.Sin(phase);
                 float lift = Mathf.Clamp01(Mathf.Min(a.Pose, 4.16f - a.Pose) * 3);
+                float look = LookAtField(race,node,out float near);
+                head.localRotation = Quaternion.Euler(13*beat-15*near,look*32,7*Mathf.Cos(phase));
+                mouth.localScale = new Vector3(1,.86f+.72f*beat,1);
                 torso.localScale = Vector3.one * (1.16f * lift);
-                torso.localRotation = Quaternion.Euler(0, beat * 13, 4 * Mathf.Cos(phase));
-                guitar.localRotation = Quaternion.Euler(0, 0, 19 + beat * 7);
+                torso.localRotation = Quaternion.Euler(-8*near, beat * 13, 4 * Mathf.Cos(phase));
+                guitar.localRotation = Quaternion.Euler(0, 0, 19 + beat * 7 + 12*near);
                 strum.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(phase * 2) * 38);
                 fret.localRotation = Quaternion.Euler(-beat * 12, 29, 7);
-                for (int k = 0; k < 2; k++) legs[k].localRotation = Quaternion.Euler(9 * beat * Sides[k], 0, 14 * Sides[k]);
+                for (int k = 0; k < 2; k++)
+                {
+                    float kick = Mathf.Max(0,beat*Sides[k]);
+                    legs[k].localRotation = Quaternion.Euler(-kick*(24+21*near), 0, 14 * Sides[k]);
+                }
                 OnRoad(stage, race.Sample(a.Distance, a.AimLane), .095f);
                 stage.localScale = Vector3.one * lift;
                 for (int k = 0; k < 3; k++)

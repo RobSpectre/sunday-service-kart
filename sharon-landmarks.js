@@ -141,6 +141,7 @@ function band(a) {
     cyl(kit, yellow, s * 2.47, 3.71, 0, 1.08, 0.09).rotation.z = s * 0.22;
     beam(kit, chrome, s * 1.53, 2.19, -0.6, s * 2.47, 0.14, -0.6, 0.11);
     const player = group(a, s * 5.9, 2.9, -2.51);
+    player.userData.guitarist = s;
     for (const k of sides) {
       cyl(player, dark, k * 0.43, 0.87, 0, 0.27, 1.74);
       ball(player, 0x6b321a, k * 0.43, 0.19, -0.13, 0.37, 0.23, 0.53);
@@ -234,6 +235,7 @@ function concert(at, sign) {
   band(a);
   for (let d = -41; d <= 42; d += 5) {
     const barrier = at(stageD + d, 10.28);
+    barrier.userData.breakable = "rail";
     box(barrier, dark, 0, 0.87, 0, 0.24, 1.75, 5.12);
     luminous(
       box(barrier, d < 0 ? aqua : coral, 0.15, 1.54, 0, 0.13, 0.21, 5.12),
@@ -415,6 +417,7 @@ function construction(at, sign) {
   }
   for (let j = -12; j < 15; j++) {
     const p = at(siteD + j * 4.6, -10.64);
+    p.userData.breakable = "rail";
     box(p, metal, 0, 1.29, 0, 0.17, 2.62, 0.17);
     box(p, 0x21436c, 0, 0.73, 2.3, 0.18, 1.52, 4.69);
     for (const h of [1.78, 2.23]) box(p, orange, 0, h, 2.3, 0.19, 0.112, 4.64);
@@ -431,6 +434,7 @@ function construction(at, sign) {
       ).rotation.x = 0.44;
     if (j % 2 === 0) {
       const cone = group(p, -1.24, 0, 0);
+      cone.userData.breakable = "cone";
       box(cone, dark, 0, 0.13, 0, 0.94, 0.26, 0.94);
       cyl(cone, orange, 0, 0.76, 0, 0.43, 1.19, "y", 0.085);
       cyl(cone, white, 0, 0.81, 0, 0.29, 0.23, "y", 0.217);

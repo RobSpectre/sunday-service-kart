@@ -52,7 +52,11 @@ static partial class SimulationTests
                     where + " inaccessible from the road");
                 Check(sim.NearestFind(k) == null, where + " marker hid collected item");
                 Check(k.Uses == BadgeStock[f.Kind] && f.Ready == sim.Time + 16, where + " award");
-                Check(Math.Abs(k.Distance - f.Distance) < 1, where + " gave free course progress");
+                // Eight paths to caches actually walk over a fork. These
+                // acquire the fork's station, still within the walk's length.
+                float allowed = k.Cut < 0 ? 1 : Math.Min(12, k.Travel + 1);
+                Check(!k.MissedGate && Math.Abs(k.RaceDistance - f.Distance) < allowed,
+                    where + " gave free course progress");
                 if (id == 0 && i == 0)
                 {
                     // Remain in the socket and test both sides of its timer.

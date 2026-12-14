@@ -359,9 +359,12 @@ export function circuit(scene, id, trial = false) {
             );
           if (park) {
             box(a, 0x488637, -s * 12, 0.1, 0, 40, 0.25, 21);
-            box(a, ink, 10.6 * s, 1, 0, 0.15, 0.17, 20);
-            for (let z = -9; z < 10; z += 2)
-              box(a, ink, 10.6 * s, 0.8, z, 0.1, 1.8, 0.1);
+            for (let z = -8; z < 10; z += 4) {
+              const gate = group(a, 10.6 * s, 0, z);
+              gate.userData.breakable = "rail";
+              box(gate, ink, 0, 1, 0, 0.15, 0.17, 4);
+              for (const post of [-1, 1]) box(gate, ink, 0, 0.8, post, 0.1, 1.8, 0.1);
+            }
             tree(a, 7, 0);
             tree(a, -4, 6);
             if (idx % 4 === 0)
@@ -451,10 +454,13 @@ export function circuit(scene, id, trial = false) {
             box(pole, 0xffec9b, 0, 6, 0, 0.75, 1, 0.75);
             box(pole, ink, 0, 6.55, 0, 0.92, 0.2, 0.92);
           } else {
-            for (const h of [0.52, 1.22])
-              box(pole, 0xab7046, 0, h, 0, 0.21, 0.18, 20);
-            for (let z = -10; z < 10; z += 5)
-              box(pole, 0x83492e, 0, 0.81, z, 0.22, 1.86, 0.22);
+            for (let z = -10; z < 10; z += 5) {
+              const panel = group(pole, 0, 0, z + 2.5);
+              panel.userData.breakable = "wood";
+              for (const h of [0.52, 1.22])
+                box(panel, 0xab7046, 0, h, 0, 0.21, 0.18, 5);
+              box(panel, 0x83492e, 0, 0.81, -2.5, 0.22, 1.86, 0.22);
+            }
           }
         }
     if (Math.abs(frame(st.end - 32).f.dot(frame(st.end + 32).side)) < 0.33)
@@ -519,15 +525,18 @@ export function circuit(scene, id, trial = false) {
             if (bay) {
               box(a, white, s * 5.7, 4, 0, 0.3, 8, 0.35);
               box(a, white, 0, 7.82, 0, 12, 0.28, 0.35);
-              box(a, 0xffc248, s * 5.16, 0.86, 0, 1.25, 1.7, 3.2);
+              box(a, 0xffc248, s * 5.16, 0.86, 0, 1.25, 1.7, 3.2).userData.breakable = "hay";
             }
             break;
-          case "Creek bed":
+          case "Creek bed": {
             box(a, 0x28aec8, s * 10, -0.05, 0, 11, 0.06, 2.43);
-            box(a, 0x884326, s * 4.79, 1, 0, 0.16, 0.19, 2.25);
+            const panel = group(a, s * 4.79);
+            panel.userData.breakable = "wood";
+            box(panel, 0x884326, 0, 1, 0, 0.16, 0.19, 2.25);
             if (j % 2 === 0)
-              box(a, 0x622f18, s * 4.79, 0.59, 0, 0.23, 1.4, 0.23);
+              box(panel, 0x622f18, 0, 0.59, 0, 0.23, 1.4, 0.23);
             break;
+          }
           case "Mill run":
             if (j % 7 === 0) {
               cyl(a, 0xddd0ae, s * 11, 7, 0, 5, 14);
@@ -551,11 +560,14 @@ export function circuit(scene, id, trial = false) {
             box(a, 0x484456, s * 4, 7, 0, 8, 1, 2.35);
             box(a, 0xffdf75, s * 4, 6.45, 0, 0.21, 0.1, 2.2);
             break;
-          case "Park path":
+          case "Park path": {
             if (bay) tree(a, s * 8, 0);
-            box(a, ink, s * 5.5, 0.96, 0, 0.12, 0.12, 2.1);
-            if (j % 2 === 0) box(a, ink, s * 5.5, 0.54, 0, 0.12, 1.12, 0.12);
+            const panel = group(a, s * 5.5);
+            panel.userData.breakable = "rail";
+            box(panel, ink, 0, 0.96, 0, 0.12, 0.12, 2.1);
+            if (j % 2 === 0) box(panel, ink, 0, 0.54, 0, 0.12, 1.12, 0.12);
             break;
+          }
           case "Back alley":
             box(a, 0x592f47, s * 8, 9, 0, 4, 18, 2.32).userData.surface =
               "brick";

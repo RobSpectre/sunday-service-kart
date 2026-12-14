@@ -180,7 +180,15 @@ namespace SundayServiceKart
             ['!'] = 0x22202
         };
 
-        void Label(string text, int c, float y, float z, float width, float height)
+        // Mirror the glyph positions (not the text) on the back of a
+        // placard so it is readable both on approach and in the rear view.
+        void PlacardText(string text, int c, float y, float depth, float width, float height)
+        {
+            Label(text,c,y,-depth,width,height);
+            Label(text,c,y,depth,width,height,true);
+        }
+
+        void Label(string text, int c, float y, float z, float width, float height, bool reverse = false)
         {
             float dx = width / (4 * text.Length - 1), dy = height / 5;
             for (int i = 0; i < text.Length; i++)
@@ -189,7 +197,8 @@ namespace SundayServiceKart
                 for (int row = 0; row < 5; row++)
                     for (int col = 0; col < 3; col++)
                         if ((glyph & (4 << (row * 4) >> col)) != 0)
-                            Box(c, dx * (4 * i + col + .5f) - width / 2, y + (row - 2) * dy, z, dx, dy, .025f);
+                            Box(c, (reverse ? -1 : 1)*(dx * (4 * i + col + .5f) - width / 2),
+                                y + (row - 2) * dy, z, dx, dy, .025f);
             }
         }
 
@@ -362,22 +371,40 @@ namespace SundayServiceKart
             };
         }
 
-        void Portrait(int type, int coat, int skin)
+        void StreetCostume(int type, int coat)
         {
+            bool wonky = type == SimActor.SantaCon;
             Oval(coat, 0, 1.04f, 0, .94f, 1.06f, .68f);
-            Oval(skin, 0, 1.82f, 0, 1.04f, .99f, .94f);
             if (type == 1)
             {
                 Tube(Plum, 0, .62f, 0, 1.24f, 1.02f, 0, 0, .44f);
                 Tube(Ink, 0, .21f, 0, 1.24f, .12f);
-                Oval(Ink, 0, 2.03f, .22f, 1.36f, 1.39f, 1.19f);
-                Oval(0x342442, 0, 2.24f, -.05f, 1.57f, .2f, 1.34f);
-                Oval(Plum, 0, 2.45f, .02f, 1.13f, .36f, 1.07f);
                 Box(Gold, 0, 1.02f, -.393f, .076f, .33f, .043f);
                 Box(Gold, 0, 1.07f, -.395f, .246f, .072f, .05f);
                 foreach (int s in Sides)
-                {
                     Oval(Milk, .2f * s, 1.36f, -.21f, .48f, .29f, .34f, s * 23);
+            }
+            else if (type == 3 || wonky)
+            {
+                if (wonky)
+                    for (int i = 0; i < 6; i++) Oval(i % 2 == 0 ? Gold : 0x4cdd82,
+                        (i - 2.5f) * .107f, 1.059f + Mathf.Abs(i - 2.5f) * .066f, -.365f, .105f, .124f, .102f);
+                Tube(Ink, 0, .91f, 0, .923f, .16f, wonky ? -12 : 0);
+                Box(Gold, wonky ? .132f : 0, .91f, -.47f, .23f, .19f, .052f, wonky ? -12 : 0);
+            }
+            else Box(Milk, 0, 1.05f, -.344f, .07f, .57f, .05f);
+        }
+
+        void Portrait(int type, int coat, int skin)
+        {
+            Oval(skin, 0, 1.82f, 0, 1.04f, .99f, .94f);
+            if (type == 1)
+            {
+                Oval(Ink, 0, 2.03f, .22f, 1.36f, 1.39f, 1.19f);
+                Oval(0x342442, 0, 2.24f, -.05f, 1.57f, .2f, 1.34f);
+                Oval(Plum, 0, 2.45f, .02f, 1.13f, .36f, 1.07f);
+                foreach (int s in Sides)
+                {
                     Oval(Chrome, .46f * s, 1.99f, -.08f, .24f, .5f, .48f, s * 18);
                     Oval(Ink, .2f * s, 1.86f, -.419f, .361f, .326f, .113f);
                     Oval(Milk, .2f * s, 1.86f, -.444f, .31f, .28f, .126f);
@@ -396,23 +423,18 @@ namespace SundayServiceKart
                     Oval(Milk, .724f, 2.11f, 0, .309f, .312f, .31f);
                     foreach (int s in Sides)
                         Oval(0xf67258, s * .331f, 1.789f, -.407f, .169f, .079f, .048f, s * 18);
-                    for (int i = 0; i < 6; i++) Oval(i % 2 == 0 ? Gold : 0x4cdd82,
-                        (i - 2.5f) * .107f, 1.059f + Mathf.Abs(i - 2.5f) * .066f, -.365f, .105f, .124f, .102f);
                 }
                 else
                 {
                     Tube(Red, 0, 2.52f, 0, 1.09f, .66f, 0, 0, .92f);
                     Oval(Milk, 0, 2.85f, 0, .32f, .32f, .32f);
                 }
-                Tube(Ink, 0, .91f, 0, .923f, .16f, wonky ? -12 : 0);
-                Box(Gold, wonky ? .132f : 0, .91f, -.47f, .23f, .19f, .052f, wonky ? -12 : 0);
             }
             else
             {
                 Oval(Ink, 0, 1.98f, .12f, 1.13f, .76f, 1.01f);
                 Oval(coat, 0, 2.18f, 0, 1.13f, .5f, 1.12f);
                 Oval(coat, 0, 2.1f, -.46f, 1.09f, .103f, .73f);
-                Box(Milk, 0, 1.05f, -.344f, .07f, .57f, .05f);
             }
             foreach (int s in Sides)
             {
@@ -422,7 +444,6 @@ namespace SundayServiceKart
                 Oval(Ink, s * .19f, 2.025f, z + .03f, .24f, .063f, .074f, s * 19);
                 if (type == 3 || type == SimActor.SantaCon) Oval(Milk, s * .15f, 1.67f, -.53f, .36f, .14f, .1f, -s * 15);
             }
-            Oval(0x702438, 0, 1.61f, type == 3 || type == SimActor.SantaCon ? -.528f : -.433f, .23f, .19f, .082f);
             Oval(skin, 0, 1.75f, -.489f, .2f, .145f, .19f);
         }
 
@@ -440,7 +461,11 @@ namespace SundayServiceKart
                 float offset = i - (acts.Length - 1) * .5f;
                 var pivot = Group(node, name, offset * .68f, 0, offset * 1.43f);
                 pivot.localScale = Vector3.one * (type == 1 ? 1.56f : type == 3 || tipsy ? 1.17f : 1);
-                var body = Part(pivot, name, () => Portrait(type, coat, skin));
+                var body = Part(pivot, name, () => StreetCostume(type, coat));
+                var head = Group(body, "Neck",0,1.43f,0);
+                Part(head, name + " face", () => Portrait(type, coat, skin), 0,-1.43f,0);
+                var mouth = Part(head, "Singer", () => Oval(0x702438,0,0,0,.23f,.19f,.082f),
+                    0,.18f,type == 3 || tipsy ? -.528f : -.433f);
                 var arms = new Transform[2];
                 var legs = new Transform[2];
                 for (int k = 0; k < 2; k++)
@@ -469,43 +494,63 @@ namespace SundayServiceKart
                     string bottom = march ? (j == 0 ? "TOLLS" : j == 1 ? "PARKS" : "LANES") : "ONLY!";
                     board = Part(body, sign + bottom, () =>
                     {
-                        Box(Cocoa, .39f, -.74f, .06f, .074f, 1.57f, .067f);
+                        Box(Cocoa, .39f, -.74f, 0, .074f, 1.57f, .067f);
                         Box(Milk, 0, 0, 0, 1.89f, 1.107f, .09f);
-                        Box(type == 1 ? 0x922350 : j == 0 ? Red : j == 1 ? Blue : 0x16825c, 0, 0, -.05f, 1.8f, 1.03f, .04f);
-                        Label(sign, Milk, .228f, -.082f, 1.51f, .34f);
-                        Label(bottom, Milk, -.228f, -.082f, 1.53f, .34f);
+                        Box(type == 1 ? 0x922350 : j == 0 ? Red : j == 1 ? Blue : 0x16825c, 0, 0, 0, 1.8f, 1.03f, .14f);
+                        PlacardText(sign, Milk, .228f, .086f, 1.51f, .34f);
+                        PlacardText(bottom, Milk, -.228f, .086f, 1.53f, .34f);
                     }, .2f, 3.067f, 0);
-                    board.localRotation = Quaternion.Euler(0, type == 1 ? -28 : 0, j * 6 - 6);
                 }
                 acts[j] = a =>
                 {
-                    float stride = Mathf.Sin(a.Pose * 8 + j * 2);
-                    float throwPose = Mathf.Clamp01(1 - (a.Pose - a.ThrowTime) * 3);
+                    bool carrie = type == 1;
+                    float phase = 9*race.Time + j*2 + index;
+                    float stride = Mathf.Sin(phase), beat = Mathf.Cos(phase);
+                    float chant = Mathf.Sin(11*race.Time + j*.73f);
+                    float follow = Mathf.Clamp01(1 - (race.Time - a.ThrowTime) * 3);
                     float lean = type == 3 || tipsy ? Mathf.Clamp01(1 - Mathf.Abs(a.Pose - (tipsy ? 1.56f : 1.19f)) * 3) : 0;
-                    pivot.localRotation = Quaternion.Euler(0, a.Side * (type == 1 ? 130 : -101), 0);
-                    body.localPosition = new Vector3(0, .103f * Mathf.Abs(stride), 0);
-                    body.localRotation = Quaternion.Euler(-lean * 23 - throwPose * 9, a.Windup * 15, stride * 5);
-                    for (int k = 0; k < 2; k++)
-                    {
-                        legs[k].localRotation = Quaternion.Euler(0, 0, Sides[k] * stride * (type == 1 ? 4 : 35));
-                        arms[k].localRotation = Quaternion.Euler(0, 0, Sides[k] * (22 - stride * 36));
-                    }
+                    // These portraits face local -Z. Turn to face the field
+                    // while stepping sideways in the direction of travel.
+                    float yaw = carrie ? 136 : -110;
                     if (march)
                     {
-                        float chant = Mathf.Sin(a.Pose * 12 + j * .4f);
-                        body.localPosition = new Vector3(0, .15f + chant * .147f, 0);
-                        board.localRotation = Quaternion.Euler(0, 9 * stride, j * 5 - 5 + chant * 6);
-                        arms[0].localRotation = Quaternion.Euler(0, 0, -114 + chant * 32);
+                        // Fan out from a single-file queue, avoiding a
+                        // one-frame flip as the crossing direction changes.
+                        float spread = a.Active ? Mathf.SmoothStep(0,1,Mathf.Min(a.Pose,3.62f-a.Pose)/.56f) : 0;
+                        yaw = Mathf.Lerp(-90,-110,spread);
+                        pivot.localPosition = new Vector3(offset*a.Side*1.48f,0,offset*1.43f*spread);
                     }
-                    if (tipsy)
+                    pivot.localRotation = Quaternion.Euler(0, a.Side*yaw, 0);
+                    float look = LookAtField(race,pivot,out float near);
+                    float run = a.Active && !carrie ? 1 : 0;
+                    body.localPosition = new Vector3(0, (.08f+.08f*run)*stride*stride, .2f*near);
+                    body.localRotation = Quaternion.Euler(-lean*23-follow*12+near*10, a.Windup*19, stride*6);
+                    head.localRotation = Quaternion.Euler(chant*10+lean*12, -look*34+beat*9, -stride*9);
+                    mouth.localScale = new Vector3(1,.72f + chant*.54f + near*.4f,1);
+                    for (int k = 0; k < 2; k++)
+                    {
+                        MarchStep(legs[k],Sides[k],phase,run,run*a.Side);
+                        arms[k].localRotation = Quaternion.Euler(32+beat*Sides[k]*40, 0, Sides[k]*(33-stride*27+61*near));
+                    }
+                    if (march || carrie)
+                    {
+                        arms[0].localRotation = carrie
+                            ? Quaternion.Euler(-123*a.Windup+96*follow+15*beat, 0, -51+24*chant)
+                            : Quaternion.Euler(24, 0, -104+52*chant);
+                        arms[1].localRotation = Quaternion.Euler(-12,0,149+17*chant);
+                        board.localRotation = Quaternion.Euler(-near*7,carrie ? -15 : 6*stride, j*5-5+9*chant);
+                        // Keep the pole in the gloved hand as it pumps.
+                        board.localPosition = arms[1].localPosition
+                            + arms[1].localRotation * new Vector3(0,-.582f,0)
+                            - board.localRotation * new Vector3(.39f,-1.45f,0);
+                    }
+                    else if (tipsy)
                     {
                         float stagger = Mathf.Sin(a.Pose * 6.1f + j * 2);
                         body.localRotation = Quaternion.Euler(-lean * 37, stagger * 12, stagger * 21);
                         arms[0].localRotation = Quaternion.Euler(55, 0, -47 + stride * 21);
                         arms[1].localRotation = Quaternion.Euler(32, 0, 123 + stagger * 35);
                     }
-                    else if (type != 3) arms[1].localRotation = Quaternion.Euler(0, 0, 159);
-                    if (type == 1) arms[0].localRotation = Quaternion.Euler(-123 * a.Windup + 96 * throwPose, 0, -43);
                 };
             }
             return a => { foreach (var animate in acts) animate(a); };
@@ -596,8 +641,10 @@ namespace SundayServiceKart
                 arms[i] = Part(body, "Spectral sleeve", () => Oval(mist, 0, .44f, 0, .62f, 1.34f, .61f), Sides[i] * .89f, -.23f, 0);
             return a =>
             {
-                body.localPosition = new Vector3(0, 1.56f + .28f * Mathf.Sin(a.Pose * 4), 0);
-                body.localRotation = Quaternion.Euler(0, -90 * a.Side + Mathf.Sin(a.Pose * 4) * 15, Mathf.Cos(a.Pose * 5) * 8);
+                float glance = LookAtField(race,node,out float near);
+                body.localPosition = new Vector3(0, 1.56f + .38f * Mathf.Sin(a.Pose * 4) + .67f*near, 0);
+                body.localRotation = Quaternion.Euler(-19*near, -90 * a.Side + Mathf.Sin(a.Pose * 4) * 15 + 14*glance, Mathf.Cos(a.Pose * 5) * 8);
+                body.localScale = new Vector3(1-.17f*near,1+.24f*near,1);
                 for (int i = 0; i < 2; i++)
                     arms[i].localRotation = Quaternion.Euler(-25, 0, -Sides[i] * (54 + Mathf.Sin(a.Pose * 8 + i) * 33));
             };
@@ -805,6 +852,52 @@ namespace SundayServiceKart
             };
         }
 
+        // Find a passer-by independently of the camera. Everyone in split
+        // screen sees the same glance and duck as the nearest kart goes by.
+        internal static float LookAtField(SimRace sim, Transform person, out float flinch, float x = 0)
+        {
+            Vector3 origin = person.position + person.right*x, target = Vector3.zero;
+            float best = 34 * 34;
+            foreach (var k in sim.Karts)
+            {
+                Vector3 delta = new Vector3(k.X,k.Y,k.Z) - origin;
+                float distance = delta.sqrMagnitude;
+                if (distance >= best) continue;
+                best = distance;
+                target = delta;
+            }
+            float gap = Mathf.Sqrt(best);
+            flinch = Mathf.SmoothStep(1, 0, (gap - 2) / 7);
+            var local = Quaternion.Inverse(person.rotation) * target;
+            return Mathf.Clamp(local.x / Mathf.Max(3, Mathf.Abs(local.z)), -1, 1)
+                * Mathf.SmoothStep(1, 0, (gap - 20) / 14);
+        }
+
+        // While waiting, line up along the shoulder. Unfold into the actual
+        // obstacle width as the simulation moves the formation across the road.
+        static float FormationProgress(SimActor a)
+        {
+            // Match SimRace.PicketLine's entry, hold and departure.
+            return a.Active ? Mathf.Clamp01(Mathf.Min(a.Pose, 5.8f - a.Pose) / 1.2f) : 0;
+        }
+
+        static float CrossingStride(SimActor a, out float across)
+        {
+            float u = FormationProgress(a);
+            float speed = 4*u*(1-u);
+            across = a.Side * speed * (a.Pose < 1.2f ? 1 : -1);
+            return speed;
+        }
+
+        static void MarchStep(Transform leg, int side, float phase, float running, float across)
+        {
+            float stride = Mathf.Sin(phase) * side;
+            float lift = Mathf.Max(0, Mathf.Cos(phase) * side);
+            leg.localRotation = Quaternion.Euler(-stride * (15 + 22*running), 0,
+                side * 5 + stride * across * 24);
+            leg.localScale = new Vector3(1, 1 - lift * (.18f + .13f*running), 1);
+        }
+
         public void Draw(SimRace sim, SimKart[] local)
         {
             if (course == 8) DrawFlightLine(sim, local);
@@ -813,11 +906,20 @@ namespace SundayServiceKart
                 var view = views[i];
                 if (view == null) continue;
                 var a = sim.Actors[i];
+                bool formation = a.Type == 0 || a.Type == SimActor.Picket;
+                bool waiting = !a.Active && (formation || a.Type == SimActor.March);
+                // Sharon alternates shoulders. The NY marchers walk all
+                // the way across and wait there before crossing back.
+                if (waiting && a.Type == 0 && sim.Time - a.Start < 8) waiting = false;
+                int side = waiting && a.Type == 0 ? -a.Side : a.Side;
+                var staging = waiting ? sim.Sample(a.Home, side * (SimRace.Pavement + (formation ? 1.8f : 2.5f))) : default;
+                var origin = waiting ? new Vector3(staging.X, staging.Y, staging.Z)
+                    : new Vector3(a.X, a.Y, a.Z);
                 bool show = false;
-                if (a.Active)
+                if (a.Active || waiting)
                     foreach (var kart in local)
                     {
-                        float dx = kart.X - a.X, dz = kart.Z - a.Z;
+                        float dx = kart.X - origin.x, dz = kart.Z - origin.z;
                         if (dx * dx + dz * dz < 155 * 155) { show = true; break; }
                     }
                 if (view.root.gameObject.activeSelf != show) view.root.gameObject.SetActive(show);
@@ -836,8 +938,10 @@ namespace SundayServiceKart
                 // when its heading is perpendicular to the uphill direction.
                 var road = sim.Sample(a.Distance);
                 var tilt = Quaternion.Euler(road.Pitch * Rad, road.Yaw * Rad, road.Roll * Rad);
-                var facing = Quaternion.Euler(0, (a.Yaw - road.Yaw) * Rad, 0);
-                view.root.SetPositionAndRotation(new Vector3(a.X, a.Y, a.Z), tilt * facing);
+                float heading = waiting ? side * 90 : (a.Yaw - road.Yaw) * Rad;
+                if (formation)
+                    heading = 180 + side*89*Mathf.SmoothStep(1, 0, FormationProgress(a));
+                view.root.SetPositionAndRotation(origin, tilt * Quaternion.Euler(0,heading,0));
                 if (a.Type == 14)
                 {
                     float gap = sim.Length;

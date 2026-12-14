@@ -9,7 +9,8 @@ namespace SundayServiceKart
         enum CrewRole { Wave, Toss, Union }
         sealed class Crew
         {
-            public Transform Body, Head, Hand, Tool, Cue;
+            public Transform Body, Head, Hand, FreeHand, Tool, Cue;
+            public readonly Transform[] Boots = new Transform[2];
         }
         Crew[] mechanics;
         const int Safety = 0xff791b, Lime = 0xd5f725, Navy = 0x153968;
@@ -23,12 +24,6 @@ namespace SundayServiceKart
             var person = new Crew();
             var body = person.Body = Part(node, "Line vest " + vest, () =>
             {
-                foreach (int s in Sides)
-                {
-                    Tube(Navy, .223f*s, .504f, 0, .409f, .657f, s*6);
-                    Oval(Ink, .251f*s, .172f, .084f, .478f, .334f, .73f);
-                    Oval(0x834320, .251f*s, .238f, .083f, .47f, .269f, .73f);
-                }
                 Tube(Navy, 0, .734f, 0, .978f, .43f);
                 Tube(vest, 0, 1.179f, 0, 1.094f, .823f, 0, 0, .109f);
                 Tube(Milk, 0, 1, 0, 1.078f, .1f);
@@ -38,9 +33,19 @@ namespace SundayServiceKart
                     Box(Navy, s*.301f, 1.187f, .457f, .28f, .157f, .058f);
                 }
                 Box(Ink, 0, 1.165f, .517f, .05f, .765f, .064f);
-                Oval(Navy, -.558f, 1.228f, .041f, .347f, .622f, .364f, -21);
-                Oval(Milk, -.654f, .995f, .229f, .381f, .356f, .421f);
             });
+            for (int k = 0; k < 2; k++)
+                person.Boots[k] = Part(body, "Crew boot", () =>
+                {
+                    Tube(Navy, 0, -.264f, 0, .409f, .657f);
+                    Oval(Ink, 0, -.597f, .084f, .478f, .334f, .73f);
+                    Oval(0x834320, 0, -.531f, .083f, .47f, .269f, .73f);
+                }, .235f*Sides[k], .769f, 0);
+            person.FreeHand = Part(body, "Crew fist", () =>
+            {
+                Oval(Navy, 0, .255f, .041f, .347f, .65f, .364f);
+                Oval(Milk, 0, .643f, .071f, .402f, .391f, .421f);
+            }, -.49f, 1.41f, 0);
             person.Head = Part(body, "Crew " + role + variant, () =>
             {
                 Oval(skin, 0, 0, 0, 1.37f, 1.26f, 1.242f);
@@ -93,11 +98,16 @@ namespace SundayServiceKart
             var w = Uniform(node, CrewRole.Wave, index);
             return a =>
             {
-                float swing = Mathf.Sin(9*a.Pose), sway = Mathf.Sin(4.5f*a.Pose);
-                w.Head.localRotation = Quaternion.Euler(sway*7, swing*9, sway*8);
-                w.Hand.localRotation = Quaternion.Euler(21 + sway*8, 0, -44 + swing*27);
-                w.Body.localRotation = Quaternion.Euler(0, 6*sway, 4*sway);
-                w.Body.localScale = new Vector3(1, 1 + .032f*swing, 1);
+                float t = race.Time + a.Offset;
+                float swing = Mathf.Sin(9*t), sway = Mathf.Sin(4.5f*t);
+                float look = LookAtField(race,node,out float near);
+                w.Head.localRotation = Quaternion.Euler(sway*8, 35*look+swing*9, sway*8);
+                w.Hand.localRotation = Quaternion.Euler(21+sway*8, 0, -39+swing*38);
+                w.FreeHand.localRotation = Quaternion.Euler(22,0,Mathf.Lerp(145+18*sway,36-32*swing,near));
+                w.Body.localPosition = new Vector3(.09f*sway, .26f*near*Mathf.Abs(swing), 0);
+                w.Body.localRotation = Quaternion.Euler(0, 11*sway, 5*sway);
+                for (int k=0; k<2; k++)
+                    MarchStep(w.Boots[k],Sides[k],9*t,near,0);
             };
         }
 
@@ -163,7 +173,13 @@ namespace SundayServiceKart
                 float age = sim.Time - h.ThrowTime;
                 float sway = Mathf.Sin(5*sim.Time+i);
                 float arm = age < .5f ? Mathf.Lerp(112, 24, age*2) : Mathf.Lerp(24+sway*8, -85, h.Windup);
-                w.Head.localRotation = Quaternion.Euler(-9*h.Windup, 7*sway, 5*sway);
+                float look = LookAtField(sim,w.Body.parent,out float near);
+                float follow = Mathf.Clamp01(1 - age*2);
+                w.Body.localRotation = Quaternion.Euler(14*follow - 11*h.Windup, 16*h.Windup - 20*follow, 4*sway);
+                w.Head.localRotation = Quaternion.Euler(-9*h.Windup, 7*sway+32*look, 5*sway);
+                w.FreeHand.localRotation = Quaternion.Euler(30+52*h.Windup,0,112+31*sway-59*near);
+                for (int k=0; k<2; k++)
+                    MarchStep(w.Boots[k],Sides[k],sim.Time*5+i,h.Windup,0);
                 w.Hand.localRotation = Quaternion.Euler(arm, 0, -34);
                 w.Tool.gameObject.SetActive(age > .94f);
                 w.Cue.gameObject.SetActive(h.Windup > 0 || age < 1.32f);
@@ -192,14 +208,14 @@ namespace SundayServiceKart
                 if (i%2 == 0) continue;
                 string slogan = slogans[i/2];
                 bool center = i == 3;
-                var sign = signs[i/2] = Part(people[i].Body, "Placard " + slogan, () =>
+                signs[i/2] = Part(people[i].Body, "Placard " + slogan, () =>
                 {
                     Box(Cocoa, -.875f, -.966f, 0, .113f, 2.062f, .093f);
                     Box(Ink, 0, 0, 0, 3.172f, 1.225f, .157f);
-                    Box(center ? Red : Milk, 0, 0, -.023f, 3.059f, 1.105f, .152f);
-                    Label(slogan, center ? Milk : Navy, 0, -.108f, 2.823f, .573f);
+                    Box(center ? Red : Milk, 0, 0, 0, 3.059f, 1.105f, .19f);
+                    PlacardText(slogan, center ? Milk : Navy, 0, .111f, 2.823f, .573f);
                     foreach (int s in Sides)
-                        Box(center ? Milk : Red, 0, .44f*s, -.109f, 2.82f, .061f, .026f);
+                        Box(center ? Milk : Red, 0, .44f*s, 0, 2.82f, .061f, .22f);
                 }, 0, 3.919f, .196f);
             }
             var shout = Part(node, "Chant", () =>
@@ -211,24 +227,36 @@ namespace SundayServiceKart
             }, 0, 5.91f, .181f);
             return a =>
             {
-                float t = a.Pose;
-                float lift = Mathf.Clamp01(Mathf.Min(t, 5.8f - t) * 3);
-                node.localScale = new Vector3(1, lift, 1);
+                float t = race.Time;
+                float run = CrossingStride(a,out float across);
+                line.gameObject.SetActive(a.Active);
                 line.localScale = new Vector3(1, 1, 1 + .091f*Mathf.Sin(12*t));
-                float call = Mathf.Clamp01(Mathf.Min(t-.43f, 3.73f-t)*5);
+                float call = a.Active ? Mathf.Clamp01(Mathf.Min(a.Pose-.43f, 3.73f-a.Pose)*5) : 0;
                 shout.localScale = Vector3.one * call * (1 + .093f*Mathf.Sin(12*t));
                 shout.localRotation = Quaternion.Euler(0, 180, 6*Mathf.Cos(6*t));
                 for (int i = 0; i < people.Length; i++)
                 {
                     float beat = Mathf.Sin(10*t - i*.782f);
-                    float stride = Mathf.Abs(Mathf.Sin(7*t+i*1.84f));
+                    float phase = 9*t + i*1.84f;
+                    float stride = Mathf.Sin(phase);
+                    float look = LookAtField(race,node,out float flinch,(i-3)*1.713f);
                     var w = people[i];
-                    w.Body.localPosition = new Vector3((i-3)*1.713f, stride*.124f, i%2 == 0 ? .311f : -.235f);
-                    w.Body.localRotation = Quaternion.Euler(0, beat*7, beat*3);
-                    w.Head.localRotation = Quaternion.Euler(beat*11, -beat*7, beat*4);
-                    w.Hand.localRotation = Quaternion.Euler(11, 0, i%2 == 0 ? -40+25*beat : -29);
+                    w.Body.localPosition = new Vector3((i-3)*1.713f+.13f*stride, .17f*stride*stride,
+                        (i%2 == 0 ? .311f : -.235f)-.55f*flinch);
+                    w.Body.localRotation = Quaternion.Euler(11*run-11*flinch, beat*9+across*14, stride*5);
+                    w.Head.localRotation = Quaternion.Euler(beat*14, look*30-beat*7, beat*4);
+                    w.Hand.localRotation = Quaternion.Euler(23+19*flinch, 0, i%2 == 0 ? -57+47*beat : -29+11*beat);
+                    w.FreeHand.localRotation = Quaternion.Euler(32+23*stride, 0, 81+54*beat);
+                    for (int k=0; k<2; k++)
+                        MarchStep(w.Boots[k], Sides[k], phase, run, across);
                     if (i%2 == 1)
-                        signs[i/2].localRotation = Quaternion.Euler(0, 180, 4*beat);
+                    {
+                        var sign = signs[i/2];
+                        sign.localRotation = Quaternion.Euler(5*flinch, 180, 8*beat);
+                        sign.localPosition = w.Hand.localPosition
+                            + w.Hand.localRotation * new Vector3(0,.791f,0)
+                            - sign.localRotation * new Vector3(-.875f,-1.76f-.16f*beat,0);
+                    }
                 }
             };
         }

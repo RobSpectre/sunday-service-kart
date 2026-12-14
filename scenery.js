@@ -185,6 +185,7 @@ export function taxi(a) {
   }
 }
 export function spectators(a, i) {
+  a.userData.spectators = i;
   for (let j = -3; j <= 3; j++) {
     const b = group(a, 0.32 * Math.sin(j), 0, j * 1.28),
       shirt = [red, gold, aqua, 0x7a52f1, 0x33af50][(i + j + 5) % 5],
@@ -302,8 +303,10 @@ export function dress(route, id, at, sign, reserved) {
       } else if (id === 3 && i % 3) taxi(a);
       else if (cities || (id === 1 && d < 515)) market(a, s, i, id === 3);
       else {
+        const stack = group(a);
+        stack.userData.breakable = "hay";
         for (let k = 0; k < 3; k++) {
-          const b = group(a, 0, k === 2 ? 1.55 : 0, k === 2 ? 0 : k ? 1 : -1);
+          const b = group(stack, 0, k === 2 ? 1.55 : 0, k === 2 ? 0 : k ? 1 : -1);
           box(b, 0xffbf31, 0, 0.79, 0, 2.4, 1.53, 1.86);
           for (const x of [-0.72, 0.72])
             box(b, 0xba6828, x, 0.79, 0, 0.095, 1.56, 1.89);

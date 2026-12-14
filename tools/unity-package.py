@@ -40,6 +40,11 @@ def check_streaming(streaming):
         for i in range(count):
             require(streaming / "KartArt" / f"{kind}{i}.kart")
     for i in range(12):
+        audience = streaming / "KartArt" / f"audience{i}.json"
+        require(audience)
+        actors = json.loads(audience.read_bytes()).get("actors")
+        if not isinstance(actors, list) or (i != 8 and not actors):
+            raise ValueError(f"Missing animated crowd: {audience}")
         path = streaming / "Routes" / f"{i}.json"
         require(path)
         route = json.loads(path.read_bytes())
@@ -66,8 +71,8 @@ def check_source(project):
     assets = project / "Assets"
     for stem in ("Call", "Credit", "Drive"):
         require(assets / "Resources/Opening" / f"{stem}.wav")
-    require(assets / "Resources/Plant/Scab.wav")
-    require(assets / "Resources/Plant/Water.wav")
+    for stem in ("Scab", "Water", "Wells", "Whose", "Farms"):
+        require(assets / "Resources/Plant" / f"{stem}.wav")
     for i in (2, 6, 7, 8):
         require(assets / "Resources/Encores" / f"{i}.mp3")
     check_streaming(assets / "StreamingAssets")

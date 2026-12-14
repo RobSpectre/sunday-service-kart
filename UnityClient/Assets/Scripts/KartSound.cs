@@ -6,7 +6,7 @@ namespace SundayServiceKart
     sealed class KartSound
     {
         readonly AudioSource jukebox, fx, call, motor, skid, gravel, soles, production, drive;
-        readonly AudioClip blast, theft, chime, clang;
+        readonly AudioClip blast, theft, chime, clang, crack;
         float roughness, stride;
         readonly AudioClip[] notes = new AudioClip[8];
         readonly AudioClip[] spring = new AudioClip[4];
@@ -25,7 +25,7 @@ namespace SundayServiceKart
             gravel=Source(host,true);soles=Source(host,true);
             gravel.clip=SurfaceSound(0);soles.clip=SurfaceSound(1);
             blast=SurfaceSound(2);theft=SurfaceSound(3);chime=SurfaceSound(4);
-            clang=SurfaceSound(5);
+            clang=SurfaceSound(5);crack=SurfaceSound(6);
             motor.clip=Synth(1,44,0);skid.clip=Synth(1,100,1);
             for(int i=0;i<notes.Length;i++)notes[i]=Synth(i==6?.37f:.14f,190+i*95,2+i);
             for(int i=0;i<spring.Length;i++)spring[i]=SpringNote(i);
@@ -36,7 +36,7 @@ namespace SundayServiceKart
         static AudioClip SurfaceSound(int kind)
         {
             const int rate=32000;
-            float span=new[]{2f,1f,1.24f,.65f,.78f,.55f}[kind];
+            float span=new[]{2f,1f,1.24f,.65f,.78f,.55f,.38f}[kind];
             float[] samples=new float[(int)(span*rate)];
             var dice=new System.Random(315+kind);
             float low=0,mid=0,crunch=0,rattle=0,pulse=0;
@@ -74,6 +74,14 @@ namespace SundayServiceKart
                     sound=.55f*n*Mathf.Exp(-106*t)+.37f*Mathf.Sin(4153*t)*Mathf.Exp(-10*t)
                         +.25f*Mathf.Sin(10463*t)*Mathf.Exp(-15*t)+.2f*Mathf.Sin(17330*t)*Mathf.Exp(-18*t);
                 }
+                else if(kind==6)
+                {
+                    // A short split, hollow knock and two lighter bits rattling away.
+                    pulse+=Mathf.PI*2*(82+162*Mathf.Exp(-68*t))/rate;
+                    float chips=Mathf.Exp(-59*Mathf.Abs(t-.054f))+.58f*Mathf.Exp(-51*Mathf.Abs(t-.145f));
+                    sound=(.52f*Mathf.Sin(pulse)+1.33f*low)*Mathf.Exp(-15*t)
+                        +n*.64f*Mathf.Exp(-85*t)+chips*(.52f*mid+.15f*Mathf.Sin(3053*t));
+                }
                 else
                 {
                     // A bright plucked chord for the busker's Encore pad.
@@ -93,8 +101,21 @@ namespace SundayServiceKart
         }
         public void Impact(bool rocket){fx.PlayOneShot(rocket?blast:theft,.98f);}
         public void Encore(){fx.PlayOneShot(chime);}
-        public bool Chant(bool sharon) => Voice(sharon?"Plant/Water":"Plant/Scab",true);
+        static readonly string[] Protests = {"Plant/Wells","Plant/Whose","Plant/Farms","Plant/Water"};
+        int chant;
+        public bool Chant(bool sharon)
+        {
+            if(!sharon)return Voice("Plant/Scab",true);
+            if(!Voice(Protests[chant],true))return false;
+            chant=(chant+1)%Protests.Length;
+            return true;
+        }
         public void Clang(){fx.PlayOneShot(clang);}
+        public void Breakaway(bool metal,float volume)
+        {
+            fx.PlayOneShot(crack,volume);
+            if(metal)fx.PlayOneShot(clang,.42f*volume);
+        }
         static AudioClip Synth(float duration,int pitch,int mode)
         {
             const int rate=24000;

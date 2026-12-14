@@ -349,7 +349,7 @@ static partial class SimulationTests
         Warp(sloped, s, 70, -4, 22, 0);
         Step(sloped, 1);
         Check(s.Cut == 0 && s.Roll > 0 && !s.Offroad && Math.Abs(s.Y + .5f * 4 / SimRace.CutPavement) < .001f, "Banked shortcut");
-        Warp(sloped, s, 80, 5, 35, 0);
+        Warp(sloped, s, 80, 5.25f, 35, 0); // Clear the main road at X=9 too.
         Step(sloped, 1, 7);
         Check(s.Cut == 0 && s.Offroad && s.Y > .75f && s.Lane > 4.9f && s.Speed < 34, "Shortcut shoulder");
         Step(sloped, 128 << 5);
@@ -376,7 +376,6 @@ static partial class SimulationTests
                 Warp(sim,r,d,side*(cut < 0 ? 6 : 1),0,cut);
                 r.Exploring = roaming;
                 if (roaming) { r.Distance = d+200; r.Cut = -1; }
-                float station = r.Distance;
                 packet[0] = 0;
                 sim.Step(packet);
                 packet[0] = ToggleCar;
@@ -385,9 +384,10 @@ static partial class SimulationTests
                 var parked = r.Parked;
                 bool rough = r.Offroad;
                 sim.Step(packet);
-                Check(!r.Running && r.Exploring == roaming && Math.Abs(r.X-parked.X)+Math.Abs(r.Z-parked.Z)<.1f,
+                Check(!r.Running && !r.Exploring && Math.Abs(r.X-parked.X)+Math.Abs(r.Z-parked.Z)<.1f,
                     "Remount moved vehicle " + id);
-                if (roaming) Check(r.Distance == station && r.Cut == -1, "Remount awarded shortcut progress");
+                Check(Math.Abs(r.Distance-d)<1 && r.Cut == cut && !r.MissedGate,
+                    "Did not reacquire branch " + cut + " on " + id + " got "+r.Cut+" at "+r.Distance+" want "+d);
                 if (rough || r.Offroad) wrong++;
                 count++;
             }
@@ -406,7 +406,7 @@ static partial class SimulationTests
             Check(r.Offroad && r.Exploring && r.Z > 250 && r.Distance == 120, "Long drive over grass");
             r.Heading = r.Motion = -side*(float)Math.PI/2;
             for (int tick = 0; tick < 60 && Math.Abs(r.X) > 3; tick++) sim.Step(keys);
-            Check(!r.Offroad && r.Exploring && Math.Abs(r.X) < 4, "Returned to tarmac but kept grass grip");
+            Check(!r.Offroad && r.OnRoad && !r.MissedGate && Math.Abs(r.Distance-r.Z)<.1f && Math.Abs(r.X) < 4, "Returned to tarmac but kept grass grip");
             r.Heading = r.Motion = 0;
             keys[3] = ToggleCar;
             sim.Step(keys);
@@ -415,25 +415,26 @@ static partial class SimulationTests
             sim.Step(keys);
             keys[3] = ToggleCar;
             sim.Step(keys);
-            Check(!r.Running && !r.Offroad && r.Exploring && r.Distance == 120, "Remount after real detour");
+            Check(!r.Running && !r.Offroad && r.OnRoad && Math.Abs(r.Distance-r.Z)<.1f, "Remount after real detour");
 
             var coin = sim.Coins[0];
             coin.Distance = r.Z + 10; coin.Lane = r.X;
             sim.Track.Pads = new[] { new SimPad { Type = 0, D = r.Z + 14 } };
             keys[3] = 1;
             for (int tick = 0; tick < 150; tick++) sim.Step(keys);
-            Check(r.Speed > 50 && !r.Offroad && r.Z > coin.Distance + 25 && r.Distance == 120 &&
-                coin.Active && r.Coins == 0 && r.Item == -1, "Asphalt speed, pickups or race credit after remount");
+            Check(r.Speed > 50 && !r.Offroad && r.Z > coin.Distance + 25 && Math.Abs(r.Distance-r.Z)<.1f &&
+                !coin.Active && r.Coins > 0 && r.Item >= 0, "Asphalt speed, pickups or race credit after remount");
+            float recovered = r.Distance;
             keys[3] = RecoverCar;
             sim.Step(keys);
-            Check(!r.Exploring && !r.Offroad && r.Z == 120 && r.Distance == 120, "Roadside recovery point changed");
+            Check(!r.Exploring && !r.Offroad && Math.Abs(r.Z-recovered)<.1f && r.Distance == recovered, "Roadside recovery point changed");
         }
     }
 
     static void Exploration()
     {
-        // Drive alongside the straight, then turn back in. Both wheel travel
-        // and a local projection onto the original ribbon are required.
+        // Drive alongside the straight, then turn back in. A long detour
+        // should regain its physical station as readily as a short one.
         foreach (int ticks in new[] { 72, 480 })
         {
             var sim = Trial(Runway());
@@ -442,25 +443,49 @@ static partial class SimulationTests
             Step(sim, 1, ticks);
             Check(car.Exploring && car.Offroad && car.Distance == 120 && car.Z > 139, "Grass reset or free race progress");
             car.Motion = car.Heading = -(float)Math.PI / 2;
-            Step(sim, 1, 30);
+            Step(sim, 1, 43);
             Check(car.X < SimRace.Shoulder, "Cannot drive back onto the road");
-            if (ticks < 100)
-                Check(!car.Exploring && Math.Abs(car.Distance - car.Z) < .03f, "Short excursion lost rejoin");
-            else
-            {
-                Check(car.Exploring && car.Distance == 120 && car.Z > 230, "Long field hop skipped the circuit");
-                Step(sim, RecoverCar);
-                Check(!car.Exploring && car.X == 0 && car.Z == 120, "Recover awarded field distance");
-            }
+            Check(car.OnRoad && !car.MissedGate && Math.Abs(car.Distance - car.Z)<.03f, "Lost re-entry at "+ticks+" ticks "+car.X+" "+car.Z);
         }
         var line = Trial(Runway());
         var racer = line.Karts[0];
         Warp(line, racer, 3 * line.Length - 6, 19, 24);
         Step(line, 1, 42);
         racer.Motion = racer.Heading = -(float)Math.PI / 2;
-        Step(line, 1, 30);
-        Check(!line.Complete && racer.Exploring && racer.Finished < 0 && racer.Distance < 3 * line.Length,
+        Step(line, 1, 43);
+        Check(!line.Complete && racer.OnRoad && racer.MissedGate && racer.Finished < 0 && racer.RaceDistance < 3 * line.Length,
             "Finish awarded outside the timing line");
+
+        Step(line,RecoverCar);
+        Check(!racer.MissedGate && racer.OnRoad && racer.Distance < 3*line.Length,"Missed flag recovery");
+        Step(line,1,90);
+        Check(line.Complete && racer.Finished >= 0,"Cannot finish after missing line");
+
+        var skip = Trial(Runway());
+        var s = skip.Karts[0];
+        Warp(skip,s,1100,0,0);
+        s.Distance = 110; s.Exploring = true; s.BeyondShoulder = 125;
+        Step(skip,0);
+        Check(s.OnRoad && !s.Offroad && s.MissedGate && s.RaceDistance==110 && Math.Abs(s.Distance-1100)<.01f,
+            "Cross-map hop confused timing with physical surface");
+        Step(skip,RecoverCar);
+        Check(!s.MissedGate && s.Distance==110 && s.OnRoad,"Missed checkpoint did not recover");
+
+        var levels = Runway();
+        var flyover = new SimPoint[51];
+        for (int i = 0; i < flyover.Length; i++)
+            flyover[i] = new SimPoint { X=2, Y=9, Z=50+i*3 };
+        levels.Cuts = new[] { new SimCut { Start=50, End=200, Lane=2, Path=flyover } };
+        var levelsRace = Trial(levels);
+        var carBelow = levelsRace.Karts[0];
+        Warp(levelsRace,carBelow,90,2,0);
+        carBelow.Exploring = true;
+        Step(levelsRace,0);
+        Check(carBelow.OnRoad && carBelow.Cut==-1 && carBelow.Y==0,"Re-entry jumped onto flyover");
+        Warp(levelsRace,carBelow,90,2,0,0);
+        carBelow.Exploring = true;
+        Step(levelsRace,0);
+        Check(carBelow.OnRoad && carBelow.Cut==0 && carBelow.Y==9,"Re-entry fell through flyover");
 
         var map = Runway();
         map.GroundTiles = new[] { -1,-1, 0,-1, -1,0, 0,0, -1,1 };
@@ -519,7 +544,7 @@ static partial class SimulationTests
                     "Fell through bridge " + id);
             }
         }
-        Console.WriteLine("Free driving, short rejoin, timing gates, exported bridges, water and tile edges passed.");
+        Console.WriteLine("Free driving, long and short re-entry, timing gates, exported bridges, water and tile edges passed.");
     }
 
     static void RocketDraws()

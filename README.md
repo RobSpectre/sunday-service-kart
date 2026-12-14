@@ -16,7 +16,7 @@ Open **? Controls** from the desktop garage with View / Select, F1 or a click. [
 
 Leave the road to hunt for [hidden badges](UnityClient/README.md#on-foot-and-off-course). On foot, follow the [gold pickup star](docs/sharon-pickup.jpg) to a barn, service bay or outdoor hiding spot. Six marks eject a driver and leave their kart up for grabs. Only water and the edge of the map send you back automatically.
 
-In the desktop garage, use up and down as well as left and right. Try a small steering input as you hop, hold through the bend, then release for a turbo. Look for [Traffas’s backwards cap](docs/desktop-traffas.png) and the [Sharon water rally](docs/sharon-rally.png).
+In the desktop garage, use up and down as well as left and right. Try a small steering input as you hop, hold through the bend, then release for a turbo. Look for [Traffas’s backwards cap](docs/desktop-traffas.png) and the [Sharon protest](docs/sharon-march.jpg) and the [breakaway barriers](docs/breakaway.jpg).
 
 At the Boeing Plant, watch the [wrench landing marks](docs/boeing-wrench.png) and find the gap in the [union picket line](docs/boeing-picket.png). On Linux, run `./sunday-service-kart` to check for signed updates at launch. [Linux launcher options](UnityClient/README.md#linux-startup-updates) include offline play.
 

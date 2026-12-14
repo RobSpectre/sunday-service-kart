@@ -10,6 +10,7 @@ import {
 import { surface } from "../detail.js";
 import { palettes } from "../lighting-presets.js";
 import { relief, roadSections } from "./unity-relief.js";
+import { prepareBreakables } from "./unity-breakables.js";
 export { makeTerrain } from "../terrain.js?original";
 
 // The inside edges of the rumble strips mark the simulation's soft limits.
@@ -57,6 +58,7 @@ export function ribbon(route, start, end, options = {}) {
 }
 
 export function fitRoadside(anchor, frame) {
+  anchor.userData.verge = frame;
   if (!frame.lane) anchor.userData.centre = frame;
   return fit(anchor, frame);
 }
@@ -81,6 +83,48 @@ export function alignAnchors(parent) {
     }
   }
   align(parent);
+  detachAudience(parent);
+  prepareBreakables(parent);
+}
+
+// Keep the original crowd locations but don't bake the people into buildings.
+// A row faces the circuit even when the browser scenery rotated its anchor.
+const audience = [];
+export function takeAudience() {
+  return audience.splice(0);
+}
+function detachAudience(parent) {
+  const actors = [];
+  parent.traverse((o) => {
+    const { spectators, guitarist, apparition } = o.userData;
+    if (spectators !== undefined || guitarist || apparition) actors.push(o);
+  });
+  function place(role, pos, yaw, style) {
+    const { x, y, z } = pos;
+    if (![x, y, z, yaw, style].every(Number.isFinite)) throw Error("Invalid audience position");
+    audience.push({ role, x, y, z: -z, yaw: T.MathUtils.radToDeg(yaw), style });
+  }
+  for (const o of actors) {
+    const { spectators, guitarist, apparition, verge } = o.userData;
+    if (spectators !== undefined) {
+      const { f, side, lane, pos, height } = verge;
+      const s = Math.sign(lane);
+      for (let i = -3; i <= 3; i++) {
+        const p = pos.clone().addScaledVector(f, i * 1.28).addScaledVector(side, .28 * Math.sin(i));
+        p.y = height(p.x, p.z);
+        place("fan", p, Math.atan2(-s * side.x, s * side.z), spectators + i + 3);
+      }
+    } else if (guitarist) {
+      // The festival stage looks down browser -Z, or Unity +Z.
+      place("band", o.getWorldPosition(new T.Vector3()), -o.parent.rotation.y, guitarist);
+    } else {
+      const { tint, i, side } = apparition;
+      const p = o.position.clone();
+      p.y += 3 + 2 * Math.cos(i);
+      place("ghost", p, -o.rotation.y + side * Math.PI / 2, tint);
+    }
+    o.removeFromParent();
+  }
 }
 
 export function shoulders(route, id) {

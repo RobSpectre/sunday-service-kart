@@ -100,6 +100,8 @@ try {
   await page.goto("http://art.local/");
   await page.evaluate(async () => {
     const { prepare, convert } = await import("./tools/unity-art-browser.js");
+    const { takeAudience } = await import("./tools/unity-art-roads.js");
+    window.takeAudience = takeAudience;
     await prepare();
     window.convert = convert;
   });
@@ -110,6 +112,11 @@ try {
       [kind, id],
     );
     const encoded = gzipSync(Buffer.concat(parts), { level: 5 });
+    if (kind === "course") {
+      const actors = await page.evaluate(() => window.takeAudience());
+      stats.actors = actors.length;
+      await writeFile(resolve(output, "audience" + id + ".json"), JSON.stringify({ actors }));
+    }
     await writeFile(resolve(output, name + ".kart"), encoded);
     total += encoded.length;
     console.log(name, (encoded.length / 1048576).toFixed(2) + " MiB", stats);

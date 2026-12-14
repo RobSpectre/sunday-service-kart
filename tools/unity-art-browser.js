@@ -6,6 +6,7 @@ import { crateEffects } from "../crate-effects.js";
 import { rewards } from "../rewards.js";
 import { surface } from "../detail.js";
 import { shoulders } from "./unity-art-roads.js";
+import { courseFurniture, fixtureJoint } from "./unity-breakables.js";
 
 export async function prepare() {
   await Promise.all(
@@ -114,6 +115,7 @@ export async function convert(kind, id) {
   const posed = car || driver;
   const route = world && circuit(new T.Scene(), id);
   if (world) shoulders(route, id);
+  if (world) courseFurniture(route, id);
   const root = world
     ? route.world
     : car ? chassis(id) : driver ? character(id) : item(id);
@@ -183,6 +185,10 @@ export async function convert(kind, id) {
   }
   function visit(o, joint) {
     if (!o.visible) return;
+    if (world && o.userData.breakable) {
+      joint = origins.length;
+      origins.push(fixtureJoint(o));
+    }
     if (posed && joints.has(o.name)) {
       joint = origins.length;
       const p = new T.Vector3()
@@ -219,7 +225,7 @@ export async function convert(kind, id) {
         if (o.instanceColor) o.getColorAt(i, color);
         else color.setHex(0xffffff);
         color.multiply(m.color);
-        const cell = world
+        const cell = world && joint === 0
           ? [Math.floor(a[12] / 96), Math.floor(a[14] / 96)].join("/")
           : "";
         const key = [cell, material, joint].join(":");

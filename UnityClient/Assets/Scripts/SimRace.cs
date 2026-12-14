@@ -17,7 +17,11 @@ namespace SundayServiceKart
         public float HijackedAt = -100, ReturnAt = -1;
         internal int Chassis;
         internal float ProtectedUntil;
-        public bool Exploring;
+        public bool Exploring, MissedGate;
+        internal int GateCut;
+        internal float GateDistance;
+        public float RaceDistance => MissedGate ? GateDistance : Distance;
+        public bool OnRoad => !Exploring && Math.Abs(Lane) <= (Cut < 0 ? SimRace.Pavement : SimRace.CutPavement);
         public float SeizedAt = -100, TossedAt = -100;
         public int PulledBy = -1, GrabSide;
         public float GrabX, GrabY, GrabZ;
@@ -154,7 +158,7 @@ namespace SundayServiceKart
 
         static bool Ahead(SimKart a, SimKart b)
         {
-            if (a.Finished < 0 && b.Finished < 0) return a.Distance > b.Distance;
+            if (a.Finished < 0 && b.Finished < 0) return a.RaceDistance > b.RaceDistance;
             return a.Finished >= 0 && (b.Finished < 0 || a.Finished < b.Finished);
         }
 
@@ -217,7 +221,8 @@ namespace SundayServiceKart
             foreach (SimKart r in Karts)
             {
                 float old = r.Distance;
-                bool roaming = r.Exploring;
+                bool roaming = r.Exploring, pending = r.MissedGate;
+                int branch = r.Cut;
                 if (Time >= r.TossedAt + TossDuration)
                 {
                     // A grab is resolved in seat order. Brake through the pull,
@@ -225,9 +230,12 @@ namespace SundayServiceKart
                     bool grabbing = Time < r.SeizedAt + GrabDuration;
                     Drive(r, grabbing ? 2 : Read(controls, r.Seat));
                 }
+                CheckGate(r);
                 if (r.Distance > old && r.Finished < 0)
                 {
-                    if (!roaming && !r.Exploring && Time >= r.SeizedAt + GrabDuration) Collect(r, old);
+                    if (!roaming && !r.Exploring && branch == r.Cut && Time >= r.SeizedAt + GrabDuration)
+                        Collect(r, old);
+                    if (r.MissedGate || pending) continue;
                     if (r.Distance >= 3 * Length)
                     {
                         r.Finished = Time - Dt * Clamp((r.Distance - 3 * Length) / (r.Distance - old), 0, 1);

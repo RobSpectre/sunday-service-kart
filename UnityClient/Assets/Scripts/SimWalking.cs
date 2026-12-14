@@ -127,7 +127,7 @@ namespace SundayServiceKart
             k.Lane += shift;
             SimPose p = k.Exploring ? TerrainPose(x, z, k.Heading) : Sample(k.Distance, k.Lane, k.Cut);
             k.X = p.X; k.Y = p.Y; k.Z = p.Z;
-            k.Offroad = !OnPavement(k,out _,out _);
+            k.Offroad = !k.OnRoad;
             k.Motion = k.Heading;
         }
 
@@ -149,11 +149,11 @@ namespace SundayServiceKart
                 k.Cut = seat.Cut;
                 k.Distance += Gap(seat.Distance - k.Distance);
             }
-            bool pastFlag = k.Distance >= 3 * Length;
+            bool pastFlag = !k.MissedGate && k.Distance >= 3 * Length;
             if (pastFlag) k.Distance = 3 * Length - .25f;
-            k.Lap = Math.Max(1, 1 + (int)Math.Floor(k.Distance / Length));
+            k.Lap = Math.Max(1, 1 + (int)Math.Floor(k.RaceDistance / Length));
             Board(k);
-            Reset(k);
+            Reset(k, false);
             k.Exploring = seat.Exploring;
             k.Lane = seat.Lane;
             k.X = seat.X; k.Y = seat.Y; k.Z = seat.Z;
@@ -164,7 +164,7 @@ namespace SundayServiceKart
                 speed = 0;
             }
             k.Motion = k.Heading = seat.Yaw;
-            k.Offroad = !OnPavement(k,out _,out _);
+            k.Offroad = !k.OnRoad;
             k.Speed = Math.Min(speed, k.TopSpeed);
         }
 
@@ -238,7 +238,7 @@ namespace SundayServiceKart
             road.Y += CrossRise(road, k.Lane, k.Cut);
             if (k.Air > 0) Flight(k, road, false, 0);
             if (Rescue(k)) return;
-            k.Offroad = !OnPavement(k,out _,out _);
+            k.Offroad = !k.OnRoad;
             k.Y = road.Y + k.Height;
             k.RoadYaw = road.Yaw;
             k.RoadRoll = k.Pitch = 0;

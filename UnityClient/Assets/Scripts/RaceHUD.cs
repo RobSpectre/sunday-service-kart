@@ -731,8 +731,10 @@ namespace SundayServiceKart
                     var exit=sim.Sample(k.Distance,0,k.Cut);
                     float dx=exit.X-k.X,dz=exit.Z-k.Z;
                     if(dx*dx+dz*dz>45*45)
-                        Needle("Rejoin",dx,dz,k.Heading,pane.center.x,bottom-26*s,s);
+                        Needle("Track",dx,dz,k.Heading,pane.center.x,bottom-26*s,s);
                 }
+                else if(k.MissedGate && k.Finished<0)
+                    Label(condensed,"MISSED GATE   •   R / VIEW",pane.center.x,bottom-41*s,29*s,White,3*s);
                 else if(k.Finished<0)Charge(k,sim.Time,pane.center.x,bottom-26*s,s);
                 Guide(sim,k,rear,pane.center.x,top,s);
             }

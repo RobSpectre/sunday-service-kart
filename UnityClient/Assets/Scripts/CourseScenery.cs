@@ -8,7 +8,7 @@ namespace SundayServiceKart
 {
     // Additional depth behind the imported storefronts. The route, forks and
     // waterways are reserved before placing a single piece of scenery.
-    sealed class CourseScenery : IDisposable
+    sealed partial class CourseScenery : IDisposable
     {
         const int Navy=0x243458, Ice=0xc0e9ed, Cream=0xffebbd, White=0xfff9e9, Steel=0x6e8398;
         const int Rust=0xb15238, Gold=0xffbd25, Coral=0xff5d35, Bark=0x724036, Pine=0x285844;
@@ -178,9 +178,8 @@ namespace SundayServiceKart
                 }
             }
         }
-        Transform Bake(string name)
+        Mesh FinishMesh(string name)
         {
-            if(vertices.Count==0)return null;
             var mesh=new Mesh{name=name};
             if(vertices.Count>65534)mesh.indexFormat=IndexFormat.UInt32;
             mesh.SetVertices(vertices);mesh.SetNormals(normals);mesh.SetColors(colors);
@@ -188,8 +187,17 @@ namespace SundayServiceKart
             mesh.UploadMeshData(true);
             vertices.Clear();normals.Clear();colors.Clear();faces.Clear();
             meshes.Add(mesh);
-            var part=new GameObject(name);
-            part.transform.SetParent(root,false);
+            return mesh;
+        }
+        Transform Bake(string name)
+        {
+            return vertices.Count==0?null:PlaceMesh(FinishMesh(name),root,Vector3.zero);
+        }
+        Transform PlaceMesh(Mesh mesh,Transform parent,Vector3 pivot)
+        {
+            var part=new GameObject(mesh.name);
+            part.transform.SetParent(parent,false);
+            part.transform.localPosition=pivot;
             part.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=part.AddComponent<MeshRenderer>();
             renderer.sharedMaterial=enamel;
@@ -220,6 +228,7 @@ namespace SundayServiceKart
             enamel=new Material(Resources.Load<Shader>("KartArt")){name="District colors"};
             enamel.SetFloat("_Gloss",.08f);
             enamel.SetFloat("_Cull",0);
+            BuildAudience();
             Reserve();
             int count=Mathf.CeilToInt(sim.Length/96);
             float step=sim.Length/count;
@@ -249,6 +258,7 @@ namespace SundayServiceKart
         public void Draw(SimKart[] local,float time)
         {
             foreach(var animate in animators)animate(time);
+            AnimateAudience(local,time);
         }
         public void Dispose()
         {

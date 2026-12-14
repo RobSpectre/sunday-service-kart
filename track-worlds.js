@@ -76,9 +76,12 @@ function streetlight(a, id) {
   lamp(a, 0, 7.2, 0, gold, 0.13);
 }
 function roundedFence(a, ink, posts, l = 16) {
-  for (const z of [-0.5, -0.25, 0, 0.25])
-    box(a, posts, 0, 0.77, z * l, 0.22, 1.56, 0.23);
-  for (const h of [0.42, 1.24]) box(a, ink, 0, h, 0, 0.12, 0.15, l + 0.16);
+  for (const z of [-0.5, -0.25, 0, 0.25]) {
+    const panel = group(a, 0, 0, (z + 0.125) * l);
+    panel.userData.breakable = posts === timber ? "wood" : "rail";
+    box(panel, posts, 0, 0.77, -l / 8, 0.22, 1.56, 0.23);
+    for (const h of [0.42, 1.24]) box(panel, ink, 0, h, 0, 0.12, 0.15, l / 4 + 0.04);
+  }
 }
 function archedTruss(a, color, w, h) {
   for (let z of [-3.8, 3.8]) {
@@ -497,7 +500,8 @@ function mallShop(a, s, goth, sign) {
     marquee,
   );
 }
-function ghost(a, tint, i) {
+function ghost(a, tint, i, side) {
+  a.userData.apparition = { tint, i, side };
   const b = group(a, 0, 3 + 2 * Math.cos(i), 0);
   b.rotation.z = Math.sin(i) * 0.23;
   luminous(ball(b, tint, 0, 0.73, 0, 1.37, 1.47, 1.37));
@@ -1266,7 +1270,7 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
             animate(
               d,
               10.45 * s,
-              (a) => ghost(a, i % 3 ? mint : 0xf68bff, i),
+              (a) => ghost(a, i % 3 ? mint : 0xf68bff, i, s),
               (o, t, p, yaw) => {
                 o.position.y = p.y + 0.73 * Math.sin(i + t * 2.1);
                 o.rotation.y = yaw - s * 0.48 + 0.32 * Math.sin(i + t);

@@ -59,8 +59,8 @@ namespace SundayServiceKart
             string assets = Application.streamingAssetsPath;
             foreach (string stem in new [] { "Call", "Credit", "Drive" })
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "Opening", stem + ".wav"));
-            RequireFile(Path.Combine(Application.dataPath, "Resources", "Plant", "Scab.wav"));
-            RequireFile(Path.Combine(Application.dataPath, "Resources", "Plant", "Water.wav"));
+            foreach (string stem in new [] { "Scab", "Water", "Wells", "Whose", "Farms" })
+                RequireFile(Path.Combine(Application.dataPath, "Resources", "Plant", stem + ".wav"));
             foreach (int course in new [] { 2, 6, 7, 8 })
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "Encores", course + ".mp3"));
             string art = Path.Combine(assets, "KartArt");
@@ -87,6 +87,7 @@ namespace SundayServiceKart
                     throw new BuildFailedException("Missing terrain or surfaces on course " + i);
                 foreach (var cut in track.Cuts) CheckLine(cut?.Path, i, 2);
                 RequireFile(Path.Combine(art, "course" + i + ".kart"));
+                RequireFile(Path.Combine(art, "audience" + i + ".json"));
                 var sim = new SimRace(track, new [] { 0, 1, 2, 3 });
                 var controls = new [] {1,1,1,1};
                 for(int t=0;t<360;t++) sim.Step(controls);

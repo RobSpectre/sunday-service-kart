@@ -1,4 +1,4 @@
-import { box, cyl, luminous } from "./scenery-parts.js";
+import { box, cyl, group, luminous } from "./scenery-parts.js";
 
 const sides = [-1, 1],
   edge = 8.24;
@@ -174,8 +174,11 @@ export function prairieBridge({ id, route, at, world, bridge }) {
       const join = (h1, h2, color, w, h) =>
         girder(world, p, q, h1, h2, color, w, h);
       join(-0.43, -0.43, paint, 0.54, 0.76);
-      join(0.45, 0.45, paint, 0.21);
-      join(1.26, 1.26, timber ? 0xc18149 : paint, 0.27, 0.21);
+      const panel = group(world);
+      panel.userData.breakable = timber ? "wood" : "rail";
+      panel.userData.girders = true;
+      girder(panel, p, q, 0.45, 0.45, paint, 0.21);
+      girder(panel, p, q, 1.26, 1.26, timber ? 0xc18149 : paint, 0.27, 0.21);
       if (id === 0) {
         const low = Math.abs(n) === 6 ? 1.45 : 9.09,
           high = n === 5 ? 1.45 : 9.09;
@@ -192,7 +195,7 @@ export function prairieBridge({ id, route, at, world, bridge }) {
         join(arch(n), arch(n + 1), blue, 0.5);
         join(arch(n) + 0.39, arch(n + 1) + 0.39, honey, 0.38, 0.25);
       }
-      if (timber) join(n % 2 ? 0.18 : 1.35, n % 2 ? 1.35 : 0.18, oak, 0.19);
+      if (timber) girder(panel, p, q, n % 2 ? 0.18 : 1.35, n % 2 ? 1.35 : 0.18, oak, 0.19);
     }
   }
 }

@@ -99,8 +99,10 @@ function bowstrings(route, at) {
       const next = rise(n + 1),
         diff = next - h;
       const mid = at(d + 2, x);
-      box(mid, teal, 0, 0.44, 0, 0.56, 0.8, span + 0.1);
-      box(mid, jade, 0, 1.34, 0, 0.29, 0.18, span + 0.1);
+      const panel = group(mid);
+      panel.userData.breakable = "rail";
+      box(panel, teal, 0, 0.44, 0, 0.56, 0.8, span + 0.1);
+      box(panel, jade, 0, 1.34, 0, 0.29, 0.18, span + 0.1);
       for (const [offset, color, w] of [
         [0, teal, 0.53],
         [0.42, jade, 0.22],
@@ -138,8 +140,12 @@ function garage(at, sign) {
     for (const s of sides) {
       box(a, concrete, 8.46 * s, 4.1, 0, 1.25, 8.2, 1.74);
       box(a, dark, 8.46 * s, 1.74, 0, 1.35, 3.56, 1.81);
-      box(a, concrete, 8.37 * s, 0.47, 0, 0.85, 0.98, 11.3);
-      light(a, j % 2 ? mint : pink, 7.88 * s, 0.84, 0, 0.11, 0.09, 11.3);
+      for (const z of [-2.825, 2.825]) {
+        const panel = group(a, 8.37 * s, 0, z);
+        panel.userData.breakable = "rail";
+        box(panel, concrete, 0, 0.47, 0, 0.85, 0.98, 5.65);
+        light(panel, j % 2 ? mint : pink, -0.49 * s, 0.84, 0, 0.11, 0.09, 5.65);
+      }
       for (let k = 0; k < 3; k++)
         light(
           a,
