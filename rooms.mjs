@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
 
 // These clients share garage messages but simulate different race physics.
-const cupRooms = new Set(["/race-v11", "/race-v12"]);
+const cupRooms = new Set(["/race-v11", "/race-v12", "/race-v13"]);
 const fastRooms = new Set(["/race-v10", ...cupRooms]);
 const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5", "/race-v6", "/race-v7", "/race-v8", "/race-v9", ...fastRooms]);
 
@@ -416,7 +416,7 @@ export function attachRooms(
   });
   // Each room has one ordered input stream. Disconnected seats become CPU.
   // Node truncates fractional timer delays. Schedule against a monotonic
-  // clock. v11 and v12 sample twice per 60 Hz simulation step. Preserve the
+  // clock. Cup rooms sample twice per 60 Hz simulation step. Preserve the
   // original packet rates for v10 (60 Hz) and older rooms (30 Hz).
   let deadline = performance.now(), phase = 0, frames;
   function tick() {

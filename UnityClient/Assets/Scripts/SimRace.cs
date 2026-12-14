@@ -55,6 +55,9 @@ namespace SundayServiceKart
         internal int BagLeft, DrawCount, Last = -1;
         internal int[] Bag = new int[13];
         internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace, UseAt;
+        internal readonly List<(float Speed, float Until)> Boosts = new List<(float, float)>(4);
+        internal float NextJumpReward;
+        internal bool JumpReward, JumpFromDirt;
         internal float LaunchFloor, Slope, JumpTime, Kick, Lift, PreloadExpiry = -1, LastTrick;
         internal float RampStart, RampLane, RailEnd, WallEnd, Bank, LastHit;
         internal float ResetTimer, BeyondShoulder, RoadRoll;
@@ -231,6 +234,7 @@ namespace SundayServiceKart
             {
                 int bits = Read(controls, r.Seat);
                 r.CPU = bits < 0 || r.Finished >= 0;
+                if (r.Boosts.Count > 1 && r.Boost > Time) RefreshBoost(r);
                 if (r.MessageUntil <= Time) r.Message = "";
                 VehicleEvents(r);
             }
@@ -252,7 +256,9 @@ namespace SundayServiceKart
                 CheckGate(r);
                 if (r.Distance > old && r.Finished < 0)
                 {
-                    if (!roaming && !r.Exploring && branch == r.Cut && Time >= r.SeizedAt + GrabDuration)
+                    // Recovering to a gate can advance the station without
+                    // driving through the intervening pickups or ramps.
+                    if (!pending && !roaming && !r.Exploring && branch == r.Cut && Time >= r.SeizedAt + GrabDuration)
                         Collect(r, old);
                     if (r.MissedGate || pending) continue;
                     if (r.Distance >= 3 * Length)
@@ -307,7 +313,7 @@ namespace SundayServiceKart
 
         void Draft(SimKart r)
         {
-            if (r.Exploring || r.Walking || r.Speed < 14 || r.Boost > Time || r.Hit > Time || r.Air > 0 || r.Rail || r.Wall != 0 || r.Finished >= 0)
+            if (r.Exploring || r.Running || r.Reversing || r.Speed < 14 || r.Boost > Time || r.Hit > Time || r.Air > 0 || r.Rail || r.Wall != 0 || r.Finished >= 0)
             {
                 r.Draft = 0;
                 return;
@@ -315,7 +321,8 @@ namespace SundayServiceKart
             bool wake = false;
             foreach (SimKart lead in Karts)
             {
-                if (lead == r || lead.Exploring || lead.Walking || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Wall != 0 || lead.Finished >= 0) continue;
+                if (lead == r || lead.Exploring || lead.Running || lead.Reversing || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Wall != 0 || lead.Finished >= 0) continue;
+                if (Cos(lead.Motion - r.Motion) < .8f || Cos(lead.Motion - lead.RoadYaw) < .5f) continue;
                 float gap = (lead.Distance - r.Distance) / Ratio(r.Cut);
                 if (gap > 3.1f && gap < 30 && Math.Abs(lead.Lane - r.Lane) < 1.65f + gap * 0.032f)
                 {

@@ -11,7 +11,7 @@ export function driftMeter(charge) {
   return (step + (charge - prev) / (thresholds[step] - prev)) / 4;
 }
 // Turbo targets were tuned around a 39 m/s kart. Faster cars keep the
-// same extra speed above their own limiter, even for a small hop boost.
+// same extra speed above their own limiter.
 export function turboSpeed(r, target) {
   return target + Math.max(0, (r.topSpeed ?? 0) - 39);
 }
@@ -20,8 +20,23 @@ export function boost(r, time, target, duration, kick = 0) {
   // A small initial kick, then sustained thrust in the physics step.
   const impulse = Math.min(speed, r.v + kick + 1.2 + 0.22 * (target - 39));
   r.v = Math.max(r.v, impulse);
-  r.boostSpeed = r.boost > time ? Math.max(r.boostSpeed, speed) : speed;
+  r.boosts ??= [];
+  if (r.boost <= time) r.boosts.length = 0;
+  r.boosts.push({ speed, until: time + duration });
   r.boost = Math.max(r.boost, time + duration);
+  refreshBoost(r, time);
+}
+// Overlapping boosts keep their own expiry times, even in a magnet chain.
+function refreshBoost(r, time) {
+  r.boostSpeed = 0;
+  for (let i = r.boosts.length - 1; i >= 0; i--) {
+    const effect = r.boosts[i];
+    if (effect.until <= time) r.boosts.splice(i, 1);
+    else r.boostSpeed = Math.max(r.boostSpeed, effect.speed);
+  }
+}
+function onGrass(r) {
+  return Math.abs(r.x) > (r.cut ? 3.35 : 6.65);
 }
 export function hop(r, time, side = 0) {
   if (
@@ -36,19 +51,21 @@ export function hop(r, time, side = 0) {
   )
     return false;
   r.sideHop = side;
+  r.hopFromGrass = onGrass(r);
+  r.hopReward = r.v >= 7 && time >= (r.nextHopReward ?? 0);
   r.hopPhase = 0;
   r.driftInput = 0;
   launchArc(r, time, true);
   return true;
 }
-// Only wheels touching the verge get its low speed limit. A jump may cross
-// a shoulder on the way to a wall ride or the landing of a downhill turn.
+// A hop from pavement can still clear the verge on the way to a wall ride.
 export function speedLimit(r, time, top, grass, cpu = false, j = 0) {
+  if (r.boost > time && r.boosts?.length > 1) refreshBoost(r, time);
   if (r.shield > time) return turboSpeed(r, 57);
   if (r.hit > time) return 11;
   if (r.wall) return top + 3;
   if (r.rail) return turboSpeed(r, 46);
-  if (!r.air && Math.abs(r.x) > (r.cut ? 3.35 : 6.65)) return grass;
+  if ((!r.air || (r.hopping && r.hopFromGrass)) && onGrass(r)) return grass;
   const rolling = cpu
     ? Math.min(top, r.pace + 1.3 * Math.sin(time * 0.66 + j))
     : top;
@@ -77,7 +94,7 @@ export function updateDrift(r, time, dt, held, dir, bend, beep, pressure = 1) {
     !r.hopping &&
     Math.abs(r.x) <= (r.cut ? 3.95 : 7.55);
   if (!held || !canSlide) {
-    if (!held && canSlide && r.slide && r.level) {
+    if (!held && canSlide && r.slide && r.level && !(r.level === 1 && r.turboEnd > time)) {
       const n = r.level;
       r.turboLevel = n;
       r.turboStart = time;
@@ -93,7 +110,9 @@ export function updateDrift(r, time, dt, held, dir, bend, beep, pressure = 1) {
     if (landed) r.slide = dir || r.driftInput || 0;
     if (r.slide) {
       const corner = Math.max(0, r.slide * bend);
-      const control = 0.91 + 0.09 * dir * r.slide * pressure;
+      const into = dir * r.slide * pressure;
+      const control = T.MathUtils.clamp(Math.max(into * 4, corner * 40), 0, 1) *
+        (0.91 + 0.09 * into);
       r.charge += dt * control * (1 + Math.min(0.65, corner * 4.5));
       const level = thresholds.filter((n) => n <= r.charge).length;
       if (level > r.level) beep([0, 523, 659, 784, 1046][level], 0.135);
@@ -326,29 +345,20 @@ export function perform(r, time, move = "360") {
 export function flight(r, time, player, say) {
   integrateArc(r, time);
   if (r.air <= 0) {
-    const side = r.sideHop && r.v > 7,
-      wall = r.wallExit != null;
-    if ((r.chain || side || wall) && r.hit <= time) {
+    const wall = r.wallExit != null;
+    if ((r.chain || wall) && r.hit <= time && (!r.hopping || r.hopReward)) {
+      if (r.hopping) r.nextHopReward = time + 1;
       const n = r.hopping ? 0 : r.chain;
-      const bank = wall ? 0.36 + 1.14 * r.wallPower : side ? 0.22 : 0;
+      const bank = wall ? 0.36 + 1.14 * r.wallPower : 0;
       const duration = bank + (r.chain ? [0.21, 0.39, 0.65, 0.96][n] : 0);
       boost(r, time, 40 + 3 * n + bank * 4, duration);
-      if (player && (wall || r.chain || !r.preloadDrift))
+      if (player)
         say(
           wall
             ? n
               ? "Wall combo!"
               : "Wall boost!"
-            : side
-              ? r.chain
-                ? "Hop combo!"
-                : "Side boost!"
-              : [
-                  "Hop boost!",
-                  "Trick boost!",
-                  "Double boost!",
-                  "Triple boost!",
-                ][n],
+            : ["Kick boost!", "Trick boost!", "Double boost!", "Triple boost!"][n],
           870 + n * 100,
         );
     }

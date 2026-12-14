@@ -10,6 +10,7 @@ import { handling } from "./models.js";
 import { courseCurve, advance } from "./routes.js";
 import {
   boost,
+  speedLimit,
   driftMeter,
   steerKart,
   progressSpeed,
@@ -42,6 +43,63 @@ function racer() {
     height: 0,
   };
 }
+for (const dir of [-1, 0, 1]) {
+  const r = racer();
+  assert.ok(hop(r, 1, dir));
+  flight(r, 1.28, true, () => assert.fail("Unexpected hop reward"));
+  assert.equal(r.air, 0);
+  assert.equal(r.boost, 0);
+  assert.equal(r.v, 29);
+}
+{
+  const r = racer();
+  for (const t of [1, 1.3, 1.6, 2.3]) {
+    assert.ok(hop(r, t) && perform(r, t + 0.1));
+    flight(r, t + 0.29, true, noop);
+    assert.equal(r.boost, t === 2.3 ? 2.8 : 1.5);
+  }
+  const parked = { ...racer(), v: 0 };
+  hop(parked, 1);
+  perform(parked, 1.1);
+  flight(parked, 1.3, true, noop);
+  assert.equal(parked.v, 0);
+  assert.equal(parked.boost, 0);
+}
+{
+  const dirt = { ...racer(), x: 7 };
+  hop(dirt, 1);
+  assert.equal(speedLimit(dirt, 1.1, 72, 54), 54);
+  const road = racer();
+  hop(road, 1);
+  road.x = 7;
+  assert.equal(speedLimit(road, 1.1, 72, 54), 72);
+}
+{
+  const r = racer();
+  boost(r, 1, 58, 0.2);
+  boost(r, 1.1, 44, 1);
+  assert.equal(speedLimit(r, 1.15, 39, 28), 58);
+  assert.equal(speedLimit(r, 1.3, 39, 28), 44);
+  boost(r, 1.4, 55, 0.2);
+  assert.equal(speedLimit(r, 1.7, 39, 28), 44);
+  r.boost = 0; // A collision cancels all active bonuses.
+  boost(r, 1.8, 41, 0.2);
+  assert.equal(speedLimit(r, 1.9, 39, 28), 41);
+}
+{
+  const r = { ...racer(), slide: 1 };
+  for (let i = 0; i < 90; i++)
+    updateDrift(r, i / 60, 1 / 60, true, -1, 0, noop);
+  assert.equal(r.level, 0);
+  for (const t of [2, 2.5]) {
+    r.slide = 1;
+    for (let i = 0; i < 12; i++)
+      updateDrift(r, t + i / 60, 1 / 60, true, 1, 0, noop);
+    assert.equal(r.level, 1);
+    updateDrift(r, t + 0.2, 1 / 60, false, 0, 0, noop);
+    assert.equal(r.turboStart, 2.2);
+  }
+}
 // Exercise both locks from takeoff to release with all six steering ratings.
 for (const dir of [-1, 1])
   for (const [, , steer] of handling) {
@@ -58,6 +116,7 @@ for (const dir of [-1, 1])
     assert.ok(r.hopping && !r.slide && !r.charge && !r.level);
     for (let j = 0; j < 20; j++) drive(true, dir);
     assert.ok(!r.hopping && r.yaw * dir > 0.8 && r.level === 1);
+    assert.equal(r.boost, 0, "Starting a drift should not trigger a boost");
     for (let j = 0; j < 140; j++) drive(true, dir);
     assert.ok(
       r.level === 4 && driftMeter(r.charge) === 1 && Math.abs(r.x) < 6.65,
@@ -87,6 +146,7 @@ for (const dir of [-1, 1])
   assert.ok(jump(r, 1.08));
   assert.equal(r.chain, 1);
   flight(r, 1.4, true, noop);
+  assert.ok(r.boost > 1.4, "A kick still earns a landing boost");
   updateDrift(r, 1.41, 0.01, true, 0, 0, noop);
   updateDrift(r, 1.42, 0.01, true, 1, 0, noop);
   assert.equal(r.slide, 0, "Landing straight consumes the drift opportunity");

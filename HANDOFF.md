@@ -2,6 +2,10 @@
 
 **December 13, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
 
+## Local changes since 0.8.3
+
+Plain hops and charged jumps grant no automatic speed bonus. Manual jump tricks need a moving start and a one-second break after a rewarded landing. Keep the speed limit on grass hops, separate boost timers, turn-based spark charging, blue turbo limit and same-direction kart drafting. Recovery must not sweep up pickups between timing stations. The development client uses `/race-v13` and separate race records and ghosts. Use a local server until the next deployment.
+
 ## Desktop 0.8.3
 
 - The production server runs 0.8.3 rooms at `/race-v12` and 0.8.1 rooms at `/race-v11`. Keep both 120 Hz room routes isolated. 0.8.2 was a local test build only.
@@ -69,13 +73,13 @@ Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local mult
 
 ## Keep multiplayer compatible
 
-The Node service relays inputs. 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+The Node service relays inputs. 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
 
-If identical inputs would now produce different results, give the new client a separate route. Update both C# endpoint definitions, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). Keep prior rooms available. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
+If identical inputs would now produce different results, give the new client a separate route. Update both C# endpoint definitions, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). The owner allows existing rooms to close during deployments. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
 
 ## When a release is requested
 
-1. A push to `main` triggers Pages. Render deploys and desktop releases are separate. Render holds rooms in memory, so coordinate server updates between races. Deploy the matching revision before distributing a client that needs a new route.
+1. A push to `main` triggers Pages. Render deploys and desktop releases are separate. Render holds rooms in memory, so rooms close on restart. Deploy the matching revision before distributing a client that needs a new route.
 2. Set `bundleVersion` in `UnityClient/ProjectSettings/ProjectSettings.asset`. Build `Linux64`, `Win64` and `OSXUniversal` sequentially. Check all three `version.txt` files under `UnityClient/Builds`. Confirm the intended commit before tagging.
 3. Follow [desktop packaging](UnityClient/README.md#open-the-project) and [installer instructions](tools/INSTALLERS.md). `python3 tools/prepare-desktop-release.py` packages existing builds, signs Linux and prints a proposed release command. It omits the EXE and DMG. Build those separately and regenerate `SHA256SUMS.txt` for the final files. Keep the private signing key and local credentials out of Git.
 4. Publish the Linux archive and matching `Linux.ed25519` together under `vX.Y.Z-desktop`. Build Setup with `python3 tools/windows-installer.py --sign` and publish it with `Windows.ed25519`. Published previews reach both launchers. Windows portable ZIPs and Mac require manual updates. There is no Windows publisher certificate, Apple Developer ID signature or Apple notarization. OS warnings or blocks are possible.

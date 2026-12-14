@@ -107,7 +107,7 @@ static partial class SimulationTests
         int levels = 0;
         for (int j = 0; j < 94; j++)
         {
-            Step(drift, 1 | 4 | 16 | (95 << 15));
+            Step(drift, 1 | 16); // Let the slide trace an arc without countersteering.
             levels |= 1 << k.Level;
         }
         Check((levels & 30) == 30, "Four spark levels");
@@ -115,6 +115,87 @@ static partial class SimulationTests
         Step(drift, 1);
         Check(k.Turbo > drift.Time + 2 && k.Slide == 0 && k.Speed > speed, "Gold mini turbo");
         Check(k.TurboLevel == 4 && k.Turbo == drift.Time + k.TurboDuration, "Turbo gauge lost released level");
+    }
+
+    static void RewardLimits()
+    {
+        var sim = Trial(Runway());
+        var car = sim.Karts[0];
+        Warp(sim, car, 32, 0);
+        float first = 0;
+        for (int hop = 0; hop < 6; hop++)
+        {
+            Step(sim, 1 | 32);
+            Step(sim, 1, 4);
+            Step(sim, 1 | 32);
+            Step(sim, 1, 12);
+            Check(car.LastCombo == "Nose Grab" && car.Landed == sim.Time, "Lost hop trick");
+            if (hop == 0) first = car.Boost;
+            if (hop > 0 && hop < 5) Check(car.Boost == first, "Repeated grab refreshed turbo");
+        }
+        Check(first > .3f && car.Boost > sim.Time, "Trick reward failed to rearm");
+
+        sim = Trial(Runway());
+        car = sim.Karts[0];
+        Warp(sim, car, 32, 0, 0);
+        Step(sim, 32); Step(sim, 0, 4); Step(sim, 32); Step(sim, 0, 20);
+        Check(car.Speed == 0 && car.Boost == 0, "Stationary grab launched the kart");
+
+        sim = Trial(Runway());
+        car = sim.Karts[0];
+        Warp(sim, car, 32, -3);
+        Step(sim, 1 | 8 | 16 | (4 << 5));
+        Step(sim, 1 | 16, 17);
+        Step(sim, 1 | 16 | 4, 84);
+        Check(car.Slide == 1 && Math.Abs(car.Heading) < .05f && car.Level == 0, "Straight drift farmed sparks");
+        Step(sim, 1);
+        Check(car.Boost == 0, "Straight drift earned turbo");
+
+        sim = Trial(Runway());
+        car = sim.Karts[0];
+        Warp(sim, car, 32, 23, car.TopSpeed);
+        Step(sim, 1, 130);
+        float dirt = car.Speed;
+        for (int i = 0; i < 6; i++) { Step(sim, 1 | 32); Step(sim, 1, 17); }
+        Check(car.Offroad && Math.Abs(dirt - car.Speed) < .01f, "Hops bypassed grass cap");
+        Step(sim, 1 | 16 | 32); Step(sim, 1 | 16, 35); Step(sim, 1, 30);
+        Check(car.JumpLevel == 3 && Math.Abs(dirt - car.Speed) < .01f, "Charged jump bypassed grass cap");
+
+        sim = Trial(Runway());
+        car = sim.Karts[0];
+        foreach (var coin in sim.Coins) coin.Lane = 8;
+        car.Item = 5; car.Peppers = 1;
+        Step(sim, 1 | (64 << 5));
+        float cap = car.BoostSpeed;
+        Step(sim, 1, 270);
+        car.Item = 3; car.Peppers = 1;
+        Step(sim, 1 | (64 << 5));
+        Check(car.BoostSpeed == cap, "Shortened the stronger boost");
+        Step(sim, 1, 35);
+        Check(car.Boost > sim.Time && car.BoostSpeed == car.TopSpeed + 14, "Cider prolonged lucky shoe speed");
+
+        sim = Trial(Runway());
+        car = sim.Karts[0];
+        Warp(sim, car, 30, 0);
+        car.MissedGate = true;
+        car.GateCut = -1;
+        car.GateDistance = 450;
+        Step(sim, RecoverCar);
+        Check(car.Distance == 450 && car.Coins == 0, "Gate recovery collected coins along the way");
+
+        sim = Trial(Runway());
+        car = sim.Karts[0];
+        Warp(sim, car, 30, 0);
+        float turboEnd = 0;
+        for (int side = 0; side < 2; side++)
+        {
+            Step(sim, 1 | 16 | ((side == 0 ? 2 : 4) << 5));
+            Step(sim, 1 | 16, 32);
+            Step(sim, 1);
+            if (side == 0) turboEnd = car.Turbo;
+            Check(car.TurboLevel == 1 && car.Turbo == turboEnd && turboEnd > sim.Time, "Blue turbo chained into itself");
+        }
+        Console.WriteLine("Repeated grabs, straight slides, grass hops, overlapping boosts, recovery and turbo limits passed.");
     }
 
     static void DriftControl()
@@ -132,6 +213,7 @@ static partial class SimulationTests
             Step(race,1|16,8);
             Step(race,1|16|other|(5<<15)); // spring-back just as the wheels land
             Check(car.Air==0 && car.Slide==sign, "Stick rebound flipped the drift");
+            Check(car.Boost==0, "Drift entry gave a free hop boost");
             Step(race,1|16|turn|(pressure<<15),12);
             Check(car.SteerRate*sign>0 && car.Level>=1 && car.Slide==sign, "Small-angle steering response");
             Step(race,1|16|other,14);
@@ -209,6 +291,16 @@ static partial class SimulationTests
 
     static void ChargedJumps()
     {
+        foreach (int side in new[] { -1, 1 })
+        {
+            var race = Trial(Runway());
+            var kart = race.Karts[0];
+            Warp(race, kart, 32, -3 * side);
+            Step(race, 1 | ((side < 0 ? 2 : 4) << 5));
+            Check(kart.SideHop == side && kart.Air > 0, "Missing side hop");
+            Step(race, 1, 18);
+            Check(kart.Air == 0 && kart.Boost == 0, "Side hop boosted on landing");
+        }
         float[] peaks = { .7056f, 1.8928f, 3.8332f, 6.4512f };
         foreach (int ticks in new[] { 1, 11, 12, 23, 24, 35, 36, 44 })
         {
@@ -220,19 +312,20 @@ static partial class SimulationTests
             Step(sim, 1);
             Check(!car.ChargingJump && car.JumpLevel == tier && car.Air > 0 && car.Hopping == (tier == 0),
                 "Launch at " + ticks);
+            Check(car.Boost == 0, "Jump boosted at takeoff at tier " + tier);
             float peak = 0;
             for (int i = 0; i < 72 && car.Air > 0; i++) {
                 Step(sim, 1);
                 peak = Math.Max(peak, car.Height);
             }
             Check(Math.Abs(peak - peaks[tier]) < .03f && car.Air == 0 && car.JumpLevel == 0 &&
-                (tier == 0 || car.Boost > sim.Time), "Peak or landing at tier " + tier);
+                car.Boost == 0, "Peak or unboosted landing at tier " + tier);
         }
         var auto = HoldJump(45);
         var r = auto.Karts[0];
         Check(!r.ChargingJump && r.JumpLevel == 3 && r.Air > 0, "Missing automatic launch");
         Step(auto, 1 | 16, 120);
-        Check(!r.ChargingJump && r.Air == 0 && r.JumpLevel == 0, "Held jump retriggered");
+        Check(!r.ChargingJump && r.Air == 0 && r.JumpLevel == 0 && r.Boost == 0, "Held jump retriggered or boosted");
         var aimed = HoldJump(12);
         Step(aimed, 1 | 16 | 8, 3);
         Check(aimed.Karts[0].ChargingJump, "Aim after first tier interrupted charge");
@@ -243,6 +336,8 @@ static partial class SimulationTests
         Step(tap, 1);
         Step(tap, 1 | 32);
         Check(tap.Karts[0].Trick == "Nose Grab", "Tap hop trick");
+        Step(tap, 1, 18);
+        Check(tap.Karts[0].Boost > tap.Time, "Nose grab lost its landing boost");
         float spin = Combo("360", 1), rodeo = Combo("Rodeo", 20);
         float triple = Combo("360 + Backflip + Corkscrew", 1, 17, 18);
         Check(spin > 0 && spin < rodeo && rodeo < triple, "Trick difficulty boost");
@@ -1174,6 +1269,23 @@ static partial class SimulationTests
 
     static void DraftAndContact()
     {
+        // The lead kart has the right lane, station and speed but is
+        // heading towards us. It must not prime a slipstream.
+        var oncoming = WalkingGrid();
+        Warp(oncoming, oncoming.Karts[0], 30, 0, 25);
+        Warp(oncoming, oncoming.Karts[1], 47, 0, 25);
+        oncoming.Karts[1].Motion = oncoming.Karts[1].Heading = (float)Math.PI;
+        oncoming.Step(new int[6]);
+        Check(oncoming.Karts[0].Draft == 0, "Oncoming kart generated a slipstream");
+
+        var onFoot = WalkingGrid();
+        Warp(onFoot, onFoot.Karts[0], 30, 0, 25);
+        Warp(onFoot, onFoot.Karts[1], 47, 0, 42);
+        onFoot.LoseVehicle(onFoot.Karts[1], false);
+        onFoot.Step(new int[6]);
+        Check(onFoot.Karts[1].Running && onFoot.Karts[1].Speed >= 15 &&
+            onFoot.Karts[0].Draft == 0, "Drafted behind a runner");
+
         var sim = new SimRace(Runway(), new[] { 2, 4, 0, 1, 5, 3 });
         var packet = new int[6];
         for (int i = 0; i < 180; i++) sim.Step(packet);
@@ -1290,6 +1402,7 @@ static partial class SimulationTests
         CrowdReactions();
         SceneryContact();
         Drive();
+        RewardLimits();
         DriftControl();
         ChargedJumps();
         Stunts();

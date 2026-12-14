@@ -10,7 +10,7 @@ The preview installers have no publisher certificate or Apple notarization. Your
 
 ## Windows startup updates
 
-If you installed the original 0.8.0 or an older version, close the game and run the [0.8.3 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.3-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy. Keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
+If you installed the original 0.8.0 or an older version, close the game and run the [0.8.4 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.4-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy. Keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
 
 The shortcuts run `SundayServiceKartLauncher.exe`. It checks GitHub for newer desktop releases, including previews, and verifies the Ed25519 signature, download size and SHA-256 before running Setup. If the check fails or you're offline, it starts the installed game. See `%LOCALAPPDATA%\Sunday Service Kart\launcher.log` for the latest check. Use `--no-update` to skip one check, `--update-only` to update without playing, or set `SSK_AUTO_UPDATE=0` to disable automatic checks.
 
@@ -40,7 +40,7 @@ On a shared keyboard the WASD player chooses with **W/A/S/D**, confirms with **S
 
 * **Single race** fills the six-driver grid with CPU rivals.
 * **Grand Prix** runs four races in Barber County, Air Capitol or New York. Each round awards 10, 7, 5, 3, 2 and 1 points. The last race breaks a tie.
-* **Time trial** saves your quickest run on each course as a local ghost. Race solo without items, street events or rocket failures. The handling in 0.8.3 has a separate set of records and ghosts. Older files stay intact.
+* **Time trial** saves your quickest run on each course as a local ghost. Race solo without items, street events or rocket failures. The new jump physics use separate records and ghosts. Your 0.8.3 files stay intact.
 * **Host online** opens a room. Press **C** to copy the four-character code. Friends choose **Join online**, set up their local group, then type, paste or enter the code with the D-pad. Once two to six players are ready, the host can click **Grand Prix** or move **Left** from the first course column and confirm with **Enter** or Xbox **B**. **Tab** or Xbox **X** also switches race type. Confirm again to start. Choose a course or a four-race cup. Online and offline cups use the same tracks, points and tiebreaker.
 
 Online races continue during pause. The last lap shows live positions without changing the gaps. You must be driving a kart to finish. Once the first human finishes, the other human drivers have up to 90 seconds. Results appear as soon as no human drivers are still racing in karts. Anyone still on foot then gets a DNF and no points for that round. On results, confirm or go back to advance, or wait 15 seconds. Each device keeps its seats and controller assignments. The next round starts when all connected groups advance. Single races and completed cups return you to course selection with the same room code, drivers and karts. Back unlocks a kart. Click **Leave**, press **L** in selection, or choose **Leave room** during pause to disconnect. If the host leaves, the next connected computer takes over.
@@ -53,7 +53,7 @@ A connected controller and the keyboard both work for a single local driver. In 
 
 The mouse belongs to the WASD player, then the arrows player, or P1 if the keyboard is free. In a kart, left-click to use an item, hold right-click to look back and middle-click to change camera. On foot with a pickup, move the mouse to aim and hold left-click to fire. A/D or Left/Right now strafe. Pausing or getting back in releases the pointer.
 
-Each question box disappears for everyone for ten seconds after collection. The other boxes in its row stay available. Each coin adds one percentage point to top speed up to 20 coins (+20%). A hit costs two coins.
+Each question box disappears for everyone for ten seconds after collection. The other boxes in its row stay available. Each coin adds one percentage point to top speed up to 20 coins (+20%). A hit costs two coins. Overlapping boosts each expire on their own timer. The strongest active boost sets your speed limit. To draft, follow a moving kart in the same direction.
 
 | Action | Keyboard 1 | Keyboard 2 | Xbox default |
 | --- | --- | --- | --- |
@@ -72,11 +72,11 @@ Each question box disappears for everyone for ten seconds after collection. The 
 | Recover | R | Backspace | View |
 | Pause | Esc or P | Esc or P | Menu |
 
-Hop and hold while steering to drift. A light turn at takeoff locks in your direction. If you jump straight, you can still pick a side in the air or just after landing. Steer into the bend to tighten your line and countersteer to open it up. Watch the four spark colors and release to boost. Try the rails, wall rides and two shortcuts on each track.
+Hop and hold while steering to drift. A light turn at takeoff locks in your direction. If you jump straight, you can still pick a side in the air or just after landing. Steer into the bend to tighten your line and countersteer to open it up. Sparks build as the kart turns. Straightening out holds the charge. Release to boost. If a drift turbo is still active, reach orange or higher to chain another turbo. Try the rails, wall rides and two shortcuts on each track.
 
-**Charge jumps.** Hold jump while driving straight. Release after 0.2, 0.4 or 0.6 seconds to launch on blue, pink or gold. At 0.75 seconds the kart takes off automatically. Steering before the first tier starts a side hop. After the first tier you can aim the jump.
+**Charge jumps.** Hops and charged jumps give you airtime without a speed boost. Land a trick, ride a wall or release a charged drift to gain speed. Hold jump while driving straight. Release after 0.2, 0.4 or 0.6 seconds to launch on blue, pink or gold. At 0.75 seconds the kart takes off automatically. Steering before the first tier starts a side hop. After the first tier you can aim the jump. Launching from pavement can clear grass. Hopping across grass keeps the off-road speed limit until you reach pavement.
 
-**Tricks.** Tap jump again in the air for a 360 or a nose grab on a short hop. Add left or right for a kickflip or heelflip. Hold brake while tapping to backflip, or combine brake with left or right for a corkscrew or rodeo. Chain up to three moves. Repeating a command can add a big spin, a 720 or a hardflip. Varied, harder moves earn bigger landing boosts.
+**Tricks.** Tap jump again in the air for a 360 or a nose grab on a short hop. Add left or right for a kickflip or heelflip. Hold brake while tapping to backflip, or combine brake with left or right for a corkscrew or rodeo. Chain up to three moves. Repeating a command can add a big spin, a 720 or a hardflip. Varied, harder moves earn bigger landing boosts. For another boost from a hop or charged jump, take off moving forward at 16 mph or more, at least one second after the last rewarded landing from one of these jumps. You can still do tricks during that second. Ramps, rails and wall rides keep their own rewards.
 
 **Christ Air and 360 Flip.** While airborne in a kart, hold the matching Ctrl key or push the right stick up and tap jump. Stay straight to lift out of the seat for a Christ Air. Steer either way to spin and roll the kart in a 360 Flip.
 

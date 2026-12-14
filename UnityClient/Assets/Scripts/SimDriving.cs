@@ -83,8 +83,23 @@ namespace SundayServiceKart
         {
             float cap = r.TopSpeed + (target - 39) * (r.Running ? .55f : 1);
             r.Speed = Math.Max(r.Speed, Math.Min(cap, r.Speed + impulse + 1.2f + 0.22f * (target - 39)));
-            r.BoostSpeed = r.Boost > Time ? Math.Max(r.BoostSpeed, cap) : cap;
+            if (r.Boost <= Time) r.Boosts.Clear();
+            r.Boosts.Add((cap, Time + seconds));
             r.Boost = Math.Max(r.Boost, Time + seconds);
+            RefreshBoost(r);
+        }
+
+        // Each speed cap expires on its own clock. A small bonus can't
+        // prolong a gold turbo, or inherit the remaining life of a shield.
+        void RefreshBoost(SimKart r)
+        {
+            r.BoostSpeed = 0;
+            for (int i = r.Boosts.Count - 1; i >= 0; i--)
+            {
+                var effect = r.Boosts[i];
+                if (effect.Until <= Time) r.Boosts.RemoveAt(i);
+                else r.BoostSpeed = Math.Max(r.BoostSpeed, effect.Speed);
+            }
         }
 
         void Reset(SimKart r, bool recover = true)
@@ -177,7 +192,10 @@ namespace SundayServiceKart
             float cap = r.TopSpeed + 1.4f * r.Level;
             if (r.CPU) cap = Math.Min(cap, r.Pace * r.SpeedFactor + 1.3f * Sin(Time * 0.66f + r.Seat));
             if (boosting) cap = Math.Max(cap, r.BoostSpeed);
-            bool rough = r.Offroad && !protectedKart && r.Air <= 0;
+            // A jump from pavement can clear a verge. Hopping in deep grass
+            // retains the dirt speed limit until the kart reaches pavement.
+            bool rough = !protectedKart && (r.Air <= 0 ? r.Offroad :
+                (r.Hopping || r.JumpLevel > 0) && r.JumpFromDirt && !r.OnRoad);
             float severity = rough ? ShoulderDepth(r) : 0;
             // Keep coin and boost gains on dirt. A tyre over the line
             // barely costs speed, even on the least forgiving chassis.
@@ -401,10 +419,12 @@ namespace SundayServiceKart
                 // deliberate input wins, even if the stick springs past centre.
                 r.Preload = Math.Sign(steer);
             }
-            bool grip = r.Speed >= 7 && r.Air <= 0 && !r.Rail && !r.OnRamp && r.Wall == 0 && r.Hit <= Time;
+            bool grip = r.Speed >= 7 && !r.Reversing && r.Air <= 0 && !r.Rail && !r.OnRamp && r.Wall == 0 && r.Hit <= Time;
             if (!held || !grip)
             {
-                if (!held && grip && r.Level > 0)
+                // A quick left-right weave can't refresh an active turbo.
+                // A longer drift can still chain into the next corner.
+                if (!held && grip && r.Level > 0 && (r.Level > 1 || r.Turbo <= Time))
                 {
                     int n = r.Level;
                     Boost(r, 39 + TurboGain[n], TurboTime[n], 0.75f * n);
@@ -421,7 +441,10 @@ namespace SundayServiceKart
             else if (r.Slide != 0)
             {
                 float bend = r.Exploring ? 0 : Angle(Sample(r.Distance + 5, 0, r.Cut).Yaw - road.Yaw) * r.Slide;
-                r.Charge += Dt * (0.91f + 0.09f * steer * r.Slide) * (1 + Clamp(bend * 4.5f, 0, 0.65f));
+                // Countersteering can hold an earned tier, but driving
+                // straight with the slide latched shouldn't build sparks.
+                float arc = Clamp(r.SteerRate * r.Slide / .22f, 0, 1);
+                r.Charge += Dt * arc * (0.91f + 0.09f * steer * r.Slide) * (1 + Clamp(bend * 4.5f, 0, 0.65f));
                 while (r.Level < 4 && r.Charge >= SparkThreshold(r.Level + 1)) r.Level++;
             }
             float yaw = r.Slide != 0 ? r.Slide * (.38f + .14f * r.Turn * r.Slide)
@@ -478,7 +501,6 @@ namespace SundayServiceKart
             if (r.Turn * side < 0) r.Turn = 0;
             if (r.SteerRate * side < 0) r.SteerRate = 0;
             Takeoff(r, ground, tier == 0, tier);
-            if (tier > 0) Boost(r, 39 + 3 * tier, .12f + .10f * tier, tier);
         }
 
         void Takeoff(SimKart r, SimPose road, bool hop, int tier = 0)
@@ -492,6 +514,8 @@ namespace SundayServiceKart
             }
             r.Rail = r.OnRamp = false;
             r.Hopping = hop;
+            r.JumpFromDirt = !r.OnRoad;
+            r.JumpReward = r.Speed >= 7 && !r.Reversing && Time >= r.NextJumpReward;
             r.Wall = r.Chain = r.QueuedTrick = r.Slide = r.Level = 0;
             r.Charge = r.Bank = 0;
             r.JumpTicks = r.TrickScore = 0;
@@ -562,18 +586,18 @@ namespace SundayServiceKart
                 r.Air = Math.Max(0.001f, (vy + (float)Math.Sqrt(vy * vy + 2 * gravity * r.Height)) / gravity);
                 return;
             }
-            bool side = r.SideHop != 0 && r.Speed > 7;
             r.LastChain = r.Chain;
             r.LastTrickScore = r.TrickScore;
             r.LastCombo = r.Chain == 0 ? "" : StuntNames[r.Tricks[0]];
             for (int i = 1; i < r.Chain; i++) r.LastCombo += " + " + StuntNames[r.Tricks[i]];
-            if ((r.Chain > 0 || side || r.FromWall || r.JumpLevel > 0) && r.Hit <= Time)
+            bool manual = r.Hopping || r.JumpLevel > 0;
+            if ((r.Chain > 0 || r.FromWall) && r.Hit <= Time && (!manual || r.JumpReward))
             {
-                float extra = r.FromWall ? .36f + 1.14f * r.WallPower : side ? .22f : .11f * r.JumpLevel;
-                float duration = extra + TrickTime[r.Chain] + .00062f * r.TrickScore;
-                Boost(r, 40 + 2 * r.Chain + 4 * extra + .005f * r.TrickScore, duration, .0025f * r.TrickScore);
-                if (r.Chain == 0 && (r.FromWall || !held))
-                    Say(r, r.FromWall ? "Wall boost!" : r.JumpLevel > 0 ? "Jump boost!" : "Hop boost!");
+                if (manual) r.NextJumpReward = Time + 1;
+                float wallBonus = r.FromWall ? .36f + 1.14f * r.WallPower : 0;
+                float duration = wallBonus + TrickTime[r.Chain] + .00062f * r.TrickScore;
+                Boost(r, 40 + 2 * r.Chain + 4 * wallBonus + .005f * r.TrickScore, duration, .0025f * r.TrickScore);
+                if (r.Chain == 0) Say(r, "Wall boost!");
             }
             if (held && r.Hit <= Time && r.Speed >= 7)
             {

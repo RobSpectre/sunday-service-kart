@@ -394,7 +394,7 @@ try {
 }
 
 // Both cup protocols keep each computer's seat order while the race grid is sorted by driver.
-for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/race-v11"]]) {
+for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/race-v11"], ["/race-v13","/race-v12"]]) {
   const cupServer = createServer();
   const stopCup = attachRooms(cupServer, { exclusive: true });
   cupServer.listen(0, "127.0.0.1");

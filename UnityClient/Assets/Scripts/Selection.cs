@@ -21,7 +21,7 @@ namespace SundayServiceKart
         int formatFocus = -1; // -1 for the track grid, 0 for Single, 1 for Grand Prix
         bool CanPickCourse=>room==null||lobby.host;
         // Ghosts store absolute heights. Keep previous times and recordings together on disk.
-        internal const string CourseRevision = "v5-";
+        internal const string CourseRevision = "v6-";
         string RecordKey(int id)=>(mode==Mode.Trial?"trial-":"race-")+CourseRevision+id;
         void LoadSelectionArt()
         {
