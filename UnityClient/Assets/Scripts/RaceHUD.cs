@@ -18,7 +18,7 @@ namespace SundayServiceKart
         readonly Color[] paint = new Color[6];
         readonly GUIStyle block = Face("bungee"), race = Face("racing-sans-one"), condensed = Face("barlow-condensed");
         readonly GUIContent content = new GUIContent();
-        readonly Texture2D map, plate, star;
+        readonly Texture2D map, plate, star, sight, lockSight, hitFlash;
         readonly Texture2D[] guides = new Texture2D[3];
         readonly Vector2[] pins = new Vector2[6], dots = new Vector2[6];
         readonly Vector2[,] displacement = new Vector2[4,6];
@@ -64,6 +64,9 @@ namespace SundayServiceKart
             mapScale = MapSize * .79f / Mathf.Max(max.x - min.x, max.y - min.y, 1);
             map = BakeMap(track);
             star = StarPin();
+            sight = Sight(false);
+            lockSight = Sight(true);
+            hitFlash = HitFlash();
             // Slanted, glossed number plates, shared by every driver and callout.
             var pixels = new Color32[128 * 48];
             for (int y = 0; y < 48; y++)
@@ -173,6 +176,9 @@ namespace SundayServiceKart
         {
             UnityEngine.Object.Destroy(map);
             UnityEngine.Object.Destroy(star);
+            UnityEngine.Object.Destroy(sight);
+            UnityEngine.Object.Destroy(lockSight);
+            UnityEngine.Object.Destroy(hitFlash);
             UnityEngine.Object.Destroy(plate);
             foreach (var texture in guides) UnityEngine.Object.Destroy(texture);
         }
@@ -561,7 +567,7 @@ namespace SundayServiceKart
         void BadgePanel(SimRace sim,SimKart k,int index,float x,float y,float s)
         {
             int device=controls.ActiveDevice[index];
-            string use=device>0?"LB":device==Controls.Arrows?"ENTER":"F";
+            string use=device>0?"RT":device==Controls.Arrows?"ENTER":"F";
             var color=RaceWorld.BadgePaint[k.Find];
             Tag(x,y,301*s,64*s,Ink);
             Tag(x+4*s,y+4*s,8*s,56*s,color);
@@ -569,11 +575,84 @@ namespace SundayServiceKart
             Label(race,"×"+k.Uses,x+255*s,y+31*s,33*s,White);
             Tag(x,y+65*s,146*s,37*s,color);
             Label(block,"HOLD "+use,x+72*s,y+83*s,19*s,Ink);
+            if(device>0)
+            {
+                Tag(x+146*s,y+65*s,155*s,37*s,Ink);
+                Label(block,"RS  AIM",x+223*s,y+83*s,19*s,White);
+            }
             var target=sim.BadgeTarget(k);
             if(target==null)return;
             float ty=y+148*s;
             Badge(target.Id,new Vector2(x+25*s,ty),27*s,false);
             DamagePips(x+61*s,ty-8*s,s,target.Damage);
+        }
+
+        // Rounded, open arcs leave the kart visible. Lock adds four inward
+        // ticks as a second cue on top of the colour change.
+        static Texture2D Sight(bool locked)
+        {
+            const int size=128;
+            var pixels=new Color32[size*size];
+            var centre=Vector2.one*63.5f;
+            for(int pass=0;pass<2;pass++)
+            {
+                Color tint=pass==0?Ink:locked?Mint:White;
+                float radius=pass==0?7:3.6f;
+                for(int i=0;i<4;i++)
+                {
+                    float axis=i*Mathf.PI*.5f;
+                    if(locked)
+                    {
+                        var dir=new Vector2(Mathf.Cos(axis),Mathf.Sin(axis));
+                        Stroke(pixels,size,centre+dir*34,centre+dir*53,radius,tint);
+                    }
+                    Vector2 previous=default;
+                    for(int n=0;n<=12;n++)
+                    {
+                        float angle=axis+(18+4.5f*n)*Mathf.Deg2Rad;
+                        var point=centre+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*45;
+                        if(n>0)Stroke(pixels,size,previous,point,radius,tint);
+                        previous=point;
+                    }
+                }
+                Stroke(pixels,size,centre,centre,radius+1,tint);
+            }
+            return Bake(pixels,size,size);
+        }
+
+        static Texture2D HitFlash()
+        {
+            const int size=96;
+            var pixels=new Color32[size*size];
+            var centre=Vector2.one*47.5f;
+            for(int pass=0;pass<2;pass++)
+                for(int i=0;i<4;i++)
+                {
+                    var d=new Vector2((i&1)==0?-1:1,(i&2)==0?-1:1);
+                    Stroke(pixels,size,centre+d*10,centre+d*25,pass==0?7:4,pass==0?Ink:Gold);
+                }
+            return Bake(pixels,size,size);
+        }
+
+        void Reticle(SimRace sim,SimKart k,int index,Rect pane,float s)
+        {
+            if(sim.Time-k.TossedAt<SimRace.TossDuration)return;
+            var aim=sim.AimPoint(k);
+            var view=world.View(index).WorldToViewportPoint(new Vector3(aim.X,aim.Y,aim.Z));
+            if(view.z<=0)return;
+            bool locked=sim.BadgeTarget(k)!=null;
+            float pulse=Mathf.Clamp01(1-(sim.Time-k.PulseAt)/.16f);
+            float size=((locked?87:78)+11*pulse*pulse)*s;
+            float half=size*.5f;
+            float x=Mathf.Clamp(pane.x+view.x*pane.width,pane.x+half,pane.xMax-half);
+            float y=Mathf.Clamp(pane.yMax-view.y*pane.height,pane.y+half,pane.yMax-half);
+            GUI.DrawTexture(new Rect(x-half,y-half,size,size),locked?lockSight:sight);
+            if(pulse>0 && k.PulseTarget>=0 && k.PulseType!=0)
+            {
+                float burst=(70-20*pulse)*s;
+                GUI.DrawTexture(new Rect(x-burst*.5f,y-burst*.5f,burst,burst),hitFlash,
+                    ScaleMode.StretchToFill,true,0,new Color(1,1,1,Mathf.Min(1,pulse*3)),0,0);
+            }
         }
 
         static Texture2D StarPin()
@@ -723,6 +802,8 @@ namespace SundayServiceKart
             Tag(right-225*s,bottom-9*s,223*s*Mathf.Clamp01(k.Speed/k.TopSpeed),7*s,boost ? Spark[1] : color);
 
             if(!waiting && k.Running && k.Find<0 && k.Finished<0)PickupMarker(sim,k,index,pane,s);
+            if(!waiting && !rear && k.Running && k.Find>=0 && k.Uses>0 && k.Finished<0 && !sim.Complete)
+                Reticle(sim,k,index,pane,s);
             if(!waiting && k.Walking && k.Finished<0)OnFoot(sim,k,index,pane.center.x,bottom-26*s,s);
             else if(!waiting)
             {

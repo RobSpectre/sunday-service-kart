@@ -185,10 +185,72 @@ static partial class SimulationTests
         Check(!passing.Running && passing.Parked == null, "CPU stranded by ejection");
     }
 
+    static void StickAim()
+    {
+        int centre = SimRace.PackAim(0,0), fire = 64 << 5;
+        Check((centre >> 23)==0x88 && (SimRace.PackAim(1,1)>>23)==255 &&
+            (SimRace.PackAim(-1,-1)>>23)==17, "Aim packing");
+        var sim = WalkingGrid();
+        var keys = new int[6];
+        var player = sim.Karts[0];
+        var rival = sim.Karts[1];
+        keys[0] = ToggleCar;
+        sim.Step(keys);
+        player.Find = 1;
+        player.Uses = 16;
+        keys[0] = centre;
+        sim.Step(keys);
+        Check(player.PadAiming && sim.BadgeTarget(player)==rival,"No centred reticle");
+        keys[0] = centre | fire;
+        sim.Step(keys);
+        Check(player.Uses==15 && player.PulseTarget==1 && rival.Damage==1 && !player.ChargingJump, "Trigger mapped to hop");
+        keys[0] = SimRace.PackAim(1,1);
+        for (int i=0;i<9;i++) sim.Step(keys);
+        var right = sim.AimPoint(player);
+        Check(sim.BadgeTarget(player)==null && right.X>player.X+12 && right.Y>player.Y+7,"Right stick stuck on previous rival");
+        keys[0] = centre | fire;
+        sim.Step(keys);
+        Check(player.Uses==14 && player.PulseTarget==-1 && rival.Damage==1 && player.PulseEnd.Y==right.Y,
+            "Free pulse retargeted unrelated kart");
+        float angle=player.Heading, height=player.AimPitch;
+        float x=player.X;
+        keys[0] = centre | 4;
+        for (int i=0;i<16;i++) sim.Step(keys);
+        Check(player.X<x-2 && Math.Abs(angle-player.Heading)<.0001f && height==player.AimPitch,
+            "Strafing turned the view");
+        keys[0]=SimRace.PackAim(-1,-1);
+        for (int i=0;i<9;i++)sim.Step(keys);
+        Check(Math.Abs(player.Heading)<.001f && Math.Abs(player.AimPitch)<.001f,"Aim cannot reverse");
+        keys[0]=RecoverCar;
+        sim.Step(keys);
+        Check(!player.PadAiming && !player.Running && player.Find<0,"Aim left active in kart");
+        // A held trigger can arrive in the same packet as R3, and again
+        // while a remote seat is waiting to see the remount.
+        sim=WalkingGrid();
+        player=sim.Karts[0];
+        player.Item=3;
+        player.Ready=0;
+        keys[0]=ToggleCar;
+        sim.Step(keys);
+        player.Find=1;
+        player.Uses=16;
+        keys[0]=centre | fire | ToggleCar;
+        sim.Step(keys);
+        Check(!player.Running && player.Item==3,"Remount spent saved kart item");
+        keys[0]=centre | fire;
+        sim.Step(keys);
+        Check(player.Item==3,"Late on-foot input spent saved kart item");
+        keys[0]=fire;
+        sim.Step(keys);
+        Check(player.Item<0,"Kart item stayed locked after remount");
+        Console.WriteLine("Packed right-stick aim, reticle, strafe, pulse hit and miss, recover and remount passed.");
+    }
+
     static void Finds()
     {
         FindLocations();
         KeepRival();
+        StickAim();
         for (int i = 0; i < 4; i++) BadgeReplay(i);
         Console.WriteLine("96 walk-in pickups, cooldowns, badge replays, ejection and reboarding passed.");
     }

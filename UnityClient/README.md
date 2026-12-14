@@ -51,7 +51,8 @@ The desktop and browser versions use the same room service. They have separate r
 | Get out / get in | E | Delete | Right stick click |
 | Walk and turn | WASD | Arrow keys | Left stick |
 | Carjack while on foot | Left Ctrl | Right Ctrl | B |
-| Use a hidden badge on foot | Hold F | Hold Enter | Hold LB |
+| Use a hidden badge on foot | Hold F | Hold Enter | Hold RT or LB |
+| Aim on foot | Turn with A/D | Turn with Left/Right | Right stick |
 | Recover | R | Backspace | View |
 | Pause | Esc or P | Esc or P | Menu |
 
@@ -71,7 +72,7 @@ On foot, follow the gold **PICKUP** star and its distance to the nearest availab
 
 There are eight hidden badges per course. Six are inside open barns or service bays marked with a star. Two are outdoors. Each spot restocks after 16 seconds. The badge replaces your on-foot action until it runs out or you get in a kart. Your regular item stays separate.
 
-Face a rival and hold **LB**, **F** or **Enter** to send a stream of cartoon stars. The portrait shows who is selected. White BB gun badges are a prank. Blue SMG, orange shotgun and purple assault rifle badges add one, three and two marks respectively. Six marks pop the driver out and leave the kart parked. Get back in after landing, or grab someone else's ride. A shield blocks marks.
+With a badge, move and strafe on the left stick and aim on the right. The [reticle](../docs/desktop-aim.jpg) turns mint when lined up, flashes gold on a hit and disappears when you get back in. Hold **RT** or **LB** for stars, and use **RB** to hop. Free aiming consumes a charge even on a miss. Keyboard players can face a rival and hold **F** or **Enter** for assisted targeting. The portrait shows who is selected. White BB gun badges are a prank. Blue SMG, orange shotgun and purple assault rifle badges add one, three and two marks respectively. Six marks pop the driver out and leave the kart parked. Get back in after landing, or grab someone else's ride. A shield blocks marks.
 
 **Roadside hazards.** On the Kansas courses outside the plant, the red warning points to a crying heckler. Change lanes after the windup to dodge the can.
 

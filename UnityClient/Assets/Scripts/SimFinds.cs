@@ -76,6 +76,34 @@ namespace SundayServiceKart
             return result;
         }
 
+        // Zero in the high byte means legacy keyboard steering. A centred
+        // controller stick transmits 0x88, so releasing it holds the view.
+        static int Stick(float axis) => 8 + (int)Math.Round(Clamp(axis,-1,1)*7);
+        public static int PackAim(float x, float y) => (Stick(x)<<23) | (Stick(y)<<27);
+        static float Response(int nibble)
+        {
+            float a = nibble == 0 ? 0 : (nibble-8)/7f;
+            return a*(.29f+.71f*Math.Abs(a));
+        }
+
+        static void ReadAim(SimKart k,int packet)
+        {
+            int axes = packet >> 23;
+            k.PadAiming = axes > 0 && k.Find >= 0;
+            if (!k.PadAiming) { k.AimPitch = k.Strafe = 0; return; }
+            k.Heading = k.Motion = Angle(k.Heading + Response(axes & 15)*3.8f*Dt);
+            k.AimPitch = Clamp(k.AimPitch + Response(axes>>4)*1.9f*Dt,-.49f,.62f);
+        }
+
+        static SimPose AimPoint(SimKart k,SimKart rival)
+        {
+            if (rival != null) return new SimPose { X=rival.X, Y=rival.Y+1.55f, Z=rival.Z };
+            float range = 48*Cos(k.AimPitch);
+            return new SimPose { X=k.X+Sin(k.Heading)*range, Y=k.Y+1.6f+48*Sin(k.AimPitch), Z=k.Z+Cos(k.Heading)*range };
+        }
+
+        public SimPose AimPoint(SimKart k) => AimPoint(k,BadgeTarget(k));
+
         public SimKart BadgeTarget(SimKart k)
         {
             if (!k.Running || k.Find < 0 || k.Uses == 0 || k.Finished >= 0) return null;
@@ -83,10 +111,26 @@ namespace SundayServiceKart
             SimKart target = null;
             foreach (var rival in Karts)
             {
-                if (!InVehicle(rival) || rival.ProtectedUntil > Time || Math.Abs(k.Y-rival.Y) > 4) continue;
+                if (!InVehicle(rival) || rival.ProtectedUntil > Time) continue;
                 float dx = rival.X-k.X, dz = rival.Z-k.Z, d2 = dx*dx+dz*dz;
                 float ahead = fx*dx + fz*dz;
-                if (d2 > 48*48 || ahead < 0 || ahead*ahead < .27f*d2) continue;
+                if (d2 > 48*48 || ahead < 0) continue;
+                if (k.PadAiming)
+                {
+                    // Prefer the kart closest to the reticle. The margin
+                    // grows slightly at range, with no lock on a previous hit.
+                    float dy = rival.Y - k.Y - .05f;
+                    float range = ahead*Cos(k.AimPitch) + dy*Sin(k.AimPitch);
+                    if (range <= 0 || d2+dy*dy > 48*48) continue;
+                    float miss = Math.Max(0, d2 + dy*dy - range*range);
+                    float radius = 1.4f + range*.067f;
+                    float error = miss/(radius*radius) + range*.001f;
+                    if (miss > radius*radius || error >= best) continue;
+                    best = error;
+                    target = rival;
+                    continue;
+                }
+                if (Math.Abs(k.Y-rival.Y)>4 || ahead*ahead < .27f*d2) continue;
                 // Keep the current combo on one driver even when a
                 // passing kart briefly crosses the centre of the view.
                 if (k.PulseTarget == rival.Seat && Time < k.PulseAt + .85f) return rival;
@@ -119,16 +163,20 @@ namespace SundayServiceKart
                     break;
                 }
 
-                int edges = Read(controls, i) >> 5;
+                int packet = Read(controls,i);
+                ReadAim(k,packet);
+                int edges = packet >> 5;
                 if (k.Find < 0 || (edges & (128|64|32|8)) != 64 || Time < k.PulseAt + Beat[k.Find]) continue;
                 var target = BadgeTarget(k);
-                if (target == null && k.Find != 0) continue;
+                if (target == null && !k.PadAiming && k.Find != 0) continue;
                 k.PulseAt = Time;
                 k.PulseType = k.Find;
                 k.PulseTarget = target == null ? -1 : target.Seat;
                 k.PulseX = k.X; k.PulseY = k.Y; k.PulseZ = k.Z;
+                k.PulseEnd = AimPoint(k,target);
                 if (--k.Uses == 0) k.Find = -1;
                 if (k.PulseType == 0) { Say(k, "Pfft!", .32f); continue; }
+                if (target == null) continue;
                 target.TaggedAt = Time;
                 target.Damage += Marks[k.PulseType];
                 if (target.Damage < EjectAt) continue;

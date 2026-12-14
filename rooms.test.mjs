@@ -179,6 +179,7 @@ try {
   const held = (237 << 15) | 9;
   send(guest, "input", { inputs: [42, 16] });
   send(guest, "input", { inputs: [held | 64, 16] });
+  send(guest, "input", { inputs: [0x800000, 0] }); // Old rooms still accept only 23 bits.
   send(guest, "input", { inputs: [-1, -1] });
   send(guest, "input", { inputs: [1] });
   send(host, "input", { inputs: [5, 3, 4, 1] });
@@ -313,23 +314,31 @@ try {
   }
   send(couch, "start");
   assert.deepEqual((await message(couch, "start")).grid, [0, 1, 3, 5]);
-  const dismount = 8 << 5, carjack = 32 << 5;
+  const dismount = 8 << 5, carjack = 32 << 5, pulse = 64 << 5;
   const held = (255 << 15) | 9;
+  const aim = (0x3d << 23) | held, centre = 0x88 << 23;
   send(couch, "input", { inputs: [dismount, 0, dismount, 0] });
   send(couch, "input", {
-    code: "", drivers: [], inputs: [held, held | carjack, held | carjack, 0x7fffff],
+    code: "", drivers: [], inputs: [held, aim | pulse, held | carjack, 0x7fffffff],
     where: 0, index: 0, id: 0, stage: 0, dir: 0, protectedRocket: false,
   });
   // An invalid extra bit must reject the entire snapshot, even valid seats.
-  send(couch, "input", { inputs: [0, 0, 0, 0x800000] });
+  send(couch, "input", { inputs: [0, 0, 0, 0x80000000] });
   const first = message(couch, "tick");
   const second = next(couch, (m) => m.type === "tick" && m.frame === 1);
   send(couch, "loaded");
   assert.deepEqual((await first).inputs, [
-    0x7fffff, held | carjack, held | dismount | carjack, held | dismount,
+    0x7fffffff, aim | pulse, held | dismount | carjack, held | dismount,
   ]);
-  assert.deepEqual((await second).inputs, [(255 << 15) | 31, held, held, held]);
-  console.log("Four-seat dismount and carjack edges, pressure and packet limits passed.");
+  assert.deepEqual((await second).inputs, [(0xffff << 15) | 31, aim, held, held]);
+  // A neutral stick on one seat must leave other players' aim untouched.
+  send(couch, "input", { inputs: [0, centre, aim | pulse, 0] });
+  const centred = await next(couch, (m) => m.type === "tick" && m.inputs[1] === centre);
+  assert.deepEqual(centred.inputs, [0, centre, aim | pulse, 0]);
+  assert.deepEqual((await message(couch, "tick")).inputs, [0, centre, aim, 0]);
+  send(couch, "input", { inputs: [0, 0, 0, 0] });
+  await next(couch, (m) => m.type === "tick" && m.inputs.every((n) => n === 0));
+  console.log("Four-seat dismount, carjack, badge edges, both sticks and packet limits passed.");
 } finally {
   for (const p of peers) p.terminate();
   stopGarage();

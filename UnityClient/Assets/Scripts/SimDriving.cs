@@ -64,7 +64,8 @@ namespace SundayServiceKart
             else if (r.Running)
             {
                 if (r.ExplodedAt >= 0 || Time < r.StolenAt + TheftDuration) return;
-                r.Running = false;
+                r.Running = r.PadAiming = false;
+                r.AimPitch = r.Strafe = 0;
                 r.Find = -1; r.Uses = 0;
                 r.TopSpeed = Mph[r.Vehicle] * MpsPerMph;
                 Say(r, "Wheels back!");
@@ -101,7 +102,8 @@ namespace SundayServiceKart
             r.Speed = Math.Min(8, r.Speed);
             r.Air = r.Height = r.VerticalSpeed = r.SteerRate = r.Shove = r.Turn = r.Bank = r.DriftYaw = 0;
             r.Hopping = r.Rail = r.OnRamp = r.FromWall = r.Offroad = r.Braking = false;
-            r.Reversing = r.Exploring = false;
+            r.Reversing = r.Exploring = r.PadAiming = false;
+            r.AimPitch = r.Strafe = 0;
             r.Level = r.Slide = r.Chain = r.SideHop = r.Wall = r.QueuedTrick = r.Preload = 0;
             r.JumpTicks = r.JumpLevel = r.TrickScore = r.LastTrickScore = r.LastChain = 0;
             r.TrickProgress = 0;
@@ -143,13 +145,15 @@ namespace SundayServiceKart
                 Reset(r);
                 return;
             }
-            if (r.Walking && !r.CPU)
+            if ((r.Walking || (r.Running && r.PadAiming)) && !r.CPU)
             {
                 Walk(r, gas, brake, steer, edges, held);
                 return;
             }
             HandleJump(r, road, edges, held, steer);
-            if ((edges & 64) != 0 && !r.Exploring) Use(r);
+            // An on-foot action can be delivered with or just after a
+            // remount. Do not treat a held trigger as the kart's item key.
+            if ((edges & (64 | 32 | 8)) == 64 && (input >> 23) == 0 && !r.Exploring) Use(r);
 
             if (r.Hit > Time) { steer = 0; held = false; }
             r.Braking = brake;

@@ -96,8 +96,9 @@ namespace SundayServiceKart
             {
                 int packed = packedLocalInputs[i];
                 changed |= packed != held[i];
-                // An edge must always be sent, even on consecutive frames.
-                held[i] = packed & (31 | (255 << 15));
+                // Resend action edges even on consecutive frames. Both
+                // sticks are held, including a return to centre or keyboard.
+                held[i] = packed & ~(1023 << 5);
             }
             if (changed) Send(new Request { type = "input", inputs = packedLocalInputs });
         }

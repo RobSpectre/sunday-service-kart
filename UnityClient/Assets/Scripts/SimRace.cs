@@ -29,6 +29,10 @@ namespace SundayServiceKart
         public float PulseAt = -100, TaggedAt = -100, FoundAt = -100;
         public int PulseType, PulseTarget = -1;
         public float PulseX, PulseY, PulseZ;
+        public SimPose PulseEnd;
+        public bool PadAiming;
+        public float AimPitch;
+        internal float Strafe;
         public float GroundSpeed { get { return Speed * SimRace.PaceScale; } }
         public int TurboLevel;
         internal float TurboDuration;
@@ -183,7 +187,8 @@ namespace SundayServiceKart
         }
 
         // One fixed tick, no frame-rate or wall-clock input. As in rooms.mjs,
-        // held keys occupy bits 0..4, one-shot actions 5..14, pressure 15..22.
+        // held keys occupy bits 0..4, one-shot actions 5..14, pressure 15..22,
+        // and held on-foot right-stick axes occupy the high byte (23..30).
         // A caller replaying a 30 Hz packet clears the edges on its second tick.
         public void Step(int[] controls)
         {

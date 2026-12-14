@@ -285,7 +285,7 @@ namespace SundayServiceKart
                     vehicles[i].transform.position=airborne;
                 }
                 KartArt.Pose(runners[i],k.Turn,k.Travel*(k.Reversing?-45:45),k.Finished>=0?1:1-arc,
-                    Mathf.Clamp01(k.Speed/(k.Walking?7:16)));
+                    Mathf.Clamp01(Mathf.Max(k.Speed,Mathf.Abs(k.Strafe))/(k.Walking?7:16)));
             }
             else KartArt.Pose(chassis[i],k.Turn,k.Travel*118,k.Finished>=0?1:k.Chain>0?.72f:0);
         }
@@ -454,6 +454,20 @@ namespace SundayServiceKart
             var rotation=Quaternion.Euler(0,direction[i],0);
             var f=rotation*Vector3.forward;var right=rotation*Vector3.right;
             float zoom=controls.Zoom[i]==0?0:controls.Zoom[i]==1?2.7f:-1.34f;
+            if(k.Running && k.PadAiming && k.Find>=0 && sign>0)
+            {
+                // Follow the actual aiming frame. Keeping this independent
+                // of travel makes side steps and backwards movement stable.
+                direction[i]=k.Heading*Rad;
+                var aim=Quaternion.Euler(-k.AimPitch*Rad,direction[i],0);
+                var sight=Position(k)+Vector3.up*1.6f;
+                var offset=aim*new Vector3(2.14f,1.46f,-5.52f-.55f*zoom);
+                offset.y=Mathf.Max(offset.y,-.61f);
+                camera.transform.position=sight+offset;
+                camera.transform.LookAt(sight+aim*Vector3.forward*48);
+                camera.fieldOfView=camera.aspect<1?63:56;
+                return;
+            }
             float back=7.52f+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f;
             float slope=k.Walking?0:k.Exploring?-Mathf.Tan(k.Pitch):sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
             float kick=sim.Time-k.Landed;

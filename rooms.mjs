@@ -79,8 +79,9 @@ function garageGrid(room) {
 }
 
 function record(seat, packed) {
-  // Retain held buttons and analog pressure. Accumulate edges until the tick.
-  seat.held = packed & (31 | (255 << 15));
+  // Only bits 5–14 are one-shot actions. Keep button holds, steering
+  // pressure and both v8 right-stick axes until the next input snapshot.
+  seat.held = packed & ~(1023 << 5);
   seat.edges |= packed & (1023 << 5);
 }
 
@@ -166,6 +167,9 @@ export function attachRooms(
     if (room.phase === "race" && room.people.every((p) => p.back)) lobby(room);
   }
   wss.on("connection", (p, native, garage, protocol) => {
+    // v8 adds X and Y in bits 23–26 and 27–30. Leave the sign bit
+    // unused so a controller can never send the CPU sentinel (-1).
+    const maxInput = protocol === "/race-v8" ? 0x7fffffff : 0x7fffff;
     let room;
     const pending = setTimeout(
       () => p.close(1008, "Join timed out"),
@@ -325,7 +329,7 @@ export function attachRooms(
           native &&
           Array.isArray(m.inputs) &&
           m.inputs.length === p.seats.length &&
-          m.inputs.every((n) => Number.isInteger(n) && n >= 0 && n <= 0x7fffff)
+          m.inputs.every((n) => Number.isInteger(n) && n >= 0 && n <= maxInput)
         ) {
           p.seats.forEach((seat, i) => record(seat, m.inputs[i]));
         } else if (

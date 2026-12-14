@@ -103,21 +103,42 @@ namespace SundayServiceKart
             lastX=x;lastY=y;
         }
 
-        public int Read(int i,bool autoGas,bool solo,bool walking=false,bool badge=false)
+        // A solo driver can start from the keyboard and pick up a pad mid-race.
+        // Keep its neutral stick report until the next keyboard input. Split
+        // seats always keep the device assigned in the garage.
+        int SoloDevice(int seat,bool badge)
         {
-            int device=Devices[i];
-            if(solo && Keyboard.current is Keyboard keys)
+            if(Keyboard.current is Keyboard keys)
             {
                 if(keys.wKey.isPressed||keys.aKey.isPressed||keys.sKey.isPressed||keys.dKey.isPressed||
                     keys.spaceKey.isPressed||keys.fKey.isPressed||keys.rKey.isPressed||keys.qKey.isPressed||keys.vKey.isPressed||
                     keys.eKey.isPressed||keys.leftCtrlKey.isPressed)
-                    device=Wasd;
+                    return Wasd;
                 else if(keys.upArrowKey.isPressed||keys.downArrowKey.isPressed||keys.leftArrowKey.isPressed||
                     keys.rightArrowKey.isPressed||keys.rightShiftKey.isPressed||keys.enterKey.isPressed||
                     keys.backspaceKey.isPressed||keys.periodKey.isPressed||keys.slashKey.isPressed||
                     keys.deleteKey.isPressed||keys.rightCtrlKey.isPressed)
-                    device=Arrows;
+                    return Arrows;
             }
+            int selected=Devices[seat];
+            if(selected>0 && Pad(selected)!=null)return selected;
+            foreach(var candidate in Gamepad.all)
+                if(candidate.rightTrigger.isPressed||candidate.leftTrigger.isPressed||
+                    candidate.buttonEast.isPressed||candidate.buttonSouth.isPressed||
+                    candidate.buttonNorth.isPressed||candidate.buttonWest.isPressed||
+                    candidate.rightShoulder.isPressed||candidate.leftShoulder.isPressed||
+                    candidate.rightStickButton.wasPressedThisFrame||candidate.leftStickButton.wasPressedThisFrame||
+                    candidate.selectButton.wasPressedThisFrame||candidate.leftStick.ReadValue().sqrMagnitude>.01f||
+                    candidate.dpad.ReadValue().sqrMagnitude>.01f||(badge&&candidate.rightStick.ReadValue().sqrMagnitude>.01f))
+                    return candidate.deviceId;
+            int last=ActiveDevice[seat];
+            return last>0 && Pad(last)!=null ? last : selected;
+        }
+
+        public int Read(int i,bool autoGas,bool solo,bool walking=false,bool badge=false)
+        {
+            int device=solo?SoloDevice(i,badge):Devices[i];
+            int aim=0;
             bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,exit=false,take=false;
             ActiveDevice[i]=device;
             float steer=0;
@@ -170,25 +191,34 @@ namespace SundayServiceKart
                 Rear[i]|=pad.dpad.up.isPressed;
                 zoom=pad.leftStickButton.wasPressedThisFrame||(Layout==2&&pad.buttonNorth.wasPressedThisFrame);
                 exit=pad.rightStickButton.wasPressedThisFrame;
-                if(walking)
+                if(walking || badge)
                 {
-                    // B drives, brakes or uses an item in the three seated layouts.
-                    // A fresh press on foot exclusively requests a takeover.
+                    // RT is reserved for badges on foot, even in the driving
+                    // layout that assigns acceleration to the same trigger.
+                    hold=pad.rightShoulder.isPressed || (Layout==2 && pad.buttonSouth.isPressed);
+                    jump=pad.rightShoulder.wasPressedThisFrame || (Layout==2 && pad.buttonSouth.wasPressedThisFrame);
                     float y=pad.leftStick.y.ReadValue();
                     gas=y>.19f;
                     brake=y<-.19f;
-                    take=pad.buttonEast.wasPressedThisFrame;
+                    take=walking && pad.buttonEast.wasPressedThisFrame;
                     if(Layout==2)item=pad.leftShoulder.wasPressedThisFrame;
+                    if(badge)
+                    {
+                        Vector2 stick=pad.rightStick.ReadValue();
+                        aim=SimRace.PackAim(stick.x,stick.y);
+                        item=pad.rightTrigger.isPressed||pad.rightTrigger.wasPressedThisFrame||
+                            pad.leftShoulder.isPressed||pad.leftShoulder.wasPressedThisFrame||
+                            (Layout!=2 && (pad.leftTrigger.isPressed||pad.leftTrigger.wasPressedThisFrame));
+                    }
                 }
-                if(badge)item|=pad.leftShoulder.isPressed||(Layout!=2&&pad.leftTrigger.isPressed);
                 reset=pad.selectButton.wasPressedThisFrame;
             }
             if(zoom)Zoom[i]=(Zoom[i]+1)%3;
             int side=steer<-.018f?-1:steer>.018f?1:0;
             int actions=(exit?8:0)|(take?32:0)|(item?64:0)|(reset?128:0);
             if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
-            return ((gas||(autoGas&&!walking&&!exit))?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
-                (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15);
+            return ((gas||(autoGas&&!walking&&!badge&&!exit))?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
+                (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15)|aim;
         }
         public void Rumble(int seat,float strength,float duration)
         {

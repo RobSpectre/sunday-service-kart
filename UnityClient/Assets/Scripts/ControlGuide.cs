@@ -110,19 +110,19 @@ namespace SundayServiceKart
         void FootGuide()
         {
             Tip(0,"Jump out","Click the right stick (R3), press E or press Delete on the arrow layout.",Sun);
-            Tip(1,"Walk","Use the left stick, WASD or the arrows. Pull back to reverse.",Teal);
+            Tip(1,"Walk / jump","Left stick, WASD or arrows. Jump with RB, Space or Right Shift.",Teal);
             Tip(2,"Get back in","Walk to your parked kart and click R3 or press the exit key again.",Teal);
             Tip(3,"Carjack a rival","Get close, then tap B, Left Ctrl or Right Ctrl on the arrow layout.",Sun);
             Tip(4,"Find a pickup","Follow the gold star to a pickup. The yellow needle points to your kart.",Teal);
-            Tip(5,"Tag a rival","Face a kart and hold LB, F or Enter. White BBs just go pfft!",Sun);
+            Tip(5,"Aim / tag","Aim with the right stick. Hold RT, LB, F or Enter to fire.",Sun);
             Tip(6,"Six marks","Ejected? Get back in after landing. Stolen rides return in five seconds.",Teal);
             Tip(7,"Roam freely","Water and map edges reset you. View, R or Backspace returns to the road.",Frost);
         }
         void Unused()
         {
-            Tip(0,"Xbox in all race layouts","Right stick movement is free. Both stick clicks have assignments.",Teal);
+            Tip(0,"Xbox in all race layouts","Right stick tilt is free in the kart and aims a badge on foot.",Teal);
             Tip(1,"Left stick","Click (L3) changes camera. Up and down move you on foot.",Teal);
-            Tip(2,"Right stick","Click (R3) to get out or get in. Tilt has no assigned action.",Frost);
+            Tip(2,"Right stick","Click (R3) to get out or get in. With a badge, strafe on the left stick.",Frost);
             Tip(3,"View / Select","Opens this guide in menus. Recovers your kart during a race.",Frost);
             Tip(4,"Free race letters","B   C   G   H   I   J   K   L   N   O   T   U   X   Y   Z",Sun);
             Tip(5,"Free across all screens","G   H   I   J   K   L   N   O   T   U   X   Y   Z",Sun);

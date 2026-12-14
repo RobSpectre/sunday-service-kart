@@ -135,6 +135,7 @@ namespace SundayServiceKart
         {
             k.Parked = null;
             k.Find = -1; k.Uses = 0;
+            k.PadAiming = false; k.Strafe = k.AimPitch = 0;
             k.Running = k.Exploring = k.Reversing = false;
             k.ReturnAt = -1;
             k.TopSpeed = Mph[k.Vehicle] * MpsPerMph;
@@ -223,18 +224,26 @@ namespace SundayServiceKart
             if (k.Hit > Time) { forward = reverse = false; steer = 0; }
             k.Braking = reverse;
             k.Turn = Ease(k.Turn, steer, 26);
-            k.Heading = k.Motion = Angle(k.Heading + 3.85f * k.Turn * Dt);
+            if (k.PadAiming) k.Strafe = Ease(k.Strafe,steer*RunSpeed,22);
+            else
+            {
+                k.Strafe = 0;
+                k.Heading = k.Motion = Angle(k.Heading + 3.85f * k.Turn * Dt);
+            }
             float target = reverse ? -14 : forward ? (k.Boost > Time ? k.BoostSpeed : RunSpeed) : 0;
             float speed = k.Reversing ? -k.Speed : k.Speed;
             float step = (target == 0 || speed * target < 0 ? 92 : 56) * Dt;
             speed += Clamp(target - speed, -step, step);
             k.Reversing = speed < 0;
             k.Speed = Math.Abs(speed);
-            k.Travel += k.GroundSpeed * Dt;
-            k.X += Sin(k.Heading) * speed * PaceScale * Dt;
-            k.Z += Cos(k.Heading) * speed * PaceScale * Dt;
+            float move = (float)Math.Sqrt(speed*speed + k.Strafe*k.Strafe);
+            float scale = PaceScale * Dt * Math.Min(1,Math.Max(RunSpeed,k.Speed)/Math.Max(.001f,move));
+            float travel = move*scale;
+            k.Travel += travel;
+            k.X += (Sin(k.Heading)*speed + Cos(k.Heading)*k.Strafe)*scale;
+            k.Z += (Cos(k.Heading)*speed - Sin(k.Heading)*k.Strafe)*scale;
 
-            road = FollowGround(k, k.Distance, k.GroundSpeed * Dt);
+            road = FollowGround(k, k.Distance, travel);
             road.Y += CrossRise(road, k.Lane, k.Cut);
             if (k.Air > 0) Flight(k, road, false, 0);
             if (Rescue(k)) return;

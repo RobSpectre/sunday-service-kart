@@ -105,9 +105,9 @@ namespace SundayServiceKart
         {
             Vector3 origin=new Vector3(k.PulseX,k.PulseY+1.6f,k.PulseZ);
             if(k.PulseType==0) { Rosette(i,origin+Rotation(k.Heading)*Vector3.forward,tint,5);return; }
-            var rival=sim.Karts[k.PulseTarget];
-            Vector3 end=rival.Running && rival.Parked!=null?
-                new Vector3(rival.Parked.X,rival.Parked.Y+1.55f,rival.Parked.Z):Position(rival)+Vector3.up*1.55f;
+            // The burst and its reticle use the same sampled endpoint,
+            // including a free-aim miss with no rival.
+            Vector3 end=new Vector3(k.PulseEnd.X,k.PulseEnd.Y,k.PulseEnd.Z);
             bursts[i].End=end;
             Vector3 across=Vector3.Cross((end-origin).normalized,Vector3.up);
             int n=k.PulseType==1?15:k.PulseType==2?36:27;
