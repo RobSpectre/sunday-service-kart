@@ -8,7 +8,9 @@ Run `python3 tools/windows-installer.py --sign` with Go 1.22+, NSIS 3, FFmpeg, 7
 
 Publish Setup and `Windows.ed25519` together under `vX.Y.Z-desktop`, including for previews. Signing uses the same private key as Linux and binds the tag, installer name, byte count and SHA-256. Include both signatures in `SHA256SUMS.txt`. Omitting `--sign` produces a local installer that cannot be distributed as an automatic update. Only the installer includes the launcher. Keep the Windows ZIP manual.
 
-Run `SSK_TEST_RELEASE="$PWD/../../UnityClient/Builds/Release" go test -count=1 ./...` from `tools/windows-launcher` after signing. For the newest signed desktop release, enable **Exercise Windows startup update** in the hosted checks. This upgrades a checksum-verified 0.7.0 installation, verifies both shortcuts, lowers the disposable version marker to trigger a real signed download and confirms a second launch skips installation.
+Run `SSK_TEST_RELEASE="$PWD/../../UnityClient/Builds/Release" go test -count=1 ./...` from `tools/windows-launcher` after signing. The signature test reads the release tag from `UnityClient/Builds/Windows/version.txt`. Keep that player and the signed Setup at the same version.
+
+Enable **Exercise Windows startup update** only for the newest signed public desktop release, version 0.10.0 or later. The runner verifies the SHA-256 hashes of the original 0.7.0 and 0.8.4 installers, installs 0.7.0 and manually upgrades it to 0.8.4. It runs the installed 0.8.4 launcher with `--update-only` to fetch and install the signed release. A second run must report the requested version is current. The test checks both shortcuts, registry and installed versions, all 15 courses, all 16 vehicles and preservation of an unrelated file through repair and removal. For older releases, leave startup updates disabled to test manual installation, repair and removal.
 
 ## macOS
 

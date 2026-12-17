@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Desktop version, e.g. 0.7.0
+        description: Desktop version, e.g. 0.10.0
         required: true
         type: string
       mac_sha256:
@@ -19,7 +19,7 @@ on:
         required: false
         type: string
       startup_update:
-        description: Exercise Windows startup update to the latest signed release
+        description: Exercise Windows startup update from 0.8.4 to the newest signed release (0.10.0 or later)
         type: boolean
         default: false
 
@@ -66,6 +66,7 @@ jobs:
             download_verified Sunday-Service-Kart-Setup.exe "$SETUP_SHA"
             if [[ "${{ inputs.startup_update }}" == true ]]; then
               gh release download v0.7.0-desktop --pattern Sunday-Service-Kart-Setup.exe --dir previous --repo "$GITHUB_REPOSITORY"
+              gh release download v0.8.4-desktop --pattern Sunday-Service-Kart-Setup.exe --dir prior084 --repo "$GITHUB_REPOSITORY"
             fi
           fi
       - name: Build, mount and compare macOS image
