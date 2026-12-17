@@ -1,18 +1,18 @@
 # Sunday Service Kart · Agent handoff
 
-**December 13, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
+**December 16, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
 
-## Local desktop 0.10.0 · December 16, 2026
+## Published desktop 0.10.0 · December 16, 2026
 
 The Unity project adds nine vehicles (IDs 7–15), three cup finales (IDs 12–14), 50cc / 100cc / 200cc, burnouts, donuts, reverse entries and tire smoke. Keep the 12 browser courses and the previous desktop IDs stable. `desktopCups` and `desktopCircuits` in `catalog.js` append Gyp Hills, Hutchinson and Two Bridges. Their music uses the Sun City, Old Town and Battery Park arrangements. The [course notes](MAPS.md) and [portrait prompt](docs/course-portrait-prompt.md) cover the new visuals.
 
-Use `/race-v15` for local multiplayer. The host controls the engine class. v8 records and ghosts include the class and course ID. Saved vehicle setups keep their v1 keys. Both pedals set a held bit in a kart, shared with the on-foot trigger. Keep it separate from taps and auto acceleration.
+The published desktop player uses `/race-v15` on the [shared Render service](HOSTING.md#unity-desktop-rooms). The host controls the engine class. v8 records and ghosts include the class and course ID. Saved vehicle setups keep their v1 keys. Both pedals set a held bit in a kart, shared with the on-foot trigger. Keep it separate from taps and auto acceleration.
 
 Portable players, the prepared Unity project, matching server, gameplay video, checksums and game captures are in `UnityClient/Builds/Preview-0.10.0`. Keep this folder separate from published artifacts. Use `--output-dir UnityClient/Builds/Preview-0.10.0` with both packaging scripts. Test handling with `npm run test:unity -- --classes` for all 2,160 one-lap combinations. The [desktop guide](UnityClient/README.md#gymkhana) covers the inputs.
 
 ## Previous local desktop 0.9.0 · December 16, 2026
 
-Unpublished Unity work includes driver HP, crawling and loot, chassis damage, seven vehicles including New Glenn, individual question box cooldowns of 180 ticks, 18 reel items, 30 on-foot pickups per course and new stunt and service gates. See the [player guide](UnityClient/README.md) and [landmark references](MAPS.md). Rebuild art and routes together. The visible rails and their simulation share the lane and length helpers in `catalog.js`.
+This local build introduced features now available in 0.10.0, including driver HP, crawling and loot, chassis damage, seven vehicles including New Glenn, individual question box cooldowns of 180 ticks, 18 reel items, 30 on-foot pickups per course and new stunt and service gates. See the [player guide](UnityClient/README.md) and [landmark references](MAPS.md). Rebuild art and routes together. The visible rails and their simulation share the lane and length helpers in `catalog.js`.
 
 **Setup** is optional at kart selection. Press T, Right Shift or Xbox X. Parts follow the chassis and assistance follows the driver. The 0.9.0 client uses `/race-v14` and v7 ghosts. Use the matching local server for online tests. Keep the setup encoding and server limits in sync. Run `npm run test:unity -- --handling` to compare input profiles after changing steering.
 
@@ -20,7 +20,7 @@ The three portable builds, prepared project, server, checksums and screenshots a
 
 ## Desktop 0.8.4
 
-Plain hops and charged jumps grant no automatic speed bonus. Manual jump tricks need a moving start and a one-second break after a rewarded landing. Keep the speed limit on grass hops, separate boost timers, turn-based spark charging, blue turbo limit and same-direction kart drafting. Recovery must not sweep up pickups between timing stations. The live client uses `/race-v13` and separate race records and ghosts.
+Plain hops and charged jumps grant no automatic speed bonus. Manual jump tricks need a moving start and a one-second break after a rewarded landing. Keep the speed limit on grass hops, separate boost timers, turn-based spark charging, blue turbo limit and same-direction kart drafting. Recovery must not sweep up pickups between timing stations. The 0.8.4 client uses `/race-v13` and separate race records and ghosts.
 
 - Existing rooms can close during deployment. 0.8.3 and 0.8.1 clients still have separate routes. 0.8.2 was a local test build only.
 - 0.8.3 changes grip, steering, item physics and race endings. Preserve the off-road finish plane, the kart-only finish rule and the zero points for drivers on foot at race end. The host can move left from the first column to select Grand Prix. Check the final-lap standings in split screen.
@@ -29,12 +29,12 @@ Plain hops and charged jumps grant no automatic speed bonus. Manual jump tricks 
 
 ## Where things stand
 
-- [Desktop 0.8.4 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.4-desktop) · [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
-- The published desktop preview and live Render server use [`31fdabd`](https://github.com/RobSpectre/sunday-service-kart/commit/31fdabdff9dce6ef7fb34a6c5526ebd06ad4f161). The signed updates, archives, installers, Unity source and final checksums in `UnityClient/Builds/Release` matched all nine GitHub assets at publication.
-- Six clients on the public server received 1,801 identical ordered samples each at about 120 Hz. Lobby replies took 22–29 ms. A separate live test exercised all four Grand Prix rounds with simulated finishes, a rematch and host migration. Local tests covered 72 CPU finishes, 216 browser drift comparisons and a single-race rematch. Unity ran with software rendering. Measure frame rates separately on gaming hardware.
+- [Desktop 0.10.0 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.10.0-desktop) · [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
+- The desktop release and Render service share [`864f761`](https://github.com/RobSpectre/sunday-service-kart/commit/864f761a9aaa23008ba37ff15fe4d58e3d7f6321). All nine GitHub assets matched `UnityClient/Builds/Release`. Use the published Mac ZIP with its repaired ad hoc signature. The older 0.8.4 assets are in `UnityClient/Builds/Release-0.8.4`.
+- Two simulated clients with four and two seats joined a private production room. Both received the same 421 ordered samples across five rounds at 200cc and a rematch at 100cc. The test simulated finishes, changed karts and returned to the lobby. It verified that a 0.8.4 client could not enter the 0.10.0 room even with seats open.
+- Disposable Linux installations of 0.8.3 and 0.8.4 upgraded directly to 0.10.0 on launch. Both kept a previous version, opened the game in a virtual display and matched all 477 files in the signed release. A second launch reported 0.10.0 current. The regular Linux installation was left at 0.8.3 for the next launch.
 - Windows installations from the original 0.8.0 or earlier require one manual upgrade. The refreshed 0.8.0 installer and later versions include the launcher. Launch from Start or the desktop shortcut for signed updates. The Windows portable ZIP and Mac app require manual updates.
-- A temporary Linux installation upgraded from 0.8.3 to 0.8.4 via the signed launcher. All 375 files matched the release archive. The packaged game launched in a virtual display. The regular installation was last checked at 0.8.3. Verify with `~/.local/bin/sunday-service-kart --version`. Use `UnityClient/Builds/Linux` to test unpublished changes.
-- [Final Windows and Mac installer checks](https://github.com/RobSpectre/sunday-service-kart/actions/runs/49210646512) cover the Windows upgrade and shortcuts, signed startup updates, repair and removal, the universal Mac app and the published disk image. Full races and audio device switching on Windows and Mac remain unverified.
+- [Hosted installer checks](https://github.com/RobSpectre/sunday-service-kart/actions/runs/49957847185) started the 0.8.4 Windows launcher through the Start menu shortcut target, verified a signed upgrade and saw Unity boot at 0.10.0. The desktop shortcut target then launched 0.10.0 again without reinstalling. Repair and removal preserved an unrelated file. The Mac runner checked the universal app and mounted the published disk image for comparison with the ZIP. Full races and audio device switching on Windows and Mac remain unverified.
 
 ## Product decisions to preserve
 
@@ -90,7 +90,7 @@ Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local mult
 
 ## Keep multiplayer compatible
 
-The Node service relays inputs. The development build uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+The Node service relays inputs. Desktop 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
 
 If identical inputs would now produce different results, give the new client a separate route. Update both C# endpoint definitions, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). The owner allows existing rooms to close during deployments. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
 
@@ -100,6 +100,6 @@ If identical inputs would now produce different results, give the new client a s
 2. Set `bundleVersion` in `UnityClient/ProjectSettings/ProjectSettings.asset`. Build `Linux64`, `Win64` and `OSXUniversal` sequentially. Check all three `version.txt` files under `UnityClient/Builds`. Confirm the intended commit before tagging.
 3. Follow [desktop packaging](UnityClient/README.md#open-the-project) and [installer instructions](tools/INSTALLERS.md). `python3 tools/prepare-desktop-release.py` packages existing builds, signs Linux and prints a proposed release command. It omits the EXE and DMG. Build those separately and regenerate `SHA256SUMS.txt` for the final files. Keep the private signing key and local credentials out of Git.
 4. Publish the Linux archive and matching `Linux.ed25519` together under `vX.Y.Z-desktop`. Build Setup with `python3 tools/windows-installer.py --sign` and publish it with `Windows.ed25519`. Published previews reach both launchers. Windows portable ZIPs and Mac require manual updates. There is no Windows publisher certificate, Apple Developer ID signature or Apple notarization. OS warnings or blocks are possible.
-5. Run **Verify desktop installers** from `main` against the published release. Its read-only token cannot fetch drafts. Supply the numeric version and **all three SHA-256 values** for the Mac ZIP, Windows EXE and Mac DMG. If the Mac build repairs a signature, use its verified portable ZIP under the canonical Mac ZIP name. Recheck the public files after any replacement.
+5. Run **Verify desktop installers** from `main` against the published release. Its read-only token cannot fetch drafts. Supply the numeric version and **all three SHA-256 values** for the Mac ZIP, Windows EXE and Mac DMG. Enable the Windows startup test for the newest signed release. If the Mac build repairs a signature, use its verified portable ZIP under the canonical Mac ZIP name. Recheck the public files after any replacement.
 
 For further QA, prioritize a real controller race on Windows and Apple silicon, then a mixed-platform lobby. These are coverage gaps. No new release or purchase is required for this handoff.

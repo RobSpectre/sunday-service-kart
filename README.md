@@ -6,35 +6,21 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 [![Rob and Jess lead the field in Sharon](docs/grid.jpg)](https://robspectre.github.io/sunday-service-kart/)
 
-## Desktop development build 0.10.0
+## [Desktop 0.10.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.10.0-desktop)
 
-The [Unity project](UnityClient/README.md) now has 16 karts, three speed classes and five races per cup. Try a [burnout or reverse entry](UnityClient/README.md#gymkhana) on the way to the Cosmosphere, race the Gyp Hills or make a round trip across the East River. Press **G** or Xbox **Y** on Courses to switch between 50cc, 100cc and 200cc.
+[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.10.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.10.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.10.0-desktop/Sunday-Service-Kart-Linux.tar.gz) · [Desktop player guide](UnityClient/README.md)
 
-The [optional racing setups](UnityClient/README.md#kart-setup), course challenges, driver HP, wrecks and loot carry over. Press **T** or Xbox **X** at kart selection. Use a local [v15 room server](HOSTING.md) for multiplayer. The published downloads below remain at 0.8.4.
+Pair any of six drivers with one of **16 karts**. Race all **15 courses** solo, share a screen with up to four players or take your group online. Each Grand Prix now ends with a [fifth race](MAPS.md#desktop-fifth-rounds). Climb the red ridges of **Gyp Hills**, pass the Cosmosphere in **Hutchinson** or cross the East River twice on **Two Bridges**.
 
-## [Desktop preview 0.8.4](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.4-desktop)
+**Updating?** Quit the game, then use the [Windows Start menu or desktop shortcut](UnityClient/README.md#windows-startup-updates) or run [`./sunday-service-kart` on Linux](UnityClient/README.md#linux-startup-updates). Windows players on the original 0.8.0 or earlier need to run Setup once. Update the Windows portable ZIP and macOS app manually.
 
-[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.4-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.4-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.4-desktop/Sunday-Service-Kart-Linux.tar.gz)
+**Online** connects to the public room server. Up to six drivers can race together on the same desktop version. Choose **Host online** and press **C** to copy the four-character code. Friends choose **Join online** and enter the code. The host picks the [engine class](UnityClient/README.md#speed-classes) and a single race or five-race cup. Browser players have separate rooms.
 
-If you’re using the original 0.8.0 or earlier on Windows, close the game and run Setup once. Use the new Start menu or desktop shortcut for [automatic updates](UnityClient/README.md#windows-startup-updates). The portable ZIP stays manual.
+- **In the garage**, press **T** or Xbox **X** at kart selection to [tune your ride](UnityClient/README.md#kart-setup). Press **G** or Xbox **Y** on Courses to switch between 50cc, 100cc and 200cc. Records and ghosts are separate for each class.
+- **On the track**, launch out of a [donut](UnityClient/README.md#gymkhana), chain slalom gates or jump through gold rings for boosts. At a service lane, choose repairs or speed.
+- **In a pileup**, watch for New Glenn’s 34-metre blast. [Downed drivers](UnityClient/README.md#driver-and-kart-damage) crawl for six seconds and can be looted once. Get out to find [30 pickups per course](UnityClient/README.md#on-foot-and-off-course). Question boxes on the road offer 18 items and reappear after three seconds.
 
-[Download the desktop preview](https://github.com/RobSpectre/sunday-service-kart/releases) or [build the Unity project](UnityClient/README.md). Pick a driver and a kart separately. Once everyone is ready, choose from all twelve illustrated tracks. The desktop game supports solo ghosts, up to four local racers and six-seat online rooms. Try the wider roads, dodge a Wichita kart thief or chase an Encore boost in New York. If New Shepard blows up, a replacement arrives after seven seconds.
-
-[Opening lap](docs/desktop-opening.jpg) · [Controller guide](docs/desktop-controls.jpg) · [Rodeo](docs/desktop-rodeo.jpg) · [On foot](docs/desktop-on-foot.jpg) · [Kart swap](docs/kart-swap.jpg) · [Kiowa hideout](docs/kiowa-hideout.jpg)
-
-Open **? Controls** from the desktop garage with View / Select, F1 or a click. [See the new opening and racing controls](UnityClient/README.md#opening-lap-and-controller-guide). Hold jump while driving straight to charge three levels, chain tricks, or click the right stick to get out and explore. On foot, B or Left Ctrl lets you grab another kart.
-
-Find [24 pickups per course](UnityClient/README.md#on-foot-and-off-course). Follow the gold **PICKUP** icon to a barn, service bay or outdoor hiding spot. The arcade guns have unlimited shots and stay with the driver. On foot, use the [right stick and RT](docs/desktop-aim.jpg) or hold F or Enter. Nearby crowds scatter, and six marks eject a driver. Buildings and [freight cars](docs/kiowa-train.jpg) are solid. Hold the brake at a stop to reverse. If you get inside a building, you can drive out through the wall. Only water and the edge of the map send you back automatically.
-
-In 0.8.4, hops give airtime without a speed bonus. Land a trick or hold a drift through a turn to earn a boost. Previous records and ghosts stay on disk, and the new physics use a fresh set.
-
-In the desktop garage, use up and down as well as left and right. Try a small steering input as you hop, hold through the bend, then release for a turbo. Look for [Traffas’s backwards cap](docs/desktop-traffas.png) and the [Sharon protest](docs/sharon-march.jpg) and the [breakaway barriers](docs/breakaway.jpg).
-
-At the Boeing Plant, watch the [wrench landing marks](docs/boeing-wrench.png) and find the gap in the [union picket line](docs/boeing-picket.png). On Linux, run `./sunday-service-kart` to check for signed updates at launch. [Linux launcher options](UnityClient/README.md#linux-startup-updates) include offline play.
-
-Use the same desktop version as your friends. In 0.8.4, once everyone is ready, the host can click **Grand Prix** or move **Left** from the first course column and confirm with **Enter** or Xbox **B**. **Tab** or Xbox **X** also switches race type. All four races use the same tracks and scoring as the offline cup. Browser and desktop groups share the server and race in separate rooms.
-
-[See all twelve course portraits in the desktop gallery](docs/desktop-courses.png)
+Press **F1** or **View / Select** for the [controls guide](UnityClient/README.md#opening-lap-and-controller-guide). [Opening lap](docs/desktop-opening.jpg) · [Rodeo](docs/desktop-rodeo.jpg) · [Kart swap](docs/kart-swap.jpg) · [Kiowa hideout](docs/kiowa-hideout.jpg) · [Build the Unity project](UnityClient/README.md#open-the-project)
 
 ![Traffas and Rob on the split-screen starting grid in Times Square](docs/desktop-split.png)
 
@@ -92,7 +78,7 @@ Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday
 
 For a LAN or private room server, run `npm ci`, `npm run build` and `npm start` in order. The game and room server share port 8080. Use [localhost](http://localhost:8080/) for two browsers on one computer. For a LAN race, open the host’s network address before copying an invite. Room codes work only on the server that issued them.
 
-The server sends browser inputs at 30 Hz. Desktop 0.8.1, 0.8.3 and 0.8.4 rooms use separate 120 Hz input streams and a 60 Hz simulation. Desktop 0.8.0 keeps its separate 60 Hz stream. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
+The server sends browser inputs at 30 Hz. [Desktop 0.10.0 rooms](HOSTING.md#unity-desktop-rooms) use a separate 120 Hz input stream and a 60 Hz simulation. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
 
 ## Racing
 

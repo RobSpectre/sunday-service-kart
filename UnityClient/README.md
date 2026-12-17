@@ -1,18 +1,20 @@
 # Sunday Service Kart for desktop
 
-The desktop edition runs locally in Unity. No Unity account, web browser or internet connection is needed to play solo or on the couch. The [release page](https://github.com/RobSpectre/sunday-service-kart/releases) includes installers and portable archives. For a portable copy, extract the full archive and keep the data folder beside the executable.
+[Download desktop 0.10.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.10.0-desktop) for Windows, macOS or Linux. Play solo or split-screen offline without a Unity account. Choose **Online** to [host or join a room](#get-on-the-grid) on the public server. Everyone in the room needs the same desktop version.
 
-**Local preview 0.10.0** runs solo and split-screen out of the box. For online play, start the matching room server with `npm start` from the repository root and launch the player with `--server ws://127.0.0.1:8080` on the same machine. The public 0.8.4 rooms use an older protocol.
+## Install or update
+
+Quit all running copies before updating. The title and pause screens show which version you’re running. For a portable copy, extract the entire archive and keep the data folder beside the executable.
 
 * On Linux, run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
 * On Windows, run **Sunday-Service-Kart-Setup.exe** to install for your account. Launch from Start or the desktop shortcut for automatic updates. For a portable copy, run `SundayServiceKart.exe` inside the extracted Windows ZIP.
-* On macOS, open **Sunday-Service-Kart-macOS.dmg**. Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. The universal app supports Intel and Apple silicon.
+* On macOS, open **Sunday-Service-Kart-macOS.dmg**. Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. Alternatively, extract the [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.10.0-desktop/Sunday-Service-Kart-macOS.zip) and move the app to Applications. The universal app supports Intel and Apple silicon.
 
-The preview installers have no publisher certificate or Apple notarization. Your OS may warn or block them. The Windows portable ZIP and macOS app require manual updates.
+The Windows portable ZIP and macOS app require manual updates. Windows Setup has no publisher certificate and the macOS app has no Apple notarization. Your operating system may warn you or block installation.
 
 ## Windows startup updates
 
-If you installed the original 0.8.0 or an older version, close the game and run the [0.8.4 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.4-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy. Keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
+If you installed the original 0.8.0 or an older version, run the [0.10.0 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.10.0-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy to keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
 
 The shortcuts run `SundayServiceKartLauncher.exe`. It checks GitHub for newer desktop releases, including previews, and verifies the Ed25519 signature, download size and SHA-256 before running Setup. If the check fails or you're offline, it starts the installed game. See `%LOCALAPPDATA%\Sunday Service Kart\launcher.log` for the latest check. Use `--no-update` to skip one check, `--update-only` to update without playing, or set `SSK_AUTO_UPDATE=0` to disable automatic checks.
 
@@ -22,7 +24,7 @@ The Linux build targets x86-64. Allow 1 GB of free space for the player, an upda
 
 ## Linux startup updates
 
-The title and pause screens show the running version. Quit all running copies before you relaunch to install an update. Keep the game in its own writable folder. The launcher checks this project's GitHub desktop releases on startup, including desktop previews. A newer Linux archive must have a valid Ed25519 signature over the version, filename, size and SHA-256 digest. The launcher verifies the download and its contents before swapping folders. The previous game stays beside the new one with its version number in the folder name. Preferences and ghosts live outside these folders.
+Keep the game in its own writable folder. The launcher checks this project's GitHub desktop releases on startup, including desktop previews. A newer Linux archive must have a valid Ed25519 signature over the version, filename, size and SHA-256 digest. The launcher verifies the download and its contents before swapping folders. The previous game stays beside the new one with its version number in the folder name. Preferences and ghosts live outside these folders.
 
 If the check fails or the machine is offline, the installed game still starts. Use `./sunday-service-kart --no-update` to skip one check, `--version` to print the installed version, `--check-update` to check without installing or `--update-only` to install without starting the game. Set `SSK_AUTO_UPDATE=0` to disable startup checks. Updating uses Python 3.9+, OpenSSL 3 and a Linux filesystem supporting atomic directory exchange.
 
@@ -47,7 +49,7 @@ On a shared keyboard the WASD player chooses with **W/A/S/D**, confirms with **S
 
 Online races continue during pause. The last lap shows live positions without changing the gaps. You must be driving a kart to finish. Once the first human finishes, the other human drivers have up to 90 seconds. Drivers who are crawling get to recover within that time. Results appear once no human driver is still racing in a kart or waiting to revive. Anyone still on foot then gets a DNF and no points for that round. On results, confirm or go back to advance, or wait 15 seconds. Each device keeps its seats and controller assignments. The next round starts when all connected groups advance. Single races and completed cups return you to course selection with the same room code, drivers and karts. Back unlocks a kart. Click **Leave**, press **L** in selection, or choose **Leave room** during pause to disconnect. If the host leaves, the next connected computer takes over.
 
-The desktop and browser versions use the same room service. They have separate rooms because the desktop simulation runs in C# and the browser runs in JavaScript. Use the same desktop release as your friends. The server orders inputs and assigns seats. It does not simulate physics or reconcile divergent clients.
+Desktop and browser players have separate rooms on the same service. To use a private server, see [Hosting desktop rooms](https://github.com/RobSpectre/sunday-service-kart/blob/main/HOSTING.md#unity-desktop-rooms).
 
 ## Speed classes
 
@@ -63,9 +65,17 @@ The classes are arcade pace settings for every vehicle, including the electric c
 
 ## New cars and circuits
 
+* **New Glenn** joins New Shepard in the garage. Watch its durability gauge. A [wreck](#driver-and-kart-damage) can set off other damaged karts nearby.
 * **Ford Explorer Police Interceptor**, **Tesla Model 3 Plaid** and **Audi R8** bring a patrol SUV, an instant-launch EV and a V10 to the garage. The Plaid is a custom in-game Model 3. All ratings are fictional.
 * **Hoonicorn**, **Hoonipig** (Hoonipigasus) and **Hoonitron** trade off straight-line speed, cornering and electric acceleration. **Airslayer**, **Family Huckster** and **BRATAROO** round out the Subaru lineup.
-* In **Barber County**, climb the rolling Gyp Hills and jump past the red mesas. In **Air Capitol**, drive through Hutchinson past the Cosmosphere, the college and Fox Theatre. **Two Bridges** takes the New York field over the Brooklyn Bridge, through the waterfront parks and back across the Manhattan Bridge to Manhattan’s parks. All three are available directly or as the fifth race in their respective cups.
+
+Each cup ends with a new course. You can also pick any of them directly in Single race or Time trial.
+
+| Cup | Fifth round | Look for |
+| --- | --- | --- |
+| Barber County | **Gyp Hills** | Red mesas, Flower Pot Mound and Twin Peaks |
+| Air Capitol | **Hutchinson** | The Cosmosphere, Gowans Stadium and the Fox Theatre marquee |
+| New York | **Two Bridges** | Brooklyn Bridge, Jane’s Carousel, Manhattan Bridge and City Hall Park |
 
 ## Kart setup
 
@@ -198,5 +208,3 @@ For a driving comparison, run `npm run test:unity -- --handling` from the reposi
 For Windows and macOS use `Win64` and `OSXUniversal` respectively. Package with `windows`, `mac` or `source`. The package script writes to `Builds/Release` by default. To keep local previews separate, run `python3 tools/unity-package.py --output-dir UnityClient/Builds/Preview-0.10.0 all` from the repository root. The simulation suite runs independently of the editor with .NET 8 using `dotnet run -c Release --project Tests/Simulation.csproj` from this directory.
 
 For maintainers publishing an update, set the bundle version before rebuilding. After rebuilding all three platforms, run `python3 tools/prepare-desktop-release.py --notes-file <notes.md>` at the repository root on the signing machine. It packages and signs the player, verifies the Linux installation against the launcher key, writes the checksums and prints the GitHub release command. Review the commit and run that command when ready. A push to main alone publishes Pages. Publish the Linux tarball and its matching `Linux.ed25519` signature together under `vX.Y.Z-desktop` on GitHub. Keep the private signing key outside the repository.
-
-The Unity player defaults to the shared Render service. Override the endpoint with `--server ws://127.0.0.1:8080` or the `SSK_SERVER` environment variable. For local hosting see [HOSTING.md](https://github.com/RobSpectre/sunday-service-kart/blob/main/HOSTING.md).
