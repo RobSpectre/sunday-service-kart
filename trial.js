@@ -12,7 +12,11 @@ function ghostVehicle(model, id) {
     if (!o.isMesh) return;
     const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
+    // The unlit ghost uses one tint across fabric, hair, glass and paint.
+    // Keep only the common position stream when merging those surfaces.
     g.deleteAttribute("uv");
+    g.deleteAttribute("color");
+    g.deleteAttribute("normal");
     meshes.push(g);
   });
   const material = new T.MeshBasicMaterial({

@@ -17,7 +17,7 @@ namespace SundayServiceKart
         static readonly string[] Brake={"A","B","LT"};
         static readonly string[] Drift={"RB / RT","RB / RT","A / RB"};
         static readonly string[] Item={"LB / LT","LB / LT","B / LB"};
-        int LaunchButton=>2+count;
+        int LaunchButton=>3+count;
         int RowCount()
         {
             switch(page)
@@ -56,7 +56,7 @@ namespace SundayServiceKart
         void StartFromGarage()
         {
             ChangeSeats(count);
-            for(int i=0;i<count;i++)if(input.Devices[i]==0){focus=2+i;sound.Tone(0);return;}
+            for(int i=0;i<count;i++)if(input.Devices[i]==0){focus=3+i;sound.Tone(0);return;}
             sound.Tone(5);
             if(mode==Mode.Host)Connect(null);
             else if(mode==Mode.Join){cursor=0;Go(Page.Join);}
@@ -76,7 +76,11 @@ namespace SundayServiceKart
                 ChangeSeats(count);
             }
             else if(focus==1)ChangeSeats(1+Mod(count-1+dir,4));
-            else if(focus<LaunchButton)input.Swap(focus-2,dir);
+            else if(focus==2)
+            {
+                if(mode!=Mode.Join)SetClass(CycleClass(dir));
+            }
+            else if(focus<LaunchButton)input.Swap(focus-3,dir);
         }
         void CopyCode(){GUIUtility.systemCopyBuffer=lobby.code;copyUntil=Time.unscaledTime+2;}
         void Choose(int dir,bool press)
@@ -141,7 +145,7 @@ namespace SundayServiceKart
             if(input.Y!=0)code[cursor]=Hex[Mod(Hex.IndexOf(code[cursor])-input.Y,16)];
         }
 
-        Texture2D skyPicture,logo,atlas;
+        Texture2D skyPicture,logo,atlas,finales;
         readonly Texture2D[] cars=new Texture2D[6], portraits=new Texture2D[6];
         GUIStyle display,body,block;
         readonly GUIContent content=new GUIContent();
@@ -157,6 +161,7 @@ namespace SundayServiceKart
             LoadSelectionArt();
             logo=Resources.Load<Texture2D>("UI/Logo");
             atlas=Resources.Load<Texture2D>("UI/Atlas");
+            finales=Resources.Load<Texture2D>("UI/Finales");
             for(int i=0;i<6;i++)
             {
                 cars[i]=Resources.Load<Texture2D>("UI/Car"+i);
@@ -257,6 +262,13 @@ namespace SundayServiceKart
         void CourseArt(Rect r,int id)
         {
             if(!Drawing)return;
+            if(id>=12)
+            {
+                // The three new paintings share one atlas, stacked from top to bottom.
+                float crop=.326f*Mathf.Min(1,2*r.height/r.width);
+                GUI.DrawTextureWithTexCoords(r,finales,new Rect(.001f,(14-id+.5f)/3-crop*.5f,.998f,crop));
+                return;
+            }
             int category=roster.Courses[id].Cup;
             int row=Array.IndexOf(roster.Cups[category].Tracks,id);
             float h=.248f*Mathf.Min(1,2*r.height/r.width);
@@ -321,7 +333,7 @@ namespace SundayServiceKart
             float x=width-550+550*(1-Mathf.SmoothStep(0,1,Age*1.6f));
             bool cup=GrandPrix;
             Box(new Rect(x-15,54,540,785),Panel,24);
-            Text(cup?(round==3?"Final standings":"Grand Prix  "+(round+1)+"/4"):"Finish!",new Rect(x,77,505,92),63,Sun);
+            Text(cup?(!NextRound?"Final standings":"Grand Prix  "+(round+1)+"/"+Rounds):"Finish!",new Rect(x,77,505,92),63,Sun);
             if(mode==Mode.Trial)
             {
                 Picture(kartIcons[locals[0].Vehicle],x+250,340,376);
@@ -363,7 +375,7 @@ namespace SundayServiceKart
                 CourseArt(new Rect(x,197,680,340),course);
                 var info=roster.Courses[course];
                 Text(info.Name,new Rect(x,545,680,84),54,Sun);
-                Text(roster.Cups[info.Cup].Name+" Cup",new Rect(x,642,680,54),32,Foam,body);
+                Text(roster.Cups[info.Cup].Name+" Cup   /   "+engineCC+"cc",new Rect(x,642,680,54),32,Foam,body);
                 return;
             }
             Text(page==Page.Failure?"Pit lane":connected&&NextRound?"Next race":connected?"Regrouping":"Connecting",new Rect(x,244,680,110),65,Sun);

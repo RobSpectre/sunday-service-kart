@@ -94,6 +94,7 @@ namespace SundayServiceKart
                     r.Cut < 0 && r.Hit + .85f < Time && CanSteal(r))
                 {
                     int stolen = r.Vehicle;
+                    a.TakenSetup = r.Setup;
                     LoseVehicle(r, false);
                     a.TakenVehicle = stolen;
                     a.Phase = GrabPhase.Escape;
@@ -149,7 +150,7 @@ namespace SundayServiceKart
             foreach (var r in Karts)
             {
                 int bit = 1 << r.Seat;
-                if ((a.Rewarded & bit) != 0 || r.Exploring || r.Cut >= 0 || r.Finished >= 0 || r.Hit > Time ||
+                if ((a.Rewarded & bit) != 0 || r.Down || r.Exploring || r.Cut >= 0 || r.Finished >= 0 || r.Hit > Time ||
                     Math.Abs(Gap(r.Distance - a.Distance)) > 2.25f || Math.Abs(r.Lane - a.AimLane) > 2.15f) continue;
                 a.Rewarded |= bit;
                 Boost(r, 49, .86f);

@@ -1,0 +1,310 @@
+using System;
+using SundayServiceKart;
+
+static partial class SimulationTests
+{
+    const int UseItem = 64 << 5;
+
+    static void ArsenalTests()
+    {
+        DriverBags();
+        CrateClocks();
+        Swings();
+        StunAndRepair();
+        GrenadeBurst();
+        ChaseLeader();
+        GateLayouts();
+        ServiceLanes();
+        SlalomRuns();
+        AirRings();
+        Console.WriteLine("Driver bags, crate cooldowns, combat items, service lanes, slalom and air rings passed.");
+    }
+
+    static void DriverBags()
+    {
+        var sim = WalkingGrid();
+        var reverse = new SimRace(Runway(), new[] { 5, 4, 3, 2, 1, 0 }, 48);
+        int size = SimRace.Deck.Length;
+        var draws = new int[6, size * 3];
+        foreach (var k in sim.Karts)
+        {
+            int last = -1;
+            for (int bag = 0; bag < 3; bag++)
+            {
+                int seen = 0;
+                for (int i = 0; i < size; i++)
+                {
+                    sim.RollItem(k);
+                    Check(k.Item != last && (seen & (1 << k.Item)) == 0, "Duplicate item in bag or across refill");
+                    Check(k.Ready > sim.Time && k.Peppers == (k.Item == 9 ? 3 : 0), "Item stock or unlock time");
+                    draws[k.Id, bag * size + i] = last = k.Item;
+                    seen |= 1 << k.Item;
+                }
+                // Items 13–15 belong to roadside actors and cannot be drawn.
+                const int original = (1 << 13) - 1;
+                const int added = (1 << SimRace.Mallet) | (1 << SimRace.Taser) |
+                    (1 << SimRace.Stun) | (1 << SimRace.Chaser) | (1 << SimRace.Kit);
+                Check(seen == (original | added), "Bag must include all 13 original and five new items");
+            }
+        }
+        // Interleave all six drivers in the opposite seating order.
+        for (int i = 0; i < draws.GetLength(1); i++)
+            foreach (var k in reverse.Karts)
+            {
+                reverse.RollItem(k);
+                Check(k.Item == draws[k.Id, i], "Item order changed with seat or another driver's pickups");
+            }
+    }
+
+    static void CrateClocks()
+    {
+        var sim = WalkingGrid(withCrate: true);
+        var k = sim.Karts;
+        var idle = new int[6];
+        k[1].Item = SimRace.Kit;
+        Warp(sim, k[0], 649.9f, -4);
+        Warp(sim, k[1], 649.9f, 4);
+        sim.Step(idle);
+        Check(k[0].Item >= 0 && sim.CrateAge(0,0) == -180 && sim.CrateAvailable(0,2) &&
+            k[1].Item == SimRace.Kit, "Packed slot consumed a box or empty slot missed one");
+        Warp(sim, k[0], 30, 0, 0);
+        Warp(sim, k[1], 62, 0, 0);
+        Warp(sim, k[2], 649.9f, 4);
+        sim.Step(idle);
+        Check(k[2].Item >= 0 && sim.CrateAge(0,2) == -180, "Second column shared the first column's clock");
+        Warp(sim, k[2], 94, 0, 0);
+        for (int i = 0; i < 177; i++) sim.Step(idle);
+        Warp(sim, k[3], 649.9f, -4);
+        sim.Step(idle);
+        Check(k[3].Item < 0 && sim.CrateAge(0,0) == -1, "Box returned before three seconds");
+        Warp(sim, k[3], 649.9f, -4);
+        sim.Step(idle);
+        Check(k[3].Item >= 0 && sim.CrateAge(0,0) == -180 && sim.CrateAge(0,2) == -1 &&
+            sim.CrateAvailable(0,1), "Another driver could not take the respawn on its first tick");
+        sim.Step(idle);
+        Check(sim.CrateAvailable(0,2) && !Trial(sim.Track).CrateAvailable(0,0), "Delayed respawn or active trial crate");
+    }
+
+    static void Swings()
+    {
+        foreach (int type in new[] { SimRace.Mallet, SimRace.Slugger, SimRace.Hammer, SimRace.Zap })
+        {
+            var sim = WalkingGrid();
+            var k = sim.Karts;
+            if (type == SimRace.Mallet) k[0].Item = type;
+            else
+            {
+                sim.Step(new[] { ToggleCar, 0, 0, 0, 0, 0 });
+                Warp(sim, k[0], 30, 0, 0);
+                k[0].Find = type;
+                k[0].Item = SimRace.Kit;
+            }
+            Warp(sim, k[1], 35.2f, 0, 0);
+            Warp(sim, k[2], 31, 4, 0);
+            Warp(sim, k[3], 26, 0, 0);
+            Warp(sim, k[4], 30, -4, 0);
+            k[4].Shield = sim.Time + 1;
+            sim.Step(new[] { UseItem, 0, 0, 0, 0, 0 });
+            Check(k[4].Health == 100 && k[0].Health == 100, "Swing hit shield or owner");
+            if (type == SimRace.Mallet)
+                Check(k[0].Item < 0 && k[1].Health == 62 && k[2].Health == 62 && k[3].Hull == 186,
+                    "Kart mallet missed a side or rear target");
+            else
+            {
+                Check(k[0].Item == SimRace.Kit && k[3].Health == 100, "On-foot swing consumed kart item or hit behind");
+                Check(k[1].Health == (type == SimRace.Slugger ? 75 : type == SimRace.Zap ? 78 : 100) &&
+                    k[2].Health == (type == SimRace.Hammer ? 62 : 100), "Wrong reach or arc for find " + type);
+                if (type == SimRace.Zap) Check(k[1].StunnedUntil > sim.Time, "On-foot taser failed to stun");
+            }
+        }
+    }
+
+    static void StunAndRepair()
+    {
+        var sim = WalkingGrid();
+        var k = sim.Karts;
+        Warp(sim, k[1], 36, 0, 0);
+        Warp(sim, k[2], 42, 0, 0);
+        Warp(sim, k[3], 46, 0, 0);
+        Warp(sim, k[4], 25, 0, 0);
+        k[1].Shield = sim.Time + 1;
+        k[0].Item = SimRace.Taser;
+        k[2].Item = SimRace.Kit;
+        sim.Hurt(k[2], 37, 97);
+        Check(sim.ArcTarget(k[0]) == k[2], "Taser lock ignored shield, facing or range order");
+        var keys = new[] { UseItem, 0, UseItem, 0, 0, 0 };
+        sim.Step(keys);
+        Check(k[2].Health == 41 && k[2].Hull == 114 && k[2].StunnedUntil > sim.Time + 1 &&
+            k[2].Item == SimRace.Kit && k[3].Health == 100, "Taser hit multiple targets or allowed kit while stunned");
+        keys[0] = 0;
+        for (int i = 0; i < 85; i++) sim.Step(keys);
+        Check(k[2].Health == 86 && k[2].Hull == 204 && k[2].Boost > sim.Time && k[2].Item < 0,
+            "Pit kit failed to restore driver, hull and speed after stun");
+        k[2].Item = SimRace.Kit;
+        sim.Step(keys);
+        Check(k[2].Health == SimKart.MaxHealth && k[2].Hull == SimKart.MaxHull, "Pit kit exceeded maximum");
+        sim.AddSolid(0, 33, 9, .1f, 0, -1, 8);
+        Check(sim.ArcTarget(k[0]) == null, "Taser locked through a wall or targeted a driver behind");
+    }
+
+    static void GrenadeBurst()
+    {
+        var sim = WalkingGrid();
+        var k = sim.Karts;
+        Warp(sim, k[1], 37, 0, 0);
+        Warp(sim, k[2], 42, 0, 0);
+        Warp(sim, k[3], 46, 0, 0);
+        sim.AddSolid(0, 44, 9, .1f, 0, -1, 8);
+        k[0].Item = SimRace.Stun;
+        var idle = new int[6];
+        sim.Step(new[] { UseItem, 0, 0, 0, 0, 0 });
+        Check(sim.Items.Count == 1 && sim.Items[0].VY > 0, "Grenade failed to arc");
+        for (int i = 0; i < 25; i++) sim.Step(idle);
+        Check(sim.Items.Count == 0 && sim.Pulses.Count == 1 && sim.Pulses[0].Radius == SimRace.StunRadius &&
+            k[1].Health == 86 && k[2].StunnedUntil > sim.Time && k[3].Health == 100 && k[0].Health == 100,
+            "Proximity stun missed a rival or crossed cover or owner immunity");
+        for (int i = 0; i < 60; i++) sim.Step(idle);
+        Check(sim.Pulses.Count == 0, "Expired burst cue persisted");
+
+        sim = WalkingGrid();
+        sim.Karts[0].Item = SimRace.Stun;
+        sim.Step(new[] { UseItem, 0, 0, 0, 0, 0 });
+        for (int i = 0; i < 60; i++) sim.Step(idle);
+        Check(sim.Items.Count == 0 && sim.Pulses.Count == 1 && sim.Pulses[0].Type == SimRace.Stun,
+            "Grenade failed to detonate on an empty road");
+    }
+
+    static void ChaseLeader()
+    {
+        var idle = new int[6];
+        foreach (bool defend in new[] { false, true })
+        {
+            var sim = WalkingGrid();
+            var k = sim.Karts;
+            sim.Step(idle);
+            k[0].Item = SimRace.Chaser;
+            sim.Step(new[] { UseItem, 0, 0, 0, 0, 0 });
+            Check(sim.Items.Count == 1 && sim.Items[0].Target == 5, "Storm missed race leader");
+            Warp(sim, k[2], 235, 0, 0);
+            Warp(sim, k[3], 230, 0, 0);
+            Warp(sim, k[4], 223, 0, 0);
+            for (int i = 0; i < 155; i++) sim.Step(idle);
+            Check(sim.Items[0].Target == 2, "Storm did not switch to new leader");
+            if (defend)
+            {
+                k[2].Item = 6;
+                sim.Step(new[] { 0, 0, UseItem, 0, 0, 0 });
+            }
+            for (int i = 0; i < 20; i++) sim.Step(idle);
+            Check(sim.Items.Count == 0 && k[5].Health == 100, "Storm persisted or struck previous leader");
+            if (defend) Check(k[2].Health == 100 && sim.Pulses.Count == 0, "Cowbell failed to stop the storm");
+            else Check(k[2].Health == 58 && k[3].Hull == 174 && k[4].Health == 100 &&
+                sim.Pulses.Count == 1 && sim.Pulses[0].Radius == SimRace.StormRadius, "Storm impact radius or damage");
+        }
+    }
+
+    static void GateLayouts()
+    {
+        for (int id = 0; id < SimRace.CourseCount; id++)
+        {
+            var sim = new SimRace(Track(id), new[] { 0 }, 23);
+            var gates = sim.Gates;
+            int step = 0, runs = 0;
+            foreach (var g in gates)
+            {
+                Check(g.Distance > 0 && g.Distance < sim.Length && Math.Abs(g.Lane) < 7,
+                    "Gate outside the road on course " + id);
+                if (g.Kind != SimGate.Slalom) continue;
+                Check(g.Step == step, "Broken gate sequence on course " + id);
+                if (step == 0)
+                {
+                    runs++;
+                    Check(!gates.Exists(other => other.Kind != SimGate.Slalom && other.Distance >= g.Distance &&
+                        other.Distance <= g.Distance + 80), "Bonus gate interrupts a slalom on course " + id);
+                }
+                step = (step + 1) % 3;
+            }
+            Check(step == 0 && runs >= 3 && gates.Exists(g => g.Kind == SimGate.Air) &&
+                gates.FindAll(g => g.Kind == SimGate.Service).Count == 2, "Missing gate stations on course " + id);
+        }
+    }
+
+    static void ServiceLanes()
+    {
+        var track = Runway();
+        track.CrossSlope = true;
+        var sim = new SimRace(track, new[] { 0, 1, 2, 3, 4, 5 }, 48);
+        var k = sim.Karts;
+        var idle = new int[6];
+        for (int tick = 0; tick < 180; tick++) sim.Step(idle);
+        var gate = sim.Gates.Find(g => g.Kind == SimGate.Service);
+        for (int i = 0; i < 3; i++)
+        {
+            sim.Hurt(k[i], 50, 150);
+            Warp(sim, k[i], gate.Distance - .1f, (1 - i) * gate.Lane);
+        }
+        sim.Step(idle);
+        Check(k[0].Health == 72 && k[0].Hull == 124 && k[0].Boost <= sim.Time, "Service lane failed to repair");
+        Check(k[1].Health == 50 && k[1].GateAt < 0 && k[1].Boost <= sim.Time, "Middle lane earned a bonus");
+        Check(k[2].Health == 50 && k[2].Hull == 70 && k[2].Boost > sim.Time + 1, "Express lane bonus");
+        // Neither a successful pass nor a miss can be retried on this lap.
+        Warp(sim, k[0], gate.Distance - .1f, gate.Lane);
+        Warp(sim, k[1], gate.Distance - .1f, -gate.Lane);
+        Warp(sim, k[2], 70, 0, 0);
+        sim.Step(idle);
+        Check(k[0].Health == 72 && k[1].Boost <= sim.Time, "Repeated service station payout");
+        Warp(sim, k[0], sim.Length + gate.Distance - .1f, gate.Lane);
+        sim.Step(idle);
+        Check(k[0].Health == 94 && k[0].Hull == 178, "Station did not reopen next lap");
+    }
+
+    static void SlalomRuns()
+    {
+        var track = Runway();
+        track.CrossSlope = true;
+        foreach (string mode in new[] { "clean", "miss", "skip", "reset" })
+        {
+            var sim = Trial(track);
+            Check(!sim.Gates.Exists(g => g.Kind == SimGate.Service), "Time trial offered service lane");
+            var k = sim.Karts[0];
+            var run = sim.Gates.FindAll(g => g.Kind == SimGate.Slalom);
+            for (int i = 0; i < 3; i++)
+            {
+                if (i == 1 && mode == "skip") continue;
+                var g = run[i];
+                Warp(sim, k, g.Distance - .1f, i == 1 && mode == "miss" ? -g.Lane : g.Lane);
+                Step(sim, 1);
+                if (i == 0 && mode == "reset")
+                {
+                    Step(sim, RecoverCar);
+                    Check(k.NextGate == -1 && k.GateStreak == 0 && k.GateAt < 0, "Recovery kept the slalom alive");
+                }
+            }
+            if (mode == "clean") Check(k.GateStreak == 3 && k.Boost > sim.Time + 2, "Clean slalom failed");
+            else Check(k.GateStreak == 0 && k.Boost <= sim.Time, "Invalid slalom earned turbo after " + mode);
+        }
+    }
+
+    static void AirRings()
+    {
+        var track = Runway();
+        track.CrossSlope = true;
+        track.Pads = new[] { new SimPad { D = 35, X = -2, Type = 1, Size = 7 } };
+        foreach (bool trick in new[] { false, true })
+        {
+            var sim = Trial(track);
+            var k = sim.Karts[0];
+            var ring = sim.Gates.Find(g => g.Kind == SimGate.Air);
+            Warp(sim, k, 34.9f, -2, 60);
+            Step(sim, 1);
+            Step(sim, trick ? 1 | 32 : 1);
+            for (int i = 0; i < 60 && k.Distance < ring.Distance; i++) Step(sim, 1);
+            Check(k.GateAt == sim.Time && k.Air > 0 && Math.Abs(k.Boost - sim.Time - (trick ? 1.65f : 1.07f)) < .01f,
+                "Air ring failed to reward a " + (trick ? "trick" : "normal jump"));
+        }
+        var ground = Trial(track);
+        Warp(ground, ground.Karts[0], 58.9f, -2);
+        Step(ground, 1);
+        Check(ground.Karts[0].GateAt < 0 && ground.Karts[0].Boost <= ground.Time, "Air ring paid out at ground level");
+    }
+}

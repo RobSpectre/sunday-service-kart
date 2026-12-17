@@ -1,9 +1,23 @@
 import * as T from "three";
-import { vehicle, driver, group, ball, cyl, box, suitColor } from "../models.js";
+import { vehicle, driver, group, ball, cyl, box, suitColor, racingGlove } from "../models.js";
+import { newGlenn } from "../new-glenn.js";
+import { stuntCar } from "../stunt-cars.js";
 
 // models.js places a character, two arms and a wheel in the car. Keep the
 // steering wheel, but replace the entire occupant with a single socket.
 export function chassis(id) {
+  if (id >= 7) {
+    const {root, seat, accent, bed} = stuntCar(id);
+    cockpit(root, seat.position, id, accent, bed);
+    return root;
+  }
+  // The seventh vehicle has its own seat and no corresponding driver ID.
+  if (id === 6) {
+    const kart = newGlenn();
+    cockpit(kart, kart.getObjectByName("seat").position, id);
+    trimChassis(kart, id);
+    return kart;
+  }
   const root = vehicle(id);
   const occupant = root.getObjectByName("head")?.parent;
   const arms = root.children.filter(o => o.name === "arm");
@@ -35,6 +49,11 @@ function trimChassis(root, id) {
     });
   };
   for(const side of [-1,1]){
+    if(id===6) {
+      for(let j=0;j<3;j++)
+        lamp(side*(.732+j*.104),1.251,-2.045,.081,.056);
+      continue;
+    }
     if(id===0) {
       // Reflective chevrons, rear inspection lights and bolted ladder.
       box(root, rubber, side*.782,1.795,-1.643,.4,.25,.065,.028);
@@ -58,7 +77,7 @@ function trimChassis(root, id) {
     // Segmented light bars and recessed rear valance vents.
     for(let j=0;j<7;j++){
       let x=.359+j*.061;
-      lamp(side*x,.775+.04*j/6,-z-.078+.048*(j/6)**2,.052,.055);
+      lamp(side*x,.779+.037*j/6,-z-.111+.047*(j/6)**3,.05,.043);
     }
     for(let j=0;j<3;j++)
       box(root,rubber,side*.552,.501+j*.038,-z-.016,.26,.019,.036,.007);
@@ -89,33 +108,38 @@ function trimChassis(root, id) {
 
 // The empty garage preview exposes the upholstery, steering boss and dash.
 // Keep these fixed to the chassis when the driver gets out.
-function cockpit(root, socket, id) {
-  const accent = [0xf43a29, 0x35c8bc, 0xb4c0ca, 0x675275, 0x5293f1, 0xbf76ff][id];
+function cockpit(root, socket, id, trimColor, seatHeight) {
+  const accent = trimColor ?? [0xf43a29, 0x35c8bc, 0xb4c0ca, 0x675275, 0x5293f1, 0xbf76ff, 0xf89a22][id];
   const cloth = 0x32405a;
-  const bed = [1.69, 1.21, 1.095, 1.095, 1.53, 1.14][id];
+  const bed = seatHeight ?? [1.69, 1.21, 1.095, 1.095, 1.53, 1.14, 1.614][id];
   const tub = group(root, 0, bed, socket.z);
-  const width = id === 4 ? .84 : 1.13;
+  const width = id === 4 || id === 6 ? .84 : 1.13;
   box(tub, ink, 0, .028, 0, width, .11, .92, .052);
   box(tub, cloth, 0, .083, 0, width * .75, .076, .75, .036);
   const back = group(tub, 0, .252, -.361);
   back.rotation.x = -.145;
   box(back, ink, 0, 0, 0, width, .53, .19, .089);
   box(back, cloth, 0, -.01, .056, width * .73, .43, .139, .064);
+  for(let k=-1;k<=1;k++) {
+    box(back, 0x455473, 0,-.05+k*.065,.123,width*.494,.032,.018,.009);
+    box(tub, 0x455473, 0,.125,.024+k*.087,width*.512,.016,.048,.008);
+  }
   for (const s of [-1, 1]) {
     box(tub, ink, s * width * .435, .095, .055, .15, .167, .864, .072);
     box(back, accent, s * width * .334, 0, .129, .062, .398, .025, .012);
     box(back, 0x121729, s * width * .148, .123, .133, .181, .082, .018, .008);
     box(tub, accent, s * width * .433, .173, .108, .047, .029, .524, .012);
   }
-  const hub = group(root, 0, socket.y - .7, id === 0 ? 1.02 : .72);
+  const hub = group(root, 0, socket.y - .558, id === 0 ? 1.02 : .72);
   hub.rotation.x = id === 0 ? -.39 : -.73;
   cyl(hub, ink, 0, 0, 0, .123, .166, "z");
+  cyl(hub, 0x7c8da6, 0, 0, .079, .108, .031, "z");
   for (const a of [-1.21, 0, 1.21]) {
     const spoke = group(hub);
     spoke.rotation.z = a;
     box(spoke, ink, 0, .208, 0, .075, .401, .064, .029);
   }
-  cyl(hub, accent, 0, 0, .089, .091, .027, "z");
+  cyl(hub, accent, 0, 0, .103, .086, .027, "z");
 }
 
 // Bind pose faces local +Z. The runtime folds arms at the elbow for running,
@@ -140,9 +164,7 @@ export function character(id) {
     const elbow = joint("elbow", s * 0.471, -0.56, 0.34);
     ball(elbow, top, -s * 0.034, 0, 0.112, 0.149, 0.148, 0.224);
     const grip = group(elbow, -s * 0.078, 0.045, 0.317);
-    ball(grip, glove, 0, 0, 0, 0.192, 0.183, 0.197);
-    ball(grip, glove, -s * 0.129, 0.059, 0.078, 0.092, 0.104, 0.101);
-    ball(grip, glove, 0, -0.013, -0.155, 0.194, 0.181, 0.073);
+    racingGlove(grip, id, s);
 
     const hip = joint("thigh", s * 0.218, -0.986);
     ball(hip, pants, 0, -0.15, 0, 0.235, 0.35, 0.222);
@@ -150,24 +172,35 @@ export function character(id) {
     cyl(hip, top, 0, -0.337, 0, 0.187, 0.048, "y", 0.202);
     const knee = joint("shin", s * 0.218, -1.386);
     ball(knee, pants, 0, -0.037, 0, 0.167, 0.208, 0.169);
+    box(knee, ink, 0,-.038,.144,.223,.16,.062,.03);
+    box(knee, top, 0,-.038,.177,.176,.104,.026,.012);
     cyl(knee, glove, 0, -0.23, 0, 0.119, 0.243, "y", 0.149);
     for (const y of [-0.16, -0.212]) cyl(knee, top, 0, y, 0, 0.149, 0.027);
     const ankle = joint("shoe", s * 0.218, -1.776);
     box(ankle, ink, 0, -0.134, 0.082, 0.388, 0.094, 0.625, 0.046);
     box(ankle, glove, 0, -0.091, 0.082, 0.398, 0.108, 0.636, 0.052);
-    ball(ankle, sneaker, 0, -0.039, 0.079, 0.195, 0.165, 0.298);
+    ball(ankle, sneaker, 0, -0.017, 0.079, 0.195, 0.14, 0.298);
     ball(ankle, sneaker, 0, 0.033, -0.048, 0.177, 0.152, 0.18);
     ball(ankle, stripe, 0, -0.022, 0.267, 0.178, 0.098, 0.126);
     box(ankle, id === 3 ? stripe : trim, 0, 0.028, -0.214, 0.194, 0.081, 0.049, 0.02);
     for (let j = 0; j < 3; ++j)
       box(ankle, stripe, 0, 0.123 - 0.018 * j, 0.094 + j * 0.053,
         0.205, 0.031, 0.033, 0.014).rotation.y = (j % 2 ? 1 : -1) * 0.16;
+    // The soles face the chase camera while crawling. The pads sit flush
+    // with the running contact plane, clear of the coloured upper.
+    for (const side of [-1, 1]) {
+      box(ankle, stripe, side*.18,-.026,-.027,.022,.046,.152,.009).rotation.x = -.404;
+      for (let j = 0; j < 5; j++) {
+        box(ankle, j === 0 || j === 4 ? top : 0x41506a,
+          side*.079, -.179, -.137 + j*.105,.151,.016,.055,.006).rotation.y = side*.23;
+      }
+    }
   }
   return root;
 }
 
 let renderer;
-export async function capShots(id){
+export async function driverPortraits(id){
   await portrait(driver(id),id,'Driver');
   await portrait(vehicle(id),id,'Car');
 }

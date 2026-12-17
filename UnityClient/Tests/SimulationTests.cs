@@ -42,9 +42,9 @@ static partial class SimulationTests
         for (int i = 0; i < times; i++) race.Step(inputs);
     }
 
-    static SimRace Trial(SimTrack track, int id = 3)
+    static SimRace Trial(SimTrack track, int id = 3, int vehicle = -1)
     {
-        var sim = new SimRace(track, new[] { id }, 23, true);
+        var sim = new SimRace(track, new[] { id }, 23, true, vehicle < 0 ? null : new[] { vehicle });
         Step(sim, 0, 180);
         Check(sim.Time == 0 && sim.Karts.Length == 1 && sim.Hecklers.Length == 0, "Trial grid");
         foreach (var a in sim.Actors) Check(a.Type >= 14, "Contact hazards in time trial");
@@ -384,10 +384,11 @@ static partial class SimulationTests
 
     static void VehicleChoice()
     {
-        for (int vehicle = 0; vehicle < 6; vehicle++)
+        for (int vehicle = 0; vehicle < SimRace.VehicleCount; vehicle++)
         {
             int driver = (vehicle + 2) % 6;
-            var standard = Trial(Runway(), vehicle);
+            var standard = new SimRace(Runway(), new[] { vehicle % SimRace.DriverCount }, 23, true, new[] { vehicle });
+            Step(standard, 0, 180);
             var custom = new SimRace(Runway(), new[] { driver }, 23, true, new[] { vehicle });
             Step(custom, 0, 180);
             var a = standard.Karts[0];
@@ -459,7 +460,7 @@ static partial class SimulationTests
     static void RemountSurface()
     {
         int wrong = 0, count = 0;
-        for (int id = 0; id < 12; id++)
+        for (int id = 0; id < SimRace.CourseCount; id++)
         {
             var sim = new SimRace(Track(id), new[] { 0,1,2,3,4,5 });
             var packet = new int[6];
@@ -1038,12 +1039,12 @@ static partial class SimulationTests
         mask[0] = 64 << 5;
         sim.Step(mask);
         Check(a.Item == first, "Used item while rolling");
-        var seen = new bool[13];
+        var seen = new bool[SimRace.ItemNames.Length];
         seen[first] = true;
-        for (int i = 1; i < seen.Length; i++)
+        for (int i = 1; i < SimRace.Deck.Length; i++)
         {
             sim.RollItem(a);
-            Check(!seen[a.Item], "Repeated item in a bag");
+            Check(!seen[a.Item] && Array.IndexOf(SimRace.Deck,a.Item) >= 0, "Repeated or invalid item in a bag");
             seen[a.Item] = true;
         }
         Warp(sim, a, 150, 0);
@@ -1135,7 +1136,7 @@ static partial class SimulationTests
     static void Plant()
     {
         int[] seats = { 0, 1, 2, 3, 4, 5 }, keys = new int[6];
-        for (int id = 0; id < 12; id++)
+        for (int id = 0; id < SimRace.CourseCount; id++)
         {
             var race = new SimRace(Track(id), seats, 4);
             Check(Array.Exists(race.Actors, a => a.Type == SimActor.Worker) == (id == 8), "Plant worker region");
@@ -1349,13 +1350,13 @@ static partial class SimulationTests
         Check(trial.Complete && human.Finished > 0 && human.Lap == 3, "Human trial " + id);
     }
 
-    static void Race(int id)
+    static void Race(int id, int cc = 100, int seed = 27)
     {
-        var sim = new SimRace(Track(id), new int[0], 27);
+        var sim = new SimRace(Track(id), Array.Empty<int>(), seed, engineCC: cc);
         int cuts = 0, jumps = 0, hits = 0, tosses = 0;
         var cut = new int[6];
         for (int i = 0; i < 6; i++) cut[i] = -1;
-        while (!sim.Complete && sim.Time < 420)
+        while (!sim.Complete && sim.Time < 420 / SimRace.ClassSpeed(cc))
         {
             sim.Step(null);
             for (int i = 0; i < sim.Karts.Length; i++)
@@ -1376,7 +1377,7 @@ static partial class SimulationTests
             if (r.Finished < 0) Console.WriteLine("DNF " + r.Id + " d " + r.Distance + " speed " + r.Speed + " cut " + r.Cut + " lane " + r.Lane);
         }
         Check(sim.Complete, "Incomplete CPU race on " + id);
-        Check((id < 9 && id != 3) == (tosses > 0), "Wrong heckler region");
+        Check(((id < 9 && id != 3) || id == 12 || id == 13) == (tosses > 0), "Wrong heckler region");
         Check(cuts > 0 && jumps > 0 && hits > 0, "Missing activities");
         for (int i = 0; i < 6; i++)
         {
@@ -1386,9 +1387,27 @@ static partial class SimulationTests
         }
     }
 
-    static void Main()
+    static void Main(string[] args)
     {
+        if (Array.IndexOf(args, "--handling") >= 0) { HandlingBenchmark(false); return; }
+        if (Array.IndexOf(args, "--classes") >= 0) { HandlingBenchmark(true); return; }
+        if (Array.IndexOf(args, "--rivals") >= 0)
+        {
+            foreach (int cc in new[] { 50, 200 })
+            foreach (int seed in new[] { 27, 108, 42, 612 })
+            {
+                Console.WriteLine($"Rivals {cc}cc, seed {seed}");
+                for (int id = 0; id < SimRace.CourseCount; id++) Race(id, cc, seed);
+            }
+            return;
+        }
         UpdateTests();
+        DamageTests();
+        ArsenalTests();
+        SetupTests();
+        GymkhanaTests();
+        EngineTests();
+        RecoveryTests();
         TheftTests.Run();
         VehicleChoice();
         Shoulders();
@@ -1415,11 +1434,11 @@ static partial class SimulationTests
         DraftAndContact();
         SplitRace();
         Deadline();
-        for (int id = 0; id < 12; id++)
+        for (int id = 0; id < SimRace.CourseCount; id++)
         {
             Routes(id);
             Race(id);
         }
-        Console.WriteLine("All 12 packed-input trials and 72 CPU finishes passed.");
+        Console.WriteLine($"All {SimRace.CourseCount} packed-input trials and {SimRace.DriverCount * SimRace.CourseCount} CPU finishes passed.");
     }
 }

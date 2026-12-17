@@ -24,6 +24,7 @@ namespace SundayServiceKart
         public bool Active, Braking, Smoke;
         internal float Home, Offset, Speed, Period;
         public int TargetSeat = -1, TakenVehicle = -1;
+        public SimSetup TakenSetup;
         public float Warning, AimLane;
         public GrabPhase Phase;
         internal int Rewarded, ContactMask;
@@ -62,9 +63,14 @@ namespace SundayServiceKart
 
         public const float BaleRadius = 3.0f;
 
+        // Play street scenes only in Brooklyn and Manhattan's parks.
+        static readonly int[] ParkStops = {1120,1460,2075,2440,4180,4960,5410};
+
         void BuildActors()
         {
-            int id = Track.Id;
+            // Actor numbers 12+ belong to traffic, animals and street events.
+            // Share cattle, geese and waterfront crossings with the base courses.
+            int id = Track.Id == 12 ? 5 : Track.Id == 13 ? 6 : Track.Id == 14 ? 9 : Track.Id;
             var people = new List<SimHeckler>();
             var actors = new List<SimActor>();
             if (id == 0)
@@ -88,7 +94,7 @@ namespace SundayServiceKart
                         people.Add(h);
                     }
                 }
-                if (id == 5)
+                if (Track.Id == 5)
                 {
                     // Main Street, opposite Buster's and in front of the Velvet Rose.
                     var sheriff = new SimHeckler { Sheriff = true, Distance = 131.2f, Side = -1 };
@@ -108,6 +114,8 @@ namespace SundayServiceKart
                         if (Math.Abs(Gap(h.Distance - d)) < 112) d = ClearSpot(Wrap(d + 159));
                     // Rotate the three street performances through existing
                     // crossing slots, leaving space for the course's own event.
+                    if (Track.Id == 14)
+                        d = ClearSpot(ParkStops[i % ParkStops.Length]);
                     int kind = ny && i > 0 && i <= 3 ? SimActor.March + (id + i - 1) % 3 : id;
                     var a = new SimActor {
                         Type = kind, Distance = d, Home = d, Side = i % 2 == 0 ? -1 : 1,
@@ -122,7 +130,7 @@ namespace SundayServiceKart
                     actors.Add(a);
                 }
                 if (id == 8) PlantCrew(actors, people);
-                if (id == 2 || id == 6 || id == 7 || id == 8) PlaceThief(actors, people);
+                if (Track.Id != 13 && (id == 2 || id == 6 || id == 7 || id == 8)) PlaceThief(actors, people);
                 if (id == 2 || id == 3 || id >= 6)
                 {
                     int cars = Math.Max(3, (int)(Length / (id == 7 ? 700 : 530)));
@@ -309,7 +317,8 @@ namespace SundayServiceKart
                     if (Math.Abs(r.Lane - a.Lane) > (a.Type == 4 ? BaleRadius + 1 : a.Type == 5 ? 2.5f : a.Type == SimActor.March ? 2.32f : 1.92f)) continue;
                     if (a.Type == SimActor.March) Hit(r, "Picket line!", .36f, .8f);
                     else if (a.Type == SimActor.SantaCon) Hit(r, "SantaCon!", .42f, .77f);
-                    else Hit(r, traffic ? "Traffic!" : "Crossing!", 0.58f, 0.68f);
+                    else if (Hit(r, traffic ? "Traffic!" : "Crossing!", 0.58f, 0.68f))
+                        Hurt(r, traffic ? 9 : 5, traffic ? 16 : 6);
                 }
             }
         }

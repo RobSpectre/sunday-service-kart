@@ -5,9 +5,9 @@ static partial class SimulationTests
 {
     static void HandlingAndFinish()
     {
-        foreach(int id in new[]{0,1,2,3,4,5})
+        for(int id=0;id<SimRace.VehicleCount;id++)
         {
-            var sim=Trial(Runway(),id);
+            var sim=Trial(Runway(),id%SimRace.DriverCount,id);
             var car=sim.Karts[0];
             Warp(sim,car,45,23,car.TopSpeed);
             Step(sim,1,150);
@@ -16,7 +16,7 @@ static partial class SimulationTests
             float grass=car.Speed;
             Step(sim,1|(64<<5),25);
             Check(car.Boost>sim.Time && car.Speed>grass+5,"Boost on grass");
-            sim=Trial(Runway(),id);
+            sim=Trial(Runway(),id%SimRace.DriverCount,id);
             car=sim.Karts[0];
             Warp(sim,car,100,0,car.TopSpeed);
             Step(sim,9,4);
@@ -54,7 +54,7 @@ static partial class SimulationTests
         Step(solo,RecoverCar);
         Step(solo,1,100);
         Check(solo.Complete && !solo.Karts[0].Running && solo.Karts[0].Finished>0,"Finishing after recovery");
-        Console.WriteLine("Six handling profiles, dirt boosts, countersteering and kart-only race endings passed.");
+        Console.WriteLine($"{SimRace.VehicleCount} handling profiles, dirt boosts, countersteering and kart-only race endings passed.");
     }
 
     static void WorldItems()
@@ -210,10 +210,10 @@ static partial class SimulationTests
         sim.Step(keys);
         Check(k.Item >= 0 && sim.Karts[1].Item < 0 && sim.Karts[2].Item >= 0 &&
             !sim.CrateAvailable(0,1) && sim.CrateAvailable(0,2), "One item per box across seats");
-        for (int tick=0; tick<599; tick++) sim.Step(keys);
+        for (int tick=0; tick<179; tick++) sim.Step(keys);
         Check(!sim.CrateAvailable(0,1), "Early crate");
         sim.Step(keys);
-        Check(sim.CrateAvailable(0,1), "Missing crate after 600 ticks");
+        Check(sim.CrateAvailable(0,1), "Missing crate after 180 ticks");
 
         sim = Trial(Runway());
         k = sim.Karts[0];

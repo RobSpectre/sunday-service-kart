@@ -17,7 +17,18 @@ namespace SundayServiceKart
         Page page, optionsFrom;
         Mode mode;
         int focus, count=1, course, round, cursor, holdFrames;
-        int[] order={0,4,5,1,2,6,7,8,3,9,10,11};
+        int engineCC = 100;
+        static readonly int[] Classes = { 50, 100, 200 };
+        int Rounds => roster.Cups[Cup].Tracks.Length;
+        void SetClass(int cc)
+        {
+            engineCC = SimRace.NormalizeClass(cc);
+            if(room!=null)room.Course(course,GrandPrix,engineCC);
+            PlayerPrefs.SetInt("engine-cc",engineCC);
+            PlayerPrefs.Save();
+        }
+        int CycleClass(int direction) => Classes[Mod(Array.IndexOf(Classes,engineCC)+direction,Classes.Length)];
+        int MusicTrack => course==12 ? 5 : course==13 ? 2 : course==14 ? 9 : course;
         readonly int[] picks={0,2,3,5};
         readonly int[] points=new int[6];
         readonly int[] ranks={0,1,2,3,4,5};
@@ -25,7 +36,7 @@ namespace SundayServiceKart
         readonly char[] code="0000".ToCharArray();
         int[] packet,localSeats;
         readonly int[] heldFire=new int[4];
-        int[] launchGrid, launchVehicles;
+        int[] launchGrid, launchVehicles, launchSetups;
         int rocketSeat;
         const string ProtectionKey="newShepardSafeRaces";
         int RocketRest => Mathf.Clamp(PlayerPrefs.GetInt(ProtectionKey,0),0,4);
@@ -43,7 +54,7 @@ namespace SundayServiceKart
         KartSound sound;
         AudioOutput audioOutput;
         Ghost ghost;
-        internal const string RoomPath="/race-v13";
+        internal const string RoomPath="/race-v15";
         public const string PublicServer="wss://sunday-service-kart.onrender.com"+RoomPath;
         SimInputBuffer frames;
         float lastReport;
@@ -52,7 +63,7 @@ namespace SundayServiceKart
         float Age => Time.unscaledTime-opened;
         int Cup => roster.Courses[course].Cup;
         bool GrandPrix => room==null ? mode==Mode.Cup : lobby!=null && lobby.grand;
-        bool NextRound => GrandPrix && round<3;
+        bool NextRound => GrandPrix && round+1<Rounds;
         static int Mod(int n,int m)=>((n%m)+m)%m;
         static string Clock(float time)
         {
@@ -76,6 +87,7 @@ namespace SundayServiceKart
             for(int i=0;i<args.Length-1;i++)if(args[i]=="--server")server=args[i+1];
             sound=new KartSound(gameObject);
             input.Reset();
+            engineCC=SimRace.NormalizeClass(PlayerPrefs.GetInt("engine-cc",100));
             autoGas=PlayerPrefs.GetInt("autoGas",0)==1;
             LoadUI();
             var data=Resources.Load<TextAsset>("Ported/Catalog");
@@ -86,6 +98,7 @@ namespace SundayServiceKart
         }
         void Go(Page next,int select=0)
         {
+            if(page==Page.Karts&&next!=Page.Karts)CloseGarage();
             page=next;focus=select;pendingChoice=-1;opened=Time.unscaledTime;holdFrames=1;
             if(!AllowsHelp)helpOpen=false;
         }
@@ -99,6 +112,7 @@ namespace SundayServiceKart
         void Leave(Page next)
         {
             room?.Dispose();room=null;connected=false;lobby=null;
+            engineCC=SimRace.NormalizeClass(PlayerPrefs.GetInt("engine-cc",100));
             DisposeWorld();sound.Song("intro");Go(next);
         }
         void Fail(string why)
@@ -106,7 +120,7 @@ namespace SundayServiceKart
             Debug.LogWarning("Session ended: "+why);
             error=why;Leave(Page.Failure);
         }
-        void OnDestroy(){openingRide?.Dispose();room?.Dispose();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
+        void OnDestroy(){CloseGarage();openingRide?.Dispose();room?.Dispose();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
         void OnApplicationFocus(bool focused)
         {
             if(!focused&&page==Page.Race)Pause();
@@ -132,7 +146,7 @@ namespace SundayServiceKart
         {
             room=new NativeRoom();
             Go(Page.Connecting);
-            room.Connect(server,joinCode,Selected(),course);
+            room.Connect(server,joinCode,Selected(),course,engineCC);
         }
         int[] Selected(int[] source=null)
         {
@@ -151,23 +165,27 @@ namespace SundayServiceKart
                     {
                         DisposeWorld();sound.Song("intro");
                     }
-                    connected=true;lobby=m;count=m.localIds.Length;course=m.where;
+                    connected=true;lobby=m;count=m.localIds.Length;engineCC=SimRace.NormalizeClass(m.cc);course=m.where;
                     for(int i=0;i<count;i++)
                     {
                         picks[i]=m.localIds[i];
                         int j=Array.IndexOf(m.drivers,picks[i]);
+                        // A quick Setup press can precede the server's echo of a kart change.
+                        // Keep edits attached to the model shown on the turntable.
+                        bool changed=selectedKarts[i]!=m.vehicles[j];
                         selectedKarts[i]=m.vehicles[j];
+                        if(tuning[i]&&changed)StartSetup(i);
                         stages[i]=m.stages[j];
                     }
                     SelectionPage();
                 }
                 else if(m.type=="start")
                 {
-                    course=m.where;Array.Copy(m.localIds,picks,count);
+                    engineCC=SimRace.NormalizeClass(m.cc);course=m.where;Array.Copy(m.localIds,picks,count);
                     round=m.round;
                     lobby.grand=m.grand;
                     if(round==0)Array.Clear(points,0,points.Length);
-                    Load(m.grid,unchecked((int)m.seed),m.vehicles,m.rocketSeat);
+                    Load(m.grid,unchecked((int)m.seed),m.vehicles,m.rocketSeat,m.setups);
                 }
                 else if(m.type=="tick"&&sim!=null&&!sim.Complete)
                 {
@@ -186,11 +204,13 @@ namespace SundayServiceKart
                 lastReport=Time.unscaledTime;lastTick=sim.Tick;renders=0;
             }
         }
-        void Load(int[] grid=null,int? raceSeed=null,int[] vehicles=null,int scheduled=-1)
+        void Load(int[] grid=null,int? raceSeed=null,int[] vehicles=null,int scheduled=-1,int[] setups=null)
         {
             DisposeWorld();
             launchGrid=grid??Selected();seed=raceSeed??Environment.TickCount;
             launchVehicles=vehicles??Selected(selectedKarts);
+            launchSetups=setups??new int[launchGrid.Length];
+            if(room==null)for(int i=0;i<count;i++)launchSetups[i]=SavedSetup(i,launchVehicles[i]).Code;
             rocketSeat=mode==Mode.Trial?-1:room!=null?scheduled:
                 SimRocketChance.Pick(launchVehicles,RocketRest,new System.Random(seed));
             networkStarted=false;launchPending=true;Go(Page.Loading);
@@ -206,7 +226,7 @@ namespace SundayServiceKart
                 track.Scenery=JsonUtility.FromJson<SimScenery>(File.ReadAllText(solids));
                 if(track.Scenery?.boxes==null || track.Scenery.boxes.Length==0)
                     throw new InvalidDataException("Missing course collision data.");
-                sim=new SimRace(track,launchGrid,seed,mode==Mode.Trial,launchVehicles,rocketSeat);
+                sim=new SimRace(track,launchGrid,seed,mode==Mode.Trial,launchVehicles,rocketSeat,launchSetups,engineCC);
                 Debug.Log($"Course {track.Id} • {mode} • {sim.Finds.Length} on-foot pickups");
                 packet=new int[count];locals=new SimKart[count];localSeats=new int[count];
                 rest=0;pb="";
@@ -216,7 +236,7 @@ namespace SundayServiceKart
                     locals[i]=sim.Karts[seat];localSeats[i]=seat;
                     input.Rear[i]=false;
                 }
-                if(mode==Mode.Trial)ghost=new Ghost(course,picks[0],locals[0].Vehicle);
+                if(mode==Mode.Trial)ghost=new Ghost(course,picks[0],locals[0].Vehicle,locals[0].Setup.Code,engineCC);
                 race=new RaceWorld();
                 race.Open(sim,locals,roster.Courses[course],input,sound,ghost);
                 MapBuild(track);
@@ -252,7 +272,7 @@ namespace SundayServiceKart
             race.CapturePose();
             sim.Step(packed);
             if(sim.Tick==60||sim.Tick==120)sound.Tone(2);
-            if(sim.Tick==180){ sound.Tone(6);sound.Song("soundtrack/"+course); }
+            if(sim.Tick==180){ sound.Tone(6);sound.Song("soundtrack/"+MusicTrack); }
             ghost?.Sample(sim);
         }
         void Drive()
@@ -260,7 +280,7 @@ namespace SundayServiceKart
             input.ReadMouse(locals);
             for(int i=0;i<count;i++)
             {
-                int buttons=input.Read(i,autoGas&&room==null,count==1,locals[i].Running,locals[i].Running&&locals[i].Find>=0);
+                int buttons=input.Read(i,autoGas&&room==null,count==1,locals[i].Running,locals[i].Running&&!locals[i].Down&&locals[i].Find>=0);
                 // Preserve a brief click between local simulation steps.
                 heldFire[i]=buttons&(512<<5);
                 packet[i]=buttons|(packet[i]&(Controls.Edges|(room==null && locals[i].Running?512<<5:0)));
@@ -287,9 +307,9 @@ namespace SundayServiceKart
             if(GrandPrix)
             {
                 sim.ScoreRound(points,ranks);
-                if(round==3 && room==null)
+                if(!NextRound && room==null)
                 {
-                    string key="cup"+Cup;
+                    string key="cup-"+engineCC+"-"+Cup;
                     PlayerPrefs.SetInt(key,Math.Min(PlayerPrefs.GetInt(key,6),Array.IndexOf(ranks,picks[0])+1));
                     PlayerPrefs.Save();
                 }
@@ -316,7 +336,7 @@ namespace SundayServiceKart
             }
             if(mode==Mode.Cup)
             {
-                round=(round+1)%4;if(round==0)Array.Clear(points,0,6);
+                round=(round+1)%Rounds;if(round==0)Array.Clear(points,0,6);
                 course=roster.Cups[Cup].Tracks[round];
             }
             Load();

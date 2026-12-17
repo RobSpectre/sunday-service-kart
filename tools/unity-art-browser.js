@@ -1,6 +1,7 @@
 import * as T from "three";
-import { character, chassis, portrait, capShots } from "./unity-art-drivers.js";
+import { character, chassis, portrait, driverPortraits } from "./unity-art-drivers.js";
 import { circuit } from "../courses.js";
+import { prize } from "./unity-prizes.js";
 import { itemModels } from "../item-models.js";
 import { crateEffects } from "../crate-effects.js";
 import { rewards } from "../rewards.js";
@@ -35,6 +36,7 @@ export async function prepare() {
 
 let pickupArt;
 function item(id) {
+  if (id >= 16) return prize(id);
   if (id === 13 || id === 15) {
     // The production crate and coin factories construct one instanced batch.
     // Extract the original prototype before any animation is applied.
@@ -158,7 +160,9 @@ export async function convert(kind, id) {
       (tex?.wrapS === T.RepeatWrapping ? 4 : 0) |
       (tex?.wrapT === T.RepeatWrapping ? 8 : 0) |
       (tex && tex.colorSpace !== T.SRGBColorSpace ? 16 : 0) |
-      (tex && tex === water ? 32 : 0);
+      (tex && tex === water ? 32 : 0) |
+      (m.userData?.beacon === "blue" ? 64 : 0) |
+      (m.userData?.beacon === "red" ? 128 : 0);
     const key = [
       flags,
       tex?.id,
@@ -217,6 +221,11 @@ export async function convert(kind, id) {
           matrix.multiply(mat4);
         }
         const a = matrix.elements;
+        // Current circuits fit within 2 km per axis. Check world positions
+        // before subtracting joint origins so a misplaced prop (e.g. an RGB
+        // value passed as a coordinate) cannot inflate Unity's scene bounds.
+        if (world && Math.max(Math.abs(a[12]), Math.abs(a[13]), Math.abs(a[14])) > 4000)
+          throw Error(`Course ${id} ${o.name || g.type}[${i}] out of bounds at ${a.slice(12, 15)}`);
         a[12] -= p.x;
         a[13] -= p.y;
         a[14] -= p.z;
@@ -298,7 +307,11 @@ export async function convert(kind, id) {
   for (let i = 0; i < raw.length; i += 1048576)
     await window.sendArtBytes(base64(raw.subarray(i, i + 1048576)));
   if (car) await portrait(root, id);
-  if (driver && (id === 0 || id === 2 || id === 3)) await capShots(id);
+  if (kind === "item" && id >= 16) {
+    root.rotation.y = .5;
+    await portrait(root, id, "Loot");
+  }
+  if (driver) await driverPortraits(id);
   return {
     joints: origins.length,
     materials: materials.length,

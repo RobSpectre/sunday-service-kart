@@ -6,7 +6,7 @@ namespace SundayServiceKart
     public sealed class SimItem
     {
         public const int Wrench = 15;
-        public int Type, Owner, Cut;
+        public int Type, Owner, Cut, Target = -1;
         public float X, Y, Z, Yaw, Life, Distance, Lane, Age;
         internal int Struck;
         internal float VX, VY, VZ;
@@ -26,7 +26,8 @@ namespace SundayServiceKart
         public static readonly string[] ItemNames = {
             "Idiot Cube", "Mud pail", "Tumbleweed", "Hot cider", "Rooster", "Lucky shoe",
             "Cowbell", "Corn volley", "Twister", "Fire peppers", "Farm magnet",
-            "Prickly Pear", "Pumpkin Bounce", "Beer can", "Temperance token", "Wrench"
+            "Prickly Pear", "Pumpkin Bounce", "Beer can", "Temperance token", "Wrench",
+            "Fair mallet", "Taser", "Stun grenade", "Storm Chaser", "Pit kit"
         };
         public readonly List<SimItem> Items = new List<SimItem>();
         public SimCoin[] Coins { get; private set; }
@@ -65,11 +66,14 @@ namespace SundayServiceKart
 
         // One shared cooldown per individual question box, in simulation ticks.
         readonly int[] crateReady;
-        public bool CrateAvailable(int pad, int column) => !Trial && Tick >= crateReady[3*pad+column];
+        public int CrateAge(int pad, int column) => Tick - crateReady[3*pad+column];
+        public bool CrateAvailable(int pad, int column) => !Trial && CrateAge(pad,column) >= 0;
 
         void Collect(SimKart r, float old)
         {
-            if (r.Walking || r.Wall != 0 || r.Height > 1.7f) return;
+            if (r.Down || r.Walking || r.Wall != 0) return;
+            PassGates(r,old);
+            if (r.Height > 1.7f) return;
             float moved = r.Distance - old;
             foreach (SimCoin coin in Coins)
             {
@@ -92,7 +96,7 @@ namespace SundayServiceKart
                 {
                     int column = r.Lane < -2 ? 0 : r.Lane < 2 ? 1 : 2;
                     if (r.Item >= 0 || Math.Abs(r.Lane) >= 5.8f || !CrateAvailable(i,column)) continue;
-                    crateReady[3*i+column] = Tick + 10*60;
+                    crateReady[3*i+column] = Tick + 3*60;
                     RollItem(r);
                 }
                 else if (Math.Abs(r.Lane - pad.X) < (pad.Type == 2 ? 2.55f : 2.75f))
@@ -115,7 +119,7 @@ namespace SundayServiceKart
             if (r.BagLeft == 0)
             {
                 uint state = unchecked(seed + (uint)(r.Id + 1) * 1664525u + (uint)(r.DrawCount + 1) * 1013904223u);
-                for (int i = 0; i < bag.Length; i++) bag[i] = i;
+                for (int i = 0; i < bag.Length; i++) bag[i] = Deck[i];
                 for (int i = bag.Length - 1; i > 0; i--)
                 {
                     state = Next(state);
@@ -138,11 +142,12 @@ namespace SundayServiceKart
 
         void Use(SimKart r)
         {
-            if (r.Running && (r.Find >= 0 || r.PulseAt == Time)) return;
+            if (r.Down || r.StunnedUntil > Time || (r.Running && (r.Find >= 0 || r.PulseAt == Time))) return;
             if (r.Item < 0 || Time < r.Ready || r.Finished >= 0) return;
             int type = r.Item;
             if ((!Trial && type != 9) || --r.Peppers <= 0) r.Item = -1;
             Say(r, ItemNames[type] + "!");
+            if (type >= Mallet) { Special(r,type); return; }
             switch (type)
             {
                 case 3: Boost(r, 53, 2.45f); return;
@@ -155,7 +160,7 @@ namespace SundayServiceKart
                     }
                     foreach (SimKart other in Karts)
                         if (other != r && Nearby(r,other.X,other.Y,other.Z,23))
-                            Hit(other, "Cowbell!", 0.74f, 0.57f, true);
+                            if (Hit(other, "Cowbell!", 0.74f, 0.57f, true)) Hurt(other, 15, 14);
                     return;
                 case 9: Boost(r, 50, 0.96f); r.UseAt = Time + 1.13f; return;
                 case 10: r.Magnet = Time + 7; return;
@@ -251,7 +256,7 @@ namespace SundayServiceKart
 
         bool Hit(SimKart r, string text, float seconds, float loss, bool worldContact=false)
         {
-            if (Time < r.TossedAt + TossDuration || Time < r.SeizedAt + GrabDuration || (r.Exploring && !worldContact) || r.Hit > Time || r.Shield > Time || r.Finished >= 0 || r.Wall != 0 || r.Rail || r.Air > 0) return false;
+            if (r.Down || Time < r.TossedAt + TossDuration || Time < r.SeizedAt + GrabDuration || (r.Exploring && !worldContact) || r.Hit > Time || r.Shield > Time || r.Finished >= 0 || r.Wall != 0 || r.Rail || r.Air > 0) return false;
             r.Hit = Time + seconds;
             r.LastHit = Time;
             r.Boost = r.Turbo = 0;
@@ -288,6 +293,13 @@ namespace SundayServiceKart
                 SimItem o = Items[i];
                 o.Age += Dt;
                 o.Life -= Dt;
+                if (o.Type == Chaser || o.Type == Stun)
+                {
+                    if (o.Type == Chaser) Chase(o);
+                    else Grenade(o);
+                    if (o.Life <= 0) Items.RemoveAt(i);
+                    continue;
+                }
                 if (o.Type >= 13) TossPose(o);
                 else FlyItem(o);
                 if (o.Life <= 0) { Items.RemoveAt(i); continue; }
@@ -302,6 +314,7 @@ namespace SundayServiceKart
                     if (!Reachable(r,o.X,o.Y-.2f,o.Z)) continue;
                     float duration = mud ? 1.7f : o.Type >= 13 ? 0.66f : 1.18f;
                     if (!Hit(r, ItemNames[o.Type] + "!", duration, o.Type >= 13 ? 0.62f : 0.32f, true)) continue;
+                    Hurt(r, mud ? 7 : o.Type >= 13 ? 10 : o.Type == 7 ? 14 : 22, mud ? 0 : o.Type >= 13 ? 8 : 18);
                     o.Struck |= 1 << r.Seat;
                     if (o.Type != 8) { o.Life = 0; break; }
                 }

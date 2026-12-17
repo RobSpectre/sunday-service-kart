@@ -22,6 +22,13 @@ export function box(a, c, x, y, z, w, h, d) {
 export function ball(a, c, x, y, z, r, h = r, d = r) {
   return part(a, c, "ball", x, y, z, r, h, d);
 }
+// A detailed, reusable botanical mesh has per-vertex shading as well as
+// instance paint. Keep its geometry shared across the same 76 m cells.
+export function foliage(a, c, prototype, x, y, z, w, h, d) {
+  const plant = part(a, c, "foliage" + prototype.id, x, y, z, w, h, d);
+  plant.userData.prototype = prototype;
+  return plant;
+}
 export function cyl(a, c, x, y, z, r, h, axis = "y", top = r) {
   const obj = part(
     a,
@@ -63,7 +70,8 @@ export function batch(world, surface) {
     batches.get(key).push(o);
   });
   for (const list of batches.values()) {
-    const { shape, surface: style, lit } = list[0].userData;
+    const { shape, surface: style, lit, prototype } = list[0].userData;
+    if (prototype) geometry.set(shape, prototype);
     if (!geometry.has(shape)) {
       geometry.set(
         shape,
@@ -76,13 +84,13 @@ export function batch(world, surface) {
               : new T.CylinderGeometry(+shape.slice(4), 1, 1, 24),
       );
     }
-    const key = lit ? "light" : style;
+    const key = lit ? "light" : prototype ? "foliage" : style;
     if (!materials.has(key))
       materials.set(
         key,
         lit
           ? new T.MeshBasicMaterial()
-          : new T.MeshLambertMaterial({ map: surface(style) }),
+          : new T.MeshLambertMaterial({ map: surface(style), vertexColors: !!prototype }),
       );
     const mesh = new T.InstancedMesh(
       geometry.get(shape),

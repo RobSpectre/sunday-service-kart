@@ -14,9 +14,9 @@ namespace SundayServiceKart
         const int Gold=0xffc235, Mint=0x34f7cf, Rust=0x922938, Red=0xe84838, Ochre=0xbb6c35;
         const float Tau=2*Mathf.PI;
         static readonly int[] Both={-1,1};
-        static readonly int[] Power={Ivory,0x24c7ff,0xff8b26,0xb368ff,0x49f88c};
-        static readonly int[] Light={0xffffff,0xaaefff,0xffde74,0xf6b8ff,0xd8ffae};
-        static readonly int[] Shade={0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad,0x138150};
+        static readonly int[] Power={Ivory,0x24c7ff,0xff8b26,0xb368ff,0x49f88c,0xff5995,0xff4733,0x22e6ff};
+        static readonly int[] Light={0xffffff,0xaaefff,0xffde74,0xf6b8ff,0xd8ffae,0xffbbec,0xffe291,0xc3fcff};
+        static readonly int[] Shade={0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad,0x138150,0xae1651,0xa62720,0x234acf};
         readonly SimRace sim;
         readonly SimKart[] players;
         readonly Transform root;
@@ -42,8 +42,8 @@ namespace SundayServiceKart
             if(views.Length==0)return;
 
             int id=sim.Track.Id;
-            bool barn=id==0||id==1||id==4||id==5;
-            int trim=barn?Red:id==8?0x197ec8:id==7?0xaa4edd:id==3||id>=9?0x168486:0xec6641;
+            bool barn=id==0||id==1||id==4||id==5||id==12;
+            int trim=barn?Red:id==8?0x197ec8:id==7?0xaa4edd:id==3||id>=9&&id<=11||id==14?0x168486:0xec6641;
             int accent=barn?Gold:id==8?Gold:id==7?0xff57b0:id==10?0xffba42:Mint;
             // Reuse one mesh per rigid part across the whole course.
             Floor(barn,trim);
@@ -289,6 +289,41 @@ namespace SundayServiceKart
             {
                 var at=center+V(x,y,z)*scale;
                 Box(color,at.x,at.y,at.z,w*scale,h*scale,d*scale,angle);
+            }
+            if(kind>=SimRace.Slugger)
+            {
+                // Prize bat, carnival mallet and the lightning wand. Their
+                // grips share an origin with the animated hand.
+                Tile(Ink,-.33f,0,0,1.51f,.19f,.19f);
+                for(int j=0;j<6;j++)Tile(j%2==0?Gold:Shade[kind],-1+j*.1f,0,0,.085f,.228f,.23f);
+                Tile(Gold,-1.093f,0,0,.12f,.3f,.3f);
+                if(kind==SimRace.Slugger)
+                {
+                    Tile(Shade[kind],.14f,0,0,.85f,.28f,.28f);
+                    Tile(Power[kind],.68f,0,0,1.11f,.41f,.41f);
+                    for(int j=0;j<2;j++)Tile(Ivory,1.09f-j*.17f,0,0,.093f,.43f,.43f);
+                    Tile(Gold,1.27f,0,0,.08f,.34f,.34f);
+                }
+                else if(kind==SimRace.Hammer)
+                {
+                    Tile(Red,.55f,0,0,.76f,1.34f,.65f);
+                    Tile(Gold,.55f,0,0,.42f,.42f,.69f,45);
+                    foreach(int s in Both)
+                    {
+                        Tile(Gold,.55f,s*.54f,0,.81f,.145f,.69f);
+                        Tile(Navy,.55f,s*.68f,0,.78f,.14f,.71f);
+                        Tile(Mint,.55f,s*.8f,0,.73f,.135f,.65f);
+                    }
+                }
+                else
+                {
+                    Tile(Gold,-.15f,0,0,.224f,.52f,.51f);
+                    for(int j=0;j<4;j++)Tile(Power[kind],.07f+j*.154f,0,0,.088f,.44f,.44f);
+                    Tile(Shade[kind],.77f,0,0,.48f,.48f,.46f,45);
+                    Tile(Light[kind],.77f,0,0,.21f,.21f,.49f,45);
+                    foreach(int s in Both)Tile(Gold,.92f,.46f*s,0,.16f,.401f,.14f,-27);
+                }
+                return;
             }
             if(kind==SimRace.RPG)
             {

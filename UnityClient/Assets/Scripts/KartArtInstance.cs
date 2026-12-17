@@ -3,7 +3,7 @@ using UnityEngine;
 namespace SundayServiceKart
 {
     // One component per loaded model. Only active racers receive pose updates.
-    public sealed class KartArtInstance : MonoBehaviour
+    public sealed partial class KartArtInstance : MonoBehaviour
     {
         internal System.Action release;
         KartArtInstance driver;
@@ -13,7 +13,21 @@ namespace SundayServiceKart
         Vector3[] axles;
         MeshRenderer lamps;
         MaterialPropertyBlock stop;
-        float load, previousSpeed, lateral, lift, brakeGlow;
+        float load, previousSpeed, lateral, lift, brakeGlow, wheelspin;
+
+        // Rear contact patches in the vehicle frame, including fitted wheels.
+        internal Vector2 RearAxle
+        {
+            get
+            {
+                for (int i=0; i<count; i++)
+                {
+                    var axle=WheelRest(i);
+                    if (axle.z<0) return new Vector2(Mathf.Abs(axle.x), axle.z);
+                }
+                return new Vector2(.89f,-.96f);
+            }
+        }
         internal void Lights(MeshRenderer mesh)
         {
             lamps=mesh;
@@ -24,24 +38,36 @@ namespace SundayServiceKart
         internal void Suspend(SimKart k,float time,float dt,bool rough)
         {
             float v=k.GroundSpeed;
+            if (k.Burnout || k.ReverseEntry)
+            {
+                float slip=k.Burnout?23+14*k.BurnCharge:19*Mathf.Clamp01(k.EntryAngle/90);
+                for (int i=0;i<count;i++) if(axles[i].z<0)
+                {
+                    wheelspin=Mathf.Repeat(wheelspin+slip*dt*Mathf.Rad2Deg/Mathf.Max(.24f,WheelRest(i).y),360);
+                    break;
+                }
+            }
             float decel=dt>0&&dt<.2f?Mathf.Clamp((previousSpeed-v)/dt,-19,35):0;
             previousSpeed=v;
             float phase=time-k.Landed;
             float hit=phase>=0&&phase<.47f?Mathf.Sin(phase*22)*Mathf.Exp(-phase*8):0;
             float bump=rough?Mathf.Min(1,v*.071f):0;
-            float ease=1-Mathf.Exp(-dt*12);
+            // A short spring damps more quickly, a raised one allows extra
+            // travel. The tyre contact patch is independent of body roll.
+            float ease=1-Mathf.Exp(-dt*12/springTravel);
             float turn=k.Turn*.034f+k.DriftYaw*.075f;
             lateral=Mathf.Lerp(lateral,turn*Mathf.Clamp01(v/17),ease);
             load=Mathf.Lerp(load,decel*.0017f,ease);
             lift=Mathf.Lerp(lift,k.Air>0?.055f:0,ease);
-            transform.localRotation=Quaternion.Euler((load+bump*.016f*Mathf.Cos(k.Travel*2))*Mathf.Rad2Deg,
-                0,(lateral+bump*.028f*Mathf.Sin(k.Travel*1.7f))*Mathf.Rad2Deg);
+            transform.localRotation=Quaternion.Euler((load+bump*.016f*Mathf.Cos(k.Travel*2))*Mathf.Rad2Deg*springTravel,
+                0,(lateral+bump*.028f*Mathf.Sin(k.Travel*1.7f))*Mathf.Rad2Deg*springTravel);
             float compression=k.JumpCharge*(.167f+.016f*Mathf.Sin(time*53));
-            transform.localPosition=new Vector3(0,lift-compression-.144f*hit+.054f*bump*Mathf.Abs(Mathf.Sin(k.Travel*2.4f)),0);
+            if(k.Burnout)compression+=.045f+.013f*Mathf.Sin(time*69);
+            transform.localPosition=new Vector3(0,springTravel*(lift-compression-.144f*hit+.054f*bump*Mathf.Abs(Mathf.Sin(k.Travel*2.4f))),0);
             var untilt=Quaternion.Inverse(transform.localRotation);
             for(int i=0;i<count;i++)
             {
-                var rest=axles[i];
+                var rest=WheelRest(i);
                 float ripple=bump*.026f*Mathf.Sin((k.Travel+rest.z)*3+rest.x);
                 wheels[i].localPosition=untilt*(rest-transform.localPosition+Vector3.up*ripple);
             }
@@ -131,12 +157,38 @@ namespace SundayServiceKart
                 hand.rotation*Quaternion.Euler(0,-90,0));
         }
 
+        // Layer a broad cartoon arc over the running pose. The two props have
+        // the same grip but different silhouettes. Keep the head clear of the
+        // camera during the high arc and let the free hand counterbalance it.
+        internal void Swing(Transform prop, float t, bool hammer)
+        {
+            float windup = Mathf.SmoothStep(0, 1, t / .2f);
+            float sweep = Mathf.SmoothStep(0, 1, (t - .2f) / .36f);
+            float returnToIdle = Mathf.SmoothStep(0, 1, (t - .59f) / .41f);
+            float back = windup - sweep, across = sweep - returnToIdle;
+            float snap = Mathf.Sin(sweep * Mathf.PI);
+            var d = driver;
+            d.right.arm.localRotation = Quaternion.Euler(
+                27 - (hammer ? 51 : 22) * back + 5 * across, 43 + 30 * back - 76 * across, 0);
+            d.right.elbow.localRotation = Quaternion.Euler(-29 + 20 * across, -11 - 26 * across, 0);
+            d.left.arm.localRotation *= Quaternion.Euler(14 * (across - back), -45 * back, 0);
+            d.head.localRotation *= Quaternion.Euler(8 * snap, -13 * across + 8 * back, 0);
+
+            float yaw = -42 + 63 * back - (hammer ? 61 : 112) * across - 32 * snap;
+            float rise = 34 + (hammer ? 39 : -8) * back - 23 * across - (hammer ? 53 : 22) * snap;
+            Quaternion pose = d.transform.rotation * Quaternion.Euler(0, yaw, rise);
+            Vector3 palm = d.right.elbow.TransformPoint(-.078f, .045f, .317f);
+            prop.SetPositionAndRotation(palm + pose * Vector3.right * (.64f * prop.localScale.x), pose);
+        }
+
         internal void Pose(float steer, float spin, float cheer, float pace)
         {
             for (int i = 0; i < count; ++i)
             {
                 Transform w = wheels[i];
-                w.localRotation = Quaternion.Euler(spin * (.486f / Mathf.Max(.24f,axles[i].y)), w.localPosition.z > 0 ? 23f * steer : 0, 0);
+                bool front=axles[i].z>0;
+                float angle=spin * (.486f / Mathf.Max(.24f,axles[i].y*tireRadius))+(front?0:wheelspin);
+                w.localRotation = Quaternion.Euler(angle, front ? 23f * steer : 0, 0);
             }
             if (driver) driver.Animate(steer, spin, cheer, pace);
         }
@@ -224,6 +276,8 @@ namespace SundayServiceKart
 
         void OnDestroy()
         {
+            if (fittedTire) Destroy(fittedTire);
+            if (wingMesh) Destroy(wingMesh);
             release?.Invoke();
             release = null;
         }

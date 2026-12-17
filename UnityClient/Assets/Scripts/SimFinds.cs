@@ -17,9 +17,9 @@ namespace SundayServiceKart
         // A driver keeps accumulated marks when they voluntarily change cars.
         public const int EjectAt = 6, RPG = 4;
         public const float BlastRadius = 6;
-        public static readonly string[] FindNames = { "BB gun", "SMG", "Shotgun", "Assault rifle", "RPG" };
+        public static readonly string[] FindNames = { "BB gun", "SMG", "Shotgun", "Assault rifle", "RPG", "Slugger", "Fair mallet", "Taser" };
         static readonly int[] Marks = { 0, 1, 3, 2, EjectAt };
-        static readonly int[] BeatTicks = { 9, 4, 18, 3, 60 };
+        static readonly int[] BeatTicks = { 9, 4, 18, 3, 60, 35, 54, 105 };
         static readonly int[] BadgeOrder = { 1, 2, 0, 3, 2, 0, 1, 3 };
         public SimFind[] Finds { get; private set; } = Array.Empty<SimFind>();
 
@@ -38,6 +38,9 @@ namespace SundayServiceKart
             new float[] { 75, -21, 570, -21, 980, -22, 1388, -20, 1718, -22, 2249, 20, 2699, -20, 3203, 24 },
             new float[] { 88, -22, 446, 22, 938, 22, 1268, 22, 1741, -22, 2213, -22, 2504, -21, 3008, -22 },
             new float[] { 70, 22, 536, 27, 1118, 21, 1776, 22, 2389, -22, 2764, -20, 3330, 22, 4179, -22 },
+            new float[] { 82, -22, 626, 22, 1288, -24, 1930, 21, 2260, -22, 2991, 24, 3433, -22, 4197, 22 },
+            new float[] { 65, 22, 540, -22, 1004, 21, 1506, 22, 2038, -22, 2611, -22, 3500, 22, 4093, -22 },
+            new float[] { 1126, -22, 1692, 22, 2176, -22, 2949, -22, 4190, 22, 4860, 21, 5320, -22, 5730, 22 },
         };
 
         void BuildFinds()
@@ -46,7 +49,7 @@ namespace SundayServiceKart
             // Fill the gaps between authored stops. Placement never uses race
             // randomness, so every seat sees the same sites and item order.
             float[] locations = Hideouts[Track.Id];
-            var sites = new List<SimFind>(24);
+            var sites = new List<SimFind>(30);
             for (int group = 0; group < 3; group++)
                 for (int i = 0; i < 8; i++)
                 {
@@ -70,11 +73,27 @@ namespace SundayServiceKart
                     f.Kind = kind == 0 ? (group == 0 ? RPG : 0) : 1 + (kind - 1 + Track.Id) % 3;
                     sites.Add(f);
                 }
+            // Six extra open-air stands. Reserve the first 24 authored
+            // stops before searching for gaps along the opposite shoulder.
+            for (int i=0; i<6; i++)
+            {
+                var f = FindSite(sites,Length*(i+.55f)/6,i%2==0 ? -17 : 17,false);
+                if (f == null) continue;
+                f.Kind = Slugger + (i + Track.Id)%3;
+                sites.Add(f);
+            }
             Finds = sites.ToArray();
         }
 
         SimFind FindSite(List<SimFind> sites,float start,float offset,bool indoor)
         {
+            // Send bridge-side pickups to the adjoining parks on either bank.
+            if (Track.Id==14)
+            {
+                start=Wrap(start);
+                if (start>125 && start<1100) start=1100+start*.25f;
+                if (start>3030 && start<4160) start=4140+(start-3030)*.34f;
+            }
             // Prefer the original shoulder. Search nearby on both sides when
             // a building, fork, viaduct or river blocks the entrance.
             for (int n=0; n<=40; n++)
@@ -145,7 +164,7 @@ namespace SundayServiceKart
         // at a stop that another racer has already emptied.
         public SimFind NearestFind(SimKart k)
         {
-            if (!k.Running || k.Find >= 0 || k.Finished >= 0 || Complete ||
+            if (!k.Running || k.Down || k.Find >= 0 || k.Finished >= 0 || Complete ||
                 Time < k.TossedAt + TossDuration) return null;
             SimFind result = null;
             float best = float.PositiveInfinity;
@@ -183,8 +202,9 @@ namespace SundayServiceKart
         SimPose AimPoint(SimKart k,SimKart rival)
         {
             if (rival != null) return new SimPose { X=rival.X, Y=rival.Y+1.55f, Z=rival.Z };
-            float range = 48*Cos(k.AimPitch);
-            var end = new SimPose { X=k.X+Sin(k.Heading)*range, Y=k.Y+1.6f+48*Sin(k.AimPitch), Z=k.Z+Cos(k.Heading)*range };
+            float length = Reach(k.Find);
+            float range = length*Cos(k.AimPitch);
+            var end = new SimPose { X=k.X+Sin(k.Heading)*range, Y=k.Y+1.6f+length*Sin(k.AimPitch), Z=k.Z+Cos(k.Heading)*range };
             var origin = PulseOrigin(k);
             float t = ClearFraction(origin,end);
             if (k.Find==RPG && k.AimPitch<0)
@@ -211,15 +231,16 @@ namespace SundayServiceKart
 
         public SimKart BadgeTarget(SimKart k)
         {
-            if (!k.Running || k.Find < 0 || k.Finished >= 0) return null;
+            if (!k.Running || k.Down || k.Find < 0 || k.Finished >= 0) return null;
             float fx = Sin(k.Heading), fz = Cos(k.Heading), best = float.PositiveInfinity;
             SimKart target = null;
             foreach (var rival in Karts)
             {
-                if (!InVehicle(rival) || rival.ProtectedUntil > Time) continue;
+                if (!CanTag(k,rival)) continue;
                 float dx = rival.X-k.X, dz = rival.Z-k.Z, d2 = dx*dx+dz*dz;
                 float ahead = fx*dx + fz*dz;
-                if (d2 > 48*48 || ahead < 0) continue;
+                float reach = Reach(k.Find);
+                if (d2 > reach*reach || ahead < 0) continue;
                 if (k.PadAiming)
                 {
                     // Prefer the kart closest to the reticle. The margin
@@ -254,7 +275,7 @@ namespace SundayServiceKart
             for (int i = 0; i < Humans; i++)
             {
                 SimKart k = Karts[i];
-                bool active = !k.CPU && k.Running && k.Finished < 0 && Time >= k.TossedAt + TossDuration;
+                bool active = !k.CPU && !k.Down && k.Running && k.Finished < 0 && Time >= k.TossedAt + TossDuration;
                 int seat = 1 << i;
                 foreach (SimFind f in Finds)
                 {
@@ -288,6 +309,8 @@ namespace SundayServiceKart
                 k.PulseX = k.X; k.PulseY = k.Y; k.PulseZ = k.Z;
                 k.PulseEnd = AimPoint(k,target);
                 if (k.PulseType == 0) { Say(k, "Pfft!", .32f); continue; }
+                if (k.PulseType == Slugger || k.PulseType == Hammer) { Swing(k,false); continue; }
+                if (k.PulseType == Zap) { Shock(k,target,k.PulseEnd); continue; }
                 if (k.PulseType != RPG)
                 {
                     if (target != null) Mark(k,target);
@@ -305,7 +328,7 @@ namespace SundayServiceKart
                 }
                 foreach (var rival in Karts)
                 {
-                    if (!InVehicle(rival) || rival.ProtectedUntil > Time) continue;
+                    if (!CanTag(k,rival)) continue;
                     var point = AimPoint(k,rival);
                     float x=point.X-center.X, y=point.Y-center.Y, z=point.Z-center.Z;
                     if (x*x+y*y+z*z > BlastRadius*BlastRadius || ClearFraction(center,point)<1) continue;
@@ -324,7 +347,10 @@ namespace SundayServiceKart
             target.BumpedAt = Time;
             target.BumpForce = 1;
             target.TaggedAt = Time;
-            target.Damage += Marks[k.PulseType];
+            int marks = Marks[k.PulseType];
+            Hurt(target, marks * (target.Running ? 16 : 9), marks * 7);
+            if (target.Running) return;
+            target.Damage += marks;
             if (target.Damage < EjectAt) return;
             // Park the original vehicle exactly where its driver was
             // bounced out. A rival may claim it once the landing ends.

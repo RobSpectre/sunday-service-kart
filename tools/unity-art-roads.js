@@ -151,7 +151,7 @@ export function shoulders(route, id) {
   }
   // A shallow apron fills the small height step down to the terrain mesh.
   // This also gives a continuous surface either side of all four bridges.
-  const prairie = [0, 1, 4, 5].includes(id);
+  const prairie = [0, 1, 4, 5, 12].includes(id);
   const material = new T.MeshLambertMaterial({
     map: surface(prairie ? "grass" : "stone"),
     color: prairie ? 0xb09a60 : palettes[id].night ? 0x6e6883 : 0x94887a,

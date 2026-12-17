@@ -217,7 +217,7 @@ DefaultImporter:
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (let id = 0; id < 12; id++) {
+  for (let id = 0; id < 15; id++) {
     const count = writeSolids(
       id,
       readFileSync(file("course" + id + ".kart")),

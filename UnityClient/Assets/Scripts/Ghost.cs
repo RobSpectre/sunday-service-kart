@@ -9,21 +9,21 @@ namespace SundayServiceKart
     sealed class Ghost
     {
         [Serializable] public struct Pose { public float Time;public Vector3 Position;public Quaternion Rotation; }
-        [Serializable] sealed class Recording { public int Driver,Vehicle;public Pose[] Frames; }
+        [Serializable] sealed class Recording { public int Driver,Vehicle,Setup;public Pose[] Frames; }
         readonly string path;
-        readonly int driver,vehicle;
+        readonly int driver,vehicle,setup;
         readonly Recording best;
         readonly List<Pose> frames=new List<Pose>();
         Transform model;
-        public Ghost(int course,int driverId,int vehicleId)
+        public Ghost(int course,int driverId,int vehicleId,int setupCode,int cc)
         {
-            driver=driverId;vehicle=vehicleId;path=Path.Combine(Application.persistentDataPath,"ghost-"+ServiceKart.CourseRevision+course+".json");
+            driver=driverId;vehicle=vehicleId;setup=setupCode;path=Path.Combine(Application.persistentDataPath,"ghost-"+ServiceKart.CourseRevision+cc+"-"+course+".json");
             try
             {
                 if(File.Exists(path))
                 {
                     var record=JsonUtility.FromJson<Recording>(File.ReadAllText(path));
-                    if(record?.Frames!=null&&record.Frames.Length>=2&&record.Driver>=0&&record.Driver<6&&record.Vehicle>=0&&record.Vehicle<6)best=record;
+                    if(record?.Frames!=null&&record.Frames.Length>=2&&record.Driver>=0&&record.Driver<6&&record.Vehicle>=0&&record.Vehicle<SimRace.VehicleCount)best=record;
                 }
             }
             catch(Exception e){Debug.LogWarning("Ghost unavailable: "+e.Message);}
@@ -32,6 +32,7 @@ namespace SundayServiceKart
         {
             if(best==null)return;
             model=KartArt.Vehicle(best.Driver,best.Vehicle).transform;model.SetParent(parent,false);
+            model.GetComponent<KartArtInstance>().Fit(best.Vehicle,new SimSetup(best.Setup));
             var material=Resources.Load<Material>("Ghost");
             if(!material)
             {
@@ -46,7 +47,7 @@ namespace SundayServiceKart
         {
             if(sim.Time<0||(sim.Tick%4!=0&&!sim.Complete)||frames.Count>=18000)return;
             var k=sim.Karts[0];
-            frames.Add(new Pose{Time=sim.Complete?k.Finished:sim.Time,Position=new Vector3(k.X,k.Y,k.Z),Rotation=Quaternion.Euler(k.Pitch*Mathf.Rad2Deg,k.Yaw*Mathf.Rad2Deg,k.Roll*Mathf.Rad2Deg)});
+            frames.Add(new Pose{Time=sim.Complete?k.Finished:sim.Time,Position=new Vector3(k.X,k.Y,k.Z),Rotation=RaceWorld.BodyPose(k)});
         }
         public void Draw(float time)
         {
@@ -62,7 +63,7 @@ namespace SundayServiceKart
         }
         public void Save()
         {
-            try { File.WriteAllText(path,JsonUtility.ToJson(new Recording{Driver=driver,Vehicle=vehicle,Frames=frames.ToArray()})); }
+            try { File.WriteAllText(path,JsonUtility.ToJson(new Recording{Driver=driver,Vehicle=vehicle,Setup=setup,Frames=frames.ToArray()})); }
             catch(Exception e){ Debug.LogWarning("Ghost save failed: "+e.Message); }
         }
         public void Dispose(){ if(owned)UnityEngine.Object.Destroy(owned); }

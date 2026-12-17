@@ -24,7 +24,7 @@ function wrap(width, height, paint) {
   return map;
 }
 
-function livery(c) {
+export function livery(c) {
   for (const side of [-1, 1]) {
     c.save();
     c.translate(side === 1 ? 512 : 1536, 601);

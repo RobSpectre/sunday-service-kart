@@ -29,12 +29,12 @@ namespace SundayServiceKart
             var shader = Resources.Load<Shader>("KartSky");
             if (!shader) throw new InvalidOperationException("Missing Resources/KartSky.shader");
             var rand = new System.Random(45 + course * 19);
-            bool mesa = course == 1 || course == 5;
+            bool mesa = course == 1 || course == 5 || course == 12;
             bool prairie = course == 0 || course == 4 || course == 8;
             int family = prairie ? 0 : mesa ? 1 : night ? 3 : 2;
             float azimuth = (((910 + course * 657) % 3760 + 110) / 4096f - .5f) * 2 * Mathf.PI;
             Vector3 direction = new Vector3(Mathf.Cos(azimuth), mesa ? .29f : .49f, -Mathf.Sin(azimuth)).normalized;
-            horizon = Panorama(rand, family);
+            horizon = Panorama(rand, family, course);
             clouds = CloudBank(rand);
             skybox = new Material(shader) { name = "Race skyline" };
             skybox.SetTexture("_Horizon", horizon);
@@ -44,13 +44,16 @@ namespace SundayServiceKart
             skybox.SetColor("_GlowTint", RGB(sun));
             skybox.SetVector("_SunDir", direction);
             skybox.SetFloat("_Night", night ? 1 : 0);
+            // Sink the city below eye level. The river's downhill approach
+            // exposes more of the distant bank than the coastal circuits.
+            skybox.SetFloat("_CityDrop", family < 2 ? 0 : course == 6 ? .147f : .105f);
             skybox.SetFloat("_SunSize", mesa ? .078f : .049f);
             RenderSettings.skybox = skybox;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = RGB(sky);
-            RenderSettings.fogStartDistance = course == 7 ? 30 : 75;
-            RenderSettings.fogEndDistance = course == 7 ? 138 : 202;
+            RenderSettings.fogStartDistance = course == 7 ? 30 : night ? 60 : 68;
+            RenderSettings.fogEndDistance = course == 7 ? 138 : night ? 208 : 234;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = RGB(course == 7 ? 0xcbd9ff : night ? 0xd1d9ff : 0xfffaff);
             RenderSettings.ambientEquatorColor = Color.Lerp(RGB(sky), RGB(0xfffaff), .42f);
@@ -58,20 +61,24 @@ namespace SundayServiceKart
 
             key = new GameObject("Course sunlight");
             key.transform.SetParent(root, false);
-            key.transform.rotation = Quaternion.LookRotation(-direction - Vector3.up * .85f);
+            // A lower key stretches the shadows of trees and towers across
+            // the course on the sunset runs. Keep the grid lit at night.
+            bool sunset = mesa || course == 6 || course == 11;
+            key.transform.rotation = Quaternion.LookRotation(-direction - Vector3.up * (sunset ? .2f : .4f));
             var light = key.AddComponent<Light>();
             light.type = LightType.Directional;
             light.color = RGB(sun);
             light.intensity = night ? .83f : 1.45f;
             light.shadows = LightShadows.Soft;
-            light.shadowStrength = night ? .47f : .67f;
+            light.shadowStrength = night ? .57f : .84f;
             light.shadowBias = .045f;
             light.shadowNormalBias = .19f;
             light.shadowResolution = LightShadowResolution.High;
             RenderSettings.sun = light;
 
             bool confetti = course == 10, spirits = course == 7;
-            bool leaves = course == 4 || course == 5 || course == 6 || course == 9 || course == 11;
+            bool leaves = course == 4 || course == 5 || course == 6 || course == 9 || course == 11 ||
+                course == 13 || course == 14;
             int count = confetti ? 550 : spirits ? 190 : leaves ? 104 : 60;
             var swatches = confetti ? new[] { 0xff2694, 0x26fcff, 0xffdf47, 0xf2eaff }
                 : spirits ? new[] { 0x7fffe6, 0x8ad4ff, 0xeb8cff }
@@ -96,7 +103,7 @@ namespace SundayServiceKart
         const int Width = 4096, Height = 256;
         static Texture2D Band(string name, Color32[] pixels, bool linear = false)
         {
-            var texture = new Texture2D(Width, Height, TextureFormat.RGBA32, true, linear)
+            var texture = new Texture2D(Width, pixels.Length / Width, TextureFormat.RGBA32, true, linear)
             {
                 name = name, wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Trilinear
@@ -106,13 +113,15 @@ namespace SundayServiceKart
             return texture;
         }
 
-        // Seed the same three skyline layers and four regional palettes as the
-        // browser. The skyline is stationary, separate from the drifting clouds.
-        static Texture2D Panorama(System.Random rand, int family)
+        // The skyline is stationary, separate from the drifting clouds.
+        static Texture2D Panorama(System.Random rand, int family, int course)
         {
             var pixels = new Color32[Width * Height];
+            bool coast = (course >= 9 && course <= 11) || course == 14;
+            bool dusk = course == 6 || course == 11, night = family == 3;
             int[] colors = family == 0 ? new[] { 0x98cfc6, 0x68b799, 0x488c64 }
                 : family == 1 ? new[] { 0xd68669, 0xc45c45, 0x8d4038 }
+                : dusk ? new[] { 0xb88c8b, 0x856c85, 0x48476e }
                 : family == 2 ? new[] { 0x99bcd3, 0x7899b6, 0x526f91 }
                 : new[] { 0x635093, 0x352b6a, 0x201b4b };
             void Block(int x, int y, int w, int h, Color32 color)
@@ -143,53 +152,91 @@ namespace SundayServiceKart
                         x += cliffs ? half : half / 2;
                         continue;
                     }
-                    int w = rand.Next(23, 72);
-                    int top = 40 - layer * 15 + ripple + rand.Next(family == 3 ? 158 : 87);
+                    // Small, pale towers behind larger, darker blocks. Keep
+                    // Wichita low so its landmark silhouettes clear the roofs.
+                    int w = rand.Next(13, 33) + layer * 6;
+                    int rise = (coast ? 86 : 47) + (night ? 34 : 0);
+                    int top = 77 - layer * 17 + ripple / 2 + rand.Next(rise - layer * 11);
+                    Color32 lit = Color.Lerp(paint, RGB(dusk ? 0xffc291 : night ? 0x918eff : 0xc6ebff),
+                        .08f + rand.Next(9) * .01f);
+                    int corner = rand.Next(w / 2, w * 4 / 5);
                     Block(x, 0, w, top, paint);
-                    if (rand.Next(5) < 2)
+                    Block(x, 0, corner, top, lit);
+                    int crown = rand.Next(7);
+                    if (crown < 3)
                     {
-                        Block(x + 6, top, w - 12, 11, paint);
-                        Block(x + 12, top + 11, 2, 21, paint);
-                        Block(x + 11, top + 31, 4, 3, RGB(0xff647e));
+                        Block(x + 3, top, w - 6, 4, paint);
+                        Block(x + 3, top, corner - 3, 4, lit);
+                        if (crown == 0)
+                        {
+                            Block(x + w / 4, top + 4, w / 2, 6, paint);
+                            Block(x + w / 2, top + 10, 1, 9, paint);
+                            if (night) Block(x + w / 2, top + 19, 1, 1, RGB(0xff647e));
+                        }
                     }
-                    for (int col = 5; col < w - 5; col += 8)
-                        for (int y = 4; y < top - 9; y += 11)
-                            if (rand.Next(5) < 2) Block(x + col, y, 4, 6,
-                                RGB(family == 2 ? 0xbfe1f2 : rand.Next(2) == 0 ? 0xffe990 : 0xce9bff));
+                    int pitch = 4 + layer;
+                    Color32 glint = Color.Lerp(lit, RGB(night ? (rand.Next(2) == 0 ? 0xffe990 : 0xce9bff)
+                        : dusk ? 0xffd79b : 0xd1edff), night ? .7f : .24f + layer * .08f);
+                    for (int y = top - pitch; y > 3; y -= pitch)
+                    {
+                        if (crown == 4) Block(x + 1, y, corner - 2, 1, glint);
+                        else
+                            for (int col = 2; col < w - pitch; col += pitch)
+                                if (rand.Next(5) < 2) Block(x + col, y, pitch - 2, 2, glint);
+                    }
                     x += w;
                 }
             }
             return Band("Horizon", pixels);
         }
 
-        // The two channels encode coverage and height so the same cloud bank
-        // picks up a warm rim at sunset and a cool underside after dark.
+        // Build a seamless band of overlapping cumulus lobes once per course.
+        // The shader uses the coverage, light and rim channels twice, at
+        // different heights and speeds, with no ray marching per viewport.
         static Texture2D CloudBank(System.Random rand)
         {
-            var pixels = new Color32[Width * Height];
-            for (int i = 0; i < 34; ++i)
+            const int rows = 384;
+            var pixels = new Color32[Width * rows];
+            void Puff(int cx, int cy, int rx, int ry, float light)
             {
-                int x = rand.Next(Width), y = rand.Next(31, 201);
-                for (int k = -3; k <= 3; ++k)
+                float dx = 1f / rx, dy = 1f / ry;
+                for (int y = -ry; y <= ry; ++y)
                 {
-                    int radius = rand.Next(26, 57);
-                    int lift = 6 + (3 - Math.Abs(k)) * rand.Next(4, 10);
-                    for (int j = -radius; j <= radius; ++j)
+                    if (cy + y < 1 || cy + y >= rows - 1) continue;
+                    float v = y * dy;
+                    int width = (int)(rx * Mathf.Sqrt(Mathf.Max(0, 1 - v * v)));
+                    for (int x = -width; x <= width; ++x)
                     {
-                        float t = (float)j / radius;
-                        float round = Mathf.Sqrt(1 - t * t);
-                        int top = (int)(lift * round), bottom = (int)(-7 * round);
-                        int u = (x + k * 25 + j) & (Width - 1);
-                        for (int h = bottom; h < top; ++h)
-                        {
-                            int offset = (y + h) * Width + u;
-                            byte value = (byte)Mathf.Clamp(74 + h * 7, 0, 255);
-                            pixels[offset] = new Color32(255, Math.Max(pixels[offset].g, value), 0, 255);
-                        }
+                        float u = x * dx, depth = 1 - u * u - v * v;
+                        float cover = Mathf.Clamp01(depth * 4);
+                        float value = Mathf.Clamp01(light + .35f * v - .11f * u + .21f * depth);
+                        float rim = Mathf.Clamp01((v - depth * 1.45f) * 1.46f);
+                        int index = (cy + y) * Width + ((cx + x) & (Width - 1));
+                        var p = pixels[index];
+                        pixels[index] = new Color32(
+                            Math.Max(p.r, (byte)(255 * cover)),
+                            Math.Max(p.g, (byte)(255 * value * cover)),
+                            Math.Max(p.b, (byte)(255 * rim * cover)), 255);
                     }
                 }
             }
-            return Band("Cirrus", pixels, true);
+            for (int i = 0; i < 29; ++i)
+            {
+                int x = rand.Next(Width), y = rand.Next(29, 254);
+                int r = rand.Next(42, 106);
+                for (int j = -3; j <= 3; ++j)
+                {
+                    int scale = r * (5 - Math.Abs(j)) / 5;
+                    int radius = rand.Next(scale / 2, scale + 1);
+                    int cx = x + j * r / 2;
+                    Puff(cx, y + scale / 2, radius, radius * 2 / 3, .57f);
+                    // Overlapping low wisps soften the base without creating
+                    // a single oval under the entire cloud bank.
+                    Puff(cx - 11, y + scale / 9, r / 2, r / 6, .48f);
+                    Puff(cx + 10, y - scale / 11, r / 3, radius / 6, .49f);
+                }
+            }
+            return Band("Cumulus", pixels, true);
         }
 
         static Mesh Flakes(System.Random rand, int[] colors, int count)

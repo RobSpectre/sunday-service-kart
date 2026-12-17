@@ -29,7 +29,7 @@ namespace SundayServiceKart
         readonly List<int> faces=new List<int>();
         Vector3 origin;
         Quaternion bearing;
-        bool Prairie=>id==0||id==1||id==4||id==5;
+        bool Prairie=>id==0||id==1||id==4||id==5||id==12;
         bool AfterDark=>id==3||id==7||id==10;
         float R(float low,float high)=>low+(float)rand.NextDouble()*(high-low);
         static Vector3 V(float x,float y,float z)=>new Vector3(x,y,z);
@@ -71,7 +71,15 @@ namespace SundayServiceKart
             foreach(var f in sim.Finds)Mark(reserved,f.X,f.Z,6);
             foreach(var p in sim.Track.Path)Mark(reserved,p.X,p.Z,15.2f);
             foreach(var cut in sim.Track.Cuts)foreach(var p in cut.Path)Mark(reserved,p.X,p.Z,10);
-            if(Prairie)
+            // Leave an uninterrupted view of the Keeper and its fire bowls
+            // across the confluence, including from the approach to the bridge.
+            if(id==6)for(int d=1320;d<=1445;d+=5)
+                for(int lane=18;lane<=50;lane+=8)
+                {
+                    var p=sim.Sample(d,lane);
+                    Mark(reserved,p.X,p.Z,9);
+                }
+            if(Prairie&&id!=12)
             {
                 var bridge=sim.Sample(id==0?3920:id==1?290:id==4?2420:525);
                 for(int i=-190;i<=190;i+=6)
@@ -95,11 +103,29 @@ namespace SundayServiceKart
             }
         }
 
+        bool Greenbelt(float d)=>id==13&&d>960&&d<2370 ||
+            id==14&&(d>1820&&d<2480||d>4750&&d<5650);
+
+        // Keep the bridge approaches and views across the East River open.
+        // Both spans cross the same water strip in local Z.
+        bool BridgeView(float d,float z,float radius)=>id==14&&
+            (Mathf.Abs(z)<310+radius||d>150&&d<1070||d>3120&&d<4125);
+
+        bool LandmarkView(float d,int side)
+        {
+            bool Near(int station)=>Mathf.Abs(d-station)<45;
+            if(id==12)return side==1?Near(194)||Near(3016):Near(1320)||Near(2473)||Near(4123);
+            if(id==13)return side==1?Near(1504)||Near(2627)||Near(3845):Near(368)||Near(2157)||d>780&&d<983;
+            if(id==14)return Near(4104)||(side==1?Near(2603)||Near(4944):Near(2031)||Near(5518)||d>2170&&d<2330);
+            return false;
+        }
+
         // Local +Z looks back towards the course. Check the entire footprint
         // against all route samples, including the other side of a hairpin.
         bool Frame(float distance,int side,float offset,float radius,bool floating=false)
         {
             var road=sim.Sample(distance,side*offset);
+            if(BridgeView(distance,road.Z,radius)||LandmarkView(distance,side))return false;
             origin=V(road.X,sim.Track.Ground(road.X,road.Z),road.Z);
             if(Touches(reserved,origin,radius))return false;
             if(floating ? Bank(distance)!=side : Touches(water,origin,radius))return false;
@@ -209,15 +235,17 @@ namespace SundayServiceKart
         {
             return vertices.Count==0?null:PlaceMesh(FinishMesh(name),root,Vector3.zero);
         }
-        Transform PlaceMesh(Mesh mesh,Transform parent,Vector3 pivot)
+        Transform PlaceMesh(Mesh mesh,Transform parent,Vector3 pivot,Material paint=null)
         {
             var part=new GameObject(mesh.name);
             part.transform.SetParent(parent,false);
             part.transform.localPosition=pivot;
             part.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=part.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial=enamel;
-            renderer.shadowCastingMode=ShadowCastingMode.Off;
+            renderer.sharedMaterial=paint?paint:enamel;
+            // Project building and tree silhouettes onto the street. Keep the
+            // small individual accessories of the audience out of shadow maps.
+            renderer.shadowCastingMode=parent==root?ShadowCastingMode.On:ShadowCastingMode.Off;
             renderer.lightProbeUsage=LightProbeUsage.Off;
             renderer.reflectionProbeUsage=ReflectionProbeUsage.Off;
             return part.transform;
@@ -244,7 +272,19 @@ namespace SundayServiceKart
             enamel=new Material(Resources.Load<Shader>("KartArt")){name="District colors"};
             enamel.SetFloat("_Gloss",.08f);
             enamel.SetFloat("_Cull",0);
+            enamel.SetFloat("_Scenic",1);
+            foliage=new Material(enamel){name="Wind in the leaves"};
+            foliage.EnableKeyword("KART_FOLIAGE");
+            gardenRandom=new System.Random(id*739+27);
             Reserve();
+            // A single island at a fixed station, independent of the length
+            // and number of waterfront districts.
+            if(id==9&&Frame(452,1,82,20,true))
+            {
+                bearing*=Quaternion.Euler(0,-36,0);
+                Liberty();
+                Bake("Liberty Island");
+            }
             int count=Mathf.CeilToInt(sim.Length/96);
             float step=sim.Length/count;
             for(int i=0;i<count;i++)
@@ -266,8 +306,10 @@ namespace SundayServiceKart
                     else District(d+36,side,index);
                     Bake("District "+i);
                 }
+                BakePlanting("Trees "+i);
             }
             BuildAudience();
+            PlantRoadsides();
             reserved.Clear();water.Clear();
             vertices.TrimExcess();normals.TrimExcess();colors.TrimExcess();faces.TrimExcess();
         }
@@ -281,22 +323,14 @@ namespace SundayServiceKart
             if(root)Object.Destroy(root.gameObject);
             foreach(var mesh in meshes)Object.Destroy(mesh);
             if(enamel)Object.Destroy(enamel);
+            if(foliage)Object.Destroy(foliage);
         }
 
         void Tree(float x,float z,float h,int c,bool poplar=false)
         {
             float y=Base(x,z);
             if(h>=8)Solid(x,y+h*.25f,z,h*.091f,h*.62f,h*.091f);
-            Ring(Bark,x,y-.57f,z,h*.057f,h*.057f,h*.65f,.57f,7);
-            if(poplar)
-            {
-                Oval(c,x,y+h*.63f,z,h*.138f,h*.43f,h*.146f);
-                return;
-            }
-            float r=h*.255f;
-            Oval(c,x,y+.717f*h,z,r*1.27f,r*1.22f,r*1.19f);
-            Oval(c,x-r*.86f,y+.635f*h,z+.12f*r,r*.89f,r*.833f,r*.87f);
-            Oval(c,x+r*.723f,y+.61f*h,z+.52f*r,r*.861f,r*.929f,r*.91f);
+            Plant(poplar?Species.Poplar:Species.Cottonwood,x,y,z,h,c);
         }
 
         void Flowers(bool sun, int color)
@@ -306,14 +340,7 @@ namespace SundayServiceKart
             {
                 float x=i*.624f,z=R(-.45f,.41f),y=Base(x,z);
                 float reach=h*R(.79f,1.26f);
-                Box(0x50803a,x,y+.5f*reach-.17f,z,.062f,reach+.47f,.057f);
-                if(sun)
-                {
-                    Box(0x77b73b,x+.11f,y+.49f*reach,z,.446f,.148f,.158f,37);
-                    Oval(Gold,x,y+reach,z,.358f,.353f,.097f,9,4);
-                    Oval(0x793c1d,x,y+reach,z+.089f,.203f,.202f,.057f,8,4);
-                }
-                else Oval(color,x,y+reach,z,.244f,.214f,.243f,6,4);
+                Plant(Species.Flower,x,y-.15f,z,reach+.16f,sun?0xffcc1e:color);
             }
         }
         void Verge(float d,int side,int i)
@@ -323,14 +350,16 @@ namespace SundayServiceKart
                 // Wildflower clumps at the edge of the wheat. Leave a break
                 // across the wooden approach ramps and riparian banks.
                 if(!Frame(d,side,18.8f,2.3f))return;
-                if(i%3==0)Flowers(id==0||id==4,id==5?0xff7841:0xb690ff);
+                if(i%3==0)Flowers(id==0||id==4,id==12?0xffcf28:id==5?0xff7841:0xb690ff);
+                else if(id==12 && i%5==0)
+                    Plant(Species.Cedar,0,Base(0,0),0,R(2.3f,4.2f),0x37694e);
                 else
                 {
                     for(int n=-1;n<=1;n++)
                     {
                         float x=n*1.21f;
-                        Oval(n==0?0x8db334:id==5?0xbf7130:0x668c2f,x,Base(x,0)+.14f,0,
-                            1.12f,R(.39f,.91f),.846f,7,4);
+                        Plant(Species.Shrub,x,Base(x,0)-.16f,0,R(.63f,1.23f),
+                            n==0?0x8db334:id==5?0xbf7130:0x668c2f);
                     }
                 }
                 return;
@@ -359,6 +388,7 @@ namespace SundayServiceKart
                     var tip=V(Mathf.Cos(a)*1.24f,t,Mathf.Sin(a)*1.22f);
                     Beam(0x62867e,V(0,.82f,0),tip,.19f);
                     Beam(0x506d71,tip,tip+V(.181f,-t*.63f,0),.132f);
+                    Plant(Species.Ivy,tip.x,tip.y,tip.z,t*.84f,0x5ba78b);
                 }
                 if(i%5==0)
                 {
@@ -376,6 +406,7 @@ namespace SundayServiceKart
                 Box(Ink,0,h,.2f,1.33f,2.43f,.87f,0,0,side*43);
                 for(int j=-2;j<=2;j++)Box(c,0,h+j*.454f,.2f,1.384f,.175f,.955f,0,0,side*43);
                 Oval(Cream,0,h+1.42f,.193f,.266f,.266f,.266f);
+                if(i%3!=0)HangingBasket(c);
             }
             else if(i%3==0 && id!=2)
             {
@@ -386,9 +417,9 @@ namespace SundayServiceKart
                 Box(id==2?Rust:Steel,0,.133f,0,3.4f,.846f,1.179f);
                 Box(Cream,0,.579f,0,3.497f,.133f,1.3f);
                 for(int n=-1;n<=1;n++)
-                    Oval(id==3?0x23584c:Pine,n*1.03f,.726f,0,.634f,.422f,.551f,7,4);
-                for(int j=-2;j<=2;j++)
-                    Oval(id==6?Gold:id==11?Coral:id==2?Cream:Pink,j*.6f,1.05f,.146f,.235f,.206f,.22f,6,4);
+                    Plant(Species.Shrub,n*1.03f,.6f,0,.54f,id==3?0x32765e:0x387743);
+                for(int j=-3;j<=3;j++)
+                    Plant(Species.Flower,j*.46f,.7f,.24f,.54f,id==6?Gold:id==11?Coral:id==2?Cream:Pink);
             }
         }
 
@@ -397,7 +428,7 @@ namespace SundayServiceKart
         void Ridge(float width,float height,bool gypsum)
         {
             const int count=23;
-            int c=id==5?0xb45134:id==4?0xc8a536:id==1?0xb97539:0x7ba735;
+            int c=id==5||id==12?0xb45134:id==4?0xc8a536:id==1?0xb97539:0x7ba735;
             float[] radii=gypsum?new[]{1f,.8f,.643f,.616f,.58f,.423f,.409f,.356f,.21f,.018f}:
                 new[]{1f,.874f,.674f,.48f,.273f,.064f,.001f};
             float[] levels=gypsum?new[]{0f,.192f,.33f,.521f,.552f,.61f,.883f,.918f,.97f,1f}:
@@ -491,8 +522,21 @@ namespace SundayServiceKart
         {
             if(Frame(d,side,R(88,107),42))
             {
-                if(id==5||id==1&&i%3==0)Ridge(42,id==5?R(18,39):R(14,24),true);
+                if(id==12)Ridge(42,R(12,31),true);
+                else if(id==5||id==1&&i%3==0)Ridge(42,id==5?R(18,39):R(14,24),true);
                 else Ridge(42,R(5,11),false);
+            }
+            if(id==12)
+            {
+                // Short cedar stands interrupt the open Gyp Hills grass.
+                if(i%3!=0&&Frame(d,side,R(29,47),11))
+                    for(int n=-2;n<=2;n++)
+                    {
+                        float x=n*3.2f,z=R(-4,3);
+                        Plant(Species.Cedar,x,Base(x,z),z,R(2.4f,6.3f),n%2==0?0x3b7152:0x4b6733);
+                    }
+                if(i%6==2&&Frame(d+46,side,76,14))Turbine(true);
+                return;
             }
             for(int j=0;j<4;j++)
             {
@@ -704,8 +748,8 @@ namespace SundayServiceKart
         // Wichita brick stacks and the rooftop tanks of the East Village.
         void District(float d,int side,int i)
         {
-            bool theater=id==10,lofts=id==3||id==11;
-            bool park=id==6||id==9||id==11&&(d<1678||d>4293)||id==3&&side>0&&d>409&&d<1290;
+            bool theater=id==10,lofts=id==3||id==11||id==14;
+            bool park=Greenbelt(d)||id==6||id==9||id==11&&(d<1678||d>4293)||id==3&&side>0&&d>409&&d<1290;
             if(park)
             {
                 for(int j=-2;j<=2;j++)
@@ -748,7 +792,7 @@ namespace SundayServiceKart
             {
                 float a=d+j*31;
                 if(!Frame(a,side,R(91,115),20))continue;
-                float h=theater?R(54,113):id==3?R(36,61):id==9?R(51,89):id==2?R(19,35):R(27,53);
+                float h=theater?R(54,113):id==3?R(36,61):id==9||id==14?R(51,89):id==2||id==13?R(19,35):R(27,53);
                 int baseColor=theater?(j==0?0x284769:0x563069):
                     id==11?0x79677c:id==3?0x3d4c6d:i%2==1?0x457690:0x7797aa;
                 int lit=theater?i%2==0?Pink:Mint:lofts?Coral:Gold;
@@ -789,6 +833,7 @@ namespace SundayServiceKart
                     {
                         float len=R(.52f,2.28f);
                         Box(0x326361,-1+j*.51f,11.6f-len/2,.937f,.14f,len,.11f,R(-15,15));
+                        Plant(Species.Ivy,-1+j*.51f,11.6f,.937f,len*1.56f,0x578576);
                     }
                 }
                 return;
@@ -859,11 +904,7 @@ namespace SundayServiceKart
                     Box(Ice,x,Base(x,z)+.071f,z,R(.59f,2.19f),.062f,.16f);
                 }
             }
-            if(id==9&&d>400&&d<510&&Frame(d,side,92,20,true))
-            {
-                Liberty();
-                return;
-            }
+            if(id==9&&d>385&&d<555)return; // leave the harbor clear around Liberty Island
             if(id==11&&i%3==0&&Frame(d,side,76,22,true))
             {
                 // Domino's industrial gantries and a container pier.
@@ -918,32 +959,126 @@ namespace SundayServiceKart
             });
         }
 
+        // The eleven-point outline of Fort Wood, Richard Morris Hunt's
+        // pedestal and the copper figure share one waterfront mesh.
+        // Compress the plinth to keep the flame in the low chase camera.
         void Liberty()
         {
-            const int Patina=0x53b39e,Dark=0x277473;
-            Ring(0x727865,0,-3,0,19,13,4,1,12);
-            Ring(0xceab83,0,1,0,9,8,13,.82f,8);
-            Ring(Cream,0,13,0,8,8,1.78f,1,8);
-            Ring(Patina,0,14.7f,0,5.23f,4.28f,15,.59f);
-            Ring(Patina,0,29,0,3.02f,2.79f,8.48f,1.48f);
-            for(int j=-4;j<=4;j++)
+            const int Jade=0x62c1a9,Dark=0x297574,Light=0x9cd9ba,Blue=0x204d55;
+            const int Stone=0xcca77c,Trim=0xffdda5,BaseStone=0x886659;
+            Ring(0x68686b,0,-2,0,20,17,3,.96f,28);
+            Ring(0x71903e,0,.9f,0,19,16,1,.96f,28);
+            for(int i=0;i<22;i++)
             {
-                float a=j*.347f;
-                Beam(Dark,V(Mathf.Sin(a)*5.08f,15,Mathf.Cos(a)*4.169f),
-                    V(Mathf.Sin(a)*2.674f,31,Mathf.Cos(a)*2.642f),.439f);
+                var a=Radial(i*Tau/22)*(i%2==0?16:12);
+                var b=Radial((i+1)*Tau/22)*(i%2==0?12:16);
+                var low=origin+Vector3.up*1.75f;
+                var x=bearing*a;var z=bearing*b;var top=Vector3.up*2.4f;
+                Quad(BaseStone,low+x,low+x+top,low+z+top,low+z);
+                Quad(Stone,low+x+top,low+top,low+top,low+z+top);
+                Beam(Trim,a+top+Vector3.up*1.75f,b+top+Vector3.up*1.75f,.29f);
             }
-            Beam(Patina,V(-3.481f,36,0),V(-6.22f,49,0),2.729f);
-            Beam(Patina,V(3.625f,36,0),V(5.46f,31,3),3.45f);
-            Box(Dark,4,34,3,4.722f,7.172f,1.32f,-18);
-            Ring(Dark,-6.22f,48,0,1.231f,1.231f,3.78f,2);
-            Ring(Gold,-6.22f,51.77f,0,2.14f,2.14f,5.222f,.081f);
-            Oval(Patina,0,40,0,3.38f,4.617f,3.331f,13,9);
-            Ring(Dark,0,41,0,4.126f,4.126f,1.647f);
+            Box(BaseStone,0,4.91f,0,17.2f,1.61f,17.2f);
+            for(int j=0;j<9;j++)
+            {
+                float w=15.7f-.53f*j;
+                Box(Stone,0,6.12f+j*.81f,0,w,.82f,w);
+                Box(BaseStone,0,5.78f+j*.81f,0,w+.04f,.08f,w+.04f);
+            }
+            foreach(int s in Both)
+            {
+                Box(BaseStone,0,8.02f,7.53f*s,2.4f,3.8f,.88f);
+                Box(Trim,0,10.08f,7.55f*s,3.22f,.46f,1.03f);
+                for(int j=-2;j<=2;j++)
+                {
+                    Box(Blue,2*j,14.27f,5.51f*s,1.16f,1.69f,.45f);
+                    Box(Blue,5.51f*s,14.27f,2*j,.45f,1.69f,1.16f);
+                }
+            }
+            Box(Trim,0,13,0,13.25f,.74f,13.25f);
+            Box(Stone,0,14.2f,0,11.13f,2.4f,11.13f);
+            Box(Trim,0,15.58f,0,13.67f,.89f,13.67f);
+            Box(Dark,0,16.28f,0,11.63f,.65f,11.63f);
+            Ring(Jade,0,16.56f,0,5.55f,5.55f,.98f,.91f,24);
+
+            // Slight contrapposto. Carry the folds of the robe through each
+            // cross-section, rotating from the hem into the gathered waist.
+            const int slices=72;
+            var seam=new Vector3[slices];
+            var rows=new[] {
+                V(4.3f,17.46f,3.86f),V(4.15f,19,3.74f),V(3.72f,22,3.15f),
+                V(3.54f,25.2f,2.89f),V(3.1f,28,2.3f),V(3.46f,30.1f,2.71f),
+                V(3.75f,32,2.37f),V(3.17f,33.81f,1.95f),V(1.24f,34.8f,1.28f)
+            };
+            for(int row=0;row<rows.Length;row++)
+            {
+                var ring=rows[row];
+                float shift=Mathf.Sin(row*.71f)*.39f;
+                var prior=seam;
+                seam=new Vector3[slices];
+                for(int j=0;j<slices;j++)
+                {
+                    var dir=Radial(j*Tau/slices);
+                    float fold=1+.079f*Mathf.Sin(j*Tau/6+row*.59f)+.032f*Mathf.Cos(j*.44f-row);
+                    float drape=(row>3&&row<8?dir.x*.69f:0);
+                    seam[j]=origin+bearing*V(dir.x*ring.x*fold+shift,ring.y+drape,dir.z*ring.z*fold);
+                }
+                if(row==0)continue;
+                for(int j=0;j<slices;j++)
+                {
+                    int k=(j+1)%slices;
+                    Quad(j%6==1?0x4daa96:Jade,prior[j],seam[j],seam[k],prior[k]);
+                }
+            }
+
+            void Limb(int color,Vector3 a,Vector3 b,float from,float to,int n=12)
+                =>Twig(origin+bearing*a,origin+bearing*b,from,to,Tint(color),n);
+            // The raised right arm is on the viewer's left (+local X).
+            Limb(Jade,V(2.41f,32,0),V(4.36f,36.24f,0),2.22f,1.68f);
+            Limb(Light,V(4.36f,35.65f,0),V(5.47f,41.94f,.18f),1.25f,.84f);
+            Oval(Jade,5.49f,42.35f,.22f,1.35f,1.59f,1.08f,14,9);
+            for(int i=0;i<4;i++)Oval(Light,5.58f,41.72f+i*.44f,.86f,.95f,.275f,.53f);
+            // Tablet tucked against the left forearm.
+            Limb(Jade,V(-2.72f,32.45f,0),V(-4.55f,28.45f,.53f),1.84f,1.39f);
+            Box(Dark,-3.47f,31.2f,2.35f,3.36f,5.56f,.72f,21,-6);
+            Box(0x78beaa,-3.47f,31.2f,2.74f,3.12f,5.31f,.15f,21,-6);
+            Limb(Light,V(-4.55f,28.45f,.53f),V(-4.04f,29.74f,3.23f),1.18f,.81f);
+            Oval(Jade,-3.76f,30,3.42f,.98f,1.26f,.55f);
+            for(int j=0;j<3;j++)
+                Limb(Light,V(-2.79f,33-j*.84f,1.41f),V(2.65f,29.74f-j*.87f,2.05f),.39f,.57f);
+
+            // Diadem with twenty-five openings and seven tapered rays.
+            Ring(Dark,0,33.74f,0,1.22f,1.16f,2.4f);
+            Oval(Jade,0,36.91f,.18f,1.73f,1.99f,1.63f,19,12);
+            foreach(int side in Both)
+            {
+                Oval(Dark,1.45f*side,36.72f,-.62f,.74f,1.78f,1.68f);
+                Oval(Blue,.61f*side,37,1.66f,.382f,.114f,.137f);
+                Oval(Light,.64f*side,37.27f,1.68f,.536f,.135f,.21f);
+            }
+            Oval(Light,0,36.76f,1.78f,.215f,.535f,.339f);
+            Oval(Dark,0,35.96f,1.61f,.49f,.092f,.134f);
+            Ring(Dark,0,37.99f,0,2.26f,2.26f,.97f,1,28);
+            Ring(Light,0,38.88f,0,2.43f,2.43f,.25f,.92f,28);
+            Oval(Jade,0,38.85f,0,2.04f,1.02f,2.04f,16,7);
+            for(int j=0;j<25;j++)
+            {
+                var dir=Radial(j*Tau/25)*2.25f;
+                Box(Blue,dir.x,38.5f,dir.z,.32f,.59f,.18f,0,0,90-j*360f/25);
+            }
             for(int j=-3;j<=3;j++)
             {
-                float a=j*.49f;
-                Beam(Patina,V(0,41,0),V(8.43f*Mathf.Sin(a),41+8.168f*Mathf.Cos(a),0),.792f);
+                float a=j*.53f;
+                var dir=V(Mathf.Sin(a),Mathf.Cos(a),-.14f);
+                var basePoint=V(0,38.74f,0);
+                Limb(Light,basePoint+dir*1.49f,basePoint+dir*5.28f,.51f,.021f,7);
             }
+            Ring(Dark,5.5f,40.92f,.23f,.61f,.61f,4.02f,1.4f);
+            Ring(Jade,5.5f,44.47f,.23f,.89f,.89f,1.46f,2.41f,16);
+            Ring(Dark,5.5f,45.79f,.23f,2.44f,2.44f,.402f,1,16);
+            Oval(Gold,5.5f,47.4f,.23f,1.57f,1.81f,1.34f,15,8);
+            Limb(0xffdf53,V(5.45f,47.72f,.2f),V(6.74f,50.54f,.2f),1.42f,.025f);
+            Limb(0xffb516,V(4.91f,47.69f,.3f),V(4.51f,49.7f,.3f),.86f,.025f);
         }
     }
 }

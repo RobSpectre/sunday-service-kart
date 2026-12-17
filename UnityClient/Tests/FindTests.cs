@@ -5,19 +5,19 @@ static partial class SimulationTests
 {
     static void FindLocations()
     {
-        for (int id = 0; id < 12; id++)
+        for (int id = 0; id < SimRace.CourseCount; id++)
         {
             var track = Track(id);
             Check(Trial(track).Finds.Length == 0, "Finds on a solo time trial");
             int inside = 0;
             var kinds = new int[SimRace.FindNames.Length];
-            for (int i = 0; i < 24; i++)
+            for (int i = 0; i < 30; i++)
             {
                 string where = "Course " + id + " find " + i;
                 var sim = new SimRace(track, new[] {0,1,2,3,4,5}, 72);
                 var packet = new int[6];
                 for (int tick = 0; tick < 180; tick++) sim.Step(packet);
-                Check(sim.Finds.Length == 24, where + " count");
+                Check(sim.Finds.Length == 30, where + " count");
                 var f = sim.Finds[i];
                 if (f.Indoor) inside++;
                 kinds[f.Kind]++;
@@ -86,7 +86,7 @@ static partial class SimulationTests
                     "Sharon starting grid points to wrong barn");
             foreach (var site in grid.Finds) site.Ready = grid.Time + 1;
             Check(grid.NearestFind(walker) == null, "No active site at grid " + id);
-            Check(inside >= 15 && string.Join(",",kinds)=="4,6,6,6,2", "Unbalanced hideouts on " + id);
+            Check(inside >= 15 && string.Join(",",kinds)=="4,6,6,6,2,2,2,2", "Unbalanced hideouts on " + id);
         }
     }
 
@@ -268,8 +268,8 @@ static partial class SimulationTests
                     sim.Step(packet);
                     if(player.PulseAt==sim.Time) count++;
                 }
-                Check(count>=new[]{134,302,67,403,20}[kind] && player.Find==kind && player.PulseTarget<0 &&
-                    sim.Time-player.PulseAt<1f,"Sustained use expired for badge " + kind);
+                Check(count>=new[]{134,302,67,403,20,34,22,11}[kind] && player.Find==kind && player.PulseTarget<0 &&
+                    sim.Time-player.PulseAt<(kind == SimRace.Zap ? 1.75f : 1f),"Sustained use expired for badge " + kind);
             }
         }
     }
@@ -304,7 +304,7 @@ static partial class SimulationTests
         BadgeCover();
         KeepRival();
         StickAim();
-        for (int i = 0; i < SimRace.FindNames.Length; i++) BadgeReplay(i);
-        Console.WriteLine("288 accessible pickups, respawn, swapping, unlimited badges, ejection and reboarding passed.");
+        for (int i = 0; i <= SimRace.RPG; i++) BadgeReplay(i);
+        Console.WriteLine("450 accessible pickups, respawn, swapping, unlimited badges, ejection and reboarding passed.");
     }
 }

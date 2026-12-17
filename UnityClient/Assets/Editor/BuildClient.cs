@@ -63,15 +63,21 @@ namespace SundayServiceKart
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "Plant", stem + ".wav"));
             foreach (int course in new [] { 2, 6, 7, 8 })
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "Encores", course + ".mp3"));
+            RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Finales.png"));
             string art = Path.Combine(assets, "KartArt");
-            for (int i = 0; i < 6; ++i)
-            {
+            for (int i = 0; i < SimRace.DriverCount; ++i)
                 RequireFile(Path.Combine(art, "driver" + i + ".kart"));
+            for (int i = 0; i < SimRace.VehicleCount; ++i)
+            {
                 RequireFile(Path.Combine(art, "vehicle" + i + ".kart"));
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Kart" + i + ".png"));
             }
-            for (int i = 0; i < 16; ++i) RequireFile(Path.Combine(art, "item" + i + ".kart"));
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < SimRace.ItemNames.Length; ++i)
+            {
+                RequireFile(Path.Combine(art, "item" + i + ".kart"));
+                if (i>=16) RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Loot" + i + ".png"));
+            }
+            for (int i = 0; i < SimRace.CourseCount; i++)
             {
                 var path = Path.Combine(assets, "Routes", i + ".json");
                 RequireFile(path);

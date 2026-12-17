@@ -1,5 +1,6 @@
 import { bridges } from "./elevation.js";
 import { riverChannel, riverCrossing } from "./river.js";
+import { eastRiver, riverSurface } from "./east-river.js";
 import { airWorks } from "./air-works.js";
 import { makeTerrain, ribbon, fitRoadside, alignAnchors } from "./terrain.js";
 import { sharonRoad } from "./sharon-road.js";
@@ -12,7 +13,7 @@ export { courseCurve };
 import { group, box, cyl, ball, batch, luminous } from "./scenery-parts.js";
 import { palettes } from "./lighting-presets.js";
 import { landscapeTrack } from "./track-worlds.js";
-import { venues, padLength } from "./catalog.js";
+import { venues, desktopVenues, padLength, padLane } from "./catalog.js";
 const V = T.Vector3,
   white = 0xfff6dd,
   ink = 0x17223a;
@@ -52,7 +53,7 @@ export function circuit(scene, id, trial = false) {
     pads = [];
   const furniture = group();
   const bridge = bridges[id];
-  const river = bridge && riverChannel(route, bridge);
+  const river = id === 14 ? eastRiver : bridge && riverChannel(route, bridge);
   const onBridge = (d) =>
     bridge && Math.abs(route.wrap(d) - bridge.center) < bridge.half;
   let parent = world,
@@ -87,6 +88,7 @@ export function circuit(scene, id, trial = false) {
     new T.MeshLambertMaterial({ color: ground, map: surface("grass") }),
     river,
   );
+  if (id === 14) riverSurface(world);
   const signs = new Map();
   function sign(a, text, x, y, z, w, h, color = "#126046", angle = 0, paint) {
     const key = text + color;
@@ -109,7 +111,7 @@ export function circuit(scene, id, trial = false) {
         c.fillStyle = "#fffced";
         c.textAlign = "center";
         c.textBaseline = "middle";
-        c.font = [0, 1, 4, 5].includes(id)
+        c.font = [0, 1, 4, 5, 12].includes(id)
           ? '400 74px "Alfa Slab One", serif'
           : "400 76px Bungee, sans-serif";
         c.fillText(text, width / 2, 68, width - 25);
@@ -766,7 +768,7 @@ export function circuit(scene, id, trial = false) {
     }
   sign(
     gate,
-    id === 0 ? "TRAFFAS FARM" : venues[id].toUpperCase(),
+    id === 0 ? "TRAFFAS FARM" : desktopVenues[id].toUpperCase(),
     0,
     7.3,
     -0.25,
@@ -793,9 +795,9 @@ export function circuit(scene, id, trial = false) {
     for (let u = 0; u < len - 182; u += 182) {
       const d = st.start + front + (!id && !j ? 39 : 84) + u,
         rail = (j + u / 182) % 2 === 0 && len - u > 210;
-      const x = rail ? 4 : -2,
+      const x = padLane(id, j, u / 182, rail),
         a = at(d, x);
-      const size = padLength(d, rail, cuts);
+      const size = padLength(d, rail, cuts, id, j);
       if (!size) continue;
       pads.push({ d, x, type: rail ? "rail" : "jump", size });
       box(

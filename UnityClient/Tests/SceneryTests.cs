@@ -49,7 +49,7 @@ static partial class SimulationTests
 
         // Check the mesh sidecars, not just a synthetic runway.
         int trains=0,buildings=0;
-        for (int id=0;id<12;id++)
+        for (int id=0;id<SimRace.CourseCount;id++)
         {
             var track=Track(id);
             sim=Trial(track);

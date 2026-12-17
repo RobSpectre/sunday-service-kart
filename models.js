@@ -1,5 +1,6 @@
 import { newShepard } from "./new-shepard.js";
-import { face } from "./faces.js";
+import { face, faceGeometry } from "./faces.js";
+import { coiffure, lock, bun, band, visor, raceSuit } from "./driver-details.js";
 import { baseballCap } from "./caps.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -97,24 +98,44 @@ export function driver(i) {
     hair = [0x663114, 0x482323, 0x2c1820, 0x100d19, 0x9a4316, 0x482032][i],
     col = suitColor(i),
     girl = i === 3 || i === 5;
-  ball(g, col, 0, -0.71, 0, 0.61, 0.55, 0.43);
-  ball(g, i === 3 ? 0x41374e : white, 0, -0.53, 0, 0.51, 0.145, 0.43);
-  for (const s of [-1, 1]) {
-    ball(g, col, s * 0.49, -0.735, 0.1, 0.22, 0.27, 0.28);
-    ball(g, i === 3 ? steel : gold, s * 0.23, -0.78, 0.391, 0.068);
+  const { welt, panel } = raceSuit(g, i, col);
+  // The zipper runs over the chest curve into the belt. Keep it on the
+  // body joint so it remains attached in seated, running and crawling poses.
+  line(g, panel, .023, [[0,-.43,.333],[0,-.609,.431],[0,-.793,.454],[0,-.97,.41]]);
+  line(g, steel, .009, [[0,-.468,.366],[0,-.614,.45],[0,-.792,.471],[0,-.952,.431]]);
+  box(g, steel, 0,-.672,.465,.052,.091,.026,.011);
+  box(g, welt, 0,-.7,.481,.036,.029,.018,.007);
+  box(g, steel, 0,-.994,.409,.174,.099,.039,.015);
+  box(g, panel, 0,-.994,.433,.118,.06,.018,.008);
+  for (const side of [-1,1]) {
+    ball(g, col, side*.468,-.667,.017,.219,.26,.268);
+    line(g, welt, .016, Array.from({length:9}, (_,k) => {
+      const a = (k-4)*Math.PI/8;
+      return [side*(.468+.219*Math.cos(a)), -.669+.02*Math.cos(a), .017+.269*Math.sin(a)];
+    }));
+    for (const c of [panel,welt])
+      box(g,c,side*.213,-.785+(c===welt?.034:0),.416,.163,.026,.03,.009)
+        .rotation.set(0,side*.335,side*.18,"YXZ");
+    box(g, panel, side*.245,-.987,.349,.074,.121,.048,.016).rotation.y = side*.426;
+    cyl(g, steel, side*.245,-.978,.378,.019,.01,"z");
   }
-  const skull = ball(head, skin, 0, 0, 0, 0.75, 0.68, 0.68);
-  skull.geometry = new T.SphereGeometry(1, 64, 44);
+  const skull = part(head, skin, faceGeometry(i), 0, 0, 0);
+  skull.scale.set(.75,.68,.68);
   skull.material = face(i, skin, hair);
-  ball(head, hair, 0, 0.115, -0.18, 0.79, 0.715, 0.68);
+  coiffure(head, i, hair);
   const nose = girl ? 0.088 : i === 0 ? 0.142 : 0.123;
   ball(head, 0xff995e, 0, -0.115, 0.669, nose, nose * 0.81, nose * 0.89);
+  ball(head,0xffc78f,-nose*.225,-.099,.667+nose*.845,nose*.217,nose*.096,nose*.07);
   for (const s of [-1, 1]) {
     ball(head, skin, s * 0.733, -0.07, 0.013, 0.154, 0.193, 0.135);
     ball(head, 0xf6895d, s * 0.783, -0.066, 0.123, 0.068, 0.099, 0.033);
-    if (girl) ball(head, i === 3 ? steel : gold, s * 0.788, -0.22, 0.125, 0.068);
-    const lock = ball(head, hair, s * 0.662, 0.21, 0.205, 0.098, 0.27, 0.166);
-    lock.rotation.z = s * 0.2;
+    line(head, skin, .021, [[s*.739,-.059,.144],[s*.764,.018,.142],
+      [s*.829,-.021,.125],[s*.815,-.092,.143]]);
+    if (girl) {
+      ball(head, i === 3 ? steel : gold, s*.788,-.22,.125,.049);
+      ring(head, i===3 ? steel : gold, s*.795,-.278,.117,.058,.015).rotation.y = s*.47;
+    }
+    ball(head, hair, s * 0.662, 0.21, 0.205, 0.098, 0.27, 0.166).rotation.z = s*.2;
     if (i === 1 || i === 2)
       ball(
         head,
@@ -127,19 +148,8 @@ export function driver(i) {
         0.135,
       ).rotation.z = -s * 0.38;
   }
-  // Tapered, swept tufts, with a raised ridge down the middle.
   function tuft(x, y, z, w, h, d, angle, sweep, color = hair) {
-    const m = ball(head, color, x, y, z, w, h, d),
-      pos = m.geometry.attributes.position;
-    for (let j = 0; j < pos.count; j++) {
-      const t = pos.getY(j),
-        k = 1 - 0.52 * t;
-      pos.setXYZ(j, pos.getX(j) * k + sweep * t * t, t, pos.getZ(j) * k);
-    }
-    pos.needsUpdate = true;
-    m.geometry.computeVertexNormals();
-    m.rotation.z = angle;
-    return m;
+    return lock(head, color, x, y, z, w, h, d, angle, sweep);
   }
   function badge(parent, x, y, z, color) {
     const a = group(parent, x, y, z);
@@ -152,6 +162,10 @@ export function driver(i) {
   }
   if (i === 0 || i === 2) {
     head.add(baseballCap(i === 0));
+    if (i === 0) {
+      tuft(-.23,.456,.571,.177,.234,.138,2.79,.37);
+      tuft(-.065,.482,.532,.136,.197,.137,2.28,.29);
+    }
     if (i === 2) {
       // A rounded jaw and overlapping swept locks keep the smile visible.
       ball(head, hair, 0, -.54, .135, .635, .341, .408);
@@ -187,16 +201,23 @@ export function driver(i) {
         -0.36 + j * -0.19,
         0.29,
       );
-    const goggles = group(head, 0, 0.55, 0);
+    const goggles = group(head, 0, .514, -.032);
     goggles.rotation.z = -0.082;
-    ball(goggles, col, 0, 0, 0, 0.818, 0.136, 0.781);
+    band(goggles, col, .182, .792, .798);
+    box(goggles,black,0,0,-.798,.292,.205,.062,.027);
+    box(goggles,steel,0,0,-.838,.211,.095,.021,.009);
+    box(goggles,panel,0,0,-.852,.135,.055,.017,.007);
     box(goggles, black, 0, 0.041, 0.722, 0.32, 0.079, 0.11, 0.031);
     for (const s of [-1, 1]) {
+      const weltLine = ring(goggles,welt,0,.054*s,0,.797,.009);
+      weltLine.rotation.x = Math.PI/2;
+      box(goggles, black, s*.79,0,0,.081,.22,.189,.028);
+      box(goggles, steel, s*.835,0,0,.03,.127,.094,.014);
       const lens = group(goggles, s * 0.302, 0.058, 0.66);
       lens.rotation.set(-0.34, s * 0.35, 0);
       ball(lens, col, 0, 0, 0, 0.316, 0.231, 0.142);
       ball(lens, black, 0, 0, 0.054, 0.277, 0.192, 0.132);
-      ball(lens, 0x079ed7, 0, 0.006, 0.078, 0.247, 0.157, 0.127);
+      visor(lens);
       ball(lens, white, -0.076, 0.065, 0.191, 0.076, 0.021, 0.013).rotation.z =
         0.55;
     }
@@ -212,72 +233,33 @@ export function driver(i) {
         -0.59,
         0.57,
       );
-    ball(head, col, 0, 0.347, -0.07, 0.812, 0.112, 0.813);
+    const wrap = group(head,0,.356,-.082);
+    band(wrap,col,.157,.799,.85);
+    for (const s of [-1,1]) {
+      const edge = ring(wrap,s<0 ? panel:welt,0,.052*s,0,.801,.013);
+      edge.rotation.x = Math.PI/2;
+      edge.scale.y = 1.064;
+    }
+    const knot = group(wrap,.331,0,-.786);
+    knot.rotation.y = -.432;
+    ball(knot,0xef5711,0,0,0,.117,.098,.078);
+    box(knot,col,.137,-.131,-.056,.124,.394,.067,.025).rotation.z = .836;
+    box(knot,0xf77509,.017,-.23,-.023,.119,.397,.063,.025).rotation.z = .14;
+    badge(wrap,-.327,.014,.782,panel);
   } else {
     if (i === 3) {
-      // Sweep the hair up from a centre part, winding five locks around
-      // each bun. The coils face both the driver card and chase cameras.
-      function locks(bun) {
-        const geo = bun
-          ? new T.SphereGeometry(1, 64, 36)
-          : new T.SphereGeometry(1, 52, 42, Math.PI, Math.PI);
-        const points = geo.attributes.position;
-        const tones = new T.BufferAttribute(
-          new Float32Array(points.count * 3),
-          3,
-        );
-        const strand = new T.Vector3();
-        for (let j = 0; j < points.count; j++) {
-          strand.fromBufferAttribute(points, j);
-          const { x, y, z } = strand;
-          const part = Math.abs(x);
-          const curl = bun
-            ? 5 * Math.atan2(z, x) + 6 * Math.acos(y)
-            : 10 * Math.atan2(0.74 * y - 0.67 * part, -z) + 2 * part;
-          const lift = bun
-            ? Math.hypot(x, z)
-            : Math.min(1, part * 9, Math.max(0, -z * 3));
-          const groove = ((1 + Math.cos(curl)) / 2) ** 3;
-          const radius = bun
-            ? 1 - 0.108 * lift * groove
-            : 1.01 + 0.048 * lift * (1 - groove);
-          points.setXYZ(j, x * radius, y * radius, z * radius);
-          const tone =
-            1 +
-            lift * (bun ? 1 : 0.65) * (0.3 * Math.sin(curl) - 0.56 * groove);
-          tones.setXYZ(j, tone, tone, tone);
-        }
-        geo.setAttribute("color", tones);
-        geo.computeVertexNormals();
-        return geo;
-      }
-      const coil = locks(true).rotateX(Math.PI / 2);
-      const raven = new T.MeshStandardMaterial({
-        color: hair,
-        vertexColors: true,
-        roughness: 0.55,
-      });
-      const back = new T.Mesh(locks(false), raven);
-      back.position.set(0, 0.115, -0.18);
-      back.scale.set(0.79, 0.715, 0.68);
-      head.add(back);
       for (const s of [-1, 1]) {
         const part = ball(head, hair, s * 0.24, 0.5, 0, 0.476, 0.334, 0.564);
         part.rotation.z = s * 0.12;
         const tie = group(head, s * 0.57, 0.595, -0.12);
         tie.rotation.z = -s * 0.79;
         ring(tie, 0x87739e, 0, 0, 0, 0.3, 0.06).rotation.x = Math.PI / 2;
-        const bun = new T.Mesh(coil, raven);
-        bun.name = "Space bun";
-        bun.position.set(s * 0.699, 0.746, -0.12);
-        bun.rotation.y = s * 0.28;
-        bun.scale.set(s * 0.322, 0.316, 0.318);
-        head.add(bun);
+        bun(head, i, hair, s);
       }
     } else {
       for (const s of [-1, 1]) {
         ball(head, col, s * 0.549, 0.548, -0.235, 0.31, 0.323, 0.314);
-        ball(head, hair, s * 0.691, 0.704, -0.32, 0.377, 0.369, 0.384);
+        bun(head, i, hair, s);
         ball(head, white, s * 0.705, 0.613, 0.09, 0.085);
       }
       const cap = group(head, 0, 0.923, 0.04);
@@ -285,6 +267,13 @@ export function driver(i) {
       cap.rotation.x = -0.13;
       cyl(cap, white, 0, 0, 0, 0.515, 0.42, "y", 0.65).scale.z = 0.71;
       cyl(cap, col, 0, -0.13, 0, 0.55, 0.046, "y", 0.57).scale.z = 0.71;
+      for(const [radius, y, color] of [[.649,.201,col],[.573,-.102,white],[.533,-.173,panel]]) {
+        const edge = ring(cap,color,0,y,0,radius,.018);
+        edge.rotation.x = Math.PI/2;
+        edge.scale.y = .71;
+      }
+      box(cap, col, 0,.215,0,.122,.014,.348,.006);
+      box(cap, col, 0,.215,0,.469,.014,.092,.006);
       for (const side of [-1, 1]) {
         const mark = group(cap, 0, 0.05, side * 0.428);
         mark.rotation.x = side * 0.21;
@@ -306,7 +295,9 @@ export function driver(i) {
           [side * 0.37, -0.68, 0.39],
           [side * 0.29, -0.82, 0.44],
         ]);
-        cyl(g, steel, side * 0.29, -0.82, 0.457, 0.069, 0.04, "z");
+        cyl(g, panel, side*.29, -.82, .453, .078, .037, "z");
+        cyl(g, steel, side*.29, -.82, .473, .066, .033, "z");
+        cyl(g, white, side*.29, -.82, .496, .051, .012, "z");
       }
     }
     for (const s of [-1, 1]) {
@@ -326,6 +317,29 @@ export function driver(i) {
   }
   return g;
 }
+
+// A single continuous mitten surface with four padded knuckles. The wrist
+// stripe and thumb share the hand's pivot in both the browser and Unity rigs.
+export function racingGlove(grip, id, side) {
+  const glove = id === 3 ? 0x292433 : white;
+  const stripe = id === 3 ? 0xccaccf : suitColor(id);
+  const geo = new T.SphereGeometry(1, 32, 32);
+  const p = geo.attributes.position;
+  for (let j = 0; j < p.count; j++) {
+    const x = p.getX(j), y = p.getY(j), z = p.getZ(j);
+    const fold = (.5 + .5*Math.cos(y*13))**4;
+    p.setXYZ(j, x*(1-.036*fold), y,
+      z + Math.max(0,z)*(.31*y*y - .13*fold));
+  }
+  geo.computeVertexNormals();
+  const hand = part(grip, glove, geo, 0,0,0);
+  hand.scale.set(.193,.184,.201);
+  ball(grip, glove, -side*.131, .065,.078,.092,.109,.102).rotation.x = .41;
+  cyl(grip,glove,0,-.013,-.15,.175,.115,"z",.188);
+  cyl(grip,stripe,0,-.013,-.176,.183,.025,"z");
+  box(grip,stripe,side*.186,.006,.002,.023,.108,.086,.011).rotation.x = .28;
+}
+
 export function vehicle(i) {
   let g = group(),
     c = [0xda1826, 0x168787, 0x686b70, 0x10101a, 0xff8e11, 0x8942e6][i],
@@ -388,7 +402,7 @@ export function vehicle(i) {
     arm.name = "arm";
     ball(
       arm,
-      i === 3 || i === 5 ? suitColor(i) : c,
+      suitColor(i),
       0,
       0,
       0.33,
@@ -397,12 +411,9 @@ export function vehicle(i) {
       0.406,
     ).rotation.x = 0.025;
     const grip = group(arm, -s * 0.078, 0.045, farm ? 0.608 : 0.657);
-    const glove = i === 3 ? 0x292433 : white;
-    ball(grip, glove, 0, 0, 0, 0.192, 0.183, 0.197);
-    ball(grip, glove, -s * 0.129, 0.059, 0.078, 0.092, 0.104, 0.101);
-    ball(grip, glove, 0, -0.013, -0.155, 0.194, 0.181, 0.073);
+    racingGlove(grip, i, s);
   }
-  ring(g, black, 0, y - 0.7, farm ? 1.02 : 0.72, 0.384, 0.058).rotation.x = farm
+  ring(g, black, 0, y - .558, farm ? 1.02 : 0.72, 0.384, 0.058).rotation.x = farm
     ? -0.39
     : -0.73;
   if (farm) {
@@ -414,8 +425,15 @@ export function vehicle(i) {
       ]);
       box(g, black, s * 1.13, 1.79, 0.76, 0.19, 0.33, 0.115, 0.045);
       box(g, steel, s * 1.13, 1.79, 0.825, 0.15, 0.28, 0.02);
-      cyl(g, black, s * 0.78, 2.28, -1.37, 0.095, 0.12);
-      cyl(g, 0xff9900, s * 0.78, 2.38, -1.37, 0.08, 0.136, "y", 0.065);
+      cyl(g, black, s * 0.78, 2.46, -1.47, 0.095, 0.12);
+      cyl(g, 0xff9900, s * 0.78, 2.567, -1.47, 0.08, 0.136, "y", 0.065);
+      cyl(g, 0xffeb73, s*.78, 2.563,-1.47,.08,.049,"y",.075);
+      box(g, steel, s*.917,2.434,-.99,.053,.03,1.26,.012);
+      box(g, 0xb4111e, s*.501,2.44,-.99,.689,.045,.942,.021);
+      for(let j=0;j<7;j++)
+        box(g, 0x272f44, s*.49,2.464,-1.315+j*.105,.496,.024,.05,.009);
+      for(const t of [-1,1])
+        cyl(g, steel, s*.794,2.475,-.99+t*.385,.021,.019);
       for (let k = 0; k < 5; k++)
         box(
           g,
@@ -468,8 +486,14 @@ export function vehicle(i) {
     }
     cyl(g, black, -0.79, 2.35, -0.66, 0.089, 0.81);
     cyl(g, black, -0.79, 2.76, -0.66, 0.12, 0.099);
+    cyl(g, steel,-.79,2.634,-.66,.096,.047);
+    cyl(g, 0x090e1b,-.79,2.815,-.66,.079,.017);
     cyl(g, 0x252934, 1.21, 1.97, -0.81, 0.13, 1.434, "x");
     cyl(g, black, 1.894, 1.822, -0.81, 0.133, 0.37);
+    for (const x of [1.101,1.639,1.764]) cyl(g, steel,x,1.97,-.81,.143,.055,"x");
+    cyl(g, 0xd32a28,1.894,1.663,-.81,.151,.067);
+    line(g, 0x3a4858,.03,[[1.033,1.879,-.984],[1.271,1.841,-.967],
+      [1.514,1.913,-.963],[1.849,1.92,-.953],[1.903,1.806,-.941]]);
     box(g, c, 0, 0.264, 1.81, 3.274, 0.16, 0.781);
     cyl(g, black, 0, 0.56, 1.91, 0.148, 3.361, "x");
     for (let k = 0; k < 6; k++) {
@@ -525,7 +549,7 @@ export function vehicle(i) {
     plate(
       ["", "OUTBACK", "E 63  AMG", "PRIUS", "", "PACIFICA"][i],
       0.534,
-      -z - 0.044,
+      -z - 0.052,
       0.565,
       0.136,
     );
@@ -564,21 +588,28 @@ function line(g, color, r, points) {
 }
 // Horizontal sections [height, half width, rear, nose, squareness].
 // Varying both overhangs independently lets the glass sweep into the deck.
-function shell(g, color, sections, roughness = 0.29) {
+function shell(g, color, sections, roughness = 0.29, glass = false) {
   const points = [],
     uv = [],
     idx = [],
-    n = 64;
+    tints = [],
+    n = 80;
+  const tint = new T.Color(), sky = new T.Color(0x548caf), lower = new T.Color(0x0a1930);
   for (const [j, [y, w, rear, front, p]] of sections.entries()) {
-    const pow = (x) => Math.sign(x) * Math.pow(Math.abs(x), p);
     for (let a = 0; a < n; a++) {
       const t = (2 * Math.PI * a) / n;
-      points.push(
-        w * pow(Math.sin(t)),
-        y,
-        (rear + front + (front - rear) * pow(Math.cos(t))) / 2,
-      );
-      uv.push(a / n, j / (sections.length - 1));
+      // Sample the same superellipse by ray angle, so flat glass and the
+      // centre of the hood get enough vertices for the broad reflections.
+      const x = Math.sin(t), z = Math.cos(t);
+      const r = (Math.abs(x)**(2/p) + Math.abs(z)**(2/p))**(-p/2);
+      const h = j / (sections.length - 1);
+      points.push(w*x*r,y,(rear+front+(front-rear)*z*r)/2);
+      uv.push(a/n,h);
+      if (glass) {
+        const reflection = Math.exp(-(((x*r + .36*h - .44)/.17)**2));
+        tint.lerpColors(lower,sky,.68*h+.22*reflection+.065*Math.sin(t*13+2*h));
+        tints.push(tint.r,tint.g,tint.b);
+      }
       const k = j * n + a,
         b = j * n + ((a + 1) % n);
       if (j) idx.push(k - n, b - n, k, b - n, b, k);
@@ -590,17 +621,19 @@ function shell(g, color, sections, roughness = 0.29) {
   const geo = new T.BufferGeometry();
   geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
   geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  if (glass) geo.setAttribute("color",new T.Float32BufferAttribute(tints,3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const mesh = part(g, color, geo, 0, 0, 0);
   mesh.material = new T.MeshStandardMaterial({
-    color,
+    color: glass ? 0xffffff : color,
+    vertexColors: glass,
     roughness,
     metalness: 0.12,
   });
   return mesh;
 }
-function alloy(g, i, x, z, r) {
+export function alloy(g, i, x, z, r) {
   const a = group(g, x, r, z),
     s = Math.sign(x);
   a.name = "wheel";
@@ -609,6 +642,12 @@ function alloy(g, i, x, z, r) {
     [0.87, -0.16],
     [0.97, -0.13],
     [1, -0.09],
+    [1, -.054],
+    [.97, -.041],
+    [1, -.031],
+    [1, .031],
+    [.97, .041],
+    [1, .054],
     [1, 0.09],
     [0.98, 0.13],
     [0.92, 0.16],
@@ -644,25 +683,83 @@ function alloy(g, i, x, z, r) {
     0.069,
     0.012,
   );
-  const spokes = [0, 6, 5, 10, 9, 7][i];
+  const spokes = [0, 6, 5, 10, 9, 7, 7][i];
   for (let k = 0; k < spokes; k++) {
     const f = group(a);
     f.rotation.x = (2 * Math.PI * k) / spokes;
     for (const sign of i === 2 || i === 1 ? [-1, 1] : [1])
       box(
         f,
-        i === 4 ? 0x1663c7 : steel,
+        i === 4 ? 0x1663c7 : i === 6 ? 0xe28b2e : steel,
         s * 0.185,
         r * 0.385,
         sign * 0.027,
         0.029,
         r * 0.62,
-        i === 4 ? 0.082 : 0.032,
+        i === 4 || i === 6 ? 0.082 : 0.032,
         0.009,
       ).rotation.x = sign * (i === 4 ? 0.38 : 0.19);
   }
   cyl(a, steel, s * 0.184, 0, 0, r * 0.2, 0.038, "x");
   cyl(a, black, s * 0.207, 0, 0, r * 0.136, 0.014, "x");
+  for(let k=0;k<5;k++) {
+    const angle=k*Math.PI*.4;
+    cyl(a,steel,s*.219,r*.094*Math.cos(angle),r*.094*Math.sin(angle),.008,.016,"x");
+  }
+}
+
+// Details that stay visible behind the driver on a long straight.
+function hatch(g, id, z, h, waist, bottom, back) {
+  const rubber = 0x111928;
+  const trim = [0, 0xfba429, 0xf53524, 0x57cfec, 0, 0xdabaff][id];
+  const frame = -z-.018;
+  box(g, rubber, 0,.538,frame,.668,.204,.051,.025);
+  for (const side of [-1,1]) {
+    cyl(g,steel,side*.309,.542,frame-.032,.012,.018,"z");
+    box(g,trim,side*.327,.265,-z-.009,.135,.024,.034,.01);
+    box(g,rubber,side*.379,.639,-z+.017,.127,.052,.094,.022);
+    box(g,white,side*.379,.636,-z-.034,.069,.022,.021,.009);
+  }
+  box(g,0xae1530,0,h-.042,back-.066,.572,.039,.044,.017);
+  box(g,0xff4061,0,h-.042,back-.09,.477,.018,.013,.006);
+  if (id === 2) {
+    // Low lip and two fine ribs on the rear deck of the saloon.
+    for(let j=0;j<3;j++){
+      const arm=group(g,0,.76,-z-.02);
+      arm.rotation.z=j*2*Math.PI/3;
+      box(arm,steel,0,.038,0,.012,.078,.012);
+    }
+    box(g,0xf33131,0,1.034,-z+.056,1.285,.016,.021,.007);
+    for(const s of [-1,1]) box(g,rubber,s*.497,1.026,-z+.328,.026,.019,.44,.008);
+    return;
+  }
+  // The wiper follows the angle of the glass on each hatch.
+  const y = waist+.042+(h-waist-.1)*.159;
+  const d = (bottom+.024)*.841+back*.159-.032;
+  cyl(g,rubber,.207,y,d,.041,.061,"z");
+  box(g,rubber,-.043,y+.021,d-.027,.529,.029,.036,.012).rotation.z = -.077;
+  box(g,0x485366,-.197,y+.054,d-.035,.614,.029,.032,.009).rotation.z = -.016;
+  if (id === 1) {
+    ball(g,steel,0,.771,-z-.009,.134,.066,.026);
+    ball(g,0x20428b,0,.771,-z-.024,.115,.053,.021);
+    for(let j=-2;j<=2;j++)
+      ball(g,white,j*.037,.771+((j+2)%2 ? .012 : -.009),-z-.043,.012);
+    // Tie-downs across the roof basket. Keep it aft of the moving head.
+    for(const s of [-1,1]) {
+      box(g,rubber,s*.448,h+.11,-1.154,.051,.068,.492,.017);
+      box(g,rubber,0,h+.136,-1.154+s*.204,1.163,.067,.056,.022);
+      box(g,trim,s*.277,h+.161,-1.154,.079,.022,.539,.009);
+    }
+    for(let j=-2;j<=2;j++) box(g,0x414c5c,j*.171,h+.116,-1.154,.062,.033,.368,.011);
+  } else if (id === 5) {
+    box(g,0x293854,0,h+.037,-1.191,.89,.048,.605,.022);
+    box(g,rubber,0,h+.066,-1.31,1.014,.064,.038,.015);
+    box(g,steel,0,.738,-z-.031,.423,.025,.031,.011);
+    ball(g,0x1c3353,0,.738,-z-.051,.087,.036,.02);
+  } else {
+    ring(g,steel,0,.767,-z-.024,.079,.011).scale.y = .68;
+    ring(g,trim,0,.769,-z-.035,.048,.009).scale.x = .52;
+  }
 }
 
 function coachwork(g, i, c, z) {
@@ -714,17 +811,20 @@ function coachwork(g, i, c, z) {
       [waist + 0.045, 0.876, bottom + 0.044, 0.839, 0.36],
       [waist + 0.098, 0.826, bottom + 0.115, 0.684, 0.35],
     ],
-    0.16,
+    0.16, true,
   );
   shell(
     g,
     glass,
     [
-      [waist + 0.042, 0.875, bottom + 0.024, -0.37, 0.34],
-      [h - 0.058, 0.746, back, -0.465, 0.42],
+      ...Array.from({length:9}, (_,k) => {
+        const t = k/8, lift = Math.sin(t*Math.PI);
+        return [waist+.042+(h-waist-.1)*t, .875-.129*t+.016*lift,
+          (bottom+.024)*(1-t)+back*t-.017*lift, -.37-.095*t, .34+.08*t];
+      }),
       [h, 0.697, back + 0.076, -0.523, 0.43],
     ],
-    0.13,
+    0.13, true,
   );
   shell(
     g,
@@ -736,6 +836,7 @@ function coachwork(g, i, c, z) {
     ],
     0.19,
   );
+  hatch(g,i,z,h,waist,bottom,back);
   for (const s of [-1, 1]) {
     const draw = (color, t, ...points) =>
       line(
@@ -744,6 +845,12 @@ function coachwork(g, i, c, z) {
         t,
         points.map(([x, y, d]) => [s * x, y, d]),
       );
+    if (amg || wagon) {
+      draw(c,.018, [.305,nose+.057,z-.166],
+        [.376,waist-.036,z-.567],[.478,waist+.004,z-.769],[.515,waist+.015,z-.835]);
+      if (amg) for(let k=0;k<3;k++)
+        box(g,trim,s*.581,waist-.018-k*.009,z-.634+k*.052,.137,.018,.024,.007);
+    }
     for (const end of [-1, 1]) {
       const center = end * axle;
       alloy(g, i, s * 0.878, center, r);

@@ -3,13 +3,14 @@ using System.Collections.Generic;
 
 namespace SundayServiceKart
 {
-    public sealed class SimKart
+    public sealed partial class SimKart
     {
         public int Id, Vehicle, Place, Lap = 1, Item = -1, Level, Chain, Coins, Slide, Cut = -1, Wall, Peppers;
         public float X, Y, Z, Yaw, Pitch, Roll, Speed, Turn, Height, Distance, Lane, Air, Charge, WallPower, Draft;
         public float RoadYaw, Heading, VerticalSpeed, Travel, Landed = -10;
         public const int CoinLimit = 20;
-        public float SpeedFactor => Running ? 1 : 1 + .01f * Coins;
+        public float SpeedFactor => Running ? 1 : ClassScale * (1 + .01f * Coins);
+        public float ClassScale { get; internal set; } = 1;
         public float TopSpeed => BaseSpeed * SpeedFactor;
         internal float BaseSpeed;
         // Absolute race-clock times. Air, unlike these timers, is remaining flight time.
@@ -53,7 +54,7 @@ namespace SundayServiceKart
 
         internal int Seat, SideHop, Preload, QueuedTrick, JumpTicks;
         internal int BagLeft, DrawCount, Last = -1;
-        internal int[] Bag = new int[13];
+        internal int[] Bag = new int[SimRace.Deck.Length];
         internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace, UseAt;
         internal readonly List<(float Speed, float Until)> Boosts = new List<(float, float)>(4);
         internal float NextJumpReward;
@@ -87,27 +88,35 @@ namespace SundayServiceKart
 
         // Grid order is stable from countdown to podium. Ranking is a separate
         // list of seat indices, never a permutation of the network input slots.
-        static readonly int[] Mph = { 168, 176, 186, 172, 180, 174 };
-        static readonly int[] Accel = { 18, 21, 15, 23, 26, 20 };
-        static readonly int[] Steering = { 10, 14, 11, 16, 12, 13 };
-        static readonly int[] Brakes = { 36, 42, 40, 48, 36, 43 };
+        public const int DriverCount = 6, NewGlenn = 6, VehicleCount = 16, CourseCount = 15;
+        public readonly int EngineCC;
+        public static int NormalizeClass(int cc) => cc == 50 || cc == 200 ? cc : 100;
+        public static float ClassSpeed(int cc) => cc == 50 ? .68f : cc == 200 ? 1.20f : 1;
+        public static float ClassLaunch(int cc) => cc == 50 ? .75f : cc == 200 ? 1.14f : 1;
+        // After New Glenn: Interceptor, Model 3, R8, Hoonicorn, Hoonipig,
+        // Hoonitron, Airslayer, Family Huckster and BRATAROO. Arcade ratings.
+        internal static readonly int[] Mph = { 168, 176, 186, 172, 180, 174, 184, 173, 182, 194, 196, 190, 188, 181, 178, 180 };
+        internal static readonly int[] Accel = { 18, 21, 15, 23, 26, 20, 24, 21, 29, 21, 25, 23, 28, 22, 22, 24 };
+        internal static readonly int[] Steering = { 10, 14, 11, 16, 12, 13, 9, 12, 13, 15, 12, 16, 14, 17, 16, 15 };
+        static readonly int[] Brakes = { 36, 42, 40, 48, 36, 43, 37, 46, 44, 46, 40, 47, 45, 48, 45, 44 };
         readonly uint seed;
         readonly int rocketSeat;
         readonly float rocketDistance;
         bool rocketFailed;
 
         public SimRace(SimTrack track, int[] humanDriverIds, uint seed, bool trial = false,
-            int[] vehicles = null, int rocketSeat = -1)
-            : this(track, humanDriverIds, unchecked((int)seed), trial, vehicles, rocketSeat) { }
+            int[] vehicles = null, int rocketSeat = -1, int[] setups = null, int engineCC = 100)
+            : this(track, humanDriverIds, unchecked((int)seed), trial, vehicles, rocketSeat, setups, engineCC) { }
 
         public SimRace(SimTrack track, int[] humanDriverIds, int seed = 42, bool trial = false,
-            int[] vehicles = null, int rocketSeat = -1)
+            int[] vehicles = null, int rocketSeat = -1, int[] setups = null, int engineCC = 100)
         {
             if (track == null) throw new ArgumentNullException("track");
             if (humanDriverIds == null || humanDriverIds.Length > 6 || (trial && humanDriverIds.Length != 1))
                 throw new ArgumentException("Provide one driver for a trial, or up to six distinct drivers for a race.");
             Track = track;
             Trial = trial;
+            EngineCC = NormalizeClass(engineCC);
             this.seed = unchecked((uint)seed);
             Humans = humanDriverIds.Length;
             if (vehicles != null && vehicles.Length < Humans)
@@ -128,7 +137,7 @@ namespace SundayServiceKart
                 SimCut c = track.Cuts[k];
                 lines[k + 1] = new Line(c.Path, c.Start, c.End - c.Start, false);
             }
-            Karts = new SimKart[trial ? 1 : Mph.Length];
+            Karts = new SimKart[trial ? 1 : DriverCount];
             Order = new int[Karts.Length];
             int used = 0;
             uint rng = this.seed;
@@ -136,18 +145,24 @@ namespace SundayServiceKart
             {
                 int id = i < Humans ? humanDriverIds[i] : 0;
                 if (i >= Humans) while ((used & (1 << id)) != 0) id++;
-                if (id < 0 || id >= Mph.Length || (used & (1 << id)) != 0)
+                if (id < 0 || id >= DriverCount || (used & (1 << id)) != 0)
                     throw new ArgumentException("Invalid or duplicate driver ID.");
                 used |= 1 << id;
                 int vehicle = i < Humans && vehicles != null ? vehicles[i] : id;
+                // Rotate two guest chassis through actual grids without consuming
+                // the race RNG or changing the driver and seat assignments.
+                if (!trial && i >= Humans && i >= 4 && track.CrossSlope)
+                    vehicle = 6 + (int)((this.seed % 10 + (uint)(track.Id*3 + (i-4)*7)) % 10);
                 if (vehicle < 0 || vehicle >= Mph.Length) throw new ArgumentException("Invalid vehicle ID.");
+                var setup = new SimSetup(i < Humans && setups != null && i < setups.Length ? setups[i] : 0);
                 var r = new SimKart {
-                    Id = id, Vehicle = vehicle, Seat = i, Chassis = i, BaseSpeed = Mph[vehicle] * MpsPerMph,
+                    Id = id, Vehicle = vehicle, Seat = i, Chassis = i, ClassScale = ClassSpeed(EngineCC),
+                    Setup = setup, BaseSpeed = setup.TopSpeed(vehicle),
                     Distance = -15 + 6 * (i / 2), Lane = trial ? 0 : i % 2 == 0 ? -2.6f : 2.6f,
                     Item = trial ? 3 : -1, Peppers = trial ? 3 : 0
                 };
                 rng = Next(rng);
-                r.Pace = r.TopSpeed * (0.78f + 0.065f * (rng / 4294967296f));
+                r.Pace = r.BaseSpeed * (0.78f + 0.065f * (rng / 4294967296f));
                 SimPose road = Sample(r.Distance,r.Lane);
                 r.X = road.X; r.Z = road.Z;
                 r.Motion = r.Heading = r.RoadYaw = r.Yaw = road.Yaw;
@@ -159,6 +174,7 @@ namespace SundayServiceKart
             }
             Rank();
             BuildCoins();
+            BuildGates();
             crateReady = new int[track.Pads.Length * 3];
             BuildActors();
             LoadSolids();
@@ -204,13 +220,14 @@ namespace SundayServiceKart
 
         // One fixed tick, no frame-rate or wall-clock input. As in rooms.mjs,
         // held keys occupy bits 0..4, one-shot actions 5..13,
-        // the badge hold 14, pressure 15..22,
+        // the on-foot badge or manual two-pedal hold 14, pressure 15..22,
         // and held on-foot right-stick axes occupy the high byte (23..30).
         // Each 60 Hz command is consumed once, including all action edges.
         public void Step(int[] controls)
         {
             if (Complete) return;
             Tick++;
+            while (Pulses.Count > 0 && Tick - Pulses[0].Tick >= 54) Pulses.RemoveAt(0);
             Time = (Tick - 180) / 60f;
             if (Tick <= 180)
             {
@@ -253,6 +270,7 @@ namespace SundayServiceKart
                     bool grabbing = Time < r.SeizedAt + GrabDuration;
                     Drive(r, grabbing ? 2 : Read(controls, r.Seat));
                 }
+                ResolveImpact(r);
                 CheckGate(r);
                 if (r.Distance > old && r.Finished < 0)
                 {
@@ -292,6 +310,10 @@ namespace SundayServiceKart
             {
                 SimKart a = Karts[i];
                 for (int j = 0; j < i; j++) Contact(a, Karts[j]);
+            }
+            foreach (var a in Karts)
+            {
+                ResolveImpact(a);
                 Draft(a);
                 Animate(a);
             }
@@ -302,10 +324,10 @@ namespace SundayServiceKart
                 if (Read(controls, i) < 0) continue;
                 participants++;
                 if (Karts[i].Finished >= 0) Deadline = Math.Min(Deadline, Time + 90);
-                else if (!Karts[i].Running) remaining++;
+                else if (!Karts[i].Running || Karts[i].Down) remaining++;
             }
             // Dismounting the whole field before anyone finishes is fine.
-            // Once a player finishes, wait only for drivers still in karts.
+            // A downed runner has a pending revival and still gets to finish.
             Complete = (participants > 0 ? remaining == 0 && !float.IsInfinity(Deadline)
                 : Karts[Order[Order.Length - 1]].Finished >= 0) || Time >= Deadline;
             if (Complete) Rank();
@@ -354,17 +376,28 @@ namespace SundayServiceKart
 
         void Contact(SimKart a, SimKart b)
         {
-            if (a.Exploring || b.Exploring || a.Walking || b.Walking || a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
+            if (a.Exploring || b.Exploring || a.Running || b.Running || a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
                 a.Wall != 0 || b.Wall != 0 || Math.Abs(a.Y - b.Y) > 1.05f || a.Finished >= 0 || b.Finished >= 0) return;
             float gap = Gap(a.Distance - b.Distance) / Ratio(a.Cut);
             float side = a.Lane - b.Lane;
             float overlap = 1 - gap * gap / 10.63f - side * side / 4.49f;
             if (overlap <= 0) return;
+            // Ignore ordinary door rubbing. Count high closing speeds, even
+            // in a head-on collision where both speedometers agree.
+            float av = (a.Reversing ? -a.Speed : a.Speed) * Cos(a.Motion - a.RoadYaw);
+            float bv = (b.Reversing ? -b.Speed : b.Speed) * Cos(b.Motion - a.RoadYaw);
+            float closing = (bv - av) * Math.Sign(gap) * PaceScale;
+            if (closing > 16 && Math.Abs(gap) > 1.2f)
+            {
+                Impact(a, closing * .62f);
+                Impact(b, closing * .62f);
+            }
             int sign = side == 0 ? a.Id < b.Id ? -1 : 1 : Math.Sign(side);
             float impulse = sign * Math.Min(2.8f, 1.9f * overlap + Math.Max(0, sign * (b.Shove - a.Shove)) * 0.38f);
             a.Shove += impulse;
             b.Shove -= impulse;
             if (Math.Abs(gap) < 1.2f) return;
+            if (a.Reversing || b.Reversing) return;
             float exchange = Math.Sign(gap) * Math.Min(1.6f, Math.Max(0, (b.Speed - a.Speed) * Math.Sign(gap)) * 0.15f);
             a.Speed += exchange;
             b.Speed -= exchange;

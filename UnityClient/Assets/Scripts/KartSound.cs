@@ -5,9 +5,14 @@ namespace SundayServiceKart
 {
     sealed class KartSound
     {
-        readonly AudioSource jukebox, fx, call, motor, skid, gravel, soles, production, drive;
+        readonly AudioSource jukebox, fx, call, skid, gravel, soles, production, drive;
+        readonly AudioSource[] motors=new AudioSource[4];
+        readonly float[] gains=new float[4];
+        enum Engine { Touring, Boxer, V8, V10, Electric, RallyElectric, Diesel, Rocket, Count }
+        readonly AudioClip[] engines=new AudioClip[(int)Engine.Count];
         readonly AudioClip blast, theft, chime, clang, crack;
         float roughness, stride;
+        readonly AudioClip[] prizes=new AudioClip[4];
         readonly AudioClip[] notes = new AudioClip[8];
         readonly AudioClip[] spring = new AudioClip[4];
         float nextVoice=-10;
@@ -21,13 +26,20 @@ namespace SundayServiceKart
         {
             jukebox=Source(host,true);fx=Source(host,false);call=Source(host,false);
             production=Source(host,false);drive=Source(host,false);
-            motor=Source(host,true);skid=Source(host,true);
+            skid=Source(host,true);
+            for(int i=0;i<motors.Length;i++)
+            {
+                motors[i]=Source(host,true);
+                motors[i].volume=0;
+            }
+            for(int i=0;i<engines.Length;i++)engines[i]=EngineTone((Engine)i);
             gravel=Source(host,true);soles=Source(host,true);
             gravel.clip=SurfaceSound(0);soles.clip=SurfaceSound(1);
             blast=SurfaceSound(2);theft=SurfaceSound(3);chime=SurfaceSound(4);
             clang=SurfaceSound(5);crack=SurfaceSound(6);
-            motor.clip=Synth(1,44,0);skid.clip=Synth(1,100,1);
+            skid.clip=Synth(1,100,1);
             for(int i=0;i<notes.Length;i++)notes[i]=Synth(i==6?.37f:.14f,190+i*95,2+i);
+            for(int i=0;i<prizes.Length;i++)prizes[i]=PrizeSound(i);
             for(int i=0;i<spring.Length;i++)spring[i]=SpringNote(i);
             Apply();
         }
@@ -99,6 +111,31 @@ namespace SundayServiceKart
             var clip=AudioClip.Create("Surface "+kind,samples.Length,1,rate,false);
             clip.SetData(samples,0);return clip;
         }
+        static AudioClip PrizeSound(int kind)
+        {
+            const int rate=32000;
+            float span=kind==3?.73f:kind==2?.49f:.31f;
+            var samples=new float[(int)(rate*span)];
+            float phase=0,noise=0;
+            var rand=new System.Random(180+kind);
+            for(int i=0;i<samples.Length;i++)
+            {
+                float t=(float)i/rate,u=t/span;
+                float hz=kind==0?68+140*Mathf.Exp(-30*t):kind==1?420+155*Mathf.Sin(86*t):
+                    kind==2?1130-855*u:481+275*Mathf.Sin(19*t);
+                phase+=2*Mathf.PI*hz/rate;
+                noise+=((float)rand.NextDouble()*2-1-noise)*.29f;
+                float tone=kind==0?.72f*Mathf.Sin(phase)+noise:
+                    kind==1?Mathf.Sign(Mathf.Sin(phase))*.25f+noise*.72f:
+                    kind==2?.37f*Mathf.Sin(phase)+noise*.86f:
+                    .31f*Mathf.Sin(phase)+.18f*Mathf.Sin(phase*1.5f);
+                samples[i]=Mathf.Clamp(tone,-1,1)*Mathf.Min(1,t*390)*(1-u)*(1-u);
+            }
+            var clip=AudioClip.Create("Prize "+kind,samples.Length,1,rate,false);
+            clip.SetData(samples,0);
+            return clip;
+        }
+        public void Prize(int type)=>fx.PlayOneShot(prizes[type-SimRace.Mallet],.78f);
         public void Impact(bool rocket){fx.PlayOneShot(rocket?blast:theft,.98f);}
         public void Encore(){fx.PlayOneShot(chime);}
         static readonly string[] Protests = {"Plant/Wells","Plant/Whose","Plant/Farms","Plant/Water"};
@@ -116,6 +153,79 @@ namespace SundayServiceKart
             fx.PlayOneShot(crack,volume);
             if(metal)fx.PlayOneShot(clang,.42f*volume);
         }
+        static Engine Profile(int vehicle)
+        {
+            switch(vehicle)
+            {
+                case 0: return Engine.Diesel;
+                case 1: case 11: case 13: case 14: case 15: return Engine.Boxer;
+                case 2: case 10: return Engine.V8;
+                case 4: case 6: return Engine.Rocket;
+                case 8: return Engine.Electric;
+                case 9: return Engine.V10;
+                case 12: return Engine.RallyElectric;
+                default: return Engine.Touring;
+            }
+        }
+
+        // One second of integer harmonics gives the end of every loop the
+        // same phase and slope as the start. The air layer tapers separately.
+        static AudioClip EngineTone(Engine type)
+        {
+            const int rate=24000;
+            var samples=new float[rate];
+            var random=new System.Random(543+(int)type);
+            float air=0;
+            for(int i=0;i<rate;i++)
+            {
+                float t=i/(float)rate;
+                float a=t*2*Mathf.PI;
+                float p=a+.0011f*Mathf.Sin(3*a)+.00031f*Mathf.Sin(11*a);
+                air+=((float)random.NextDouble()*2-1-air)*.21f;
+                float hiss=air*Mathf.SmoothStep(0,1,Mathf.Min(t,1-t)*55);
+                float tone;
+                switch(type)
+                {
+                    case Engine.Electric:
+                        tone=.22f*Mathf.Sin(91*a)+.125f*Mathf.Sin(182*a)+.052f*Mathf.Sin(455*a)+.08f*hiss;
+                        break;
+                    case Engine.RallyElectric:
+                        tone=.205f*Mathf.Sin(106*a)+.135f*Mathf.Sin(212*a)+.065f*Mathf.Sin(318*a)
+                            +.045f*Mathf.Sin(636*a+.23f*Mathf.Sin(6*a))+.12f*hiss;
+                        break;
+                    case Engine.Boxer:
+                        // Pulsing pairs of unequal exhaust notes.
+                        float pulse=.81f+.19f*Mathf.Sin(25*p);
+                        tone=pulse*(.39f*Mathf.Sin(50*p)+.26f*Mathf.Sin(75*p)+.21f*Mathf.Sin(150*p))
+                            +.12f*Mathf.Sin(200*p)+.19f*hiss;
+                        break;
+                    case Engine.V8:
+                        float growl=.39f*Mathf.Sin(41*p)+.24f*Mathf.Sin(82*p)+.18f*Mathf.Sin(123*p)
+                            +.105f*Mathf.Sin(246*p)+.21f*hiss;
+                        tone=growl/(.76f+.64f*Mathf.Abs(growl));
+                        break;
+                    case Engine.V10:
+                        tone=.19f*Mathf.Sin(52*p)+.21f*Mathf.Sin(65*p)+.295f*Mathf.Sin(130*p)
+                            +.139f*Mathf.Sin(260*p)+.076f*Mathf.Sin(390*p)+.11f*hiss;
+                        break;
+                    case Engine.Diesel:
+                        tone=(.42f*Mathf.Sin(34*p)+.24f*Mathf.Sin(68*p)+.19f*Mathf.Sin(136*p))
+                            *(.81f+.19f*Mathf.Sin(17*p))+.3f*hiss;
+                        break;
+                    case Engine.Rocket:
+                        tone=.36f*Mathf.Sin(37*p)+.18f*Mathf.Sin(74*p)+.085f*Mathf.Sin(222*p)+.54f*hiss;
+                        break;
+                    default:
+                        tone=.35f*Mathf.Sin(44*p)+.16f*Mathf.Sin(88*p)+.21f*Mathf.Sin(132*p)+.22f*hiss;
+                        break;
+                }
+                samples[i]=Mathf.Clamp(tone,-.92f,.92f);
+            }
+            var clip=AudioClip.Create(type.ToString(),rate,1,rate,false);
+            clip.SetData(samples,0);
+            return clip;
+        }
+
         static AudioClip Synth(float duration,int pitch,int mode)
         {
             const int rate=24000;
@@ -126,8 +236,8 @@ namespace SundayServiceKart
             {
                 float t=(float)i/rate,a=t*2*Mathf.PI*pitch,u=t/duration;
                 filtered=Mathf.Lerp(filtered,(float)random.NextDouble()*2-1,.23f);
-                if(mode==0)data[i]=.38f*Mathf.Sin(a)+.16f*Mathf.Sin(a*2)+.23f*Mathf.Sin(a*3)+filtered*.25f;
-                else if(mode==1)data[i]=.28f*filtered+.1f*Mathf.Sin(a*8+10*Mathf.Sin(6.28f*3*t));
+                if(mode==1)data[i]=.28f*filtered*Mathf.SmoothStep(0,1,Mathf.Min(t,1-t)*55)
+                    +.1f*Mathf.Sin(a*8+10*Mathf.Sin(2*Mathf.PI*3*t));
                 else data[i]=(Mathf.Sin(a*(1+u*.18f))*.43f+.11f*Mathf.Sin(2*a))*Mathf.Min(1,u*22)*(1-u)*(1-u);
             }
             var c=AudioClip.Create("Kart effect",data.Length,1,rate,false);
@@ -141,6 +251,7 @@ namespace SundayServiceKart
         public void Apply()
         {
             jukebox.volume=Music;fx.volume=Effects;call.volume=Effects;
+            for(int i=0;i<motors.Length;i++)motors[i].volume=gains[i]*Effects;
             PlayerPrefs.SetFloat("music",Music);PlayerPrefs.SetFloat("effects",Effects);
         }
         public void Tone(int n) {fx.PlayOneShot(notes[n]);}
@@ -218,42 +329,78 @@ namespace SundayServiceKart
             nextVoice=Time.unscaledTime+(force?2:12);
             call.Stop();call.clip=clip;call.Play();return true;
         }
+        void MixEngine(int seat,SimKart kart,int count,float spin,float time,float dt)
+        {
+            var source=motors[seat];
+            var type=Profile(kart.Vehicle);
+            var clip=engines[(int)type];
+            // During a seat swap let the previous engine fall silent before
+            // replacing its loop. A dismounted racer leaves the motor behind.
+            if(kart.Running || source.clip!=clip)
+            {
+                gains[seat]=Mathf.MoveTowards(gains[seat],0,dt*4);
+                source.volume=Effects*gains[seat];
+                if(gains[seat]>0)return;
+                if(source.isPlaying)source.Stop();
+                if(kart.Running)return;
+                source.clip=clip;
+            }
+            bool electric=type==Engine.Electric||type==Engine.RallyElectric;
+            float speed=Mathf.Clamp01(kart.Speed/kart.TopSpeed);
+            float limiter=.75f+.25f*Mathf.Sin(time*39+seat);
+            float pitch=electric?.64f+speed*1.91f:.91f+speed*1.07f+.79f*kart.Revs;
+            if(spin>0)pitch=Mathf.Max(pitch,.97f+spin*(1.42f+.54f*limiter));
+            if(kart.Offroad&&kart.Air<=0)pitch*=.93f;
+            // Align the stereo placement with the two-column camera layout.
+            bool columns=count>2 || Screen.width>=1.4f*Screen.height;
+            float pan=count==1 ? 0 : columns ? .26f : .095f;
+            source.panStereo=seat%2==0?-pan:pan;
+            if(!source.isPlaying)
+            {
+                source.pitch=pitch;
+                source.Play();
+                // A shared chassis choice shouldn't phase-lock four motors.
+                source.timeSamples=seat*5147;
+            }
+            source.pitch=Mathf.Lerp(source.pitch,pitch,dt*12);
+            float gain=(electric?.014f+.14f*speed:.078f+.106f*speed)+.14f*spin*limiter;
+            gains[seat]=Mathf.MoveTowards(gains[seat],gain/Mathf.Sqrt(count),dt*2);
+            source.volume=Effects*gains[seat];
+        }
         public void Engines(SimKart[] local,float time)
         {
+            if(paused)return;
             // Switch only at the end of a full arrangement. Preserve pause
             // position, including when the online race runs behind a menu.
-            if(encore && !paused && !jukebox.isPlaying)
+            if(encore && !jukebox.isPlaying)
             {
                 jukebox.clip=jukebox.clip==main?encore:main;
                 jukebox.Play();
             }
-            float rev=0,sliding=0,rough=0,feet=0;
-            bool wheels=false;
-            foreach(var r in local)
+            float dt=Time.unscaledDeltaTime;
+            float sliding=0,rough=0,feet=0,spin=0;
+            for(int i=0;i<local.Length;i++)
             {
+                var r=local[i];
+                float slip=r.Burnout?.71f+.29f*r.BurnCharge:r.ReverseEntry?Mathf.Clamp01(r.EntryAngle/117):0;
+                MixEngine(i,r,local.Length,slip,time,dt);
                 if(r.Running)
                 {
                     if(r.Air<=0)feet=Mathf.Max(feet,Mathf.Clamp01(r.Speed/24));
                     continue;
                 }
-                wheels=true;
-                rev=Mathf.Max(rev,r.Speed/r.TopSpeed);
+                spin=Mathf.Max(spin,slip);
                 if(r.Offroad && r.Air<=0 && r.Speed>1)
                     rough=Mathf.Max(rough,Mathf.Clamp01(r.Speed/20));
                 else if(r.Slide!=0 && r.Air<=0)sliding=Mathf.Max(sliding,.35f+r.Level*.1f);
             }
-            float dt=Time.unscaledDeltaTime;
             roughness=Mathf.MoveTowards(roughness,rough,dt*8);
             stride=Mathf.MoveTowards(stride,feet,dt*14);
-            if(!motor.isPlaying)motor.Play();
             if(!skid.isPlaying)skid.Play();
             if(!gravel.isPlaying)gravel.Play();
             if(!soles.isPlaying)soles.Play();
-            float gear=rev*4;
-            float pitch=.91f+rev*1.63f+.45f*(gear-Mathf.Floor(gear));
-            motor.pitch=Mathf.Lerp(motor.pitch,pitch*(1-.07f*roughness),dt*12);
-            motor.volume=Effects*(wheels?.08f+.11f*rev:0);
-            skid.volume=Mathf.Lerp(skid.volume,Effects*sliding,dt*14);
+            skid.pitch=1+spin*(.19f+.13f*Mathf.Sin(17*time));
+            skid.volume=Mathf.Lerp(skid.volume,Effects*Mathf.Max(sliding,spin*.82f),dt*14);
             gravel.pitch=.68f+roughness*.37f+.09f*Mathf.Sin(time*21);
             gravel.volume=Effects*.28f*roughness;
             soles.pitch=.62f+stride*.76f;soles.volume=Effects*.8f*stride;
@@ -261,14 +408,21 @@ namespace SundayServiceKart
         public void Pause(bool value)
         {
             paused=value;
-            foreach(var s in new[]{jukebox,motor,skid,call,gravel,soles,fx})
+            foreach(var s in motors)
+                if(value)s.Pause();else s.UnPause();
+            foreach(var s in new[]{jukebox,skid,call,gravel,soles,fx})
                 if(value)s.Pause();else s.UnPause();
         }
         public void Stop()
         {
             encore=null;main=null;paused=false;
             gravel.Stop();soles.Stop();fx.Stop();stride=roughness=0;
-            motor.Stop();skid.Stop();call.Stop();jukebox.Stop();nextVoice=-10;
+            for(int i=0;i<motors.Length;i++)
+            {
+                motors[i].Stop();
+                motors[i].volume=gains[i]=0;
+            }
+            skid.Stop();call.Stop();jukebox.Stop();nextVoice=-10;
             production.Stop();drive.Stop();
         }
     }

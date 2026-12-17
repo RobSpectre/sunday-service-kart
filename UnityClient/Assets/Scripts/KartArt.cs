@@ -198,6 +198,7 @@ namespace SundayServiceKart
             readonly Vector3[] origins;
             readonly Part[] parts;
             readonly List<Object> resources = new List<Object>();
+            Texture2D grain;
             int references;
 
             public Model(string key)
@@ -248,18 +249,40 @@ namespace SundayServiceKart
                 }
             }
 
+            // One small, repeatable noise table per course. Bilinear filtering
+            // joins neighbouring values and mipmaps suppress distant shimmer.
+            Texture2D TerrainGrain()
+            {
+                if (grain) return grain;
+                const int size = 128;
+                var data = new byte[size * size * 4];
+                new System.Random(719).NextBytes(data);
+                grain = new Texture2D(size, size, TextureFormat.RGBA32, true, true) {
+                    name = "Terrain variation", wrapMode = TextureWrapMode.Repeat,
+                    filterMode = FilterMode.Trilinear
+                };
+                resources.Add(grain);
+                grain.SetPixelData(data, 0);
+                grain.Apply(true, true);
+                return grain;
+            }
+
             Material Paint(Shader shader, BinaryReader r)
             {
                 string texture = Text(r);
                 int flags = r.ReadInt32();
                 var mat = new Material(shader) { name = key + " paint", enableInstancing = true };
                 resources.Add(mat);
+                bool course = key.StartsWith("course", StringComparison.Ordinal);
+                if (course) mat.SetFloat("_Scenic", 1);
+                if(key=="item13" || key=="item15") mat.EnableKeyword("KART_PICKUP");
                 mat.mainTextureScale = new Vector2(r.ReadSingle(), r.ReadSingle());
                 mat.SetFloat("_Gloss", r.ReadSingle());
                 if(key.StartsWith("vehicle", StringComparison.Ordinal))
                 {
                     mat.EnableKeyword("KART_FINISH");
                     mat.SetFloat("_Satin",key=="vehicle2" ? .68f : 0);
+                    if((flags & 192)!=0)mat.SetFloat("_Beacon",(flags & 64)!=0 ? 1 : -1);
                 }
                 mat.SetFloat("_Metal", r.ReadSingle());
                 Vector3 glow = Vec(r);
@@ -267,6 +290,22 @@ namespace SundayServiceKart
                 mat.SetFloat("_Unlit", flags & 1);
                 mat.SetInt("_Cull", (int)((flags & 2) != 0 ? CullMode.Off : CullMode.Back));
                 mat.SetFloat("_Water", (flags & 32) != 0 ? 1 : 0);
+                // Repeating surface textures only. Leave artwork, lettering
+                // and racers unaffected by terrain and river shading.
+                if (course && (flags & 12) != 0)
+                {
+                    bool neon = (flags & 3) == 2 && mat.mainTextureScale.x == 1 &&
+                        (key == "course10" || key == "course3" || key == "course7");
+                    mat.EnableKeyword(neon ? "KART_NEON" : "KART_WORLD");
+                    mat.SetTexture("_Grain", TerrainGrain());
+                    if (neon) mat.SetVector("_Neon", key == "course10" ? new Vector4(1,.025f,.43f,.14f) :
+                        key == "course3" ? new Vector4(1,.22f,.09f,.057f) : new Vector4(.51f,.1f,1,.049f));
+                    // Native shoulders are double-sided grass strips. The
+                    // exported turf map repeats 250 times on the ground.
+                    if (mat.mainTextureScale.x == 250 && (flags & 2) != 0)
+                        mat.SetVector("_Shoulder", key == "course0" ? new Vector4(.36f,1.11f,.43f,1) :
+                            key == "course5" ? new Vector4(1.22f,.74f,.36f,1) : new Vector4(.86f,1.11f,.32f,1));
+                }
                 if (texture.Length > 0)
                 {
                     bool linear = (flags & 16) != 0;

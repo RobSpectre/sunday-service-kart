@@ -2,6 +2,22 @@
 
 **December 13, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
 
+## Local desktop 0.10.0 · December 16, 2026
+
+The Unity project adds nine vehicles (IDs 7–15), three cup finales (IDs 12–14), 50cc / 100cc / 200cc, burnouts, donuts, reverse entries and tire smoke. Keep the 12 browser courses and the previous desktop IDs stable. `desktopCups` and `desktopCircuits` in `catalog.js` append Gyp Hills, Hutchinson and Two Bridges. Their music uses the Sun City, Old Town and Battery Park arrangements. The [course notes](MAPS.md) and [portrait prompt](docs/course-portrait-prompt.md) cover the new visuals.
+
+Use `/race-v15` for local multiplayer. The host controls the engine class. v8 records and ghosts include the class and course ID. Saved vehicle setups keep their v1 keys. Both pedals set a held bit in a kart, shared with the on-foot trigger. Keep it separate from taps and auto acceleration.
+
+Portable players, the prepared Unity project, matching server, gameplay video, checksums and game captures are in `UnityClient/Builds/Preview-0.10.0`. Keep this folder separate from published artifacts. Use `--output-dir UnityClient/Builds/Preview-0.10.0` with both packaging scripts. Test handling with `npm run test:unity -- --classes` for all 2,160 one-lap combinations. The [desktop guide](UnityClient/README.md#gymkhana) covers the inputs.
+
+## Previous local desktop 0.9.0 · December 16, 2026
+
+Unpublished Unity work includes driver HP, crawling and loot, chassis damage, seven vehicles including New Glenn, individual question box cooldowns of 180 ticks, 18 reel items, 30 on-foot pickups per course and new stunt and service gates. See the [player guide](UnityClient/README.md) and [landmark references](MAPS.md). Rebuild art and routes together. The visible rails and their simulation share the lane and length helpers in `catalog.js`.
+
+**Setup** is optional at kart selection. Press T, Right Shift or Xbox X. Parts follow the chassis and assistance follows the driver. The 0.9.0 client uses `/race-v14` and v7 ghosts. Use the matching local server for online tests. Keep the setup encoding and server limits in sync. Run `npm run test:unity -- --handling` to compare input profiles after changing steering.
+
+The three portable builds, prepared project, server, checksums and screenshots are in `UnityClient/Builds/Preview-0.9.0`. Both `tools/unity-package.py` and `tools/package-server.py` take `--output-dir UnityClient/Builds/Preview-0.9.0`. Use that option for local previews to preserve published artifacts. The Linux player was tested on a virtual display with keyboard and virtual controllers. A packaged Linux client joined a five-seat local race with Guided steering, a sport wing and soft suspension. Windows and Mac were cross-built and archive-tested. Physical controllers, hardware performance and cross-platform races still need testing.
+
 ## Desktop 0.8.4
 
 Plain hops and charged jumps grant no automatic speed bonus. Manual jump tricks need a moving start and a one-second break after a rewarded landing. Keep the speed limit on grass hops, separate boost timers, turn-based spark charging, blue turbo limit and same-direction kart drafting. Recovery must not sweep up pickups between timing stations. The live client uses `/race-v13` and separate race records and ghosts.
@@ -24,7 +40,7 @@ Plain hops and charged jumps grant no automatic speed bonus. Manual jump tricks 
 
 The active game is a standalone **Unity desktop client**. The original Three.js game still works and supplies much of the source art and course data. For a general gameplay request, start in Unity. Keep solo, up to four local players and six-player online rooms with mixed split-screen groups working. Aim for an arcade game with readable action, expressive motion and little overlay text. Keep the illustrated track portraits, animated opening and surprise soundtrack.
 
-- Drivers are Traffas, Keegan, Rob, Jess, Brock and Curly. Players pick a driver, then a vehicle independently, then ready up before course selection. Preserve the order of IDs in `models.js` and `catalog.js`. The 12 course IDs differ from cup display order.
+- Drivers are Traffas, Keegan, Rob, Jess, Brock and Curly. Players pick a driver, then a vehicle independently, then ready up before course selection. Preserve the order of IDs in `models.js` and `catalog.js`. The 15 desktop course IDs differ from cup display order.
 - Xbox menus use **B to confirm**, **A to back out**, both stick axes and the D-pad. Space or RB handles hops, charged jumps and tricks. Drifting follows a hop. View opens the guide at the title. See the [full controls](UnityClient/README.md#driving).
 - 0.8.1 has 24 arcade gun pickups per course, nearby crowd dispersal, building and freight-car collision, and improved off-road movement. Pickups have unlimited uses and stay with the driver across kart swaps. Dry land is explorable. Re-enter pavement anywhere while respecting timing gates. Test road, shortcut and bridge re-entry separately.
 
@@ -35,12 +51,15 @@ Unity loads `UnityClient/Assets/Scenes/Sunday.unity` and creates most of the wor
 | Task | Start here |
 | --- | --- |
 | Game flow, controller input, menus | `ServiceKart.cs`, `Controls.cs`, `ControlGuide.cs`, `GarageUI.cs`, `Selection.cs` |
+| Gymkhana and tire effects | `SimGymkhana.cs`, `RaceSmoke.cs`, `RaceLines.cs`, `KartArtInstance.cs`, `KartSound.cs` |
+| Garage and driving aids | `GarageTuning.cs`, `SimSetup.cs`, `KartPreview.cs`, `KartArtTuning.cs`, `RaceLines.cs` |
+| Damage, items and gates | `SimDamage.cs`, `SimArsenal.cs`, `SimGates.cs`, `RaceCondition.cs`, `RaceImpacts.cs`, `RaceGates.cs` |
 | Driving and race rules | `SimRace.cs`, `SimDriving.cs`, `SimTrack.cs`, `SimItems.cs`, `SimRocketChance.cs` |
 | Walking, pickups, crowd response, collision | `SimWalking.cs`, `SimFinds.cs`, `SimCrowd.cs`, `SimExploration.cs`, `SimSolids.cs` |
 | Visuals, cameras, opening, sound | `RaceWorld.cs`, `RaceHUD.cs`, `CourseAudience.cs`, `CourseScenery.cs`, `OpeningRide.cs`, `KartSound.cs`, `AudioOutput.cs` |
 | Online play | `NativeRoom.cs`, `ServiceKart.cs`, then root `rooms.mjs` and `server.mjs` |
 
-For shared content, start with [map provenance](MAPS.md), `routes.js`, `courses.js`, `models.js`, `faces.js` and `caps.js`. The exporters are `tools/unity-routes.mjs`, `tools/unity-art.mjs` and `tools/unity-solids.mjs`. Edit the source and regenerate. Most exported content is ignored by Git. The 12 `solids*.json` files are tracked. Review their diffs and keep Unity metadata paired with its assets.
+For shared content, start with [map provenance](MAPS.md), `routes.js`, `courses.js`, `models.js`, `faces.js` and `caps.js`. The exporters are `tools/unity-routes.mjs`, `tools/unity-art.mjs` and `tools/unity-solids.mjs`. Edit the source and regenerate. Most exported content is ignored by Git. The 15 `solids*.json` files are tracked. Review their diffs and keep Unity metadata paired with its assets.
 
 ## Set up and verify
 
@@ -55,7 +74,7 @@ npm test
 python3 -B tools/test_linux_launcher.py
 ```
 
-These checks passed at handoff, including 72 CPU finishes and 14 updater tests. The room tests open a temporary loopback port. A sandbox `listen EPERM` requires permission for localhost. The .NET suite covers the `Sim*.cs` game logic. Verify UI, rendering, audio and controller changes in an actual Unity build.
+These checks passed at handoff, including 90 CPU finishes and 14 updater tests. The room tests open a temporary loopback port. A sandbox `listen EPERM` requires permission for localhost. The .NET suite covers the `Sim*.cs` game logic. Verify UI, rendering, audio and controller changes in an actual Unity build.
 
 Unity **6000.3.30f1** is installed locally. Close any editor using this project before a batch build. Run one target at a time.
 
@@ -71,7 +90,7 @@ Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local mult
 
 ## Keep multiplayer compatible
 
-The Node service relays inputs. 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+The Node service relays inputs. The development build uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
 
 If identical inputs would now produce different results, give the new client a separate route. Update both C# endpoint definitions, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). The owner allows existing rooms to close during deployments. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
 

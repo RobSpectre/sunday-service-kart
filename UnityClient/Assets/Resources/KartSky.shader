@@ -9,6 +9,7 @@ Shader "Sunday Service Kart/Race Sky"
         _GlowTint ("Key light", Color) = (1,0.95,0.8,1)
         _SunDir ("Sun direction", Vector) = (-0.69,0.43,0.6,0)
         _Night ("Night", Float) = 0
+        _CityDrop ("City base below horizon (radians)", Float) = 0
         _SunSize ("Solar radius", Float) = 0.05
         _Kind ("Weather", Float) = 0
     }
@@ -107,7 +108,7 @@ Shader "Sunday Service Kart/Race Sky"
             sampler2D _Clouds, _Horizon;
             half3 _Haze, _Zenith, _GlowTint;
             float3 _SunDir;
-            float _Night, _SunSize;
+            float _Night, _SunSize, _CityDrop;
 
             struct SkyPixel
             {
@@ -159,15 +160,27 @@ Shader "Sunday Service Kart/Race Sky"
                 sky = lerp(sky, lerp(half3(1,.98,.74), half3(.99,.93,1), _Night), disk);
 
                 float2 cloudUV = float2(u - t * .0016, elevation * 1.12 - .068);
-                float2 cloud = tex2D(_Clouds, cloudUV).rg;
-                float2 high = tex2D(_Clouds, float2(u + .36 - t * .0008, elevation * 1.18 - .31)).rg;
-                half3 lit = lerp(_Haze, _GlowTint, .52);
-                half3 ice = lerp(_Zenith, _Haze, .54);
-                sky = lerp(sky, lit, high.x * lerp(.26,.09,_Night));
-                half3 silver = lerp(lit * .86, _GlowTint + .13, cloud.y);
-                sky = lerp(sky, lerp(silver, ice + .12, _Night), cloud.x * lerp(.76,.32,_Night));
+                half3 cloud = tex2D(_Clouds, cloudUV).rgb;
+                half high = tex2D(_Clouds, float2(u + .36 - t * .0008, elevation * 1.9 - .41)).r;
+                half3 lit = lerp(_Haze, _GlowTint, .64);
+                half3 ice = lerp(_Zenith, _Haze, .67);
+                sky = lerp(sky, lit, high * lerp(.23,.085,_Night));
+                half3 silver = lerp(lerp(ice,lit,.4), lit + .15, cloud.g);
+                half3 moonlight = lerp(ice * .68, ice + .17, cloud.g);
+                half3 rim = _GlowTint * cloud.b * (.06 + .14 * saturate(1 - radius));
+                sky = lerp(sky, lerp(silver,moonlight,_Night) + rim, cloud.r * lerp(.9,.46,_Night));
 
-                half4 land = tex2D(_Horizon, float2(u, elevation * 2.55));
+                half4 land = tex2D(_Horizon, float2(u, (elevation + _CityDrop) * 2.55));
+                if (_CityDrop > 0)
+                {
+                    // Fade the distant district towards the local haze, but
+                    // keep its foundation opaque all the way to the riverbank.
+                    // The transparent texels around roofs are black, so the
+                    // mip-filtered colour already includes edge coverage.
+                    half mist = lerp(.31, .15, smoothstep(-.14, .1, elevation));
+                    half3 city = lerp(land.rgb, _Haze * land.a, mist);
+                    return half4(sky * (1 - land.a) + city, 1);
+                }
                 sky = lerp(sky, land.rgb, land.a * smoothstep(-.032,.078,elevation));
                 return half4(lerp(_Haze, sky, smoothstep(-.025,.035,elevation)), 1);
             }

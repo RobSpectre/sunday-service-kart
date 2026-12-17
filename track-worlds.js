@@ -1,3 +1,11 @@
+import { pierA, radioCity, refinery } from "./new-york-landmarks.js";
+import { aviationMuseum, centuryII, explorationPlace, hitchingRail, kiowaDepot, towneWest } from "./kansas-landmarks.js";
+import { poplar, pine } from "./grove.js";
+import { beam } from "./landmark-parts.js";
+import { keeper, keeperBridge } from "./keeper.js";
+import { eastRiverBridges, bridgeParks } from "./two-bridges.js";
+import { gypHills, mesa } from "./red-hills.js";
+import { hutchinson } from "./hutchinson.js";
 import { ribbon } from "./terrain.js";
 import * as T from "three";
 import { group, box, ball, cyl, luminous, batch } from "./scenery-parts.js";
@@ -21,50 +29,10 @@ function light(...args) {
 function lamp(a, x, y, z, tint, r) {
   return luminous(ball(a, tint, x, y, z, r));
 }
-function beam(a, c, x, y, z, xx, yy, zz, w) {
-  const v = new T.Vector3(xx - x, yy - y, zz - z);
-  const m = box(
-    a,
-    c,
-    (x + xx) / 2,
-    (y + yy) / 2,
-    (z + zz) / 2,
-    w,
-    w,
-    v.length(),
-  );
-  m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), v.normalize());
-  return m;
-}
 function stripe(a, c, x, y, z, w, h, d, style) {
   const b = box(a, c, x, y, z, w, h, d);
   b.userData.surface = style;
   return b;
-}
-function pine(a, x, z, i = 0) {
-  const b = group(a, x, 0, z);
-  b.scale.setScalar(1 + 0.21 * Math.cos(i * 0.7));
-  cyl(b, 0x5a3e38, 0, 2, 0, 0.45, 4);
-  for (let k = 0; k < 3; k++)
-    cyl(
-      b,
-      [0x174f4b, 0x23705b, 0x409859][k],
-      0,
-      4.6 + k * 1.95,
-      0,
-      2.8 - k * 0.54,
-      4.7,
-      "y",
-      0.13,
-    );
-}
-function poplar(a, x, z, i) {
-  const b = group(a, x, 0, z);
-  b.scale.setScalar(1 + 0.16 * Math.cos(i * 1.7));
-  cyl(b, timber, 0, 2.4, 0, 0.39, 4.8);
-  ball(b, 0x147154, 0, 5, 0, 2.6, 3.8, 2.6);
-  ball(b, 0x55a943, 0, 6.7, 0, 2.47, 3.7, 2.45);
-  ball(b, 0x9bcb4c, 0, 8.7, 0, 1.72, 2.2, 1.85);
 }
 function streetlight(a, id) {
   const lampColor = id === 10 ? 0x8ffcff : 0xfff7bb;
@@ -153,6 +121,7 @@ function waterTower(a, sign) {
   sign(a, "KIOWA", 0, 21, -4.9, 8, 2, "#b92e27");
 }
 function saloon(a, s, sign) {
+  hitchingRail(a, s);
   stripe(a, 0x975127, 0, 3.6, 0, 12, 7.2, 20, "boards");
   box(a, 0x793225, 0, 7.25, 0, 13, 0.53, 21);
   box(a, 0xa4492b, 6 * s, 8.31, 0, 0.53, 3.52, 13);
@@ -212,88 +181,6 @@ function windmill(a) {
       0.48;
   }
   cyl(a, red, 0, 13, -0.51, 0.53, 0.47, "z");
-}
-function keeper(a) {
-  // Broadside to the approaching racer on Keeper bridge. Layer the cut-steel
-  // planes so the silhouette stays legible when seen from the footbridge too.
-  const base = group(a);
-  base.rotation.y = -0.54;
-  const rock = [0x997365, 0xc59d80, 0x825e54, 0xdab691, 0xad8369];
-  for (let layer = 0; layer < 4; layer++) {
-    const radius = 7.5 - layer * 1.35;
-    cyl(base, rock[layer], 0, 1 + layer * 2.2, 0, radius, 2.8, "y", radius - 1);
-    for (let j = 0; j < 11; j++) {
-      const angle = j * 2 * Math.PI / 11 + layer * 0.32;
-      const ledge = group(base, Math.sin(angle) * radius, 1 + layer * 2.15, Math.cos(angle) * radius);
-      ledge.rotation.y = angle;
-      const b = box(ledge, rock[(j * 7 + layer) % 5], 0, 0, 0,
-        radius * 0.57, 2.5 + Math.cos(5*j + layer) * 0.72, 2.1);
-      b.rotation.set(-0.29, 0.22 * Math.sin(j), 0.14 * Math.cos(j));
-    }
-  }
-  const figure = group(base, 0, 8.5, 0);
-  const patina = [0x472422, 0x74362a, 0x99513a, 0x331e24].map(
-    color => new T.MeshLambertMaterial({ color }),
-  );
-  function plate(tone, z, points, thickness = 0.18) {
-    const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)));
-    const steel = new T.Mesh(new T.ExtrudeGeometry(shape, {
-      depth: thickness, bevelEnabled: false,
-    }), patina[tone]);
-    steel.position.z = z;
-    figure.add(steel);
-  }
-  // Split robe, folded cape and upturned face.
-  plate(0, -0.4, [[-2.9,0],[-1.9,3],[-1.4,7],[-2.1,8.8],[0,9.6],[1.7,8.9],
-    [1.1,6.7],[2.55,0],[0.4,0],[0,2.2],[-0.48,0]], 0.85);
-  plate(1, -0.64, [[-2.8,0],[-1.35,6.7],[-2,8.7],[1.65,8.8],[0.7,5.7],[-0.9,0.7]]);
-  plate(2, -0.85, [[-2.1,8.85],[1.4,8.6],[-0.42,7.1],[-1.3,7.4]]);
-  plate(1, -0.56, [[-1,8.9],[-1.12,10.5],[-0.64,11.3],[0.35,11.65],[0.81,11.39],
-    [1.35,11.47],[1.16,11.02],[1.55,10.56],[1.37,10.11],[0.64,9.84],[0.72,8.82]], 0.87);
-  plate(3, -0.79, [[-1.19,10.15],[-0.65,11.47],[0.54,11.74],[0.74,11.43],[-0.3,11.04]]);
-  // A swept fan with daylight between the long vanes.
-  for (let i = 0; i < 10; i++) {
-    const angle = 0.35 + i * 0.22;
-    const tip = 3.3 + 1.16 * Math.sin(i * 0.36);
-    const vane = (r, w) => [-0.38 - r * Math.sin(angle) + w * Math.cos(angle),
-      10.38 + r * Math.cos(angle) + w * Math.sin(angle)];
-    plate(i % 2, 0.1, [vane(0.8, 0), vane(tip * 0.7, -0.25), vane(tip, -0.13),
-      vane(tip - 0.47, 0.21), vane(1.4, 0.1)]);
-  }
-  for (const s of sides) {
-    const mirror = points => points.map(([x,y]) => [s*x,y]);
-    plate(0, -0.32, mirror([[0.93,7.2],[2.85,6.35],[3.08,7.46],[3.4,6.7],[3.73,8.23],
-      [4.24,7.28],[4.37,9.54],[6.24,12.46],[5.68,12.99],[3.55,10.68],[1.42,9.16]]), 0.55);
-    plate(1, -0.57, mirror([[1.26,8.68],[3.7,9.46],[5.86,12.43],[3.47,10.42],[1.3,9.1]]));
-    plate(0, -0.37, mirror([[5.58,12.56],[5.31,13.64],[5.81,13.14],[6.24,13.9],
-      [7.36,14.24],[6.84,13.21],[6.12,12.21]]), 0.45);
-  }
-  // Fire bowls arc around the river side of the rock outcrop.
-  for (let i = -2; i <= 2; i++) {
-    const pit = group(base, 9.6 * Math.sin(i * 0.57), 0, -9.6 * Math.cos(i * 0.57));
-    cyl(pit, night, 0, 1, 0, 0.36, 2);
-    cyl(pit, 0x50252a, 0, 2, 0, 0.55, 0.82, "y", 1.39);
-    for (let j = -1; j <= 1; j++)
-      luminous(cyl(pit, j ? 0xff6419 : gold, j * 0.53, 3.35, 0, 0.52,
-        j ? 2.3 : 3.8, "y", 0)).rotation.z = -j * 0.22;
-  }
-}
-function rotunda(a, tone) {
-  cyl(a, 0xd1cca7, 0, 6, 0, 11.5, 12);
-  cyl(a, 0x346f89, 0, 7, 0, 11.64, 7.35);
-  for (let i = 0; i < 20; i++)
-    cyl(
-      a,
-      chalk,
-      12 * Math.sin(i * 0.314),
-      6,
-      12 * Math.cos(i * 0.314),
-      0.37,
-      12,
-    );
-  cyl(a, tone, 0, 12.1, 0, 13, 0.93);
-  ball(a, tone, 0, 12.4, 0, 12.46, 6, 12.46);
-  cyl(a, steel, 0, 18.6, 0, 0.37, 4);
 }
 function fountain(a, haunted) {
   const c = haunted ? 0x1efddd : 0x94efff;
@@ -469,7 +356,7 @@ function mallShop(a, s, goth, sign) {
         for (const y of [-0.65, -0.39])
           light(tee, j ? neon : chalk, 0, y, -0.15, 1.33, 0.081, 0.038);
       }
-      lamp(window, chalk, 0, 4.45, -0.35, 1.08);
+      lamp(window, 0, 4.45, -0.35, chalk, 1.08);
       light(window, chalk, 0, 3.72, -0.64, 1.13, 0.77, 0.74);
       for (const eye of sides)
         ball(window, black, 0.42 * eye, 4.43, -1.24, 0.314, 0.32, 0.16);
@@ -498,10 +385,10 @@ function mallShop(a, s, goth, sign) {
         for (let n = 0; n < 3; n++)
           lamp(
             lampBase,
-            tint,
             0.17 * Math.cos(n * 4 + j),
             1.38 + 0.79 * n,
             -0.62 + n * 0.102,
+            tint,
             0.31 - n * 0.04,
           );
         const gift = group(window, j * 1.71 + 0.62, 1.15, -1.21);
@@ -518,7 +405,7 @@ function mallShop(a, s, goth, sign) {
     light(blade, neon, 0, edge * 1.83, -0.32, 11.96, 0.15, 0.14);
     light(blade, glow, edge * 5.89, 0, -0.32, 0.18, 3.8, 0.14);
     for (let i = -8; i <= 8; i++)
-      lamp(blade, i % 2 ? neon : chalk, i * 0.66, edge * 1.55, -0.34, 0.105);
+      lamp(blade, i * 0.66, edge * 1.55, -0.34, i % 2 ? neon : chalk, 0.105);
   }
   sign(
     blade,
@@ -743,7 +630,7 @@ function bridge(a, sign) {
   }
   sign(a, "WILLIAMSBURG", 0, 15.19, -4.13, 16, 2.2, "#723e4c");
 }
-function factory(a, s, sign) {
+function factory(a, s) {
   stripe(a, 0xb45535, 0, 8, 0, 16, 16, 33, "brick");
   for (let j = -3; j <= 3; j++) {
     box(a, 0x623520, s * 8.1, 8.15, j * 4.38, 1, 16.3, 0.49);
@@ -763,7 +650,6 @@ function factory(a, s, sign) {
     cyl(a, 0x8c3e29, 0, 24, 7 * j, 2.11, 25, "y", 1.78);
     for (const y of [31, 34, 36]) cyl(a, 0xb96f4e, 0, y, 7 * j, 2.02, 0.77);
   }
-  sign(a, "DOMINO PARK", s * 8.5, 15.78, 0, 20, 3, "#a8461f", -s * 1.57);
 }
 function crane(a, s) {
   cyl(a, night, 0, 8.3, 0, 1.32, 16.6);
@@ -781,17 +667,30 @@ function highrise(a, s, i, nightScene) {
   const h = (nightScene ? 46 : 27) + 8 * Math.cos(i * 4);
   const glass = [0x253462, 0x203442, 0x38375b, 0x2c304e][i % 4];
   box(a, glass, 0, h / 2, 0, 17, h, 21.77);
+  // The two end walls face racers on approach and in rear view. Carry
+  // mullions and lights around the corner instead of leaving a blank slab.
+  const trim = nightScene ? 0x685889 : [0x577293, 0x5b8e99, 0x936261][i % 3];
   for (let z = -10; z <= 10; z += 5)
-    box(a, 0x485a76, s * 8.59, h / 2, z, 0.48, h, 0.43);
+    box(a, trim, s * 8.59, h / 2, z, 0.48, h, 0.43);
+  for (const x of [-8, -4, 0, 4, 8])
+    box(a, trim, x, h / 2, 0, 0.26, h, 22.13);
   for (let y = 2; y < h - 1; y += 4) {
-    for (const z of [-7.5, -2.5, 2.5, 7.5]) {
-      const lit = (y * i + z * 3) % 7 >= 2;
-      const paint = lit ? 0xffd287 : 0x355078;
-      (lit ? light : box)(a, paint, s * 8.58, y, z, 0.23, 2.57, 3.68);
+    const sky = nightScene ? 0x355078 : y > h * 0.55 ? 0x79a9cb : 0x426786;
+    for (let n = 0; n < 4; n++) {
+      const lit = (y * (i + 1) + n * 9) % 7 < (nightScene ? 4 : 1);
+      const tint = (i + n) % 2 ? 0xffd287 : 0xffecbf;
+      (lit ? light : box)(a, lit ? tint : sky, s * 8.58, y, n * 5 - 7.5, 0.23, 2.57, 3.68);
+      const on = (i * 17 + y * (n + 1)) % 11 < (nightScene ? 4 : 2);
+      (on ? light : box)(a, on ? tint : sky, n * 4 - 6, y, 0, 3.1, 1.84, 22.01);
     }
-    box(a, 0x253044, 0, y - 1.94, 0, 17.75, 0.34, 21.91);
+    box(a, 0x253044, 0, y - 1.94, 0, 17.75, 0.34, 22.31);
   }
-  box(a, night, 0, h + 0.6, 0, 12, 1.5, 14);
+  box(a, trim, 0, h, 0, 17.92, 0.52, 22.4);
+  box(a, night, 0, h + 0.72, 0, 12, 1.5, 14);
+  if (i % 3 === 1) {
+    cyl(a, steel, 0, h + 4.21, -4, 0.27, 6.2, "y", 0.08);
+    lamp(a, 0, h + 7.32, -4, red, 0.19);
+  }
 }
 // The illuminated posters share artwork per circuit. Canvas textures let the
 // same illustrated marquees travel in the standalone build without image I/O.
@@ -1025,11 +924,9 @@ function landmark(a, s, name, sign, i, poster) {
       keeper(a);
       return;
     case "Exploration Place":
-      rotunda(a, 0xaac9d8);
-      break;
+      return explorationPlace(a, s, sign);
     case "Century II":
-      rotunda(a, 0x2094c0);
-      break;
+      return centuryII(a, s, sign);
     case "Food Court":
       for (let k = -2; k <= 2; k++)
         market(group(a, 0, 0, k * 6), s, k + 2, true);
@@ -1096,8 +993,7 @@ function landmark(a, s, name, sign, i, poster) {
       for (let j = -2; j <= 2; j++) poplar(a, 0, j * 6, i + j);
       break;
     case "Domino Park":
-      factory(a, s, sign);
-      return;
+      return refinery(a, s, sign);
     case "Northside Piers":
       crane(a, s);
       return;
@@ -1148,15 +1044,35 @@ function plantBypass(route, id, at) {
         }
         box(a, night, 0, 9.7, 0, 13.6, 0.6, 0.45);
         light(a, color, 0, 9.7, -0.31, 12.7, 0.28, 0.18);
-      } else if (id === 4 || id === 5) {
+      } else if (id === 4 || id === 5 || id === 12) {
         for (const s of sides)
           roundedFence(group(a, 6.5 * s, 0, 0), chalk, timber, 12.2);
-      } else for (const s of sides) streetlight(group(a, 6 * s, 0, 0), id);
+      } else for (const s of sides) {
+        if (id === 6 && cut.name === "Footbridge") {
+          // Low lamps leave the sightline to the Keeper open from both forks.
+          cyl(a, night, s * 6, 0.41, 0, 0.18, 0.84);
+          luminous(cyl(a, 0xffdf7d, s * 6, 0.93, 0, 0.2, 0.21));
+        } else streetlight(group(a, 6 * s, 0, 0), id);
+      }
     }
   }
 }
-export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
-  const { streets, frame, landmarks, length } = route;
+// These store fronts and piers fill existing openings on the racing line.
+// Keep them out of route.landmarks, which also controls wall-ride positions.
+const streetscapes = {
+  4: [[6, 0.77, 1, 22, kiowaDepot]],
+  7: [[0, 0.547, 1, 20, towneWest]],
+  8: [[0, 0.838, -1, 25, aviationMuseum]],
+  9: [[1, 0.176, 1, 35, pierA]],
+  10: [[4, 0.45, -1, 23, radioCity]],
+};
+export function landscapeTrack({ route, id, at, world, sign, block }) {
+  const { streets, frame, length } = route;
+  const landmarks = [...route.landmarks];
+  for (const [sector, portion, side, lane, build] of streetscapes[id] ?? []) {
+    const { start, end } = streets[sector];
+    landmarks.push({ d: start + portion * (end - start), side, lane, build });
+  }
   const samples = [];
   for (let d = 0; d < length; d += 5) samples.push(route.point(d));
   for (const c of route.cuts) samples.push(...c.path.getPoints(64));
@@ -1166,7 +1082,11 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
     return !samples.some((q) => p.distanceToSquared(q) < (r + 8.3) ** 2);
   }
   const closeToMark = (d, s, spacing) =>
-    landmarks.some((mark) => mark.side === s && Math.abs(d - mark.d) < spacing);
+    landmarks.some((mark) => {
+      // Give the vertical Radio City sign room to clear the nearest LED boards.
+      const margin = mark.build === radioCity && d < mark.d ? 44 : 0;
+      return mark.side === s && Math.abs(d - mark.d) < spacing + margin;
+    });
   const poster = posterAtlas();
   const animations = [];
   // Movable props are batched in local coordinates so that their world
@@ -1199,8 +1119,19 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
       },
     );
   }
+  if (id === 12) gypHills(route,at,sign,windmill,cattle);
+  if (id === 13) hutchinson({route,at,sign,mill});
+  if (id === 14) {
+    eastRiverBridges(route,world,sign,sailboat);
+    bridgeParks({route,at,sign,fountain,block});
+  }
   for (const [i, mark] of landmarks.entries()) {
+    if (id >= 12) break;
     const { d, side: s, name } = mark;
+    if (mark.build) {
+      mark.build(at(d, s * mark.lane), s, sign);
+      continue;
+    }
     if (name === "Williamsburg Bridge") {
       bridge(at(d), sign);
       continue;
@@ -1218,9 +1149,10 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
           : name === "Fountain"
             ? 6
             : 11;
-    const distance = radius + 9;
+    const distance = name === "Century II" || name === "Domino Park" ? 26 : radius + 9;
     const a = at(d, s * distance);
     landmark(a, s, name, sign, i, poster);
+    if (name === "Keeper of the Plains") keeperBridge(world, route, d + 41);
   }
   if (id === 8) {
     flyover(98);
@@ -1239,6 +1171,7 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
     for (let j = 0; j < n; j++) {
       const i = k * 27 + j,
         d = st.start + ((j + 0.5) * l) / n;
+      if (id === 14 && ((d > 137 && d < 1070) || (d > 3100 && d < 4165))) continue;
       if (inside) {
         const a = at(d);
         for (let s of sides) {
@@ -1250,7 +1183,7 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
         box(a, 0x413049, 0, 11.93, 0, 32, 0.36, 0.38);
       }
       if (id === 8 && k === 5 && j % 2 === 0) archedTruss(at(d), steel, 13, 13);
-      if (id === 6 && [1, 4, 12].includes(k) && j === 1)
+      if (id === 6 && [1, 12].includes(k) && j === 1)
         archedTruss(at(d), 0x34636f, 17, 10);
       if (id === 5 && k === 4 && j === 4) {
         const a = at(d);
@@ -1283,7 +1216,8 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
           }
           continue;
         }
-        if ([4, 6, 7, 9, 10, 11].includes(id) && !(id === 4 && k > 0))
+        if ([4, 6, 7, 9, 10, 11, 13].includes(id) && !(id === 4 && k > 0) &&
+          !(id === 13 && d>735 && d<805))
           box(
             pole,
             id === 10
@@ -1300,7 +1234,7 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
             0.22,
             l / n + 1.57,
           );
-        if (id === 4 || id === 5) {
+        if (id === 4 || id === 5 || id === 12) {
           if (k === 0 && i % 2 === 0) streetlight(pole, id);
           else
             roundedFence(pole, k % 2 ? 0xf5e7bc : timber, timber, l / n + 0.33);
@@ -1339,7 +1273,9 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
             );
           }
         } else {
-          if (i % 2 === 0) streetlight(pole, id);
+          if (id === 6 && s === 1 && k === 4) continue;
+          if (i % 2 === 0 && !closeToMark(d, s, id===13 ? 52 : 26) &&
+            !(id===13 && s>0 && d>740 && d<1190)) streetlight(pole, id);
           if (!wall && clear(d, s * 11.95, 3) && !closeToMark(d, s, 28)) {
             if (i % 7 === 1 && s < 0) spectators(at(d, s * 11.95), i);
             else if (id === 10 && i % 3 === 0) taxi(at(d, s * 11.95));
@@ -1347,7 +1283,7 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
               market(at(d, s * 11.95), s, i, false);
           }
         }
-        if (closeToMark(d, s, 36)) continue;
+        if (closeToMark(d, s, id >= 12 ? 52 : 36)) continue;
         if (!clear(d, 22 * s, 11.64)) continue;
         const a = at(d, 22 * s);
         const t = i + (s + 1) * 3;
@@ -1356,7 +1292,7 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
             if (k === 0 || (k === 1 && j < 6)) {
               if (i % 6 === 4) {
                 market(group(a, 6 * s, 0, 0), s, t, false);
-                tree(a, -4, 6);
+                poplar(a, -4, 6, t + 7, true);
               } else
                 block(
                   a,
@@ -1373,7 +1309,7 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
             else if (i % 5 === 2) mill(a);
             else if (i % 2 === 0) cattle(a, t);
             else {
-              tree(a, 0, 0);
+              poplar(a, 0, 0, t + 7, true);
               poplar(a, 5, 8, t);
             }
             if (clear(d, 47 * s, 18))
@@ -1453,7 +1389,7 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
           case 9:
             if (k >= 6 && j % 3 !== 2) highrise(at(d, 25 * s), s, t, false);
             else {
-              tree(a, 0, 0);
+              poplar(a, 0, 0, t + 7, true);
               poplar(a, 5, -6, t);
               poplar(a, -6, 8, t + 3);
             }
@@ -1462,7 +1398,7 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
             break;
           case 10:
             if (k === 8 && s < 0 && j > 5) {
-              tree(a, 0, 0);
+              poplar(a, 0, 0, t + 7, true);
               poplar(a, 4, 8, i);
               break;
             }
@@ -1488,12 +1424,52 @@ export function landscapeTrack({ route, id, at, world, sign, block, tree }) {
             break;
           case 11:
             if (i % 5 === 0) {
-              tree(a, 0, 0);
+              poplar(a, 0, 0, t + 7, true);
               poplar(a, 5, 7, t);
             } else block(a, s, t, 9 + 3 * (i % 5), null);
             if (i % 5 === 3 && clear(d, s * 56, 19))
-              factory(at(d, s * 56), s, sign);
+              factory(at(d, s * 56), s);
             break;
+          case 12: {
+            if (k===0 || k===1) {
+              if (t%8===0) windmill(a);
+              else if (t%7===1) cattle(a,t);
+              else if (t%5===0) poplar(a,0,0,t,true);
+            } else if (t%11===0) cattle(a,t);
+            else if (t%3===1) pine(a,0,0,t);
+            const cliff = k===3 || k===4 || k===6 || k===9;
+            const x = s*(cliff ? 43 : 78);
+            if (t%(cliff ? 3 : 5)===0 && clear(d,x,cliff ? 29 : 46))
+              mesa(at(d,x),t,cliff ? 22 : 34, (cliff ? 23:31)+9*Math.sin(t));
+            if (t%6===1 && clear(d,s*142,73))
+              mesa(at(d,s*142),t+1,55,40+11*Math.cos(t));
+            break;
+          }
+          case 13: {
+            if (d>740 && d<2300) {
+              if (t%4===0) market(a,s,t,true);
+              else poplar(a,0,0,t,true);
+              if (t%3===0) pine(a,6,-7,t);
+              if (i%3===0 && clear(d,55*s,17)) block(at(d,55*s),s,t,12,null);
+            } else if (t%7===2) poplar(a,0,0,t,true);
+            else if (t%11===0 && d<760) mill(a);
+            else block(a,s,t,8+(t%3)*3,
+              t%4===1 ? ["ANTIQUES","COFFEE","BLUE DRAGONS","SALT CITY"][Math.floor(t/4)%4] : null);
+            break;
+          }
+          case 14: {
+            const park = (d > 1880 && d < 2480) || (d > 4760 && d < 5660);
+            if (park) {
+              if (i%3 === 0) market(a,s,t,false);
+              else poplar(a,0,0,t,true);
+              if (i%2===0) poplar(a,s*5,6,t+1);
+            } else if (i%4===1 && d < 3000) taxi(a,s);
+            else if (d < 3000) block(a,s,t,9+t%4*3,null);
+            else highrise(a,s,t,false);
+            if (d>4300 && Math.abs(frame(d,s*60).pos.z)>342 &&
+                i%2===0 && clear(d,s*60,19)) highrise(at(d,s*60),s,i,true);
+            break;
+          }
         }
       }
     }

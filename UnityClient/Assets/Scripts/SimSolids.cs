@@ -186,6 +186,7 @@ namespace SundayServiceKart
                 float dot=dx*nx+dz*nz;
                 dx=(dx-dot*nx)*(1-t); dz=(dz-dot*nz)*(1-t);
                 if (feet) continue;
+                Impact(k, -dot / Dt);
                 float impact=Math.Max(0,-dot/speed);
                 if (impact>.2f && speed*impact>Dt*5 && Time-k.BumpedAt>.35f)
                 {

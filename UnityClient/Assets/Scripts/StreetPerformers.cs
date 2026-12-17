@@ -80,7 +80,7 @@ namespace SundayServiceKart
             });
             GameObject kart = null;
             Vector3 seat = Vector3.zero;
-            int chassis = -1;
+            int chassis = -1, fitted = -1;
             return a =>
             {
                 float t = a.Startled ? race.Time : a.Pose;
@@ -99,6 +99,13 @@ namespace SundayServiceKart
                     chassis = a.TakenVehicle;
                     kart = KartArt.Vehicle(-1, chassis);
                     kart.transform.SetParent(node, false);
+                    fitted = -1;
+                }
+                if (escaping && fitted != a.TakenSetup.Code)
+                {
+                    var rig = kart.GetComponent<KartArtInstance>();
+                    rig.Fit(chassis, a.TakenSetup);
+                    fitted = a.TakenSetup.Code;
                     seat = kart.transform.Find("seat").localPosition;
                 }
                 if (kart) kart.SetActive(escaping);

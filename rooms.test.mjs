@@ -393,8 +393,9 @@ try {
   garageServer.close();
 }
 
-// Both cup protocols keep each computer's seat order while the race grid is sorted by driver.
-for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/race-v11"], ["/race-v13","/race-v12"]]) {
+// All cup protocols keep each computer's seat order while the race grid is sorted by driver.
+for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/race-v11"], ["/race-v13","/race-v12"], ["/race-v14","/race-v13"], ["/race-v15","/race-v14"]]) {
+  const stunt = protocol === "/race-v15";
   const cupServer = createServer();
   const stopCup = attachRooms(cupServer, { exclusive: true });
   cupServer.listen(0, "127.0.0.1");
@@ -405,8 +406,10 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
     const old = await open(undefined, previous, cupServer);
     const groups = [[4, 2, 5, 0], [3, 1]];
     const both = type => Promise.all([host, guest].map(s => message(s, type)));
-    send(host, "create", { drivers: groups[0] });
-    const {code} = await message(host, "lobby");
+    send(host, "create", { drivers: groups[0], cc:50, where:12 });
+    const {code, cc, where:initial} = await message(host, "lobby");
+    assert.equal(cc,stunt ? 50 : undefined);
+    assert.equal(initial,stunt ? 12 : 0);
     assert.match(code, /^[A-F0-9]{4}$/);
     send(old, "join", {code, drivers:[0]});
     assert.match((await message(old, "error")).message, /not found/);
@@ -415,14 +418,26 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
     const ready = Promise.all([host,guest].map(s => next(s,m => m.stages?.every(stage => stage === 2))));
     for (const [i, s] of [host, guest].entries())
       for (const index of groups[i].keys())
-        for (const stage of [0, 1]) send(s, "confirm", {index, stage});
+        for (const stage of [0, 1]) {
+          if (stage === 1 && groups[i][index] === 0)
+            send(s, "cycle", {index, stage, dir:-1});
+          if (stunt && stage === 1 && groups[i][index] === 3) {
+            send(s, "kart", {index, stage, dir:11});
+            send(s, "kart", {index, stage, dir:16});
+            send(s, "confirm", {index, stage, vehicle:3, setup:72});
+          }
+          const setup = [1265624, -1, "22", 1265625, 224, 693][groups[i][index]];
+          const vehicle = [15,1,2,11,4,5][groups[i][index]];
+          send(s, "confirm", {index, stage, setup, vehicle});
+        }
     await ready;
-    send(guest, "course", {id:9, grand:true});
-    send(host, "course", {id:7, grand:true});
+    send(guest, "course", {id:9, grand:true, cc:100});
+    send(host, "course", {id:stunt?13:7, grand:true, cc:200});
     const choice = await both("lobby");
-    assert.ok(choice.every(c => c.grand && c.where === 2));
+    assert.ok(choice.every(c => c.grand && c.where === 2 && c.cc === (stunt?200:undefined)));
     send(host, "start");
-    for (const [round, where] of [2, 6, 7, 8].entries()) {
+    const legs = stunt ? [2,6,7,8,13] : [2,6,7,8];
+    for (const [round, where] of legs.entries()) {
       const starts = await both("start");
       for (const [i,m] of starts.entries()) {
         assert.deepEqual(m.localIds, groups[i]);
@@ -430,7 +445,9 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
         assert.equal(m.where,where);
         assert.equal(m.grand,true);
         assert.equal(m.seed,starts[0].seed);
-        assert.deepEqual(m.vehicles,[0,1,2,3,4,5]);
+        assert.equal(m.cc,stunt ? 200 : undefined);
+        assert.deepEqual(m.vehicles,[stunt ? 15 : protocol === "/race-v14" ? 6 : 5,1,2,stunt ? 11 : 3,4,5]);
+        assert.deepEqual(m.setups,stunt || protocol === "/race-v14" ? [1265624,0,0,0,224,693] : undefined);
       }
       const times = [];
       const samples = [[],[]];
@@ -456,7 +473,7 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
         console.log("Six seats at "+hz.toFixed(2)+" Hz on "+protocol+".");
       }
       send(host, "back");
-      if(round<3) {
+      if(round+1<legs.length) {
         send(host, "unlock", {index:0,stage:0});
         send(host, "course", {id:9,grand:false});
         await next(guest,m=>m.type==="tick" && m.inputs[0]===-1);
@@ -470,10 +487,10 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
       assert.deepEqual(m.localIds,groups[i]);
       assert.deepEqual(m.stages,[2,2,2,2,2,2]);
     }
-    send(host,"course",{id:11,grand:false});
+    send(host,"course",{id:stunt ? 14 : 11, grand:false, cc:250});
     await both("lobby");
     send(host,"start");
-    assert.ok((await both("start")).every(m=>!m.grand && m.round===0 && m.where===11));
+    assert.ok((await both("start")).every(m=>!m.grand && m.round===0 && m.where===(stunt ? 14 : 11) && m.cc===(stunt ? 200 : undefined)));
     send(host,"loaded");send(guest,"loaded");
     await both("tick");
     send(guest,"back");

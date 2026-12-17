@@ -15,8 +15,8 @@ namespace SundayServiceKart
         [Serializable] public sealed class Message
         {
             public string type, code, message;
-            public int[] drivers, localIds, grid, inputs, vehicles, stages;
-            public int where, frame, rocketSeat;
+            public int[] drivers, localIds, grid, inputs, vehicles, stages, setups;
+            public int cc, where, frame, rocketSeat;
             public uint seed;
             public bool host, grand;
             public int round;
@@ -26,7 +26,7 @@ namespace SundayServiceKart
         {
             public string type, code;
             public int[] drivers, inputs;
-            public int where, index, id, stage, dir;
+            public int cc, where, index, id, stage, dir, setup, vehicle;
             public bool protectedRocket, grand;
         }
 
@@ -38,7 +38,7 @@ namespace SundayServiceKart
         int[] held;
         bool stopped;
 
-        public void Connect(string url, string code, int[] drivers, int where)
+        public void Connect(string url, string code, int[] drivers, int where, int cc)
         {
             if (stopped || held != null) throw new InvalidOperationException("Create a new room connection.");
             if (drivers == null || drivers.Length < 1 || drivers.Length > 4)
@@ -64,7 +64,7 @@ namespace SundayServiceKart
             Send(new Request
             {
                 type = code.Length == 0 ? "create" : "join",
-                code = code, drivers = drivers, where = where
+                code = code, drivers = drivers, where = where, cc = cc
             });
             // Socket I/O must continue answering pings and receiving ordered
             // ticks even while Unity is paused or the window is unfocused.
@@ -78,9 +78,9 @@ namespace SundayServiceKart
             return true;
         }
 
-        public void Course(int id, bool grand) => Send(new Request { type = "course", id = id, grand = grand });
-        public void Pick(string action, int seat, int step, int direction, bool safe) =>
-            Send(new Request { type = action, index = seat, stage = step, dir = direction, protectedRocket = safe });
+        public void Course(int id, bool grand, int cc) => Send(new Request { type = "course", id = id, grand = grand, cc = cc });
+        public void Pick(string action, int seat, int step, int direction, bool safe, int vehicle, int setup) =>
+            Send(new Request { type = action, index = seat, stage = step, dir = direction, protectedRocket = safe, vehicle = vehicle, setup = setup });
         public void StartRace() => Send(new Request { type = "start" });
         public void Loaded() => Send(new Request { type = "loaded" });
         public void Back(bool safe) => Send(new Request { type = "back", protectedRocket = safe });

@@ -15,6 +15,9 @@ import zipfile
 
 
 PROJECT = Path(__file__).resolve().parents[1] / "UnityClient"
+VEHICLES = 16
+COURSES = 15
+ITEM_MODELS = 21  # 18 box items plus the beer can, Temperance token and wrench.
 ARCHIVES = {
     "linux": "Linux.tar.gz",
     "windows": "Windows.zip",
@@ -36,10 +39,10 @@ def require(path):
 def check_streaming(streaming):
     # A stale player built before the kart/driver split would otherwise look
     # complete. Also require edge elevations on the main road and both forks.
-    for kind, count in (("course", 12), ("vehicle", 6), ("driver", 6), ("item", 16)):
+    for kind, count in (("course", COURSES), ("vehicle", VEHICLES), ("driver", 6), ("item", ITEM_MODELS)):
         for i in range(count):
             require(streaming / "KartArt" / f"{kind}{i}.kart")
-    for i in range(12):
+    for i in range(COURSES):
         audience = streaming / "KartArt" / f"audience{i}.json"
         require(audience)
         actors = json.loads(audience.read_bytes()).get("actors")
@@ -91,11 +94,14 @@ def check_source(project):
     resources = assets / "Resources"
     for i in range(12):
         require(resources / "Ported/soundtrack" / f"{i}.mp3")
-    for i in range(6):
+    for i in range(VEHICLES):
         require(resources / "UI" / f"Kart{i}.png")
+    for i in range(16, ITEM_MODELS):
+        require(resources / "UI" / f"Loot{i}.png")
     for name in ("Catalog.json", "announcer.mp3", "intro.mp3", "soundtrack/ny-finish.mp3"):
         require(resources / "Ported" / name)
     require(resources / "UI/Logo.png")
+    require(resources / "UI/Finales.png")
 
 
 def excluded(name):
@@ -225,9 +231,9 @@ def write_tar(output, entries, epoch):
                         archive.addfile(info, src)
 
 
-def package(project, target, epoch):
+def package(project, target, epoch, output_dir=None):
     entries = list(contents(project, target))
-    release = project / "Builds/Release"
+    release = output_dir or project / "Builds/Release"
     release.mkdir(parents=True, exist_ok=True)
     destination = release / ("Sunday-Service-Kart-" + ARCHIVES[target])
     # Replace a previous release only after successfully writing the entire archive.
@@ -242,6 +248,7 @@ def package(project, target, epoch):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, help="Write previews here without replacing Builds/Release.")
     parser.add_argument("targets", nargs="*", metavar="TARGET",
                         help="linux, windows, mac, source, or all (default)")
     args = parser.parse_args()
@@ -255,7 +262,7 @@ def main():
         if not all(target in ARCHIVES for target in targets):
             parser.error("Choose linux, windows, mac, source, or all.")
         for target in targets:
-            path = package(PROJECT, target, epoch)
+            path = package(PROJECT, target, epoch, args.output_dir)
             print(f"{path} ({path.stat().st_size / 1048576:.1f} MiB)", flush=True)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

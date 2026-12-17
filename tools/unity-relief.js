@@ -15,15 +15,23 @@ const contours = [
   [[330, 2, 117, 0], [1210, -3, 129, -36], [1600, -5, 144, -10], [2220, 4, 140, 41], [2700, -3.5, 145, -15]],
   [[250, -4, 140, 0], [620, 4, 120, -41], [1310, -4, 117, -20], [1880, 4, 121, 35], [2630, -6, 127, -19]],
   [[445, 2, 131, 12], [980, -2, 134, -19], [1710, -5, 160, -26], [2140, 5, 140, 13], [3330, -4, 128, 8], [4000, 5, 164, 25]],
+  [[680, 2, 142, -66], [1540, -3, 150, 59], [2710, 2.5, 128, 65], [3650, -2.8, 139, -54]],
+  [[310, 3.4, 134, -20], [1220, -4, 171, 22], [2330, 5, 162, -48], [3140, -3, 146, 36]],
+  [[1410, 2.8, 135, 34], [1840, 2, 150, 19], [2790, -2, 145, -12], [4430, 3, 138, 46]],
 ];
 
 export function relief(route, id) {
   const base = route.height, sample = route.frame;
-  const scale = id === 3 || id >= 9 ? 2.05 : 1.28;
+  const scale = id === 12 ? 1 : id === 3 || (id >= 9 && id <= 11) ? 2.05 : 1.28;
   const shapes = contours[id].map(([d, lift, radius, lane]) => {
     const { x, z } = sample(d, lane).pos;
     return { x, z, lift, inv: 1 / (radius * radius) };
   });
+  if (id === 14)
+    for (const i of [0, 8]) {
+      const { x } = route.streets[i].p;
+      shapes.push({ x, z: 0, lift: i ? 27 : 30, inv: 1 / (460 * 460) });
+    }
   let zero = 0;
   function height(x, z, frame) {
     let y = base(x, z, frame) * scale - zero;
@@ -83,5 +91,13 @@ export function roadSections(id, r) {
     case 9: return [[195, 515, ...deck], [960, 1325, ...asphalt], [1785, 2150, ...brick], [2690, 3040, ...slab]];
     case 10: return [[439, 743, ...asphalt], [1395, 1667, ...stone], [2150, 2425, ...glow], [2825, 3180, ...brick]];
     case 11: return [[235, 615, ...brick], [895, 1210, ...deck], [1720, 2190, ...slab], [2890, 3170, ...stone], [3900, 4160, ...asphalt]];
+    case 12: return [[0, st[1].start, ...asphalt], [st[1].start, st[3].start, ...gravel],
+      [st[3].start, st[6].start, ...earth], [st[6].start, st[8].start, ...gravel],
+      [st[8].start, st[10].start, ...earth]];
+    case 13: return [[st[1].start, st[2].end, ...glow], [st[4].start, st[5].end, ...slab],
+      [st[7].start, st[8].end, ...stone], [st[9].start, st[9].end, ...brick]];
+    case 14: return [[120, st[0].end - 145, ...deck], [st[3].start, st[4].end, ...brick],
+      [st[5].start, st[5].end, ...deck], [st[8].start + 119, st[8].end - 129, ...slab],
+      [st[10].start, st[12].end, ...stone]];
   }
 }

@@ -13,6 +13,13 @@
     <Compile Include="CrowdTests.cs" />
     <Compile Include="SceneryTests.cs" />
     <Compile Include="UpdateTests.cs" />
+    <Compile Include="DamageTests.cs" />
+    <Compile Include="ArsenalTests.cs" />
+    <Compile Include="SetupTests.cs" />
+    <Compile Include="GymkhanaTests.cs" />
+    <Compile Include="EngineTests.cs" />
+    <Compile Include="HandlingBenchmark.cs" />
+    <Compile Include="RecoveryTests.cs" />
     <Content Include="../Assets/StreamingAssets/KartArt/solids*.json"
              Link="KartArt/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Assets/StreamingAssets/Routes/*.json"

@@ -31,7 +31,7 @@ namespace SundayServiceKart
             for (int i = 0; i < Humans; i++)
             {
                 SimKart k = Karts[i];
-                if (k.CPU || k.HijackedAt == Time || Time < k.TossedAt + TossDuration || Time < k.SeizedAt + GrabDuration) continue;
+                if (k.CPU || k.Down || k.HijackedAt == Time || Time < k.TossedAt + TossDuration || Time < k.SeizedAt + GrabDuration) continue;
                 int edges = Read(controls, i) >> 5;
                 if ((edges & 128) != 0) continue;
                 if ((edges & 8) != 0)
@@ -49,8 +49,10 @@ namespace SundayServiceKart
                     }
                     else if (k.Walking) Say(k, "Get closer!");
                 }
-                else if ((edges & 32) != 0 && k.Walking)
+                else if ((edges & 32) != 0 && k.Running)
                 {
+                    SimKart down = LootTarget(k);
+                    if (down != null) { Loot(k, down); continue; }
                     SimKart target = HijackTarget(k);
                     if (target != null) Swap(k, target);
                     else Say(k, "No kart nearby");
@@ -60,7 +62,7 @@ namespace SundayServiceKart
 
         bool CanBoard(SimKart k)
         {
-            return k.Walking && k.Hit <= Time && k.Air <= 0 &&
+            return !k.Down && k.Walking && k.Hit <= Time && k.Air <= 0 &&
                 k.Finished < 0 && !Complete && Time >= k.HijackedAt + .55f && Time >= k.TossedAt + TossDuration;
         }
 
@@ -97,7 +99,7 @@ namespace SundayServiceKart
             float best = GrabRadius * GrabRadius;
             foreach (SimKart other in Karts)
             {
-                if (other == k || other.Finished >= 0 || other.ProtectedUntil > Time) continue;
+                if (other == k || other.Down || other.Finished >= 0 || other.ProtectedUntil > Time) continue;
                 SimParked p = other.Parked;
                 if (p == null && !InVehicle(other)) continue;
                 // When both players are roaming, keep the thief’s last
@@ -115,6 +117,7 @@ namespace SundayServiceKart
         {
             k.Parked = parked;
             if (k.Running) return; // An already empty car changed hands.
+            if (k.Burnout || k.ReverseEntry) EndSpin(k);
             k.Running = true;
             k.Reversing = false;
             k.Find = k.StoredFind;
@@ -150,7 +153,7 @@ namespace SundayServiceKart
             k.PadAiming = false; k.Strafe = k.AimPitch = 0;
             k.Running = k.Exploring = k.Reversing = false;
             k.ReturnAt = -1;
-            k.BaseSpeed = Mph[k.Vehicle] * MpsPerMph;
+            k.BaseSpeed = k.Setup.TopSpeed(k.Vehicle);
         }
 
         void Mount(SimKart k, SimParked seat, float speed)
@@ -181,9 +184,12 @@ namespace SundayServiceKart
             k.Speed = Math.Min(speed, k.TopSpeed);
         }
 
-        static void AssignVehicle(SimKart k, int vehicle, int chassis)
+        static void AssignVehicle(SimKart k, int vehicle, int chassis, SimSetup setup)
         {
-            k.Pace *= (float)Mph[vehicle] / Mph[k.Vehicle];
+            // Keep the driver's CPU pace relative to the tuned car. BaseSpeed
+            // may currently be walking speed on either side of the exchange.
+            k.Pace *= setup.TopSpeed(vehicle) / k.Setup.TopSpeed(k.Vehicle);
+            k.Setup = setup.Part(3, k.Setup.Assist);
             k.Chassis = chassis;
             k.Vehicle = vehicle;
         }
@@ -192,8 +198,13 @@ namespace SundayServiceKart
         {
             SimParked parked = other.Parked, replacement = k.Parked;
             int chassis = k.Chassis;
-            AssignVehicle(k, other.Vehicle, other.Chassis);
-            AssignVehicle(other, replacement.Vehicle, chassis);
+            // The hardware stays with the car, the steering aid stays with its driver.
+            SimSetup previous = k.Setup;
+            int hull = k.Hull, next = k.NextCrash;
+            k.Hull = other.Hull; k.NextCrash = other.NextCrash;
+            other.Hull = hull; other.NextCrash = next;
+            AssignVehicle(k, other.Vehicle, other.Chassis, other.Setup);
+            AssignVehicle(other, replacement.Vehicle, chassis, previous);
             if (parked == null)
             {
                 k.SeizedAt = Time;
@@ -232,7 +243,7 @@ namespace SundayServiceKart
         void Walk(SimKart k, bool forward, bool reverse, float steer, int edges, bool held)
         {
             SimPose road = Underfoot(k);
-            HandleJump(k, road, edges, held, steer);
+            if (!k.Down) HandleJump(k, road, edges, held, steer);
             if (k.Hit > Time) { forward = reverse = false; steer = 0; }
             k.Braking = reverse;
             k.Turn = Ease(k.Turn, steer, 26);
@@ -242,7 +253,7 @@ namespace SundayServiceKart
                 k.Strafe = 0;
                 k.Heading = k.Motion = Angle(k.Heading + 3.85f * k.Turn * Dt);
             }
-            float target = reverse ? -14 : forward ? (k.Boost > Time ? k.BoostSpeed : RunSpeed) : 0;
+            float target = k.Down ? (reverse ? -CrawlSpeed*.62f : forward ? CrawlSpeed : 0) : reverse ? -14 : forward ? (k.Boost > Time ? k.BoostSpeed : RunSpeed) : 0;
             float speed = k.Reversing ? -k.Speed : k.Speed;
             float step = (target == 0 || speed * target < 0 ? 92 : 56) * Dt;
             speed += Clamp(target - speed, -step, step);

@@ -18,7 +18,8 @@ namespace SundayServiceKart
         static Vector3 Hips(SimKart k)=>Position(k)+Vector3.up*1.957f;
         internal static readonly Color[] BadgePaint={
             new Color32(255,249,233,255),new Color32(36,199,255,255),
-            new Color32(255,139,38,255),new Color32(179,104,255,255),new Color32(73,248,140,255)};
+            new Color32(255,139,38,255),new Color32(179,104,255,255),new Color32(73,248,140,255),
+            new Color32(255,113,168,255),new Color32(255,132,64,255),new Color32(87,227,255,255)};
 
         void Snatch(int i,SimKart k,float t)
         {
@@ -133,7 +134,7 @@ namespace SundayServiceKart
         {
             bool heavy=k.PulseType==SimRace.RPG;
             float duration=heavy?.16f:k.PulseType==3?.05f:.065f;
-            if(k.PulseType==0||elapsed>=duration)
+            if(k.PulseType==0||k.PulseType>=SimRace.Slugger||elapsed>=duration)
             {
                 if(b.Arc)b.Arc.enabled=false;
                 return;
@@ -167,7 +168,7 @@ namespace SundayServiceKart
                 float t=sim.Time;
                 if(!k.Running&&t-k.SeizedAt<SimRace.GrabDuration)Snatch(i,k,t-k.SeizedAt);
                 if(k.Walking&&t-k.TossedAt<SimRace.TossDuration)Eject(i,k,t-k.TossedAt);
-                int equipped=k.Running && t-k.TossedAt>=SimRace.TossDuration ? k.Find : -1;
+                int equipped=k.Running && !k.Down && t-k.TossedAt>=SimRace.TossDuration ? k.Find : -1;
                 if(equipped!=b.Equipped)
                 {
                     if(b.Prop)Object.Destroy(b.Prop.gameObject);
@@ -175,10 +176,16 @@ namespace SundayServiceKart
                     if(equipped>=0)
                     {
                         b.Prop=hideouts.Equip(equipped,runners[i].transform);
-                        b.Prop.localScale=Vector3.one*.73f;
+                        b.Prop.localScale=Vector3.one*(equipped>=SimRace.Slugger?.95f:.73f);
                     }
                 }
-                if(equipped>=0)
+                if(equipped==SimRace.Slugger||equipped==SimRace.Hammer)
+                {
+                    bool heavy=equipped==SimRace.Hammer;
+                    float phase=k.PulseType==equipped?Mathf.Clamp01((t-k.PulseAt)/(heavy?.75f:.48f)):1;
+                    runners[i].GetComponent<KartArtInstance>().Swing(b.Prop,phase,heavy);
+                }
+                else if(equipped>=0)
                     runners[i].GetComponent<KartArtInstance>().Carry(b.Prop,k.AimPitch*Rad,
                         Mathf.Clamp01(1-(t-k.PulseAt)*18));
                 int seat=System.Array.IndexOf(local,k);
@@ -196,11 +203,11 @@ namespace SundayServiceKart
                 if(b.Fired!=k.PulseAt)
                 {
                     b.Fired=k.PulseAt;
-                    Pulse(i,k,BadgePaint[k.PulseType]);
+                    if(k.PulseType<SimRace.Slugger)Pulse(i,k,BadgePaint[k.PulseType]);
                     if(seat>=0)
                     {
                         bool hit=k.PulseType!=0 && k.PulseTarget>=0;
-                        audio.Tone(hit?6:k.PulseType+1);
+                        audio.Tone(hit?6:Mathf.Min(k.PulseType+1,7));
                         controls.Rumble(seat,hit?.46f:.16f,hit?.075f:.035f);
                     }
                 }

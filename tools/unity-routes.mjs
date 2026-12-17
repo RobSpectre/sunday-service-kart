@@ -7,8 +7,10 @@ import { ribbon } from './unity-art-roads.js';
 import { terrainTiles } from '../terrain.js';
 import { bridges } from '../elevation.js';
 import { riverChannel } from '../river.js';
+import { eastRiver } from '../east-river.js';
 import { bankGeometry } from '../track-worlds.js';
-import { venues, circuits, cups, padLength } from '../catalog.js';
+import { desktopVenues as venues, desktopCircuits as circuits, desktopCups as cups,
+  padLength, padLane } from '../catalog.js';
 import { names, cars, handling, colors, MPS_PER_MPH } from '../models.js';
 import { palettes } from '../lighting-presets.js';
 import assert from 'node:assert/strict';
@@ -24,6 +26,11 @@ function round(n) {assert(Number.isFinite(n));return +n.toFixed(4)}
 // waterfront mesh edges, including strips that wrap across the start line.
 function waterQuads(route,id) {
   const quads=[];
+  if (id === 14) {
+    const {bank, end} = eastRiver;
+    // SimExploration.RoadEdge keeps the bridge decks dry above this quad.
+    return [-end, -bank, end, -bank, end, bank, -end, bank];
+  }
   for(const st of route.streets) {
     if(!st.water) continue;
     const mesh=bankGeometry(route,st,id,ribbon);
@@ -95,9 +102,9 @@ for(const [id,name] of venues.entries()){
     for(let u=0;u<len-182;u+=182){
       const d=st.start+front+(!id&&!j?39:84)+u;
       const rail=(j+u/182)%2===0 && len-u>210;
-      const Size=padLength(d,rail,r.cuts);
+      const Size=padLength(d,rail,r.cuts,id,j);
       if(!Size) continue;
-      Pads.push({D:round(d),X:rail?4:-2,Size,Type:rail?2:1});
+      Pads.push({D:round(d),X:padLane(id,j,u/182,rail),Size,Type:rail?2:1});
     }
   }
   assert.equal(Cuts.length,2);
@@ -120,7 +127,7 @@ for(const [id,name] of venues.entries()){
     GroundTiles.push(x,-z-1);
   });
   assert(GroundTiles.length>0);
-  assert.equal(Water.length>0,!!bridges[id]||r.streets.some(st=>st.water));
+  assert.equal(Water.length>0,id===14||!!bridges[id]||r.streets.some(st=>st.water));
   const result={Id:id,Length:round(r.length),CrossSlope:true,Path,Cuts,Walls,Pads,Surfaces,
     GroundX,GroundZ,GroundColumns,GroundRows,Terrain,GroundTiles,Water};
   writeFileSync(routeDir+id+'.json',JSON.stringify(result));

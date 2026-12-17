@@ -1,9 +1,14 @@
 """Build a small multiplayer distribution from the current standalone game."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
+import argparse
 import json
 
 root = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--output-dir", type=Path, default=root, help="Folder for the server ZIP.")
+output_dir = parser.parse_args().output_dir
+output_dir.mkdir(parents=True, exist_ok=True)
 pkg = json.loads((root / 'package.json').read_text())
 runtime = dict(
     name='sunday-service-kart',
@@ -23,6 +28,12 @@ run these commands in the extracted directory.
 npm install
 npm start
 
+For desktop rooms, use matching desktop players. The 0.10.0 preview uses
+/race-v15. Launch the player on the host with --server ws://127.0.0.1:8080
+or replace 127.0.0.1 with the host's LAN address on other computers.
+Select Online, create a room and give friends the code. This archive
+includes the server and browser game. The desktop players come separately.
+
 Open http://localhost:8080/ to play on the host. To invite other players,
 use your shared server address in your browser first. Choose Multiplayer,
 create a room and copy the invite link. All players must be able to reach
@@ -36,11 +47,13 @@ guide = guide.replace('For a LAN or private room server, run `npm ci`, `npm run 
 guide = guide.replace('[Server setup and checks](HOSTING.md)', '[Server setup and checks](https://github.com/RobSpectre/sunday-service-kart/blob/main/HOSTING.md)')
 guide = guide.split('To build it from source,')[0] + '\n\nIf your browser' + guide.split('If your browser',1)[1]
 guide = guide.split(' or `npm run test:browser`')[0] + '.\n\n## Racing' + guide.split('## Racing',1)[1]
-with ZipFile(root / "Sunday-Service-Kart-Server.zip", "w", ZIP_DEFLATED) as bundle:
+with ZipFile(output_dir / "Sunday-Service-Kart-Server.zip", "w", ZIP_DEFLATED) as bundle:
     for name in ['server.mjs', 'rooms.mjs', 'rooms.test.mjs', 'catalog.js', 'MAPS.md', 'Sunday Service Kart.html']:
         bundle.write(root/name, name)
     bundle.writestr('package.json',json.dumps(runtime,indent=2))
     bundle.writestr('README.txt',howto)
+    bundle.write(root/'UnityClient/README.md', 'UnityClient/README.md')
+    bundle.write(root/'HOSTING.md', 'HOSTING.md')
     bundle.write(root/'public/credits.txt','credits.txt')
     for name in ('grid.jpg', 'farm.jpg'):
         bundle.write(root/'docs'/name,'docs/'+name)

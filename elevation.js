@@ -164,6 +164,27 @@ const contours = [
     [3900, 3.7, 210],
     [4170, 0.7, 143],
   ],
+  // Gyp Hills. Long exposed ridges alternate with sheltered gullies.
+  [
+    [220, 6, 164], [503, -8, 181], [816, 14, 245],
+    [1160, -12, 223], [1460, 7, 155], [1780, 16, 280],
+    [2190, -11, 204], [2480, 15, 249], [2790, -7, 185],
+    [3100, 13, 209], [3420, -12, 230], [3780, 10, 224],
+    [4140, -7, 167],
+  ],
+  // Hutchinson. Climb to the campus and dip to the downtown street grid.
+  [
+    [231, 7, 167], [540, -6, 136], [960, 3, 220],
+    [1350, 9, 207], [1690, -7, 163], [2150, 8, 180],
+    [2500, -6, 159], [2910, 5, 132], [3240, -8, 187],
+    [3610, 7, 165], [4080, -6, 161],
+  ],
+  // Two Bridges. The spans and abutments are shaped in the native relief
+  // pass. These smaller stamps are the approaches through the two boroughs.
+  [
+    [1480, 3, 141], [1840, -1.4, 119], [2580, 2.8, 135],
+    [4230, 4, 182], [4700, 3, 150],
+  ],
 ];
 
 // Catmull-Rom reconstruction shares the slope at adjacent cell edges.

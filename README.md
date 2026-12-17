@@ -6,6 +6,12 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 [![Rob and Jess lead the field in Sharon](docs/grid.jpg)](https://robspectre.github.io/sunday-service-kart/)
 
+## Desktop development build 0.10.0
+
+The [Unity project](UnityClient/README.md) now has 16 karts, three speed classes and five races per cup. Try a [burnout or reverse entry](UnityClient/README.md#gymkhana) on the way to the Cosmosphere, race the Gyp Hills or make a round trip across the East River. Press **G** or Xbox **Y** on Courses to switch between 50cc, 100cc and 200cc.
+
+The [optional racing setups](UnityClient/README.md#kart-setup), course challenges, driver HP, wrecks and loot carry over. Press **T** or Xbox **X** at kart selection. Use a local [v15 room server](HOSTING.md) for multiplayer. The published downloads below remain at 0.8.4.
+
 ## [Desktop preview 0.8.4](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.8.4-desktop)
 
 [Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.4-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.4-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.8.4-desktop/Sunday-Service-Kart-Linux.tar.gz)

@@ -1,0 +1,182 @@
+import * as T from "three";
+
+// One paint atlas per chassis. The two flanks are laid out independently so
+// lettering reads forwards on both sides, with space below for the tail badge.
+const white = "#f4faff", ink = "#10192b", blue = "#1453c5", red = "#ff2733", gold = "#ffcb31";
+
+export function wrap(spec) {
+  const {id, paint, plate} = spec;
+  const bg = "#" + paint.toString(16).padStart(6, "0");
+  const sheet = document.createElement("canvas");
+  sheet.width = 1536;
+  sheet.height = 1024;
+  const c = sheet.getContext("2d");
+  c.fillStyle = bg;
+  c.fillRect(0, 0, sheet.width, sheet.height);
+  function path(color, points) {
+    c.fillStyle = color;
+    c.beginPath();
+    for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i+1]);
+    c.closePath();
+    c.fill();
+  }
+  function circle(color, x, y, r) {
+    c.fillStyle = color;
+    c.beginPath(); c.arc(x,y,r,0,2*Math.PI); c.fill();
+  }
+  function title(color, label, x, y, size, width, slant = -.13) {
+    c.save();
+    c.fillStyle = color;
+    c.textAlign = "center"; c.textBaseline = "middle";
+    c.font = "400 " + size + "px Bungee, sans-serif";
+    c.translate(x,y); c.transform(1,0,slant,1,0,0);
+    c.fillText(label,0,0,width);
+    c.restore();
+  }
+  function star(color,x,y,r) {
+    const points=[];
+    for(let i=0;i<10;i++) {
+      const a = i*Math.PI/5, size = i%2 ? .442*r : r;
+      points.push(x+Math.sin(a)*size,y-Math.cos(a)*size);
+    }
+    path(color,points);
+  }
+  function number(x,y,fg,bg,label) {
+    circle(ink,x+4,y+4,87);
+    circle(bg,x,y,86);
+    title(fg,label,x,y,105,144);
+  }
+  function blocks(x,y,w,h,...colors) {
+    for(const color of colors) {
+      path(color,[x,y,x+w,y,x+w-h*.52,y+h,x-h*.52,y+h]);
+      x += w*1.14;
+    }
+  }
+  for (const side of [1,-1]) {
+    c.save();
+    c.translate(768,side === 1 ? 221 : 669);
+    c.beginPath(); c.rect(-768,-221,1536,442); c.clip();
+    // Positive local X here always points towards the rear wheel.
+    c.scale(side,1);
+    switch(id) {
+      case 7:
+        path(white,[-281,-221,366,-221,261,151,-260,151]);
+        for(const [y,width,color] of [[-65,14,blue],[-48,6,gold],[79,9,blue],[91,9,gold]]) {
+          path(color,[-297,y,508,y-24,441,y+width-24,-297,y+width]);
+        }
+        blocks(578,-110,28,130,white,gold,white);
+        break;
+      case 8:
+        // Warp-speed plaid over deep candy paint.
+        c.save();
+        c.beginPath(); c.moveTo(-480,140); c.lineTo(760,129);c.lineTo(760,-130); c.clip();
+        for(let i=-7;i<=30;i++) {
+          const x=i*39;
+          path("#58041a99",[x,138,x+19,138,x+186,-154,x+167,-154]);
+        }
+        for(let y=-100;y<170;y+=33)
+          path("#eb827648",[-500,y+91,782,y-60,782,y-48,-500,y+103]);
+        c.restore();
+        path(ink,[-601,127,532,-4,478,170,-601,170]);
+        path(white,[-248,97,444,16,411,29,-248,102]);
+        break;
+      case 9:
+        path(ink,[214,-217,412,-189,214,142,111,141]);
+        path("#495568",[234,-177,280,-155,173,136,152,136]);
+        path(ink,[-271,125,299,62,284,165,-271,165]);
+        blocks(-174,81,20,35,red,ink,ink);
+        break;
+      case 10:
+        // Stealth facets with sky blue and red speed lines.
+        for(let i=-9;i<=8;i++) {
+          const x=i*86;
+          path(i%2 ? "#383e50" : "#2e3242",[x-164,-167,x+60,-110,x,102,x-28,17]);
+          star("#76869b",x+19,-89+i*2,20);
+          star("#647084",x-13,-36+i*2,13);
+        }
+        path("#138dbc",[-764,67,704,-121,736,-29,-764,144]);
+        path(red,[-723,117,790,-53,735,2,-723,142]);
+        path(ink,[-345,147,448,-12,590,179,-397,176]);
+        for(let i=0;i<4;i++)blocks(61+i*42,-68,23,102,"#e6f0fa");
+        break;
+      case 11:
+        c.strokeStyle="#cf1553"; c.lineWidth=9;
+        for(let i=-3;i<=2;i++) {
+          c.beginPath();
+          c.moveTo(i*212,-238); c.bezierCurveTo(253+i*212,-94,-112+i*212,38,127+i*212,176); c.stroke();
+          c.beginPath();
+          c.moveTo(-768,30+i*110); c.bezierCurveTo(-232,-42+i*110,254,141+i*110,760,16+i*110); c.stroke();
+        }
+        // A hand-drawn flying pig and speed feathers.
+        for(let k=0;k<3;k++)path(white,[51,-27+k*34,263-k*32,-126+k*56,190-k*29,-56+k*48,98,31+k*19]);
+        circle(ink,71,13,58);
+        path(ink,[2,-60,55,-32,119,-61,105,18,39,13]);
+        circle(white,71,13,48);
+        for(const x of [46,93])circle(ink,x,2,6);
+        circle("#ff579e",69,31,25);
+        for(const x of [60,78])circle(ink,x,30,5);
+        break;
+      case 12:
+        path(white,[-200,-224,606,-224,137,181,-483,181]);
+        for(let i=0;i<7;i++) {
+          const x=573-i*50;
+          path(i%2?ink:"#bec8d7",[x,-175,x+45,-175,x-119,177,x-168,177]);
+        }
+        for(const x of [-710,-413,248])blocks(x,-185,54,361,red,"#ff6436",ink);
+        path(red,[-321,136,718,-70,718,12,-321,157]);
+        break;
+      case 13:
+        path("#103fbb",[-327,-198,780,-174,790,153,-669,153]);
+        path(white,[-679,120,202,-121,425,-120,-280,152,-709,152]);
+        path(red,[-587,125,300,-119,339,-119,-484,154,-684,154]);
+        for(let i=0;i<5;i++)star(white,77+74*i,36-i*24,32-i*2);
+        path(ink,[-639,144,668,46,688,169,-715,181]);
+        blocks(544,-133,28,174,white,red,white);
+        break;
+      case 14:
+        path(blue,[-783,113,40,19,332,-163,757,-153,753,193,-778,207]);
+        path(red,[-775,24,25,-24,313,-192,810,-192,781,-165,296,-155,40,3,-772,96]);
+        for(let i=0;i<3;i++) {
+          const x=50+i*63;
+          path(white,[x,111,x+12,110,x+360,-109,x+338,-109]);
+        }
+        break;
+      case 15:
+        for(const [i,color] of [gold,"#ff8624","#ef2827","#941832",ink].entries()){
+          const y=-98+i*55;
+          path(color,[-776,y+87,27,y+64,277,y-64,774,y-88,771,180,-766,215]);
+        }
+        for(let i=0;i<5;i++)blocks(416+i*48,-128,16,84,white);
+        break;
+    }
+    c.scale(side,1);
+    if(id===7) {
+      star("#a07023",-202*side,14,55);
+      star(gold,-202*side,14,44);
+      circle(blue,-202*side,13,16);
+      title(ink,"POLICE",50*side,15,104,364,-.2);
+      title(white,"911",549*side,-82,56,97);
+    }
+    if(id===8) title(white,"PLAID",133*side,77,32,118);
+    if(id===9) title(ink,"V10",-163*side,30,42,115);
+    if(id===10||id===11) number(-92*side,9,ink,white,"43");
+    if(id===12) title(ink,"43",-30*side,0,178,188,-.23);
+    if(id===13||id===14)number(-97*side,7,id===13?gold:white,ink,"199");
+    if(id===15) {
+      number(-100*side,1,ink,white,"199");
+      title(white,"4WD",115*side,79,51,123);
+    }
+    if(id>=10){
+      title(white,"SSK",(-643)*side,-19,32,91);
+      title(white,"RACING",(-643)*side,10,17,96);
+    }
+    c.restore();
+  }
+  const badge = id===7 ? white : ink;
+  c.fillStyle=badge; c.fillRect(0,904,544,120);
+  title(id===7?ink:white,plate,272,965,86,498,0);
+  const map=new T.CanvasTexture(sheet);
+  map.colorSpace=T.SRGBColorSpace;
+  map.anisotropy=8;
+  return map;
+}

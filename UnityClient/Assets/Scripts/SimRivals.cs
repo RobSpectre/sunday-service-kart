@@ -32,6 +32,20 @@ namespace SundayServiceKart
                     foreach (SimPad pad in Track.Pads)
                         if (pad.Type > 0 && Wrap(pad.D - r.Distance) < 48) { lane = pad.X; break; }
 
+                // Vary the chosen line by seat. A battered kart trades the
+                // sprint lane for the green repair lane.
+                if (!r.Running && r.Hit <= Time)
+                {
+                    float nearest=42;
+                    foreach (var gate in Gates)
+                    {
+                        if (gate.Kind==SimGate.Air) continue;
+                        float gap=Wrap(gate.Distance-r.Distance);
+                        if (gap>nearest || (gate.Kind==SimGate.Slalom && (r.Lap+r.Seat)%2!=0)) continue;
+                        nearest=gap;
+                        lane=gate.Kind==SimGate.Service && r.Hull>142 && r.Health>63 ? -gate.Lane : gate.Lane;
+                    }
+                }
                 foreach (SimKart other in Karts)
                 {
                     float gap = other.Distance - r.Distance;
@@ -75,7 +89,7 @@ namespace SundayServiceKart
 
             // Read the next bend while there is still room to shed speed.
             float targetSpeed = r.Running ? RunSpeed : r.Pace * r.SpeedFactor;
-            float braking = r.Running ? 55 : Brakes[r.Vehicle];
+            float braking = r.Running ? 55 : Brakes[r.Vehicle] * (EngineCC == 200 ? 1.16f : 1);
             float far = 20 + speed * speed * PaceScale / (2 * braking);
             for (int j = 0; j < 4; j++)
             {
