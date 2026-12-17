@@ -47,6 +47,36 @@ function Assert-KartInstallation([string]$ExpectedVersion) {
     if ((Get-Content "$base\user-note.txt") -ne 'keep') { throw 'Upgrade removed user data' }
     Write-Output "Verified installed files and shortcuts for $ExpectedVersion"
 }
+function Assert-KartStartup([string]$Link, [string]$ExpectedMessage, [string]$Run) {
+    # Use the installed shortcut target and the normal startup path. Only Unity
+    # gets extra arguments so the hosted runner does not need a display.
+    $entry = (New-Object -ComObject WScript.Shell).CreateShortcut($Link)
+    if ($entry.TargetPath -ne $launcher -or $entry.Arguments) { throw "Unexpected shortcut configuration $Link" }
+    $playerLog = Join-Path $env:RUNNER_TEMP "kart-$Run.log"
+    $arguments = '-batchmode -nographics --skip-intro -logFile "' + $playerLog + '"'
+    $process = Start-Process -FilePath $entry.TargetPath -WorkingDirectory $base -ArgumentList $arguments -PassThru
+    try {
+        $deadline = (Get-Date).AddMinutes(3)
+        do {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $playerLog) {
+                $boot = Select-String -Path $playerLog -SimpleMatch "Sunday Service Kart v$Version"
+                if ($boot) { break }
+            }
+        } while (!$process.HasExited -and (Get-Date) -lt $deadline)
+        $log = Get-Content "$env:LOCALAPPDATA\Sunday Service Kart\launcher.log" -Raw
+        Write-Output $log
+        if ($log -notlike "*$ExpectedMessage*") { throw "Startup update failed, expected $ExpectedMessage" }
+        if (!$boot) { throw "Unity did not start version $Version on $Run launch" }
+        Write-Output "Unity startup confirmed on $Run launch at $Version"
+        Assert-KartInstallation $Version
+    } finally {
+        # The launcher waits for its child. Close only the disposable player.
+        Get-Process -Name SundayServiceKart -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq "$base\SundayServiceKart.exe" } | Stop-Process
+        if (!$process.WaitForExit(15000)) { throw 'Launcher still running after the test' }
+    }
+}
 $checkUpdate = $env:STARTUP_UPDATE -eq 'true'
 if ($checkUpdate) {
     if ([version]$Version -lt [version]'0.10.0') { throw 'Disable startup updates for versions before 0.10.0' }
@@ -63,14 +93,8 @@ if ($checkUpdate) {
     Set-Content -Path "$base\user-note.txt" -Value 'keep'
     Invoke-KartSetup $priorSetup
     Assert-KartInstallation '0.8.4'
-    # Use the actual 0.8.4 launcher for the upgrade and the new one for the second check.
-    foreach ($expected in "Updating v0.8.4-desktop to v${Version}-desktop", "v${Version}-desktop is current") {
-        $process = Start-Process -FilePath $launcher -WorkingDirectory $base -ArgumentList '--update-only' -Wait -PassThru
-        $log = Get-Content "$env:LOCALAPPDATA\Sunday Service Kart\launcher.log" -Raw
-        Write-Output $log
-        if ($process.ExitCode -ne 0 -or $log -notlike "*$expected*") { throw "Startup update failed, expected $expected" }
-        Assert-KartInstallation $Version
-    }
+    Assert-KartStartup $shortcut "Updating v0.8.4-desktop to v${Version}-desktop" 'first'
+    Assert-KartStartup $desktop "v${Version}-desktop is current" 'second'
     if (Test-Path "$base\SundayServiceKartLauncher.previous.exe") { throw 'Old launcher still present' }
 } else {
     Invoke-KartSetup $Setup
