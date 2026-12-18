@@ -190,7 +190,7 @@ namespace SundayServiceKart
             k.Ceiling=0;
             // The projected road may be several metres below a roof or a
             // rail deck. Keep supporting a landing until the driver leaves it.
-            if (k.OnRamp || k.Wall!=0 || k.Rail || (k.OnRoad && k.Air<=0 && k.Y-ground.Y<.18f)) return;
+            if (k.OnRamp || k.Rail || (k.OnRoad && k.Air<=0 && k.Y-ground.Y<.18f)) return;
             float ceiling=float.MaxValue, deck=ground.Y;
             if (blockCells.TryGetValue(Key(CellOf(k.X),CellOf(k.Z)),out var cell))
             {

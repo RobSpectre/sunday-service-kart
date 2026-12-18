@@ -1,14 +1,15 @@
 import { getLayout, setLayout, padConnected, padActive } from "./gamepad.js";
 const presets = {
-  position: ["B / X", "A", "RB / RT", "LB / LT", "Y / D-pad ↑"],
-  letters: ["A / Y", "B", "RB / RT", "LB / LT", "X / D-pad ↑"],
-  classic: ["RT", "LT", "A", "LB / B", "X / D-pad ↑"],
+  position: ["B / X", "A", "RB / RT", "LT", "LB", "Y / D-pad ↑"],
+  letters: ["A / Y", "B", "RB / RT", "LT", "LB", "X / D-pad ↑"],
+  classic: ["RT", "LT", "A", "B", "LB", "X / D-pad ↑"],
 };
 const labels = [
   "Accelerate",
   "Brake",
   "Jump · Drift · Trick",
   "Use item",
+  "Drop item",
   "Look back",
 ];
 export function refreshController() {
@@ -42,7 +43,7 @@ export function refreshController() {
   const short = document.querySelector("#padGuide");
   if (short)
     short.textContent = keys
-      .map((k, i) => k + " " + ["gas", "brake", "jump", "item", "look back"][i])
+      .map((k, i) => k + " " + ["gas", "brake", "jump", "use", "drop", "look back"][i])
       .join(" · ");
 }
 

@@ -1,5 +1,5 @@
 import * as T from "three";
-import { hopDuration, launchArc, integrateArc } from "./dynamics.js";
+import { paceScale, hopDuration, launchArc, integrateArc } from "./dynamics.js";
 const thresholds = [0.13, 0.43, 0.78, 1.18];
 const duration = [0, 0.72, 1.08, 1.54, 2.12];
 const overdrive = [0, 9, 13, 16.5, 20];
@@ -44,7 +44,6 @@ export function hop(r, time, side = 0) {
     r.air > 0 ||
     r.ramp ||
     r.rail ||
-    r.wall ||
     r.hit > time ||
     r.hopping ||
     r.slide
@@ -55,15 +54,21 @@ export function hop(r, time, side = 0) {
   r.hopReward = r.v >= 7 && time >= (r.nextHopReward ?? 0);
   r.hopPhase = 0;
   r.driftInput = 0;
-  launchArc(r, time, true);
+  const roll = side !== 0 && r.boost > time && r.v >= 7;
+  launchArc(r, time, true, roll);
+  if (roll) {
+    // Use the direction captured on this jump, even while the wheel is
+    // unwinding from a turn. A boosted hop alone grants no extra turbo.
+    r.stunts = [{ axis: "z", sign: -Math.sign(side), start: time + 0.03, duration: r.air - 0.06 }];
+    r.trickName = "Barrel roll";
+  }
   return true;
 }
-// A hop from pavement can still clear the verge on the way to a wall ride.
+// A hop from pavement can clear the verge without taking a speed penalty.
 export function speedLimit(r, time, top, grass, cpu = false, j = 0) {
   if (r.boost > time && r.boosts?.length > 1) refreshBoost(r, time);
   if (r.shield > time) return turboSpeed(r, 57);
   if (r.hit > time) return 11;
-  if (r.wall) return top + 3;
   if (r.rail) return turboSpeed(r, 46);
   if ((!r.air || (r.hopping && r.hopFromGrass)) && onGrass(r)) return grass;
   const rolling = cpu
@@ -85,7 +90,6 @@ export function updateDrift(r, time, dt, held, dir, bend, beep, pressure = 1) {
   }
   if (!held || time > r.inputUntil) r.driftInput = 0;
   const canSlide =
-    !r.wall &&
     !r.ramp &&
     !r.rail &&
     r.hit <= time &&
@@ -145,6 +149,12 @@ export function steerKart(
   const speed = Math.min(1, r.v / 7);
   const sliding = !!r.slide,
     airborne = r.air && !r.hopping;
+  const limit = r.cut ? 4 : 8.2;
+  // After contact let the kart slide along the barrier. Suppress only a
+  // held input into that barrier, never the player's escape steering.
+  if (r.edgeSide && (dir !== r.edgeSide || r.x * r.edgeSide < limit - 1.2))
+    r.edgeSide = 0;
+  if (r.edgeSide) dir = 0;
   const opposite = sliding && dir === -r.slide;
   r.turn = damp(r.turn, dir * pressure, opposite ? 26 : 19, dt);
   r.catchTime = Math.max(0, (r.catchTime || 0) - dt);
@@ -164,12 +174,11 @@ export function steerKart(
     -maxAngle,
     maxAngle,
   );
-  if (r.rail || r.wall) {
+  if (r.rail) {
     r.heading = r.lateral = 0;
     return;
   }
   let target = gripSpeed * Math.sin(r.heading);
-  const limit = r.cut ? 4 : 8.2;
   // The hop already supplies a sideways impulse. Ease its steering into
   // the drift instead of adding a second lane change on touchdown.
   if (r.hopping && r.sideHop * target > 0)
@@ -184,6 +193,10 @@ export function steerKart(
     if (target * r.x > 0) target *= clamp(margin / 2.7, 0, 1);
     if (margin < 0.5) target -= Math.sign(r.x) * (0.5 - margin) * 3.5;
   }
+  if (r.edgeSide) {
+    const depth = Math.max(0, r.x * r.edgeSide - (limit - 0.56));
+    target = r.edgeSide * Math.min(target * r.edgeSide, -Math.min(gripSpeed * 0.24, depth * 7));
+  }
   const traction = opposite
     ? 22
     : airborne
@@ -197,13 +210,13 @@ export function steerKart(
   const camber = r.air ? 0 : -9.81 * (r.cross || 0);
   r.lateral = damp(previous, target, traction, dt) + dt * camber;
   r.sideForce = (r.lateral - previous) / dt + curveRate * gripSpeed;
-  r.x += r.lateral * dt;
+  r.x += r.lateral * dt * paceScale;
   if (r.hopping && r.sideHop) {
     // Integrate a single arc even when the terrain rises/falls away.
     // Re-evaluating this from predicted time to contact can add lateral
     // distance twice on a downhill hop.
     const phase = r.hopPhase || 0;
-    const next = (r.hopPhase = Math.min(1, phase + dt / hopDuration));
+    const next = (r.hopPhase = Math.min(1, phase + dt / (r.arc?.span ?? hopDuration)));
     const edge = r.preloadDrift ? (r.cut ? 3.18 : 6.26) : limit - 0.9;
     const room = clamp((edge - r.x * r.sideHop) / 2.4, 0, 1);
     const travel = r.preloadDrift ? 0.92 + 0.48 * pressure : 1.85;
@@ -215,67 +228,29 @@ export function steerKart(
   }
   if (Math.abs(r.x) > limit) {
     const wall = Math.sign(r.x);
-    r.x = wall * limit;
+    r.x = wall * (limit - 0.04);
     if (r.lateral * wall > 0) {
-      if (Math.abs(r.lateral) > 4) {
+      if (Math.abs(r.lateral) > 4 && r.edgeSide !== wall) {
         r.bump = -wall * 0.22;
         r.v *= 0.94;
       }
-      r.lateral *= -0.42;
-      r.heading *= -0.35;
+      r.edgeSide = wall;
+      r.lateral = -wall * Math.min(3.5, Math.abs(r.lateral) * 0.42);
+      r.heading = -wall * Math.min(0.14, Math.abs(r.heading) * 0.35);
+      if (r.turn * wall > 0) r.turn = 0;
     }
   }
 }
 
 export function progressSpeed(r, bend) {
-  if (r.rail || r.wall) return r.v * (r.run ?? 1);
+  if (r.rail) return r.v * paceScale * (r.run ?? 1);
   const forward = Math.sqrt(
     Math.max(0.36 * r.v * r.v, r.v * r.v - r.lateral * r.lateral),
   );
   const radiusFactor = T.MathUtils.clamp(1 - (r.x * bend) / 5, 0.78, 1.24);
-  return (forward * (r.run ?? 1)) / radiusFactor;
+  return (forward * paceScale * (r.run ?? 1)) / radiusFactor;
 }
 
-export function rideWall(r, wall, time, dt) {
-  if (!r.wall) {
-    if (
-      !wall ||
-      r.cut ||
-      !r.hopping ||
-      r.sideHop !== wall.side ||
-      r.x * wall.side < 5.25 ||
-      r.v < 12 ||
-      r.hit > time
-    )
-      return false;
-    r.wall = wall;
-    r.wallStart = time;
-    r.wallEntry = r.height;
-    r.wallDistance = 0;
-    r.hopping = false;
-    r.arc = null;
-    r.air = r.slide = r.level = r.charge = r.chain = r.spin = r.sideHop = 0;
-    r.lateral = r.heading = r.yaw = 0;
-  }
-  r.wallDistance += r.v * dt;
-  r.wallPower = Math.min(1, r.wallDistance / 100);
-  const t = Math.min(1, (time - r.wallStart) / 0.27);
-  r.wallBank = r.wall.side * t * t * (3 - 2 * t);
-  r.height = r.wallEntry + (1.6 - r.wallEntry) * Math.abs(r.wallBank);
-  r.x = T.MathUtils.damp(r.x, 6.78 * r.wall.side, 20, dt);
-  if (!wall || r.v < 10) leaveWall(r, time);
-  return true;
-}
-export function leaveWall(r, time) {
-  if (!r.wall) return;
-  const side = r.wall.side;
-  r.wall = null;
-  r.wallExit = r.height;
-  r.wallBank = 0;
-  r.lateral = -side * 11;
-  r.heading = -side * 0.18;
-  takeoff(r, time);
-}
 export function takeoff(r, time) {
   launchArc(r, time, false);
   r.rail = null;
@@ -287,17 +262,18 @@ export function takeoff(r, time) {
 // All input devices and multiplayer peers resolve jump in the same state.
 export function jump(r, time, side = 0, brake = false) {
   if (time < 0 || r.hit > time) return false;
-  if (!r.wall && !r.rail && !r.air && !r.ramp) return hop(r, time, side);
+  if (!r.rail && !r.air && !r.ramp) return hop(r, time, side);
   const move = brake ? "Flip" : side ? "Roll" : "360";
   if (r.ramp) {
     // A press on the lip belongs to the launch, even one tick before takeoff.
     r.ramp.move = move;
+    r.ramp.side = side;
     return true;
   }
-  return perform(r, time, move);
+  return perform(r, time, move, side);
 }
 export function jumpPrompt(r, time) {
-  if (r.wall || r.rail || r.ramp) return "Launch · Space";
+  if (r.rail || r.ramp) return "Launch · Space";
   if (r.slide) return "Release!";
   if (!r.air) return "Hop · Space";
   if (canPerform(r, time)) return r.chain ? "Chain · Space" : "Trick · Space";
@@ -310,8 +286,7 @@ function canPerform(r, time) {
 }
 // Schedule each stunt around its own axis. Stop the rotations just before
 // touchdown so a late third input still lands on all four tyres.
-export function perform(r, time, move = "360") {
-  if (r.wall) leaveWall(r, time);
+export function perform(r, time, move = "360", side = 0) {
   if (r.rail) takeoff(r, time);
   if (!canPerform(r, time)) return false;
   if (r.hopping) {
@@ -335,7 +310,7 @@ export function perform(r, time, move = "360") {
     axis,
     start,
     duration: Math.min(end - start, [0.54, 0.43, 0.33][r.chain]),
-    sign: axis === "x" ? -1 : r.turn > 0 ? -1 : 1,
+    sign: axis === "x" ? -1 : (side || r.turn) > 0 ? -1 : 1,
   });
   r.chain++;
   r.lastTrick = time;
@@ -345,26 +320,18 @@ export function perform(r, time, move = "360") {
 export function flight(r, time, player, say) {
   integrateArc(r, time);
   if (r.air <= 0) {
-    const wall = r.wallExit != null;
-    if ((r.chain || wall) && r.hit <= time && (!r.hopping || r.hopReward)) {
+    if (r.chain && r.hit <= time && (!r.hopping || r.hopReward)) {
       if (r.hopping) r.nextHopReward = time + 1;
       const n = r.hopping ? 0 : r.chain;
-      const bank = wall ? 0.36 + 1.14 * r.wallPower : 0;
-      const duration = bank + (r.chain ? [0.21, 0.39, 0.65, 0.96][n] : 0);
-      boost(r, time, 40 + 3 * n + bank * 4, duration);
+      boost(r, time, 40 + 3 * n, [0.21, 0.39, 0.65, 0.96][n]);
       if (player)
         say(
-          wall
-            ? n
-              ? "Wall combo!"
-              : "Wall boost!"
-            : ["Kick boost!", "Trick boost!", "Double boost!", "Triple boost!"][n],
+          ["Kick boost!", "Trick boost!", "Double boost!", "Triple boost!"][n],
           870 + n * 100,
         );
     }
     if (r.chain && !r.hopping) r.cheer = time;
-    r.wallExit = null;
-    r.wallPower = r.sideHop = 0;
+    r.sideHop = 0;
     r.landed = time;
     r.driftLanding = r.hit <= time;
     r.stunts = null;

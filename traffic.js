@@ -1,6 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { alignKart } from "./dynamics.js";
+import { alignKart, paceScale } from "./dynamics.js";
 import { ball, box, cyl, group } from "./models.js";
 
 // Average speed, spacing in metres, fleet. Service vehicles stay small on
@@ -207,8 +207,8 @@ export function trafficPose(car, t) {
   car.lateral = (direction * 6.46 * 6 * u * (1 - u)) / 1.48;
   car.signal = seconds < 2.63 ? direction : 0;
   car.braking = seconds > 0.72 && seconds < 1.86;
-  car.v = speed - amp * Math.cos(angle);
-  car.d = start + t * speed - (amp * Math.sin(angle) * period) / (2 * Math.PI);
+  car.v = paceScale * (speed - amp * Math.cos(angle));
+  car.d = start + paceScale * (t * speed - (amp * Math.sin(angle) * period) / (2 * Math.PI));
   return car;
 }
 
@@ -310,7 +310,6 @@ export function streetTraffic(
           touching.has(r) ||
           r.cut ||
           r.rail ||
-          r.wall ||
           r.height > 1.24 ||
           r.hit > t ||
           r.shield > t ||

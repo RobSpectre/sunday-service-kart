@@ -60,12 +60,7 @@ export function pose(r, time, dt, ground) {
     10,
     dt,
   );
-  r.bank = damp(
-    r.bank || 0,
-    r.wall ? 1.32 * r.wallBank : roll,
-    r.wall ? 20 : 13,
-    dt,
-  );
+  r.bank = damp(r.bank || 0, roll, 13, dt);
   const sideKick =
     r.air && r.sideHop ? 0.22 * r.sideHop * pulse(time - r.jump, airtime) : 0;
   const pitch = r.ramp

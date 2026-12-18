@@ -258,19 +258,6 @@ export function courseCurve(id) {
           d: streets[k].start,
           name: stops[j],
         }));
-  // Signed start distances select the right (+) or left (-) shoulder.
-  const walls = spec
-    ? placeWalls(length, frame, cuts, landmarks)
-    : [
-        [-90, 620, -1160, 1540, -2060, 2820, 3200, -4220],
-        [-80, 460, -840, 1260, -1640, -2020, 2480, -2860],
-        [140, -580, 1140, -1520, 2040],
-        [-80, -580, 1220, -1600, 1980],
-      ][id].map((d) => ({
-        side: Math.sign(d),
-        start: Math.abs(d),
-        end: Math.abs(d) + 150,
-      }));
   return {
     length,
     point,
@@ -282,7 +269,6 @@ export function courseCurve(id) {
     cuts,
     landmarks,
     wrap,
-    walls,
   };
 }
 
@@ -313,29 +299,4 @@ export function advance(route, r, meters, allowCut = true) {
       r.cut = cut;
     }
   }
-}
-
-// A rider should see a wall far enough ahead to line up a hop, with clear
-// space to jump off before a branch. Avoid blocking sightlines to landmarks.
-function placeWalls(length, frame, cuts, landmarks) {
-  const walls = [];
-  for (let i = 0; i < length / 460; i++) {
-    const slot = 80 + i * 460;
-    for (
-      let start = slot;
-      start < slot + 330 && start + 150 < length - 45;
-      start += 10
-    ) {
-      if (cuts.some((c) => start < c.end + 14 && start + 150 > c.start - 90))
-        continue;
-      if (landmarks.some((l) => start < l.d + 30 && start + 150 > l.d - 30))
-        continue;
-      if (start - (walls.at(-1)?.end ?? -200) < 175) continue;
-      const f = frame(start).f;
-      if ([45, 95, 150].some((n) => f.dot(frame(start + n).f) < 0.58)) continue;
-      walls.push({ side: walls.length % 2 ? 1 : -1, start, end: start + 150 });
-      break;
-    }
-  }
-  return walls;
 }

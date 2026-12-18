@@ -177,6 +177,19 @@ export function wrap(spec) {
         path(ink,[-768,-127,768,-144,768,-128,-768,-111]);
         for(let i=0;i<4;i++)blocks(330+i*40,-84,22,52,"#ffa92c");
         break;
+      case 20:
+        // The deep side intake tapers to a point underneath the door.
+        path(ink,[-520,147,10,94,260,-105,351,-133,280,155,-520,170]);
+        path("#384252",[-45,127,252,-77,222,108]);
+        path(gold,[-498,123,-45,80,174,-52,-30,93]);
+        break;
+      case 21:
+        // Twin blue sweeps wrap the sill and rise into the rear quarter.
+        path("#102870",[-740,160,-80,41,248,80,526,-137,754,-88,754,184,-742,184]);
+        path("#155df0",[-740,100,13,0,184,36,477,-144,661,-138,203,85,8,41,-737,119]);
+        path("#60dcff",[-689,115,35,32,202,74,550,-100,217,92,27,51]);
+        blocks(118,-116,24,69,blue,blue,blue);
+        break;
       case 15:
         for(const [i,color] of [gold,"#ff8624","#ef2827","#941832",ink].entries()){
           const y=-98+i*55;
@@ -209,6 +222,8 @@ export function wrap(spec) {
     }
     if(id===18)title(white,"BRZ",-75*side,0,87,252,-.32);
     if(id===19)number(-80*side,0,white,ink,"83");
+    if(id===20) title(ink,"Z06",-146*side,-32,43,137);
+    if(id===21) title(ink,"34",-62*side,-42,103,130,-.23);
     if(id>=10){
       title(white,"SSK",(-643)*side,-19,32,91);
       title(white,"RACING",(-643)*side,10,17,96);

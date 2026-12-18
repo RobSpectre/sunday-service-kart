@@ -113,7 +113,8 @@ try {
   await kb.down("Space");
   const air = await advance(240);
   assert.ok(air.air > 0 && !air.slide && !air.level);
-  const landed = await advance(175);
+  // A side hop during the kick boost performs a longer barrel roll.
+  const landed = await advance(air.air * 1000 + 95);
   assert.equal(landed.slide, 1, JSON.stringify(landed));
   await kb.up("d");
   const drift = await advance(245);
@@ -139,6 +140,7 @@ try {
     p.locator(".reel-strip").evaluate((e) => e.style.transform);
   const a = await reel();
   await kb.press("f");
+  await kb.press("e");
   await advance(260, true);
   assert.notEqual(await reel(), a);
   assert.ok(await p.isDisabled("#item"));
@@ -151,6 +153,24 @@ try {
     "Rolling reel, lockout, and ready item passed.",
     await p.textContent("#item"),
   );
+  for (let i = 0; i < 250; i++) {
+    await advance(100);
+    if (await p.evaluate(() => !!window.racer.reserve)) break;
+  }
+  await advance(1150, true);
+  const queued = await p.evaluate(() => window.racer.reserve?.item);
+  assert.ok(Number.isInteger(queued));
+  assert.ok(await p.locator("#item .reel-reserve").isVisible());
+  await p.screenshot({ path: "/tmp/spare-item-check.jpg" });
+  await kb.press("e");
+  await advance(50);
+  assert.equal(await p.evaluate(() => window.racer.item), queued);
+  assert.ok(await p.locator("#item .reel-reserve").isHidden());
+  await kb.press("f");
+  await advance(50);
+  const after = await p.evaluate(() => [window.racer.item, window.racer.peppers]);
+  assert.deepEqual(after, queued === 9 ? [9, 2] : [null, 0]);
+  console.log("Second crate, drop and use passed.");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

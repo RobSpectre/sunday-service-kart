@@ -9,13 +9,16 @@ namespace SundayServiceKart
     sealed class Controls
     {
         public const int Wasd = -1, Arrows = -2;
-        public const int Edges = 511 << 5;
+        public static int Edges(int packet) => (packet >> 23 > 0 ? 255 : 511) << 5;
         public readonly int[] Devices = new int[4];
         public readonly List<int> Sources = new List<int>();
         public readonly bool[] Rear = new bool[4];
+        public readonly bool[] LeftShoulder = new bool[4];
+        readonly int[] flippedFrame = { -1, -1, -1, -1 };
         public readonly int[] Zoom = new int[4];
         public readonly int[] ActiveDevice = new int[4];
         readonly float[] stop = new float[4];
+        readonly int[] motorPad = new int[4];
         public int Layout;
         float repeatAt;
         int lastX, lastY;
@@ -34,6 +37,8 @@ namespace SundayServiceKart
         {
             Layout=Mathf.Clamp(PlayerPrefs.GetInt("gamepad",0),0,2);
             Devices[0]=Devices[1]=Devices[2]=Devices[3]=0;
+            Array.Clear(ActiveDevice,0,ActiveDevice.Length);
+            Array.Clear(LeftShoulder,0,LeftShoulder.Length);
             Refresh(4);
         }
         bool keyboardFirst;
@@ -90,10 +95,11 @@ namespace SundayServiceKart
                 Accept|=pad.buttonEast.wasPressedThisFrame;
                 Back|=pad.buttonSouth.wasPressedThisFrame;
                 Pause|=pad.startButton.wasPressedThisFrame;
-                for(int i=0;i<4;i++)
-                    if(Devices[i]==pad.deviceId&&stop[i]>0&&Time.unscaledTime>=stop[i])
-                    {pad.SetMotorSpeeds(0,0);stop[i]=0;}
             }
+            // A solo seat can borrow a pad while assigned to the keyboard.
+            // Stop the physical device we started, even after reassignment.
+            for(int i=0;i<motorPad.Length;i++)
+                if(motorPad[i]>0 && Time.unscaledTime>=stop[i])StopMotors(i);
             bool changed=x!=lastX||y!=lastY;
             X=Y=0;
             if(changed||Time.unscaledTime>=repeatAt)
@@ -114,11 +120,11 @@ namespace SundayServiceKart
             if(Keyboard.current is Keyboard keys)
             {
                 if(keys.wKey.isPressed||keys.aKey.isPressed||keys.sKey.isPressed||keys.dKey.isPressed||
-                    keys.spaceKey.isPressed||keys.fKey.isPressed||keys.rKey.isPressed||keys.qKey.isPressed||keys.vKey.isPressed||
+                    keys.spaceKey.isPressed||keys.fKey.isPressed||keys.gKey.isPressed||keys.rKey.isPressed||keys.qKey.isPressed||keys.vKey.isPressed||
                     keys.eKey.isPressed||keys.leftCtrlKey.isPressed)
                     return Wasd;
                 else if(keys.upArrowKey.isPressed||keys.downArrowKey.isPressed||keys.leftArrowKey.isPressed||
-                    keys.rightArrowKey.isPressed||keys.rightShiftKey.isPressed||keys.enterKey.isPressed||
+                    keys.rightArrowKey.isPressed||keys.rightShiftKey.isPressed||keys.enterKey.isPressed||keys.commaKey.isPressed||
                     keys.backspaceKey.isPressed||keys.periodKey.isPressed||keys.slashKey.isPressed||
                     keys.deleteKey.isPressed||keys.rightCtrlKey.isPressed)
                     return Arrows;
@@ -133,7 +139,7 @@ namespace SundayServiceKart
             foreach(var candidate in Gamepad.all)
                 if(candidate.rightTrigger.isPressed||candidate.leftTrigger.isPressed||
                     candidate.buttonEast.isPressed||candidate.buttonSouth.isPressed||
-                    candidate.buttonNorth.isPressed||candidate.buttonWest.isPressed||
+                    candidate.buttonNorth.isPressed||candidate.buttonNorth.wasPressedThisFrame||candidate.buttonWest.isPressed||
                     candidate.rightShoulder.isPressed||candidate.leftShoulder.isPressed||
                     candidate.rightStickButton.wasPressedThisFrame||candidate.leftStickButton.wasPressedThisFrame||
                     candidate.selectButton.wasPressedThisFrame||candidate.leftStick.ReadValue().sqrMagnitude>.01f||
@@ -192,7 +198,7 @@ namespace SundayServiceKart
         {
             int device=solo?SoloDevice(i,badge):Devices[i];
             int aim=0;
-            bool special=false,gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,exit=false,take=false;
+            bool special=false,gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,exit=false,take=false,flip=false;
             ActiveDevice[i]=device;
             float steer=0;
             Rear[i]=false;
@@ -210,7 +216,7 @@ namespace SundayServiceKart
                     gas=pad.rightTrigger.isPressed; brake=pad.leftTrigger.isPressed;
                     hold=pad.buttonSouth.isPressed||pad.rightShoulder.isPressed;
                     jump=pad.buttonSouth.wasPressedThisFrame||pad.rightShoulder.wasPressedThisFrame;
-                    item=pad.buttonEast.wasPressedThisFrame||pad.leftShoulder.wasPressedThisFrame;
+                    item=pad.buttonEast.wasPressedThisFrame;
                     Rear[i]=pad.buttonWest.isPressed;
                 }
                 else
@@ -220,14 +226,16 @@ namespace SundayServiceKart
                     brake=(Layout==1?pad.buttonEast:pad.buttonSouth).isPressed;
                     hold=pad.rightShoulder.isPressed||pad.rightTrigger.isPressed;
                     jump=pad.rightShoulder.wasPressedThisFrame||pad.rightTrigger.wasPressedThisFrame;
-                    item=pad.leftShoulder.wasPressedThisFrame||pad.leftTrigger.wasPressedThisFrame;
-                    Rear[i]=(Layout==1?pad.buttonWest:pad.buttonNorth).isPressed;
+                    item=pad.leftTrigger.wasPressedThisFrame;
+                    Rear[i]=Layout==1 ? pad.buttonWest.isPressed : !badge && pad.buttonNorth.isPressed;
                 }
                 brake|=pad.dpad.down.isPressed;
                 special=pad.rightStick.y.ReadValue()>.5f;
                 Rear[i]|=pad.dpad.up.isPressed;
-                zoom=pad.leftStickButton.wasPressedThisFrame||(Layout==2&&pad.buttonNorth.wasPressedThisFrame);
+                flip=badge && pad.buttonNorth.wasPressedThisFrame;
+                zoom=pad.leftStickButton.wasPressedThisFrame||(!badge&&Layout==2&&pad.buttonNorth.wasPressedThisFrame);
                 exit=pad.rightStickButton.wasPressedThisFrame;
+                if(!walking && !badge)take=pad.leftShoulder.wasPressedThisFrame;
                 if(walking || badge)
                 {
                     // RT is reserved for badges on foot, even in the driving
@@ -250,7 +258,10 @@ namespace SundayServiceKart
                 }
                 reset=pad.selectButton.wasPressedThisFrame;
             }
-            int layout=solo||SharedKeyboard(i)?KeyboardLayout():device;
+            bool shared=solo||SharedKeyboard(i);
+            int layout=shared?KeyboardLayout():device;
+            if(badge && shared && Keyboard.current is Keyboard keysDown)
+                flip|=keysDown.qKey.wasPressedThisFrame||keysDown.slashKey.wasPressedThisFrame;
             if(layout<0 && Keyboard.current!=null)
             {
                 var k=Keyboard.current;
@@ -268,12 +279,15 @@ namespace SundayServiceKart
                 zoom|=(arrows?k.periodKey:k.vKey).wasPressedThisFrame;
                 exit|=(arrows?k.deleteKey:k.eKey).wasPressedThisFrame;
                 special|=(arrows?k.rightCtrlKey:k.leftCtrlKey).isPressed;
-                take|=walking&&(arrows?k.rightCtrlKey:k.leftCtrlKey).wasPressedThisFrame;
-                Rear[i]|=(arrows?k.slashKey:k.qKey).isPressed;
+                take|=walking?(arrows?k.rightCtrlKey:k.leftCtrlKey).wasPressedThisFrame:
+                    (arrows?k.commaKey:k.gKey).wasPressedThisFrame;
+                var view=arrows?k.slashKey:k.qKey;
+                if(badge)flip|=view.wasPressedThisFrame;
+                else Rear[i]|=view.isPressed;
             }
             if(mouseSeat==i && badge && Mouse.current is Mouse mouse)
             {
-                aim=SimRace.PackAim(MouseAxis(mouseRate.x/1350),MouseAxis(mouseRate.y/820));
+                aim=SimRace.PackAim(MouseAxis(mouseRate.x/1350),MouseAxis(mouseRate.y/820)) | SimRace.MouseAimBit;
                 item|=mouse.leftButton.isPressed||mouse.leftButton.wasPressedThisFrame;
                 ActiveDevice[i]=Devices[i]==Arrows?Arrows:Wasd;
             }
@@ -282,6 +296,11 @@ namespace SundayServiceKart
                 item|=pointer.leftButton.wasPressedThisFrame;
                 Rear[i]|=pointer.rightButton.isPressed;
                 zoom|=pointer.middleButton.wasPressedThisFrame;
+            }
+            if(flip && flippedFrame[i]!=Time.frameCount)
+            {
+                LeftShoulder[i]=!LeftShoulder[i];
+                flippedFrame[i]=Time.frameCount;
             }
             if(zoom)Zoom[i]=(Zoom[i]+1)%3;
             int side=steer<-.018f?-1:steer>.018f?1:0;
@@ -292,17 +311,41 @@ namespace SundayServiceKart
             return ((gas||(autoGas&&!walking&&!badge&&!exit))?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
                 (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15)|aim;
         }
-        public void Rumble(int seat,float strength,float duration)
+        void StopMotors(int seat)
         {
-            if(Devices[seat]<=0)return;
-            Pad(Devices[seat])?.SetMotorSpeeds(strength,strength*.64f);
-            stop[seat]=Time.unscaledTime+duration;
+            if(motorPad[seat]>0)Pad(motorPad[seat])?.SetMotorSpeeds(0,0);
+            motorPad[seat]=0;
+            stop[seat]=0;
         }
+
+        public void Motors(int seat,float low,float high,float duration)
+        {
+            if(seat<0 || seat>=Devices.Length)return;
+            int id=ActiveDevice[seat]==0?Devices[seat]:ActiveDevice[seat];
+            if(id!=motorPad[seat])StopMotors(seat);
+            if(!(duration>0) || float.IsInfinity(duration) || !(low>0 || high>0))
+            {
+                StopMotors(seat);
+                return;
+            }
+            if(id<=0 || !(Pad(id) is Gamepad pad))return;
+            // One timer per physical pad, even if two seats swap devices.
+            for(int i=0;i<motorPad.Length;i++)
+                if(i!=seat && motorPad[i]==id)motorPad[i]=0;
+            motorPad[seat]=id;
+            stop[seat]=Time.unscaledTime+duration;
+            pad.SetMotorSpeeds(Mathf.Clamp01(low),Mathf.Clamp01(high));
+        }
+
+        public void Rumble(int seat,float strength,float duration)
+            => Motors(seat,strength,strength*.64f,duration);
+
         public void Quiet()
         {
             CaptureMouse(-1);
             foreach(var pad in Gamepad.all) pad.SetMotorSpeeds(0,0);
-            Array.Clear(stop,0,4);
+            Array.Clear(stop,0,stop.Length);
+            Array.Clear(motorPad,0,motorPad.Length);
         }
     }
 }

@@ -28,7 +28,7 @@ function checkFlight(frame, d, short) {
 }
 
 for (let id = 0; id < 12; id++) {
-  const { frame, point, length, height, cuts, sector, walls } = courseCurve(id);
+  const { frame, point, length, height, cuts, sector } = courseCurve(id);
   const bridge = bridges[id];
   const city = id === 3 || id >= 9;
   // Terrain lookup is immutable for the lifetime of a course. A rematch
@@ -121,7 +121,7 @@ for (let id = 0; id < 12; id++) {
     const heading = frame(center).f;
     for (let d = center - half; d <= center + half; d += 2)
       assert.ok(heading.angleTo(frame(d).f) < 0.11);
-    for (const section of [...cuts, ...walls])
+    for (const section of cuts)
       assert.ok(section.end < center - half || section.start > center + half);
   } else if (city) {
     assert.ok(maxGrade > 0.025 && maxGrade < 0.055);

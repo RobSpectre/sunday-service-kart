@@ -1,8 +1,12 @@
 # Sunday Service Kart for desktop
 
-## Desktop 0.11.0
+## Desktop 0.12.0
 
-Race the **Cosmo Cup** in Grand Prix, or pick any of its four rounds in Single race and Time trial.
+[Download desktop 0.12.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.12.0-desktop) for Windows, macOS or Linux. Race **20 courses** with **six drivers and 22 karts**. Play solo or split-screen offline without a Unity account. Choose **Online** to [host or join a room](#get-on-the-grid) on the public server. Everyone in the room needs the same desktop version.
+
+The garage adds a **Corvette C8 Z06** and a silver and blue **Skyline GT-R R34**. Turn-in is quicker at speed. At the same speedometer reading, a car covers 10% less ground per second than in 0.11.0. Running speed and the race clock stay the same. On contact with a wall, ease the wheel away from the wall while applying throttle or reversing.
+
+Race the **Cosmo Cup** in Grand Prix, or pick any of its five rounds in Single race and Time trial.
 
 | Round | City | Along the route |
 | --- | --- | --- |
@@ -10,30 +14,39 @@ Race the **Cosmo Cup** in Grand Prix, or pick any of its four rounds in Single r
 | 2 | St. Petersburg | Race the white nights past Palace Square and the Church of the Savior on Spilled Blood. |
 | 3 | Prague | Ride the cobbles by Charles Bridge and watch for the swinging metronome and cream-and-red trams. |
 | 4 | Shenzhen | Dive beneath the Civic Center and chase the neon skyline past Ping An Finance Centre. |
+| 5 | Tokyo | Hold hop and steer through bends to drift a total of 60 m on pavement before the finish. |
 
 On the offline course screen, select **City tour**, press **T** or use Xbox **LB**. Left and right browse landmarks. Up and down change cities. Enter or Xbox **B** starts or pauses automatic playback. Back returns to your selections.
 
 The city layouts compress real places into racing circuits. See the [course notes](../MAPS.md#cosmo-cup) for landmarks, shortcuts and references.
 
-[Download desktop 0.11.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.11.0-desktop) for Windows, macOS or Linux. Play solo or split-screen offline without a Unity account. Choose **Online** to [host or join a room](#get-on-the-grid) on the public server. Everyone in the room needs the same desktop version.
-
 ## Install or update
 
 Quit all running copies before updating. The title and pause screens show which version you’re running. For a portable copy, extract the entire archive and keep the data folder beside the executable.
 
-* On Linux, run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
-* On Windows, run **Sunday-Service-Kart-Setup.exe** to install for your account. Launch from Start or the desktop shortcut for automatic updates. For a portable copy, run `SundayServiceKart.exe` inside the extracted Windows ZIP.
-* On macOS, open **Sunday-Service-Kart-macOS.dmg**. Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. Alternatively, extract the [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.11.0-desktop/Sunday-Service-Kart-macOS.zip) and move the app to Applications. The universal app supports Intel and Apple silicon.
+* On Linux, extract the [Linux archive](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Linux.tar.gz). Run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
+* On Windows, run [Sunday-Service-Kart-Setup.exe](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Setup.exe) to install for your account. Launch from Start or the desktop shortcut for automatic updates. For a portable copy, run `SundayServiceKart.exe` inside the extracted [Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Windows.zip).
+* On macOS, open [Sunday-Service-Kart-macOS.dmg](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-macOS.dmg). Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. Alternatively, extract the [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-macOS.zip) and move the app to Applications. The universal app supports Intel and Apple silicon.
 
 The Windows portable ZIP and macOS app require manual updates. Windows Setup has no publisher certificate and the macOS app has no Apple notarization. Your operating system may warn you or block installation.
 
 ## Windows startup updates
 
-If you installed the original 0.8.0 or an older version, run the [0.11.0 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.11.0-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy to keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
+If you installed the original 0.8.0 or an older version, run the [0.12.0 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy to keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
 
 The shortcuts run `SundayServiceKartLauncher.exe`. It checks GitHub for newer desktop releases, including previews, and verifies the Ed25519 signature, download size and SHA-256 before running Setup. If the check fails or you're offline, it starts the installed game. See `%LOCALAPPDATA%\Sunday Service Kart\launcher.log` for the latest check. Use `--no-update` to skip one check, `--update-only` to update without playing, or set `SSK_AUTO_UPDATE=0` to disable automatic checks.
 
 ## Hardware
+
+Choose **Options → Graphics** from the title or pause screen. **Auto** chooses a preset from the reported memory, processor count and graphics adapter. Try **Performance** first on an older laptop. All presets keep the HUD at screen resolution, share one tire smoke effect across split views and use the same physics. Changes to vegetation take effect when the next course loads.
+
+| Preset | Combined racing view budget at 16∶9 | Scenery and shadows |
+| --- | --- | --- |
+| Performance | Up to 1280 × 720 | Simpler planting, shorter crowd range, contact shadows |
+| Balanced | Up to 1920 × 1080 | Full planting, shorter hard shadows |
+| Quality | Native resolution | Full draw distance, soft shadows and antialiasing |
+
+For a one-run comparison, pass `--graphics performance`, `--graphics balanced` or `--graphics quality` to the player. Add `--race-stats` to log the size of each racing view and five-second samples of frame rate, frame time and smoke particle counts. Compare the same course, driver count and camera setting.
 
 The Linux build targets x86-64. Allow 1 GB of free space for the player, an update and the previous version. Start with 8 GB of system memory for solo or 16 GB for four views. Those are estimates. A minimum GPU and guaranteed frame rate have yet to be established. See [Unity 6.3 desktop player requirements](https://docs.unity3d.com/6000.3/Documentation/Manual/system-requirements.html) for supported operating systems and graphics APIs.
 
@@ -47,24 +60,32 @@ If the check fails or the machine is offline, the installed game still starts. U
 
 Follow Rob through Sharon as his friends catch up. The 17-second opening plays in the game engine. Skip controls activate after the fade-in so a launch click cannot dismiss the movie. Press **Esc**, **Space**, **Enter**, **A**, **B** or **Menu**, or click, to skip. On the title screen, press **R** or Xbox **X** to replay. Pass `--skip-intro` at launch to go straight to the title. The announcer and engine effects use the Effects slider.
 
-Select **? Controls**, press **F1** or **?**, or use **View / Select** at the title, in setup, during selection, in Options or at a pit stop. The eight pages cover racing, tricks, walking, survival, kart setup, menus, Gymkhana and unused inputs. Move with the arrows, stick, D-pad or bumpers. Close with **Esc** or **A**. Your picks remain in place. Look under Racing for the Xbox layout selected in Options. Online races continue while you read the guide.
+Select **? Controls**, press **F1** or **?**, or use **View / Select** at the title, in setup, during selection, in Options or at a pit stop. The nine pages cover racing, tricks, walking, survival, kart setup, menus, Gymkhana and unused inputs. Move with the arrows, stick, D-pad or bumpers. Close with **Esc** or **A**. Your picks remain in place. Look under Racing for the Xbox layout selected in Options. Online races continue while you read the guide.
 
 ## Get on the grid
 
 1. Choose **Race** or **Online**. In race setup, use up and down to select a row and left and right to change the mode, local player count, engine class or assigned controls. Confirm the mode to continue. **Enter**, **Space** or Xbox **B** selects. **Esc** or Xbox **A** goes back.
-2. Each player locks in a unique driver, then picks a kart. Six drivers and 20 karts give you 120 combinations. In solo selection, move up or down to jump between rows or click a vehicle thumbnail. Two drivers can take the same model. The chassis sets top speed. **Rob** is the largest driver, with better braking, grip and resistance to knockback. **Curly** is the smallest, with quicker acceleration and tighter steering. These traits stay with the driver during a kart swap.
-3. Confirm the kart to ready up, or open [Setup](#kart-setup) first. Once everyone is ready, choose a cup with left or right and a track with up or down. All 19 course portraits are in the gallery. Confirm again to race.
+2. Each player locks in a unique driver, then picks a kart. Six drivers and 22 karts give you 132 combinations. In solo selection, move up or down to jump between rows or click a vehicle thumbnail. Two drivers can take the same model. The chassis sets top speed. **Rob** is the largest driver, with better braking, grip and resistance to knockback. **Curly** is the smallest, with quicker acceleration and tighter steering. These traits stay with the driver during a kart swap.
+3. Confirm the kart to ready up, or open [Setup](#kart-setup) first. Once everyone is ready, choose a cup with left or right and a track with up or down. All 20 course portraits are in the gallery. Confirm again to race.
 
 On a shared keyboard the WASD player chooses with **W/A/S/D**, confirms with **Space** and goes back with **Q**. The arrows player uses **all four arrows**, **Enter** and **Backspace**. Each gamepad uses its own stick or D-pad, **B** and **A**. Choose up to four local drivers with one input per player.
 
 * **Single race** fills the six-driver grid with CPU rivals.
-* **Grand Prix** runs four races in Cosmo or five races in Barber County, Air Capitol or New York. Each round awards 10, 7, 5, 3, 2 and 1 points. The last race breaks a tie.
-* **Time trial** saves your quickest run on each course as a local ghost. Race solo without items, street events or rocket failures. Race records, cup placings and time trial ghosts are separate for each engine class. Earlier saves stay intact.
+* **Grand Prix** runs five races per cup. Select **Next race** to keep your driver, car and setup. **Leave cup** ends the series. Each round awards 10, 7, 5, 3, 2 and 0 points. The last race breaks a tie.
+* **Time trial** saves your quickest run on each course as a local ghost. Race solo from a seated start with three cider charges and no combat. Tokyo still requires 60 m of drift. Race records, cup placings and time trial ghosts are separate for each engine class. Earlier saves stay intact.
 * **Host online** opens a room. Press **C** to copy the four-character code. Friends choose **Join online**, set up their local group, then type, paste or enter the code with the D-pad. Once two to six players are ready, the host can click **Grand Prix** or move **Left** from the first course column and confirm with **Enter** or Xbox **B**. **Tab** or Xbox **X** also switches race type. Confirm again to start. Choose a course or a full cup. Online and offline cups use the same tracks, points and tiebreaker.
 
-Online races continue during pause. The last lap shows live positions without changing the gaps. You must be driving a kart to finish. Once the first human finishes, the other human drivers have up to 90 seconds. Drivers who are crawling get to recover within that time. Results appear once no human driver is still racing in a kart or waiting to revive. Anyone still on foot then gets a DNF and no points for that round. On results, confirm or go back to advance, or wait 15 seconds. Each device keeps its seats and controller assignments. The next round starts when all connected groups advance. Single races and completed cups return you to course selection with the same room code, drivers and karts. Back unlocks a kart. Click **Leave**, press **L** in selection, or choose **Leave room** during pause to disconnect. If the host leaves, the next connected computer takes over.
+Online races continue during pause. The last lap shows live positions without changing the gaps. You must be driving a kart to finish. Once anyone crosses first, including a CPU, the remaining drivers have at most **20 seconds**. Results appear earlier if all human players finish. Anyone still racing at the cutoff gets a DNF, zero points and no finishing purse. On results, confirm or go back to advance, or wait 15 seconds. Each device keeps its seats and controller assignments. The next round starts when all connected groups advance. Single races and completed cups return you to course selection with the same room code, drivers and karts. Back unlocks a kart. Click **Leave**, press **L** in selection, or choose **Leave room** during pause to disconnect. If the host leaves, the next connected computer takes over.
 
-Desktop and browser players have separate rooms on the same service. To use a private server, see [Hosting desktop rooms](https://github.com/RobSpectre/sunday-service-kart/blob/main/HOSTING.md#unity-desktop-rooms).
+Desktop 0.12.0 connects to `wss://sunday-service-kart.onrender.com/race-v17` by default. Browser players and earlier desktop versions use separate rooms. For a [private server](../HOSTING.md#unity-desktop-rooms), launch with `--server ws://127.0.0.1:8080` on the host. Use the host’s LAN address on other computers. The game adds the room path automatically.
+
+## Grid shop and Le Mans start
+
+Each local seat starts with **$1,000**. Before each race, select one weapon and an optional 50 or 100 armor points, then choose **Ready**. You can skip both. Armor absorbs damage before driver HP. Unspent cash and race winnings stay with that seat until you quit. The six finishing positions pay $1,000, $850, $700, $600, $500 and $400. A sixth-place finish pays cash and zero cup points. Purchases last one race.
+
+Every track coin you collect in a race adds **$10** at the results screen. This includes magnet pickups and coins beyond the 20-coin speed cap. The green dollar counter shows this race’s coin earnings. Getting hit or looted can cost speed, but you keep the cash, even on a DNF. Coins taken from another driver and time trial pickups pay no cash.
+
+On **GO**, move forward to sprint across the track to your car. You get in automatically when close or can press **E**, **Delete** or **R3**. The marked grid and pit area protects everyone from attacks and carjacking. On each lap, stop for **1.5 seconds** in the left lane immediately past the line to restore driver HP and kart durability. Armor is separate.
 
 ## Speed classes
 
@@ -78,9 +99,9 @@ Pick **Engine** in Race setup, click a class on the course screen, or cycle with
 
 The classes are arcade pace settings for every vehicle, including the electric cars and rockets. The garage and gear chart show the selected class before coin bonuses.
 
-## New cars and circuits
+## Cars and circuits
 
-* **Gymkhana Cossie**, **Audi Sport quattro S1** (Group B), **Subaru BRZ** and **1983 Nissan Fairlady Z** (rally trim) join the 0.11.0 garage. Use **T** at kart selection to tune tires, wing, suspension and gearing.
+* Try the **Gymkhana Cossie**, **Audi Sport quattro S1** (Group B), **Subaru BRZ** or **1983 Nissan Fairlady Z** (rally trim). Use **T** at kart selection to tune tires, wing, suspension and gearing.
 * **New Glenn** joins New Shepard in the garage. Watch its durability gauge. A [wreck](#driver-and-kart-damage) can set off other damaged karts nearby.
 * **Ford Explorer Police Interceptor**, **Tesla Model 3 Plaid** and **Audi R8** bring a patrol SUV, an instant-launch EV and a V10 to the garage. The Plaid is a custom in-game Model 3. All ratings are fictional.
 * **Hoonicorn**, **Hoonipig** (Hoonipigasus) and **Hoonitron** trade off straight-line speed, cornering and electric acceleration. **Airslayer**, **Family Huckster** and **BRATAROO** round out the Subaru lineup.
@@ -111,11 +132,15 @@ Steering is manual in every class. The game never turns you into a corner or bra
 
 ## Driving
 
+The on-foot camera pulls back to show the approach to your car and more of the track around you. Cycle the camera with **V**, **Period** or an Xbox **left stick click**. With the sniper rifle equipped, the close view magnifies your aim.
+
+Watch the rear tires as you turn. Smoke builds with tire slip during hard turns, braking, launches and turbo runs. During a drift the plume thickens and picks up the current spark color. Burnouts and donuts leave larger clouds above the skid marks. Loose surfaces throw up brown dust.
+
 A connected controller and the keyboard both work for a single local driver. In split screen, a spare keyboard controls P1. A keyboard assigned to a specific player stays with that player. Hold brake at zero speed to reverse, including with auto acceleration enabled. Light steering inputs make small corrections at speed. Hold a direction for full lock, or release to settle the kart quickly.
 
 The mouse belongs to the WASD player, then the arrows player, or P1 if the keyboard is free. In a kart, left-click to use an item, hold right-click to look back and middle-click to change camera. On foot with a pickup, move the mouse to aim and hold left-click to fire. A/D or Left/Right now strafe. Pausing or getting back in releases the pointer.
 
-Each question box disappears for everyone for three seconds after collection. The other boxes in its row stay available. Coins 1–10 add 0.36 percentage points of top speed each. Coins 11–20 add 0.18 each for a maximum of 5.4%. A hit costs two coins. Overlapping boosts each expire on their own timer. The strongest active boost sets your speed limit. To draft, follow a moving kart in the same direction.
+Carry **two items**. The large icon is active. The smaller **NEXT** icon shows the reserve. Using the last charge or dropping the active stack moves the reserve forward. Dropping discards the stack without firing it. Each question box disappears for everyone for three seconds after collection. The other boxes in its row stay available. Coins 1–10 add 0.36 percentage points of top speed each. Coins 11–20 add 0.18 each for a maximum of 5.4%. A hit costs two coins. Overlapping boosts each expire on their own timer. The strongest active boost sets your speed limit. To draft, follow a moving kart in the same direction.
 
 | Action | Keyboard 1 | Keyboard 2 | Xbox default |
 | --- | --- | --- | --- |
@@ -123,13 +148,15 @@ Each question box disappears for everyone for three seconds after collection. Th
 | Brake | S | Down | A |
 | Turn | A / D | Left / Right | Left stick or D-pad |
 | Hop, drift, trick | Space | Right Shift | RB or RT |
-| Use item | F | Enter | LB or LT |
-| Look behind | Q | Slash | Y or D-pad up |
+| Use front item | F | Enter | LT (B with trigger throttle) |
+| Drop front stack | G | Comma | LB / L1 |
+| Look behind while driving | Q | Slash | Y or D-pad up |
 | Change camera | V | Period | Left stick click |
 | Get out / get in | E | Delete | Right stick click |
 | Walk and turn | WASD | Arrow keys | Left stick |
 | Loot or carjack on foot | Left Ctrl | Right Ctrl | B |
 | Use equipment on foot | Hold F | Hold Enter | Hold RT or LB |
+| Switch shoulders while armed | Q | Slash | Y |
 | Aim on foot | Turn with A/D | Turn with Left/Right | Right stick |
 | Recover | R | Backspace | View |
 | Pause | Esc or P | Esc or P | Menu |
@@ -144,11 +171,13 @@ Every kart can do these moves. Try them in **Time trial** to practice without tr
 
 ## Drifting and jumps
 
-Hop and hold while steering to drift. A light turn at takeoff locks in your direction. If you jump straight, you can still pick a side in the air or just after landing. Steer into the bend to tighten your line and countersteer to open it up. Sparks build as the kart turns. Straightening out holds the charge. Release to boost. If a drift turbo is still active, reach orange or higher to chain another turbo. Try the rails, wall rides and two shortcuts on each track.
+Hop and hold while steering to drift. A light turn at takeoff locks in your direction. If you jump straight, you can still pick a side in the air or just after landing. Steer into the bend to tighten your line and countersteer to open it up. Sparks build as the kart turns. Straightening out holds the charge. Release to boost. If a drift turbo is still active, reach orange or higher to chain another turbo. Try the rails and two shortcuts on each track.
 
-**Charge jumps.** Hops and charged jumps give you airtime without a speed boost. Land a trick, ride a wall or release a charged drift to gain speed. Hold jump while driving straight. Release after 0.2, 0.4 or 0.6 seconds to launch on blue, pink or gold. At 0.75 seconds the kart takes off automatically. Steering before the first tier starts a side hop. After the first tier you can aim the jump. Launching from pavement can clear grass. Hopping across grass keeps the off-road speed limit until you reach pavement.
+**Charge jumps.** Hops and charged jumps give you airtime without a speed boost. Land a trick or release a charged drift to gain speed. Hold jump while driving straight. Release after 0.2, 0.4 or 0.6 seconds to launch on blue, pink or gold. At 0.75 seconds the kart takes off automatically. Steering before the first tier starts a side hop. After the first tier you can aim the jump. Launching from pavement can clear grass. Hopping across grass keeps the off-road speed limit until you reach pavement.
 
-**Tricks.** Tap jump again in the air for a 360 or a nose grab on a short hop. Add left or right for a kickflip or heelflip. Hold brake while tapping to backflip, or combine brake with left or right for a corkscrew or rodeo. Chain up to three moves. Repeating a command can add a big spin, a 720 or a hardflip. Varied, harder moves earn bigger landing boosts. For another boost from a hop or charged jump, take off moving forward at 16 mph or more, at least one second after the last rewarded landing from one of these jumps. You can still do tricks during that second. Ramps, rails and wall rides keep their own rewards.
+**Barrel roll.** Hold left or right when releasing a charged jump or jumping under boost. The kart rolls once in that direction. Keep holding hop during a turbo side hop to drift on landing.
+
+**Tricks.** Tap jump again in the air for a 360 or a nose grab on a short hop. Add left or right for a kickflip or heelflip. Hold brake while tapping to backflip, or combine brake with left or right for a corkscrew or rodeo. Chain up to three moves. Repeating a command can add a big spin, a 720 or a hardflip. Varied, harder moves earn bigger landing boosts. For another boost from a hop or charged jump, take off moving forward at 16 mph or more, at least one second after the last rewarded landing from one of these jumps. You can still do tricks during that second. Ramps and rails keep their own rewards.
 
 **Christ Air and 360 Flip.** While airborne in a kart, hold the matching Ctrl key or push the right stick up and tap jump. Stay straight to lift out of the seat for a Christ Air. Steer either way to spin and roll the kart in a 360 Flip.
 
@@ -158,31 +187,33 @@ Hop and hold while steering to drift. A light turn at takeoff locks in your dire
 
 * **Slalom** rewards three blue gates in sequence. The three segments show your progress. A miss or recovery breaks the chain.
 * **Air rings** sit beyond orange ramps. Drive through the gold ring in the air for a boost. Add a trick for a longer burst.
-* **Service lanes** split the road. The green cross restores 22 HP and 54 kart points. The yellow arrows give a sprint boost. Each split pays out once per lap.
+* **Sprint lanes** have yellow arrows and award a boost once per lap. For repairs, use the pits on the start/finish straight.
 
 ### Driver and kart damage
 
 Every driver starts with **100 HP**. At zero, steer and crawl for six seconds before returning with full health and two seconds of protection. To loot, get out near a crawling rival and tap **Ctrl** or **B** within 4.5 metres. Each downed driver can be looted once per fall. You can take up to five coins, a held item or equipment if there’s space, or salvage for repairs.
 
-Each kart starts with **220 durability**. Light taps are forgiving. Repeated hard impacts leave scrapes and smoke, then a wreck knocks you out of the race for six seconds. Wrecks reach eight metres. **New Glenn** is a separate kart with a **34-metre** blast that can set off other damaged vehicles. Watch for the danger marker. A shield or solid cover can protect you. A destroyed kart is replaced when you revive.
+Each kart starts with **220 durability**. Light taps are forgiving. Repeated hard impacts leave scrapes and smoke, then a wreck knocks you out of the race for six seconds. Wrecks reach eight metres. **New Glenn** is a separate kart with a **34-metre** blast that can set off other damaged vehicles. Watch for the danger marker. A shield or solid cover can protect you. You revive on foot. Follow the spare marker to a roadside car and use **E**, **Delete** or **R3** to take it. A destroyed car stays gone.
 
-Question boxes offer **20 items**. **Taser** needs a clear shot at one rival ahead and keeps its charge without a lock. **Stun grenade** disables a group. **Boom barrel** explodes on contact or when its fuse runs out and pushes drivers away within 14 metres. **Land mine** drops behind you, arms in 0.6 seconds and blasts out to nine metres. Mines can set off other armed mines. Keep clear of your own explosives. Use solid cover.
+Question boxes offer **18 items** including the limited Storm Chaser. The **Taser** works only on foot against one runner at a time. **Stun grenade** disables a group. **Boom barrel** explodes on contact or when its fuse runs out and pushes drivers away within 14 metres. **Land mine** drops behind you, arms in 0.6 seconds and blasts out to 16 metres. Mines can set off other armed mines. Keep clear of your own explosives. Use solid cover.
 
-**Storm Chaser** follows the leader, even during a last-second pass. Jump at the strike, shield or use a cowbell. Only racers in fourth to sixth can draw it, starting 20 seconds into the race. The entire field shares a maximum of two charges per race, with at least 45 seconds between shots. **Pit kit** restores 45 HP and 90 kart points and gives a short boost. Time trials skip combat, damage and service lanes.
+**Storm Chaser** follows the leader, even during a last-second pass. Jump at the strike, shield or use a cowbell. Only racers in fourth to sixth can draw it, starting 20 seconds into the race. The entire field shares a maximum of two charges per race, with at least 45 seconds between shots. Time trials skip combat and damage.
 
 ### On foot and off course
 
 Click **R3**, press **E** or use **Delete** on the arrow layout to hop out. Walk back within 5.5 metres of your parked kart and use the same button to get in. Time trials, rocket failures and the Wichita thief have separate exit rules.
 
-On foot, tap **B**, **Left Ctrl** or **Right Ctrl** on the arrow layout within nine metres of a rival. Catch the door, pull the driver out and swing into the seat while the kart brakes. An empty kart is ready to drive immediately. You keep your race progress and get the new kart's handling. A displaced racer can grab another ride or wait five seconds for a replacement.
+On foot, tap **B**, **Left Ctrl** or **Right Ctrl** on the arrow layout within nine metres of a rival. Catch the door, pull the driver out and swing into the seat while the kart brakes. An empty kart is ready to drive immediately. You keep your race progress and get the new kart's handling. A displaced racer must find a roadside car or take another ride.
 
 On foot, follow the gold **PICKUP** gun icon and its distance to the nearest available pickup. The side arrow tells you which way to turn when it’s out of view. Your kart has a separate return arrow. On Sharon, look for the barn on the right 70 metres past the starting line.
 
 The **Master Sword & Shield** briefly guards you during a swing. Aim a **Katana** straight at a rival to deal heavy damage. Use **Nunchucks** for quick attacks up close or sweep with the **Bo** to reach nearly seven metres. Press **F1** and open **Weapons** to check the moves.
 
-Each course has **30 pickups**, including the Slugger, Fair mallet and Taser alongside the original arcade equipment. Most are in open barns and service bays. The others are outdoors. Each spot restocks after 16 seconds. The infinity symbol means unlimited shots. Walk onto a different color to switch. Your driver keeps the equipment through kart changes and equips it again the next time you step out. Your kart item stays separate.
+Each course has **30 pickups**, including the sniper rifle, Gatling gun, Slugger, Fair mallet and Taser alongside the original arcade equipment. Most are in open barns and service bays. The others are outdoors. Each spot restocks after 16 seconds. The infinity symbol means unlimited shots. Walk onto a different color to switch. Your driver keeps the equipment through kart changes and equips it again the next time you step out. Your kart item stays separate.
 
-With a blaster, move and strafe on the left stick and aim on the right. The [reticle](../docs/desktop-aim.jpg) turns mint when lined up, flashes gold on a hit and disappears when you get back in. Hold **RT** or **LB** for a continuous burst, and use **RB** to hop. Hold **F** or **Enter** on the keyboard to fire forward with assisted targeting. You can also fire into open space. The portrait shows who is selected. White pickups are a prank. The blue, orange and purple blasters add one, three and two marks respectively. A hit jolts a moving kart toward the shoulder. Six marks pop the driver out and leave the kart parked. Get back in after landing, or grab someone else's ride. A shield blocks marks. The green RPG immediately ejects vulnerable drivers within six metres of the impact. Solid scenery blocks the effect. You can reboard after landing.
+Move and strafe on the left stick and aim on the right. Aim near a visible driver to lock on. Hold the trigger and release the right stick to track their movement. Move the stick firmly to break lock. The mint brackets show the driver and range. The sight shows where to lead the shot. The mouse stays manual. Tap **Y** to swap shoulders while armed, including when zoomed. Use **D-pad up** to look back.
+
+The shotgun reaches 90 metres, SMG 160, RPG 180, Gatling gun 210, assault rifle 280 and sniper rifle 550. Rounds travel over time with weapon-specific speed, spread and gravity. Cover can stop them. The shotgun fires three pellets, the sniper rifle has a narrow aim window and the Gatling gun sustains rapid fire. The [reticle](../docs/desktop-aim.jpg) turns mint when lined up, flashes gold on a hit, blue on an armor break or red on a knockout or ejection. It disappears when you get back in. Hold **RT** or **LB** for a continuous burst, and use **RB** to hop. Hold **F** or **Enter** on the keyboard to fire forward with assisted targeting. You can also fire into open space. The portrait shows who is selected. White pickups are a prank. The blue, orange and purple blasters add one, three and two marks respectively. A hit jolts a moving kart toward the shoulder. Six marks pop the driver out and leave the kart parked. Get back in after landing, or grab someone else's ride. A shield blocks marks. The green RPG immediately ejects vulnerable drivers within six metres of the impact. Solid scenery blocks the effect. You can reboard after landing.
 
 A nearby shot sends people running for cover. The crowd regroups after about five quiet seconds. Startling a heckler interrupts their windup. Anything already in the air keeps moving. Pedestrians take no damage.
 
@@ -195,16 +226,16 @@ A nearby shot sends people running for cover. The crowd regroups after about fiv
 ## Out on the course
 
 * The main road is 18 metres wide, with room to race four abreast. Shortcuts are tighter. The speed penalty ramps up across the shoulder. With stock equipment in deep grass you retain 85% of top speed, or 93% in the combine. Items and boosts work off-road. Thrown kart items follow the direction of launch and rebound from walls and solid scenery. Drive or walk as far as you want on dry land. Water and the edge of the map trigger automatic recovery. Bridges and roads over water are safe. When you reach pavement, the kart picks up the road or shortcut under its wheels and resumes racing there, even after a long detour. Crossing the extended finish line forward from the final approach counts even beyond the shoulder. A cross-map jump can still leave a timing gate outstanding. Go back to that checkpoint or press **View / R** to recover there.
-* Hit [striped barricades](../docs/breakaway.jpg), traffic cones, hay stacks, wooden fencing and removable bridge rails to knock them loose. Pieces tumble clear and leave a gap for the rest of that race. A high enough jump clears them. Ramps, wall rides and structural supports stay in place.
+* Hit [striped barricades](../docs/breakaway.jpg), traffic cones, hay stacks, wooden fencing and removable bridge rails to knock them loose. Pieces tumble clear and leave a gap for the rest of that race. A high enough jump clears them. Ramps and structural supports stay in place.
 * Solid walls, roofs, cliffs and [Kiowa’s freight cars](../docs/kiowa-train.jpg) stop karts and runners. Glancing hits slide along the wall. Ram a weak storefront, market stall or freight wagon, or break it with explosives. A breach stays open for the rest of the race. Large buildings, landmarks, locomotives and bridge supports stay solid. The Old Town freight crossing leaves room to drive underneath. Walls block shots and kart theft. Enter pickup bays through the open ends.
 * In Sun City, watch for the sheriff outside the Velvet Rose brothel opposite Buster’s Saloon. Dodge the highlighted lane, jump or use a shield. Time trials keep the street clear.
 * Kiowa’s rolling round bales are now six metres across. The rectangular Idiot Cubes from karts grew by about 14% from 0.8.1.
 * The [Sharon marchers](../docs/sharon-march.jpg) carry double-sided signs opposing the data center, including one with explicit language. The four chants rotate between encounters. The new call-and-response clips were produced offline with Kokoro and [this generator](../tools/unity-rally.py). Spectators react to passing racers, the band performs at South by Sharon, and the Boeing picketers and New York marchers gather at the verge before crossing.
 * The ground rises and falls gently in Barber County, with steeper grades in the cities. Watch your line when the surface changes beneath the tires. In Sharon, a crowd campaigning against the data center blocks most of the road. Follow the arrow to pass through the opening.
-* In Wichita, change lanes when the thief calls out, hop over him or use a shield. A clean dodge earns a boost. If he takes your ride, keep accelerating and steering on foot. Your kart comes back after seven seconds.
+* In Wichita, change lanes when the thief calls out, hop over him or use a shield. A clean dodge earns a boost. If he takes your ride, keep accelerating and steering on foot. Look for a spare car by the road.
 * At the **Boeing Plant**, yellow hard hats wave you on. Workers in red MAGA caps throw spinning wrenches. Watch the landing mark and change lanes. On one randomly chosen lap, seven picketers form a line, chant “Scab!” and leave one side open. Follow the yellow arrow, hop over the line or use a shield. Contact briefly slows you down.
 * In New York, watch for protesters and SantaCon stragglers. Drive through the guitarist’s floating notes for an **Encore** boost.
-* New Shepard can blow up on the last lap. A replacement arrives after seven seconds so you can drive across the line. Each eligible race has one 20% roll for the whole field, even if several players chose the rocket. After a failure is scheduled, the next four races with a human rocket choice are protected. Protection persists on the device and is shared in the room. Time trials and races without a human rocket choice do not spend protection.
+* New Shepard can blow up on the last lap. Find another car to cross the line. Each eligible race has one 20% roll for the whole field, even if several players chose the rocket. After a failure is scheduled, the next four races with a human rocket choice are protected. Protection persists on the device and is shared in the room. Time trials and races without a human rocket choice do not spend protection.
 
 ## Open the project
 
@@ -216,15 +247,15 @@ npx playwright install chromium
 npm run unity:prepare
 ```
 
-Open this directory in Unity 6000.3.30f1 with desktop build support for your target. Open `Assets/Scenes/Sunday.unity` and press Play. Artwork is instantiated at runtime. The **Sunday Service Kart** editor menu validates all 15 routes and builds the active desktop target. From the repository root, a Linux example is
+Open this directory in Unity 6000.3.30f1 with desktop build support for your target. Open `Assets/Scenes/Sunday.unity` and press Play. Artwork is instantiated at runtime. The **Sunday Service Kart** editor menu validates all 20 routes and builds the active desktop target. From the repository root, a Linux example is
 
 ```sh
 Unity -batchmode -nographics -quit -projectPath "$PWD/UnityClient" -buildTarget Linux64 -executeMethod SundayServiceKart.BuildClient.Build -logFile -
 python3 tools/unity-package.py linux
 ```
 
-For a driving comparison, run `npm run test:unity -- --handling` from the repository root. It runs one lap per course with two keyboard sampling intervals and an analog profile. It reports steering changes, lap time, off-road time, mean lateral offset and recoveries. Run `npm run test:unity -- --classes` to cover all 20 cars, 19 courses, three engine classes and three input profiles (3,420 laps). Run `npm run test:unity -- --rivals` to check 912 CPU finishes at 50cc and 200cc across four starting seeds. Run `npm run test:unity -- --balance-all` for 6,840 laps comparing all 120 stock pairings in each class. This uses the same scripted inputs and normalizes times by course average.
+For a driving comparison, run `npm run test:unity -- --handling` from the repository root. It runs one lap per course with two keyboard sampling intervals and an analog profile. It reports steering changes, lap time, off-road time, mean lateral offset and recoveries. Run `npm run test:unity -- --classes` to cover all 22 cars, 20 courses, three engine classes and three input profiles (3,960 laps). Run `npm run test:unity -- --rivals` to check 960 CPU finishes at 50cc and 200cc across four starting seeds. Run `npm run test:unity -- --balance-all` for 7,920 laps comparing all 132 stock pairings in each class. This uses the same scripted inputs and normalizes times by course average.
 
-For Windows and macOS use `Win64` and `OSXUniversal` respectively. Package with `windows`, `mac` or `source`. The package script writes to `Builds/Release` by default. To keep local previews separate, run `python3 tools/unity-package.py --output-dir UnityClient/Builds/Preview-0.11.0 all` from the repository root. The simulation suite runs independently of the editor with .NET 8 using `dotnet run -c Release --project Tests/Simulation.csproj` from this directory.
+For Windows and macOS use `Win64` and `OSXUniversal` respectively. Package with `windows`, `mac` or `source`. The package script writes to `Builds/Release` by default. The simulation suite runs independently of the editor with .NET 8 using `dotnet run -c Release --project Tests/Simulation.csproj` from this directory.
 
 For maintainers publishing an update, set the bundle version before rebuilding. After rebuilding all three platforms, run `python3 tools/prepare-desktop-release.py --notes-file <notes.md>` at the repository root on the signing machine. It packages and signs the player, verifies the Linux installation against the launcher key, writes the checksums and prints the GitHub release command. Review the commit and run that command when ready. A push to main alone publishes Pages. Publish the Linux tarball and its matching `Linux.ed25519` signature together under `vX.Y.Z-desktop` on GitHub. Keep the private signing key outside the repository.

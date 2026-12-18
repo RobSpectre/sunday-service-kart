@@ -25,7 +25,6 @@ export function draft(r, racers, dt, time) {
     r.hit > time ||
     r.air ||
     r.rail ||
-    r.wall ||
     r.finished != null
   ) {
     r.draft = 0;
@@ -37,7 +36,6 @@ export function draft(r, racers, dt, time) {
       lead.cut !== r.cut ||
       lead.v < 15 ||
       lead.air ||
-      lead.wall ||
       lead.finished != null
     )
       return false;
@@ -97,7 +95,7 @@ export function coinsAlong(route) {
 }
 
 export function collect(r, tokens, route, old, time) {
-  if ((r.air && r.height > 1.7) || r.wall || r.finished != null) return false;
+  if ((r.air && r.height > 1.7) || r.finished != null) return false;
   const delta = r.d - old;
   if (delta <= 0) return false;
   for (const token of tokens) {

@@ -8,9 +8,9 @@ static partial class SimulationTests
         CrawlFinishGrace();
         StormOvertake();
         ReverseImpact();
-        StolenPitKit();
+        StolenBoost();
         AirborneRunner();
-        Console.WriteLine("Finish grace, final-dive targeting, reverse impact, CPU repairs and airborne evasion passed.");
+        Console.WriteLine("Finish grace, final-dive targeting, reverse impact, CPU boosts and airborne evasion passed.");
     }
 
     static void CrawlFinishGrace()
@@ -26,7 +26,7 @@ static partial class SimulationTests
             Warp(sim, runner, 3 * sim.Length - 20, 0, 34);
             sim.Hurt(runner, wreck ? 0 : SimKart.MaxHealth, wreck ? SimKart.MaxHull : 0);
             sim.Step(keys);
-            Check(winner.Finished > 0 && runner.Down && !sim.Complete && sim.Deadline >= 90,
+            Check(winner.Finished > 0 && runner.Down && !sim.Complete && sim.Deadline >= 20 && sim.Deadline < 21,
                 "A pending revival was treated as a voluntary dismount");
             for (int i = 1; i < SimRace.CrawlTicks; i++) sim.Step(keys);
             Check(!runner.Down && !runner.Running && !sim.Complete, "Lost the finish window during recovery");
@@ -81,20 +81,20 @@ static partial class SimulationTests
             "Reverse contact subtracted the approaching kart's speed");
     }
 
-    static void StolenPitKit()
+    static void StolenBoost()
     {
         var sim = WalkingGrid();
         var k = sim.Karts[1];
         sim.Hurt(k, 45, 101);
-        k.Item = SimRace.Kit;
+        k.Item = 3;
         sim.LoseVehicle(k, false);
         var keys = new[] { 0, -1, 0, 0, 0, 0 };
         sim.Step(keys);
-        Check(k.CPU && k.Running && k.Item == SimRace.Kit && k.Health == 55 && k.Hull == 119,
-            "CPU spent a pit kit while waiting for a stolen kart");
+        Check(k.CPU && k.Running && k.Item == 3 && k.Health == 55 && k.Hull == 119,
+            "CPU spent a boost while waiting for a stolen kart");
         for (int i = 0; i < 480 && k.Running; i++) sim.Step(keys);
-        Check(!k.Running && k.Item < 0 && k.Health == SimKart.MaxHealth && k.Hull == 209,
-            "CPU failed to use the saved repair kit on return");
+        Check(!k.Running && k.Item < 0 && k.Health == 55 && k.Hull == 119 && k.Boost > sim.Time,
+            "CPU failed to use the saved boost on return");
     }
 
     static void AirborneRunner()
@@ -103,9 +103,9 @@ static partial class SimulationTests
         var k = sim.Karts;
         Warp(sim, k[1], 34, 0, 0);
         Warp(sim, k[2], 45, 0, 0);
-        sim.Step(new[] { 0, ToggleCar, 0, 0, 0, 0 });
+        sim.Step(new[] { ToggleCar, ToggleCar, ToggleCar, 0, 0, 0 });
         sim.Step(new[] { 0, 32, 0, 0, 0, 0 });
-        k[0].Item = SimRace.Taser;
+        k[0].Find = SimRace.Zap;
         Check(k[1].Walking && k[1].Air > 0 && sim.ArcTarget(k[0]) == k[2],
             "Airborne runner intercepted the lock on a grounded rival");
         sim.Step(new[] { UseItem, 0, 0, 0, 0, 0 });

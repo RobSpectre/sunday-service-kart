@@ -12,7 +12,6 @@ namespace SundayServiceKart
         public SimPoint[] Path;
         public SimCut[] Cuts;
         public SimPad[] Pads;
-        public SimWall[] Walls;
         public SimSurface[] Surfaces;
         public SimLandmark[] Landmarks;
         public int GroundX, GroundZ, GroundColumns, GroundRows;
@@ -50,7 +49,6 @@ namespace SundayServiceKart
         public SimPoint[] Path;
     }
     [Serializable] public struct SimPad { public float D, X, Size; public int Type; }
-    [Serializable] public struct SimWall { public float Start, End; public int Side; }
 
     public struct SimPose
     {
@@ -198,7 +196,7 @@ namespace SundayServiceKart
                     r.Distance = Project(r);
                 }
             }
-            else if (r.Distance > old && !r.Rail && r.Wall == 0 && !r.OnRamp)
+            else if (r.Distance > old && !r.Rail && !r.OnRamp)
             {
                 for (int k = 0; k < Track.Cuts.Length; k++)
                 {

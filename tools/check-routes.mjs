@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import { courseCurve, advance } from "../routes.js";
 import { cupRoutes } from "../cup-routes.js";
-import { circuits, cups, desktopCircuits, desktopCups } from "../catalog.js";
+import { circuits, cups, desktopCircuits, desktopCups, padLength } from "../catalog.js";
 import { channels } from "../east-river.js";
 import { relief } from "./unity-relief.js";
+import { palettes } from "../lighting-presets.js";
 
 // The browser saves numeric venue IDs. Desktop can append a round to each
 // championship without renumbering any of the shared tracks.
 assert.equal(circuits.length, 12);
-assert.equal(desktopCircuits.length, 19);
+assert.equal(desktopCircuits.length, 20);
 assert.deepEqual(desktopCircuits.slice(0, 12), circuits);
 assert.equal(desktopCups[3].name, "Cosmo");
 assert.deepEqual(desktopCups.map((cup) => cup.tracks), [
-  ...cups.map((cup, i) => [...cup.tracks, 12 + i]), [15, 16, 17, 18],
+  ...cups.map((cup, i) => [...cup.tracks, 12 + i]), [15, 16, 17, 18, 19],
 ]);
 for (const { id, cup, round } of desktopCircuits) {
   assert.equal(desktopCups[cup].tracks[round], id);
@@ -51,7 +52,7 @@ for (const key of Object.keys(cupRoutes)) {
   const route = courseCurve(id);
   if (channels[id] || id >= 15) relief(route, id);
   if (channels[id]) checkRiver(id, route);
-  const { frame, point, length, cuts, walls, landmarks } = route;
+  const { frame, point, length, cuts, landmarks } = route;
   if (id >= 15) {
     assert.ok(landmarks.length >= 12);
     assert.equal(new Set(landmarks.map((m) => m.name)).size, landmarks.length);
@@ -60,9 +61,21 @@ for (const key of Object.keys(cupRoutes)) {
       assert.equal(Math.abs(side), 1);
     }
   }
+  if (id === 19) {
+    // The finale needs usable drift bends in both directions, even when
+    // drivers use both shortcuts. Ignore turns with jump or grind launches.
+    assert.equal(desktopCircuits[id].name, "Tokyo");
+    assert.ok(palettes[id].night);
+    const turns = route.streets.filter(({ start }, i) =>
+      i > 0 && !padLength(start, false, cuts, id, i - 1) &&
+      cuts.every(c => start < c.start - 80 || start > c.end + 80) &&
+      frame(start - 80).f.angleTo(frame(start + 80).f) > Math.PI / 3);
+    for (const direction of ["LEFT", "RIGHT"])
+      assert.ok(turns.filter(s => s.sign === direction).length >= 2, "Lost Tokyo drift opportunities");
+  }
   assert.ok(point(0).distanceTo(point(length)) < 1e-6);
   assert.equal(cuts.length, 2);
-  assert.ok(walls.length >= 4);
+  assert.equal(route.walls, undefined);
   assert.ok(
     frame(-25).f.dot(frame(25).f) > 0.94,
     `Start grid bends on course ${id}`,
@@ -110,15 +123,9 @@ for (const key of Object.keys(cupRoutes)) {
       assert.equal(r.x, c.lane);
     }
   }
-  for (const w of walls) {
-    assert.ok(w.start > 0 && w.end < length);
-    assert.ok(cuts.every((c) => w.start >= c.end || w.end <= c.start));
-    assert.ok(landmarks.every((l) => l.d < w.start || l.d > w.end));
-  }
   console.log(
     id,
     Math.round(length) + " m",
-    walls.length + " walls",
     cuts
       .map(
         (c) =>

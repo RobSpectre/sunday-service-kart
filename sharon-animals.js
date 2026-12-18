@@ -386,7 +386,7 @@ export function makeZelda() {
 }
 
 // Open farm approaches, clear of ramp entries, signposts, bridge decking,
-// wall rides and each picket line. Fur and feathers never enter race physics.
+// and each picket line. Fur and feathers never enter race physics.
 const crossings = [
   { d: 29, guinea: false, delay: 0.98 },
   { d: 440, guinea: true, delay: 6.62 },

@@ -5,8 +5,8 @@ namespace SundayServiceKart
 {
     public sealed partial class SimKart
     {
-        public int Id, Vehicle, Place, Lap = 1, Item = -1, Level, Chain, Coins, Slide, Cut = -1, Wall, Peppers;
-        public float X, Y, Z, Yaw, Pitch, Roll, Speed, Turn, Height, Distance, Lane, Air, Charge, WallPower, Draft;
+        public int Id, Vehicle, Place, Lap = 1, Item = -1, Level, Chain, Coins, Slide, Cut = -1, Peppers;
+        public float X, Y, Z, Yaw, Pitch, Roll, Speed, Turn, Height, Distance, Lane, Air, Charge, Draft;
         public float RoadYaw, Heading, VerticalSpeed, Travel, Landed = -10;
         public const int CoinLimit = 20;
         public float SpeedFactor => Running ? 1 : ClassScale * (1 + CoinBonus(Coins));
@@ -27,6 +27,7 @@ namespace SundayServiceKart
         public bool Exploring, MissedGate;
         internal int GateCut;
         internal float GateDistance;
+        public float DriftMeters;
         public float RaceDistance => MissedGate ? GateDistance : Distance;
         public bool OnRoad => !Exploring && Math.Abs(Lane) <= (Cut < 0 ? SimRace.Pavement : SimRace.CutPavement);
         public float SeizedAt = -100, TossedAt = -100;
@@ -39,11 +40,17 @@ namespace SundayServiceKart
         public int PulseType, PulseTarget = -1;
         public float PulseX, PulseY, PulseZ;
         public SimPose PulseEnd;
+        // Multiple pellets or several impacts can arrive between two renders.
+        // Keep the strongest confirmation until each local view has seen it.
+        internal int GunHitTick = -100, ArmorBreakTick = -100, FinishHitTick = -100;
+        internal bool EjectedDriver;
+        internal int FeedbackSince(int tick) => FinishHitTick > tick ? 3 : ArmorBreakTick > tick ? 2 :
+            GunHitTick > tick ? 1 : 0;
         public bool PadAiming;
         public float AimPitch;
         internal float Strafe, Ceiling;
         internal int LastPulseTick = -100;
-        public float GroundSpeed { get { return Speed * SimRace.PaceScale; } }
+        public float GroundSpeed { get { return Speed * (Running ? SimRace.FootScale : SimRace.PaceScale); } }
         public int TurboLevel;
         internal float TurboDuration;
         public int JumpLevel, TrickScore, LastTrickScore, LastChain;
@@ -62,9 +69,9 @@ namespace SundayServiceKart
         internal float NextJumpReward;
         internal bool JumpReward, JumpFromDirt;
         internal float LaunchFloor, Slope, JumpTime, Kick, Lift, PreloadExpiry = -1, LastTrick;
-        internal float RampStart, RampLane, RailEnd, WallEnd, Bank, LastHit;
+        internal float RampStart, RampLane, RailEnd, LastHit;
         internal float ResetTimer, RivalStation, BeyondShoulder, RoadRoll;
-        internal bool OnRamp, GrabRail, FromWall, GasDown, CPU;
+        internal bool OnRamp, GrabRail, GasDown, CPU;
         internal readonly int[] Tricks = new int[3];
         internal float TrickProgress;
     }
@@ -74,11 +81,12 @@ namespace SundayServiceKart
         public const float Dt = 1f / 60f, MpsPerMph = 0.44704f;
         // Preserve the speedometer and vehicle ratings. One metre of travel
         // on the dial covers less ground, giving more time to read bends.
-        public const float PaceScale = 0.68f;
+        public const float PaceScale = .612f;
+        internal const float FootScale = .68f;
         public const float Pavement = 9, Shoulder = 13, CutPavement = 4.25f, CutShoulder = 6.5f;
         public const float TheftDuration = 7;
         public const float TossDuration = 1f, GrabDuration = .82f;
-        const float WallLane = 8.45f, RunSpeed = 29;
+        const float RunSpeed = 29;
         public readonly SimKart[] Karts;
         public readonly int[] Order;
         public readonly int Humans;
@@ -90,7 +98,7 @@ namespace SundayServiceKart
 
         // Grid order is stable from countdown to podium. Ranking is a separate
         // list of seat indices, never a permutation of the network input slots.
-        public const int DriverCount = 6, NewGlenn = 6, VehicleCount = 20, CourseCount = 19;
+        public const int DriverCount = 6, NewGlenn = 6, VehicleCount = 22, CourseCount = 20, Tokyo = 19, DriftGoal = 60;
         public readonly int EngineCC;
         public static int NormalizeClass(int cc) => cc == 50 || cc == 200 ? cc : 100;
         public static float ClassSpeed(int cc) => cc == 50 ? .68f : cc == 200 ? 1.20f : 1;
@@ -98,11 +106,11 @@ namespace SundayServiceKart
         // Arcade ratings. Faster cars trade launch or corner speed for their
         // advantage on straights. Preserve vehicle IDs in saves and ghosts.
         // 16..19 are Cossie, Sport quattro S1, BRZ and Fairlady Z.
-        internal static readonly int[] Mph = { 181,181,186,180,184,182,185,181,182,183,186,181,182,180,180,182,181,184,180,182 };
-        internal static readonly int[] Accel = { 22,22,19,24,23,23,22,22,26,21,21,21,25,21,22,23,23,22,23,22 };
-        internal static readonly int[] Steering = { 13,15,12,16,12,14,11,14,13,14,11,16,13,16,15,13,14,12,17,13 };
-        internal static readonly int[] Brakes = { 46,44,41,45,41,46,40,48,41,44,40,43,40,42,45,44,43,42,45,46 };
-        static readonly float[] DirtPenalty = { .063f,.102f,.15f,.14f,.15f,.117f,.144f,.088f,.139f,.15f,.147f,.142f,.138f,.096f,.088f,.072f,.087f,.096f,.148f,.088f };
+        internal static readonly int[] Mph = { 181,181,186,180,184,182,185,181,182,183,186,181,182,180,180,182,181,184,180,182,186,183 };
+        internal static readonly int[] Accel = { 22,22,19,24,23,23,22,22,26,21,21,21,25,21,22,23,23,22,23,22,21,23 };
+        internal static readonly int[] Steering = { 13,15,12,16,12,14,11,14,13,14,11,16,13,16,15,13,14,12,17,13,16,15 };
+        internal static readonly int[] Brakes = { 46,44,41,45,41,46,40,48,41,44,40,43,40,42,45,44,43,42,45,46,46,44 };
+        static readonly float[] DirtPenalty = { .063f,.102f,.15f,.14f,.15f,.117f,.144f,.088f,.139f,.15f,.147f,.142f,.138f,.096f,.088f,.072f,.087f,.096f,.148f,.088f,.15f,.132f };
         readonly uint seed;
         readonly int rocketSeat;
         readonly float rocketDistance;
@@ -132,7 +140,6 @@ namespace SundayServiceKart
             Time = -3;
             Deadline = float.PositiveInfinity;
             if (track.Cuts == null) track.Cuts = new SimCut[0];
-            if (track.Walls == null) track.Walls = new SimWall[0];
             if (track.Pads == null) track.Pads = new SimPad[0];
             lines = new Line[1 + track.Cuts.Length];
             lines[0] = new Line(track.Path, 0, Length, true);
@@ -182,7 +189,6 @@ namespace SundayServiceKart
             crateReady = new int[track.Pads.Length * 3];
             BuildActors();
             LoadSolids();
-            BuildItemWalls();
             BuildFinds();
             AddShelters();
         }
@@ -242,7 +248,7 @@ namespace SundayServiceKart
                     if (!gas) r.Armed = false;
                     if (Time >= -1 && Time < 0 && gas && !r.GasDown) r.Armed = true;
                     r.GasDown = gas;
-                    if (Time == 0 && r.Armed)
+                    if (Time == 0 && r.Armed && !r.Running)
                     {
                         Boost(r, 49, 1.27f);
                         Say(r, "Rocket start!");
@@ -261,7 +267,7 @@ namespace SundayServiceKart
             }
             // Resolve the whole grid before anybody moves. A packet that
             // contains two grabs for one chassis has a stable seat-order tie.
-            if (!Trial) { VehicleActions(controls); UpdateFinds(controls); }
+            if (!Trial) { VehicleActions(controls); UpdatePaddock(); UpdateFinds(controls); }
             foreach (SimKart r in Karts)
             {
                 float old = r.Distance;
@@ -283,8 +289,25 @@ namespace SundayServiceKart
                     if (!pending && !roaming && !r.Exploring && branch == r.Cut && Time >= r.SeizedAt + GrabDuration)
                         Collect(r, old);
                     if (r.MissedGate || pending) continue;
+                    if (Track.Id == Tokyo && !r.Running && r.Slide != 0 && r.OnRoad && r.Air <= 0 &&
+                        r.SteerRate * r.Slide > .16f && r.Speed >= 7 && r.Hit <= Time && branch == r.Cut)
+                    {
+                        // Only count metres actually driven. A gate reset or a lane projection cannot earn distance.
+                        float before = r.DriftMeters;
+                        r.DriftMeters = Math.Min(DriftGoal, before + Math.Min(r.GroundSpeed * Dt, (r.Distance-old)/Ratio(r.Cut)));
+                        if (before < DriftGoal && r.DriftMeters >= DriftGoal) Say(r, "Drift complete!");
+                    }
                     if (r.Distance >= 3 * Length)
                     {
+                        if (Track.Id == Tokyo && r.DriftMeters < DriftGoal && !r.Running)
+                        {
+                            // Retry the closing sequence of bends, retaining drift progress and equipment.
+                            r.Distance = 3 * Length - 910;
+                            r.Cut = -1;
+                            Reset(r);
+                            Say(r, "Drift to finish!  Hold hop + steer", 3);
+                            continue;
+                        }
                         if (r.Running)
                         {
                             // Keep physical movement free. Reset/recovery or
@@ -296,7 +319,10 @@ namespace SundayServiceKart
                             Say(r, "Finish in a kart!  R / View", 2.5f);
                             continue;
                         }
-                        r.Finished = Time - Dt * Clamp((r.Distance - 3 * Length) / (r.Distance - old), 0, 1);
+                        float crossing = Time - Dt * Clamp((r.Distance - 3 * Length) / (r.Distance - old), 0, 1);
+                        // The deadline can fall between two physics samples.
+                        if (crossing > Deadline) continue;
+                        r.Finished = crossing;
                         r.Lap = 3;
                         Say(r, "Finish!", 2);
                     }
@@ -327,9 +353,12 @@ namespace SundayServiceKart
             {
                 if (Read(controls, i) < 0) continue;
                 participants++;
-                if (Karts[i].Finished >= 0) Deadline = Math.Min(Deadline, Time + 90);
-                else if (!Karts[i].Running || Karts[i].Down) remaining++;
+                if (Karts[i].Finished < 0 && (LeMans || !Karts[i].Running || Karts[i].Down)) remaining++;
             }
+            // The first crossing, including a CPU win, starts one shared clock.
+            // Pure CPU benchmarks without any player slots measure the entire field.
+            if (Humans > 0 && float.IsInfinity(Deadline) && Karts[Order[0]].Finished >= 0)
+                Deadline = Karts[Order[0]].Finished + 20;
             // Dismounting the whole field before anyone finishes is fine.
             // A downed runner has a pending revival and still gets to finish.
             Complete = (participants > 0 ? remaining == 0 && !float.IsInfinity(Deadline)
@@ -339,7 +368,7 @@ namespace SundayServiceKart
 
         void Draft(SimKart r)
         {
-            if (r.Exploring || r.Running || r.Reversing || r.Speed < 14 || r.Boost > Time || r.Hit > Time || r.Air > 0 || r.Rail || r.Wall != 0 || r.Finished >= 0)
+            if (r.Exploring || r.Running || r.Reversing || r.Speed < 14 || r.Boost > Time || r.Hit > Time || r.Air > 0 || r.Rail || r.Finished >= 0)
             {
                 r.Draft = 0;
                 return;
@@ -347,7 +376,7 @@ namespace SundayServiceKart
             bool wake = false;
             foreach (SimKart lead in Karts)
             {
-                if (lead == r || lead.Exploring || lead.Running || lead.Reversing || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Wall != 0 || lead.Finished >= 0) continue;
+                if (lead == r || lead.Exploring || lead.Running || lead.Reversing || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Finished >= 0) continue;
                 if (Cos(lead.Motion - r.Motion) < .8f || Cos(lead.Motion - lead.RoadYaw) < .5f) continue;
                 float gap = (lead.Distance - r.Distance) / Ratio(r.Cut);
                 if (gap > 3.1f && gap < 30 && Math.Abs(lead.Lane - r.Lane) < 1.65f + gap * 0.032f)
@@ -365,7 +394,7 @@ namespace SundayServiceKart
 
         // Score by driver identity. The sorted network grid can change
         // between rounds when a device leaves and CPUs fill the open seats.
-        static readonly int[] Prizes = { 10, 7, 5, 3, 2, 1 };
+        static readonly int[] Prizes = { 10, 7, 5, 3, 2, 0 };
         public void ScoreRound(int[] points, int[] ranks)
         {
             var places = new int[Prizes.Length];
@@ -373,15 +402,15 @@ namespace SundayServiceKart
             {
                 int id = Karts[Order[i]].Id;
                 places[id] = i;
-                if (!Karts[Order[i]].Running) points[id] += Prizes[i];
+                if (!Karts[Order[i]].Running && (!LeMans || Karts[Order[i]].Finished >= 0) && (Track.Id != Tokyo || Karts[Order[i]].DriftMeters >= DriftGoal)) points[id] += Prizes[i];
             }
             Array.Sort(ranks, (a,b) => points[b] != points[a] ? points[b]-points[a] : places[a]-places[b]);
         }
 
         void Contact(SimKart a, SimKart b)
         {
-            if (a.Exploring || b.Exploring || a.Running || b.Running || a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
-                a.Wall != 0 || b.Wall != 0 || Math.Abs(a.Y - b.Y) > 1.05f || a.Finished >= 0 || b.Finished >= 0) return;
+            if (InSafeZone(a) || InSafeZone(b) || a.Exploring || b.Exploring || a.Running || b.Running || a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
+                Math.Abs(a.Y - b.Y) > 1.05f || a.Finished >= 0 || b.Finished >= 0) return;
             float gap = Gap(a.Distance - b.Distance) / Ratio(a.Cut);
             float side = a.Lane - b.Lane;
             float overlap = 1 - gap * gap / 10.63f - side * side / 4.49f;

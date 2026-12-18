@@ -20,6 +20,7 @@ export const spinTime = 1.05;
 // Give each driver a separate permutation. Only advancing the simulation
 // draws an item. Rendering at a different rate cannot change the result.
 export function drawItem(r, seed, time) {
+  if (r.reserve) return false;
   if (!r.pool?.length) {
     const pool = Array.from(items, (_, i) => i);
     let state =
@@ -37,22 +38,41 @@ export function drawItem(r, seed, time) {
     r.pool = pool;
   }
   r.count++;
-  r.rolled = time;
-  r.ready = time + spinTime;
-  r.item = r.lastItem = r.pool.pop();
-  r.peppers = r.item === 9 ? 3 : 0;
+  r.picked = time;
+  const item = (r.lastItem = r.pool.pop());
+  const roll = { item, rolled: time, ready: time + spinTime, peppers: item === 9 ? 3 : 0 };
+  if (r.item == null) Object.assign(r, roll);
+  else r.reserve = roll;
+  return true;
+}
+
+// A spare rolls independently. Promotion never rerolls it or resets its timer.
+export function takeItem(r, time, discard = false) {
+  const id = r.item;
+  if (time < 0 || id == null || time < r.ready) return null;
+  if (r.ciders > 0 && --r.ciders > 0) return id;
+  if (!discard && id === 9 && --r.peppers > 0) return id;
+  if (r.reserve) {
+    Object.assign(r, r.reserve);
+    r.reserve = null;
+  } else {
+    r.item = null;
+    r.peppers = 0;
+  }
+  return id;
 }
 
 export function itemReel(button, cue) {
   const dom = button.ownerDocument;
-  let label, strip, screen, frame;
+  let label, strip, screen, frame, spare;
   if (dom) {
     button.innerHTML =
-      '<span class="reel-frame" aria-hidden="true"><span class="reel-screen"><span class="reel-strip"></span></span></span><span class="loot-name"></span>';
+      '<span class="reel-frame" aria-hidden="true"><span class="reel-screen"><span class="reel-strip"></span></span></span><span class="loot-name"></span><span class="reel-reserve" aria-hidden="true" hidden></span>';
     label = button.querySelector(".loot-name");
     strip = button.querySelector(".reel-strip");
     screen = button.querySelector(".reel-screen");
     frame = button.querySelector(".reel-frame");
+    spare = button.querySelector(".reel-reserve");
   }
   let lastRoll,
     stage = -1,
@@ -60,7 +80,7 @@ export function itemReel(button, cue) {
     symbol = -1,
     priorState;
   const art = (i) => '<i style="background-image:var(--loot' + i + ')"></i>';
-  return (r, time, trial, binding = "F") => {
+  return (r, time, trial, binding = "F", drop = "E") => {
     const id = r.item;
     const rolling = id != null && time < r.ready;
     const temp = r.shield > time && time > 0 ? 5 : r.magnet > time ? 10 : null;
@@ -91,9 +111,19 @@ export function itemReel(button, cue) {
           : "No item";
     if (previous !== text) {
       (label ?? button).textContent = text;
-      button.setAttribute?.("aria-label", text);
-      button.title = text;
       previous = text;
+    }
+    const next = r.reserve;
+    const spinning = next && time < next.ready;
+    const hint = text + (id != null ? " · " + drop + " drop" : "") +
+      (next ? " · Next " + (spinning ? "rolling…" : items[next.item]) : "");
+    if (button.title !== hint) {
+      button.setAttribute?.("aria-label", hint);
+      button.title = hint;
+      if (spare) {
+        spare.hidden = !next;
+        spare.innerHTML = !next ? "" : spinning ? "?" : art(next.item);
+      }
     }
     if (button.dataset) {
       button.dataset.item = rolling ? "" : (id ?? temp ?? "");

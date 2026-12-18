@@ -26,11 +26,11 @@ namespace SundayServiceKart
 
         void TourTile(float dx)
         {
-            var tile=new Rect(dx+4,674,164,110);
+            var tile=new Rect(dx+4,722,164,62);
             Box(tile,room==null?Teal:Tile,10);
             Color color=room==null?Ink:Foam;
-            Text(room==null?"City tour":"Cosmo Cup",new Rect(dx+9,685,154,47),31,color);
-            Text(room==null?"T   /   LB":"4 RACES",new Rect(dx+9,732,154,34),21,color,block);
+            Text("City tour",new Rect(dx+9,723,154,32),25,color);
+            Text("T   /   LB",new Rect(dx+9,754,154,27),17,color,block);
             if(room==null)Hit(86,tile);
         }
 
@@ -89,7 +89,7 @@ namespace SundayServiceKart
                 int change=click==4?1:input.Y;
                 if(change!=0)
                 {
-                    int city=15+Mod(tourMap.Track.Id-15+change,4);
+                    int city=15+Mod(tourMap.Track.Id-15+change,SimRace.CourseCount-15);
                     sound.Tone(1);OpenTour(city);return;
                 }
                 if(input.Accept||click==5){tourAuto=!tourAuto;tourSince=Time.unscaledTime;sound.Tone(1);}

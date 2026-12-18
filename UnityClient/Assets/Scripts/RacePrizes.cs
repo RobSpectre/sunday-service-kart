@@ -190,7 +190,7 @@ namespace SundayServiceKart
         }
 
         readonly PrizeFigure[] satchels=new PrizeFigure[SimRace.DriverCount];
-        readonly float[] uses=new float[SimRace.DriverCount];
+        readonly float[] uses=new float[SimRace.DriverCount], drops=new float[SimRace.DriverCount];
         readonly LineRenderer[,] orbit=new LineRenderer[SimRace.DriverCount,2];
         readonly int[] lastEmbers=new int[SimRace.DriverCount];
 
@@ -198,6 +198,13 @@ namespace SundayServiceKart
         {
             float t=sim.Time;
             int id=!k.Running && k.Finished<0 && k.Item>=0 && t>=k.Ready?k.Item:-1;
+            if(k.DroppedAt>drops[i])
+            {
+                drops[i]=k.DroppedAt;
+                var tail=pos+Rotation(k.Heading)*new Vector3(-.8f,.78f,-2.1f);
+                Scatter(tail,PrizePaint(k.DroppedItem),17,.85f);
+                if(System.Array.IndexOf(local,k)>=0)audio.Tone(1);
+            }
             if(heldId[i]!=id)
             {
                 if(satchels[i]!=null)Object.Destroy(satchels[i].root.gameObject);
@@ -205,7 +212,7 @@ namespace SundayServiceKart
                 satchels[i]=id<0?null:new PrizeFigure(this,KartArt.Item(id),id,true);
                 if(id>=0)
                 {
-                    Rosette(i,pos+Rotation(k.Heading)*new Vector3(-1.92f,1.56f,-.69f),PrizePaint(id),19);
+                    Scatter(pos+Rotation(k.Heading)*new Vector3(-1.92f,1.56f,-.69f),PrizePaint(id),17,.75f);
                     if(System.Array.IndexOf(local,k)>=0 && t>.1f)audio.Tone(4);
                 }
             }
@@ -224,12 +231,13 @@ namespace SundayServiceKart
                 figure.root.SetPositionAndRotation(at,mount*Quaternion.Euler(6+7*Mathf.Cos(phase),
                     yaw+23*Mathf.Sin(phase*.65f)+360*Mathf.SmoothStep(0,1,pop),11*Mathf.Cos(phase*.89f)));
                 figure.Animate(this,age,i);
+                Twinkle(at,PrizePaint(id),.57f,i);
             }
             if(k.UsedAt>uses[i])
             {
                 uses[i]=k.UsedAt;
                 int type=k.UsedItem;
-                Rosette(i,pos+mount*new Vector3(-1.41f,1.31f,-.49f),PrizePaint(type),25);
+                ActivatePrize(k,pos,mount);
                 int index=System.Array.IndexOf(local,k);
                 if(index>=0)
                 {
@@ -265,6 +273,13 @@ namespace SundayServiceKart
                     Quaternion.Euler(0,phase*Rad,shield?27:13));
                 line.transform.localScale=new Vector3(2.27f,1,2.49f);
             }
+            if(visible && emitWake && (magnet || shield) && NearPlayer(pos,85))
+            {
+                var arm=Rotation(t*6.5f)*Vector3.forward;
+                for(int sign=-1;sign<=1;sign+=2)
+                    Fleck(glints,pos+Vector3.up+arm*(sign*2.29f),Vector3.up*1.7f-arm*(magnet?sign*5:0),
+                        shield?Lime:Aqua,.87f,.37f,prizeStep);
+            }
             if(!visible || sim.Tick<=lastEmbers[i])return;
             lastEmbers[i]=sim.Tick;
             if(k.Boost<=t || (k.UsedItem!=3 && k.UsedItem!=9) || t-k.UsedAt>2.5f)return;
@@ -272,6 +287,8 @@ namespace SundayServiceKart
             {
                 float side=j==0?-1:1;
                 var jet=pos+mount*new Vector3(.91f*side,.52f,-1.35f);
+                if(emitWake && NearPlayer(jet,85))
+                    Fleck(glints,jet,mount*new Vector3(side,1,-13),PrizePaint(k.UsedItem),1.49f,.27f,prizeStep);
                 for(int particle=0;particle<3;particle++)
                     sparks[i].Emit(new ParticleSystem.EmitParams {
                         position=jet,

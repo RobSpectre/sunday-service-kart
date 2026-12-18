@@ -74,7 +74,7 @@ namespace SundayServiceKart
             public void Draw(SimRace sim,SimKart k,bool rear,Vector3 position,float view)
             {
                 bool showLine=k.Setup.Line!=0 && !k.Running && !k.Exploring && k.Cut<0 && !k.Reversing &&
-                    k.Finished<0 && !k.MissedGate && !k.Rail && k.Wall==0;
+                    k.Finished<0 && !k.MissedGate && !k.Rail;
                 bool visible=!rear && (k.Burnout||showLine);
                 if(visible!=root.activeSelf)root.SetActive(visible);
                 if(!visible)return;
@@ -148,12 +148,12 @@ namespace SundayServiceKart
                 marks.enabled=false;
             }
 
-            public void Trace(SimKart k,Vector3 position,Quaternion body,Vector2 axle,float time)
+            public void Trace(SimKart k,Vector3 position,Quaternion body,Vector2 axle,float time,float scrub)
             {
                 int i=k.Seat;
                 bool spin=k.Burnout||k.ReverseEntry;
-                if(k.Running||(!k.OnRoad&&!spin)||(!spin&&k.Speed<12)||k.Air>0||k.Reversing||k.OnRamp||
-                    k.Rail||k.Wall!=0||!(spin||k.Braking||k.Slide!=0||k.Hit>time))
+                if(k.Running||(!k.OnRoad&&!spin)||(!spin&&k.Speed<7)||k.Air>0||k.Reversing||k.OnRamp||
+                    k.Rail||!(scrub>.42f||spin||k.Braking||k.Slide!=0||k.Hit>time))
                 {
                     touching[i]=false;
                     return;

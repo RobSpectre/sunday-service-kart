@@ -10,15 +10,17 @@ import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { writeSolids } from "./unity-solids.mjs";
+import { desktopCircuits } from "../catalog.js";
+import { vehicleCount } from "../stunt-cars.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const output = resolve(root, "UnityClient/Assets/StreamingAssets/KartArt");
 const portraits = resolve(root, "UnityClient/Assets/Resources/UI");
 const jobs = [
   ["driver", 6],
-  ["vehicle", 20],
+  ["vehicle", vehicleCount],
   ["item", 23],
-  ["course", 19],
+  ["course", desktopCircuits.length],
 ].flatMap(([kind, n]) =>
   Array.from({ length: n }, (_, id) => ({ kind, id, name: kind + id })),
 );
@@ -91,7 +93,7 @@ try {
   });
   await page.exposeFunction("saveKartPortrait", async (id, data, series) => {
     if (!["Kart","Driver","Car","Loot"].includes(series)) throw Error("Bad series");
-    if (!Number.isInteger(id) || id < 0 || id > (series === "Loot" ? 22 : series === "Kart" ? 19 : 5)) throw Error("Unknown kart portrait");
+    if (!Number.isInteger(id) || id < 0 || id >= (series === "Loot" ? 23 : series === "Kart" ? vehicleCount : 6)) throw Error("Unknown kart portrait");
     await writeFile(resolve(portraits, series + id + ".png"), Buffer.from(data, "base64"));
   });
   let parts = [];

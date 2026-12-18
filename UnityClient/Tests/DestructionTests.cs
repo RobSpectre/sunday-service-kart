@@ -44,29 +44,19 @@ static partial class SimulationTests
         Check(stall.Gone && sim.Karts[0].Hull<SimKart.MaxHull,"Hard ram failed to break a stall and dent the kart");
         Check(new SimRace(track,grid).SolidAt(0,1,64), "Destruction leaked to another race");
 
-        track=Runway();
-        track.Walls=new[]{new SimWall{Start=30,End=120,Side=1}};
-        sim=Trial(track);
+        sim=Trial(Runway());
+        sim.AddSolid(9.5f,75,.17f,45,0,0,5);
         var k=sim.Karts[0];
         Warp(sim,k,70,16,80);
         k.Motion=k.Heading=-(float)Math.PI/2;
         Step(sim,1,55);
-        Check(k.X>10.5f && k.BumpedAt>0, "Reverse side of a ride wall pulled driver onto track");
-        sim=Trial(track);
+        Check(k.X>10.5f && k.BumpedAt>0, "Approaching a barrier from outside pulled driver onto track");
+        sim=Trial(Runway());
+        sim.AddSolid(9.5f,75,.17f,45,0,0,5);
         k=sim.Karts[0];
         Warp(sim,k,23,9.5f,75);
         Step(sim,1,35);
-        Check(k.Z<30 && k.BumpedAt>0,"Panel smoothing removed a wall's exposed end");
-
-        // At this bend the kart can touch four overlapping panels. The
-        // speedometer used to read 80 even when it was completely stuck.
-        sim=Trial(Track(2),4,11,200);
-        k=sim.Karts[0];
-        Warp(sim,k,2*sim.Length+655.3f,-10.74f,80);
-        k.Heading=.35f;
-        float start=k.Distance;
-        Step(sim,9,35);
-        Check(k.Distance-start>22 && k.Lane<-10,"Stuck in or clipped through a curved wall joint");
+        Check(k.Z<30 && k.BumpedAt>0,"Exposed end of a barrier did not block the car");
 
         sim=Trial(Runway());
         k=sim.Karts[0];
@@ -127,6 +117,6 @@ static partial class SimulationTests
         foreach(var part in sim.Structures)
             if(part.Gone && sim.Track.Scenery.boxes[part.Index*8+7]==2)broken++;
         Check(broken==1 && k.Z>-70,"Failed to drive through the single breached freight car");
-        Console.WriteLine("Destructible freight, storefronts, blast radius, ramming, ride-wall exterior and rock sweeps passed.");
+        Console.WriteLine("Destructible freight, storefronts, blast radius, ramming, barrier exterior and rock sweeps passed.");
     }
 }

@@ -73,7 +73,8 @@ let mode = 0,
   grandPrix = null,
   loading = false,
   moveGarage = 0;
-const bestKey = () => (mode === 2 ? "trial." : "race.") + where;
+// Keep both records and ghosts from the old, faster movement model on disk.
+const bestKey = () => (mode === 2 ? "trial." : "race.") + "pace90." + where;
 const modeHelp = [
   "Race five rivals on any course.",
   "Four races. One trophy. Every finish counts.",
@@ -467,14 +468,14 @@ $("#help").onclick = () =>
     "How to play",
     `<p tabindex="-1" autofocus>Race three laps. Hold ↑ or W for gas, ↓ or S for brakes. Steer with ← → or A and D. P or Esc pauses. R resets your kart on the road. V cycles camera views. Hold Q to look back.</p>
     <p>Start holding gas on 1 for a rocket start. Draft behind rivals for a burst of speed. Each gold coin improves acceleration. H toggles steering assist in solo races. G toggles automatic gas.</p>
-    <p>In Grand Prix the six places earn 10, 7, 5, 3, 2 and 1 points. Ties favor the better finish in the last race. Time Trial gives you three cider boosts and a ghost of your fastest run.</p>
-    <p>Xbox · In menus, B selects and A goes back. The default racing layout uses B or X for gas, A for braking, RB or RT for jumping and LB or LT for items. Hold Y or D-pad ↑ to look back. D-pad ↑ works in every racing layout. Use Menu to pause. Select the controller icon to change layouts.</p>
-    <p>Split screen · Set up 2–4 local drivers, then race here, host a room or join with a code. Use controllers or share one keyboard. WASD uses Space to jump and F for items. Arrows use Right Shift and Enter. Six drivers fit in a room, including everyone on this screen.</p>
-    <p>Jump with Space, the right shoulder buttons on the default controller layout or Hop on touch. Steer as you jump to side hop. Aim for a pink wall to ride it, then jump again to launch a trick.</p>
+    <p>In Grand Prix the six places earn 10, 7, 5, 3, 2 and 0 points. Ties favor the better finish in the last race. Time Trial gives you three cider boosts and a ghost of your fastest run.</p>
+    <p>Xbox · In menus, B selects and A goes back. The default racing layout uses B or X for gas, A for braking, RB or RT for jumping, LT to use an item and LB to drop it. Hold Y or D-pad ↑ to look back. D-pad ↑ works in every racing layout. Use Menu to pause. Select the controller icon to change layouts.</p>
+    <p>Split screen · Set up 2–4 local drivers, then race here, host a room or join with a code. Use controllers or share one keyboard. WASD uses Space to jump, F to use and E to drop. Arrows use Right Shift, Enter and Comma. Six drivers fit in a room, including everyone on this screen.</p>
+    <p>Jump with Space, the right shoulder buttons on the default controller layout or Hop on touch. Steer as you jump to side hop. During a boost, hold left or right as you jump to barrel roll that way.</p>
     <p>Drift by holding jump and steering through landing at 16 mph or more. Countersteer to widen the slide. Release for turbo. Blue, orange, pink and gold sparks give longer bursts.</p>
     <p>Gravity brings a hop down fast. Tap jump again right away for a kick. Ramps and rails give you more airtime. Tap jump for a 360°, brake and jump for a backflip or steer and jump for a roll. Start early to chain three tricks before landing.</p>
     <p>Steer into the turquoise lane when the shortcut arrow appears. Each track has two forks. Stay near the middle to follow the main course.</p>
-    <p>Grab a crate to roll one of 13 items. When the reel stops, press F, use your controller’s item button or tap the item. Roll hay, drop mud or send a tumbleweed or rooster after a rival. Cowbell stuns nearby drivers. Hot Cider boosts speed. Lucky Shoe adds five seconds of invincibility.</p>
+    <p>Carry two items at once. When the reel stops, press F or tap the large icon to use the front item. Press E or right-click to drop it. The smaller icon moves up automatically. Roll hay, drop mud or send a tumbleweed or rooster after a rival. Cowbell stuns nearby drivers. Hot Cider boosts speed. Lucky Shoe adds five seconds of invincibility.</p>
     <p>▼ marks items that fire backward. Prickly Pear homes in on a kart behind you. Pumpkin Bounce ricochets across lanes. Use the usual item button, even when facing forward.</p>
     <p>Corn Volley fires three bouncing cobs. Twister sweeps across the track. Fire Peppers give you three dashes. Farm Magnet pulls in coins from every lane for seven seconds.</p>
     <p>In Sharon, look right for the South by Sharon stage, then left for the fictional Google data center under construction. Dodge the protesters. Zelda the Labrador, chickens and guinea fowl stay clear of your kart.</p>

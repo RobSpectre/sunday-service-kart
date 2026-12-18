@@ -38,7 +38,9 @@ namespace SundayServiceKart
             float time = sim.Time;
             Gauge("HP",k.Health,SimKart.MaxHealth,time-k.HurtAt,time-k.RepairedAt,Mint,
                 right-277*s,bottom-184*s,s);
-            Gauge("KART",k.Hull,SimKart.MaxHull,time-k.DentedAt,time-k.RepairedAt,Spark[1],
+            if(k.Armor>0)Gauge("ARMOR",k.Armor,SimKart.MaxArmor,time-k.HurtAt,-1,RGB(0x60baff),
+                right-269*s,bottom-222*s,s);
+            if(!k.Running || k.Parked!=null)Gauge("KART",k.Hull,SimKart.MaxHull,time-k.DentedAt,time-k.RepairedAt,Spark[1],
                 right-285*s,bottom-146*s,s);
             if(time <= 0 || sim.Complete) return;
             float mid = pane.center.x;

@@ -193,6 +193,75 @@ export function detail(root,spec,mesh,tube) {
     }
   }
 
+  if(id===20) {
+    // V-shaped splitter and two deep radiator openings with raised outer blades.
+    plate(front,ink,.039,[[-.365,.245],[-.263,.395],[0,.349],[.263,.395],[.365,.245]]);
+    for(const s of sides) {
+      const pod=group(front,s*.568,0,-.054);
+      pod.rotation.y=.39*s;
+      pod.scale.x=s;
+      plate(pod,carbon,.079,[[-.253,.247],[-.191,.454],[.236,.582],[.329,.28]],.123);
+      plate(pod,recess,.15,[[-.213,.282],[-.16,.427],[.194,.526],[.264,.295]]);
+      for(let j=0;j<4;j++)box(pod,iron,.023,.313+j*.036,.18,.368-j*.031,.014,.023).rotation.z=.129;
+      // Swept lamps set into the shoulders, following the falling hood line.
+      stripe(ink,s*.887,s*.566,.112,.205,1.35,1.922);
+      stripe(led,s*.907,s*.621,.022,.035,1.375,1.915,.015);
+      stripe(led,s*.864,s*.536,.017,.029,1.519,1.915,.016);
+      stripe(carbon,s*.29,s*.087,.119,.08,1.12,1.91);
+      louvers(s*.501,-1.756,.197,4);
+      // Surface blades frame the dark painted door intakes.
+      bar(root,carbon,[s*.984,.316,-.058],[s*1.038,.857,-.812],.048,.085);
+      bar(root,ink,[s*1.038,.857,-.812],[s*1.08,.931,-1.025],.065,.09);
+      // Twin boomerang light assemblies over the rear ventilation grilles.
+      plate(tail,ink,.033,[[.238,.76],[.406,.629],[.88,.651],[.969,.853],[.326,.827]],.076,s);
+      for(const x of [.32,.584]){
+        plate(tail,brake,.079,[[x,.79],[x+.23,.792],[x+.241,.75],
+          [x+.128,.749],[x+.156,.692],[x+.088,.692]],.022,s);
+      }
+      intake(tail,s*.649,.529,.047,.491,.171);
+      for(const x of [.096,.248])exhaust(tail,s*x,.321,.138,.073);
+      winglet(s,.285,.196,-.134);
+    }
+    spoiler(1.164,-1.944,2.054,.242,.947,carbon);
+    return;
+  }
+  if(id===21) {
+    // Flat hood, offset twin stripes, rectangular grille and a visible intercooler.
+    stripe(blue,-.202,-.191,.181,.181);
+    stripe(blue,.076,.085,.181,.181);
+    intake(front,0,.653,.049,.669,.195);
+    box(front,ruby,.166,.661,.136,.08,.083,.022,.01);
+    intake(front,0,.393,.057,.813,.257);
+    vanes(front,0,.399,.131,.704,.159,6,steel);
+    for(const s of sides){
+      const pod=group(front,s*.618,.683,.013);
+      pod.rotation.y=s*.125;
+      box(pod,ink,0,0,0,.512,.164,.079,.032);
+      for(const x of [-.115,.048]) {
+        ring(pod,steel,x*s,0,.051,.06,.009);
+        cyl(pod,white,x*s,0,.051,.049,.028,"z").material=led;
+      }
+      box(pod,amber,s*.192,0,.048,.069,.093,.024,.011);
+      intake(front,s*.652,.416,.065,.293,.162);
+      box(front,blue,s*.626,.268,.092,.462,.05,.172,.017);
+      louvers(s*.382,1.211,.178,4);
+      // Four round brake lamps with darker inner lenses and a chrome lip.
+      box(tail,paint,s*.61,.761,.027,.548,.313,.069,.049);
+      for(const [x,r] of [[.487,.102],[.728,.131]]){
+        cyl(tail,ink,s*x,.765,.065,r,.039,"z");
+        ring(tail,chrome,s*x,.765,.087,r-.006,.007);
+        cyl(tail,ruby,s*x,.765,.089,r-.015,.023,"z");
+        ring(tail,brake,s*x,.765,.102,r*.689,r*.189);
+      }
+      box(tail,blue,s*.639,.447,.049,.476,.045,.068,.013);
+      box(tail,paint,s*.671,1.144,-.188,.095,.347,.219,.034).rotation.x=.143;
+    }
+    exhaust(tail,.643,.307,.148,.102);
+    box(tail,blue,0,1.32,-.179,1.716,.073,.332,.031).rotation.x=-.119;
+    for(const s of sides)box(tail,paint,s*.849,1.325,-.179,.061,.154,.353,.024);
+    return;
+  }
+
   // The international cars share serviceable lamp pods, pinned bonnets
   // and removable gravel flaps. Each car has its own face and rear deck.
   if(id>=16){

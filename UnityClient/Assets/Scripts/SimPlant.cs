@@ -11,7 +11,6 @@ namespace SundayServiceKart
 
         void PlantCrew(List<SimActor> actors, List<SimHeckler> throwers)
         {
-            // Replace the tug on the long approach to the last wall sections.
             // The gate has a clear sightline and room to land after the rail.
             SimActor gate = actors[actors.Count - 2];
             gate.Type = SimActor.Picket;

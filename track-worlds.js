@@ -1016,7 +1016,7 @@ function landmark(a, s, name, sign, i, poster) {
 }
 
 // Generate each bank from the same samples as the road. Distances and x
-// offsets therefore use the same signs as the steering and wall-ride code.
+// offsets therefore use the same signs as the steering code.
 export function bankGeometry(route, st, id, strip = ribbon) {
   const s = st.water;
   return strip(route, st.start, st.end, {
@@ -1062,7 +1062,7 @@ function plantBypass(route, id, at) {
   }
 }
 // These store fronts and piers fill existing openings on the racing line.
-// Keep them out of route.landmarks, which also controls wall-ride positions.
+// Keep incidental props separate from named landmarks.
 const streetscapes = {
   4: [[6, 0.77, 1, 22, kiowaDepot]],
   7: [[0, 0.547, 1, 20, towneWest]],
@@ -1202,9 +1202,6 @@ export function landscapeTrack({ route, id, at, world, sign, block }) {
       }
       for (const s of sides) {
         if (!clear(d, 11 * s, 1.5)) continue;
-        const wall = route.walls.some(
-          (r) => r.side === s && r.start - 7 < d && r.end + 7 > d,
-        );
         const pole = at(d, 10.3 * s);
         if (w === s) {
           roundedFence(pole, 0xe6e9df, 0x233647, l / n + 0.46);
@@ -1248,7 +1245,6 @@ export function landscapeTrack({ route, id, at, world, sign, block }) {
           else
             roundedFence(pole, k % 2 ? 0xf5e7bc : timber, timber, l / n + 0.33);
           if (
-            !wall &&
             j % 4 === 2 &&
             s < 0 &&
             clear(d, 13 * s, 3.2) &&
@@ -1267,7 +1263,6 @@ export function landscapeTrack({ route, id, at, world, sign, block }) {
           // One sighting per block at most. Leave long empty stretches of
           // mall between them so a crossing ghost stands out from the crowd.
           if (
-            !wall &&
             s === (k % 2 ? 1 : -1) &&
             j === Math.floor(n * (k % 2 ? 0.32 : 0.68))
           ) {
@@ -1285,7 +1280,7 @@ export function landscapeTrack({ route, id, at, world, sign, block }) {
           if (id === 6 && s === 1 && k === 4) continue;
           if (i % 2 === 0 && !closeToMark(d, s, id===13 ? 52 : 26) &&
             !(id===13 && s>0 && d>740 && d<1190)) streetlight(pole, id);
-          if (!wall && clear(d, s * 11.95, 3) && !closeToMark(d, s, 28)) {
+          if (clear(d, s * 11.95, 3) && !closeToMark(d, s, 28)) {
             if (i % 7 === 1 && s < 0) spectators(at(d, s * 11.95), i);
             else if (id === 10 && i % 3 === 0) taxi(at(d, s * 11.95));
             else if ((id === 11 || id === 9) && i % 8 === 3)
@@ -1315,7 +1310,8 @@ export function landscapeTrack({ route, id, at, world, sign, block }) {
                     : null,
                 );
             } else if (k >= 4 && s < 0) tanker(a, t);
-            else if (i % 5 === 2) mill(a);
+            // Keep two extra mills along the rail spur near Railroad Avenue.
+            else if (i % 50 === 12) mill(a);
             else if (i % 2 === 0) cattle(a, t);
             else {
               poplar(a, 0, 0, t + 7, true);

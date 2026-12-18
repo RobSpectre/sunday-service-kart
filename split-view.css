@@ -233,10 +233,6 @@
   display: block;
   stroke: #2bffc7;
 }
-.sv-guide[data-cue="wall"] .wall {
-  display: block;
-  stroke: #ff50b3;
-}
 .sv-guide[data-cue="bend"] .bend {
   display: block;
 }

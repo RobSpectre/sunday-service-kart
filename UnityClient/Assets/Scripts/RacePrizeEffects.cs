@@ -52,7 +52,11 @@ namespace SundayServiceKart
             bool pulled=!c.Active && c.PulledBy>=0 && elapsed<.29f;
             if(!pulled && !c.Active)
             {
-                if(obj.activeSelf)obj.SetActive(false);
+                if(obj.activeSelf)
+                {
+                    if(elapsed<.56f)Scatter(obj.transform.position,charges[4],15,.73f);
+                    obj.SetActive(false);
+                }
                 return;
             }
             if(!obj.activeSelf)obj.SetActive(true);
@@ -67,6 +71,7 @@ namespace SundayServiceKart
                 obj.transform.localScale=Vector3.one*(1-u*u*u);
             }
             else if(c.PulledBy>=0)obj.transform.localScale=Vector3.one;
+            Twinkle(at,charges[4],.67f,i);
             obj.transform.SetPositionAndRotation(at,Rotation(t*(pulled?24:3)+i*.13f));
         }
 

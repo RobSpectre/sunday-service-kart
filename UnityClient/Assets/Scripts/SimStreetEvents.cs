@@ -23,7 +23,6 @@ namespace SundayServiceKart
                 foreach (var a in actors) score += Math.Max(0, 145 - Math.Abs(Gap(d - a.Home)));
                 foreach (var h in fans) score += Math.Max(0, 145 - Math.Abs(Gap(d - h.Distance)));
                 foreach (var c in Track.Cuts) if (d > c.Start - 25 && d < c.End + 85) score += 200;
-                foreach (var wall in Track.Walls) if (d > wall.Start - 12 && d < wall.End + 75) score += 200;
                 foreach (var p in Track.Pads) if (p.Type != 0 && d > p.D - 12 && d < p.D + p.Size + 60) score += 80;
                 if (score < best) { best = score; home = d; }
             }
@@ -64,7 +63,7 @@ namespace SundayServiceKart
                     // The far side of the street is already out of reach.
                     if (r.Speed < 13 || r.Cut >= 0 || r.Lane * a.Side < -3 ||
                         r.StolenAt >= 0 || !CanSteal(r)) continue;
-                    float arrival = Wrap(a.Home - r.Distance) / (r.Speed * PaceScale);
+                    float arrival = Wrap(a.Home - r.Distance) / r.GroundSpeed;
                     if (arrival > eta || arrival < 1.25f) continue;
                     a.TargetSeat = r.Seat;
                     eta = arrival;

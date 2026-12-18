@@ -215,7 +215,7 @@ try {
   const launch = await frame([B], 3780);
   assert.ok(launch.v > 7, JSON.stringify(launch));
   assert.match(launch.hop, /RB/);
-  assert.match(launch.item, /LB/);
+  assert.match(launch.item, /LT/);
   assert.equal(launch.ciders, 3);
   const brake = await frame([A], 100);
   assert.ok(brake.v < launch.v);

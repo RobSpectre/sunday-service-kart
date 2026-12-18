@@ -831,29 +831,6 @@ export function circuit(scene, id, trial = false) {
         }
     }
   }
-  for (const wall of route.walls) {
-    for (let d = wall.start; d < wall.end; d += 2) {
-      const a = at(d + 1, wall.side * 8.36);
-      box(a, 0x38245e, 0, 2.48, 0, 0.34, 4.96, 2.45);
-      for (const h of [0.25, 4.7])
-        box(a, 0xff42c5, 0.19 * wall.side, h, 0, 0.13, 0.32, 2.42);
-      if ((d - wall.start) % 6 === 0)
-        for (const dir of [-1, 1]) {
-          box(
-            a,
-            white,
-            0.19 * wall.side,
-            2.48 + dir * 0.76,
-            0,
-            0.09,
-            1.98,
-            0.38,
-          ).rotation.x = -dir * 0.61;
-        }
-    }
-    const entry = at(wall.start, wall.side * 8.34);
-    sign(entry, "WALL RIDE", 0, 5.76, 0, 6.5, 1.6, "#a11483");
-  }
   alignAnchors(furniture);
   alignAnchors(world);
   batch(furniture, surface);

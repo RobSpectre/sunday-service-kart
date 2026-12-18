@@ -2,6 +2,12 @@
 
 **December 17, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
 
+## Desktop 0.12.0
+
+The [desktop player guide](UnityClient/README.md) covers the 20 courses, 22 karts and four five-round cups. Use a matching [v17 room server](HOSTING.md#unity-desktop-rooms). The browser game still has twelve courses. The desktop client uses new record and ghost keys to keep times from different driving models separate.
+
+Re-export routes and scenery together with `npm run unity:prepare`, then run `node tools/unity-solids.mjs --check`. Run `npm run test:unity` for the simulation, `npm run test:unity -- --session` for the wallet, drift and finish cutoff, and `npm run test:rooms` for the relay. Keep the preview archives in `UnityClient/Builds/Preview-0.12.0`. The [voice recording list](docs/voiceovers.md) covers the current cues and import checks.
+
 ## Desktop 0.11.0
 
 The [player guide](UnityClient/README.md) covers the 19 courses, 20 karts, variable driver builds, manual steering, combat and the four-round Cosmo Cup. The first three cups each retain five races. The city tour is available from the offline course picker with T or Xbox LB. [MAPS.md](MAPS.md#cosmo-cup) lists the geography and references. The browser game retains its twelve courses.
@@ -98,7 +104,7 @@ Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local mult
 
 ## Keep multiplayer compatible
 
-The Node service relays inputs. Desktop 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+The Node service relays inputs. Desktop 0.12.0 uses `/race-v17`, 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
 
 If identical inputs would now produce different results, give the new client a separate route. Update both C# endpoint definitions, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). The owner allows existing rooms to close during deployments. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
 

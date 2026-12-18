@@ -10,6 +10,16 @@ namespace SundayServiceKart
         public readonly bool Exploring;
         public readonly float X, Y, Z, Distance, Lane, Yaw, Pitch, Roll;
 
+        public int AvailableAt;
+
+        internal SimParked(SimPose p,float distance,float lane,int vehicle)
+        {
+            Vehicle=vehicle;
+            Cut=-1; Distance=distance; Lane=lane;
+            X=p.X; Y=p.Y; Z=p.Z;
+            Yaw=p.Yaw; Pitch=p.Pitch; Roll=p.Roll;
+        }
+
         internal SimParked(SimKart k)
         {
             Vehicle = k.Vehicle;
@@ -34,6 +44,22 @@ namespace SundayServiceKart
                 if (k.CPU || k.Down || k.HijackedAt == Time || Time < k.TossedAt + TossDuration || Time < k.SeizedAt + GrabDuration) continue;
                 int edges = Read(controls, i) >> 5;
                 if ((edges & 128) != 0) continue;
+                // The same button bit is a grab on foot. Resolve it before
+                // boarding so one press cannot both enter and discard.
+                if (!k.Running && (edges & (8|32)) == 32 && k.Finished < 0 && k.Item >= 0)
+                {
+                    k.DroppedAt = Time;
+                    k.DroppedItem = k.Item;
+                    k.AdvancePrize();
+                    Say(k, "Dropped " + ItemNames[k.DroppedItem]);
+                    continue;
+                }
+                if (k.Running && (edges & (8|32)) != 0)
+                {
+                    if (k.GridStart && CanRemount(k)) { Mount(k,k.Parked,0); Say(k,"Drive!"); continue; }
+                    var spare=SpareTarget(k);
+                    if (spare!=null) { TakeSpare(k,spare); continue; }
+                }
                 if ((edges & 8) != 0)
                 {
                     if (InVehicle(k))
@@ -62,7 +88,7 @@ namespace SundayServiceKart
 
         bool CanBoard(SimKart k)
         {
-            return !k.Down && k.Walking && k.Hit <= Time && k.Air <= 0 &&
+            return !k.Down && (k.Walking || (LeMans && k.Running)) && k.Hit <= Time && k.Air <= 0 &&
                 k.Finished < 0 && !Complete && Time >= k.HijackedAt + .55f && Time >= k.TossedAt + TossDuration;
         }
 
@@ -78,7 +104,7 @@ namespace SundayServiceKart
 
         public bool CanRemount(SimKart k)
         {
-            if (!CanBoard(k)) return false;
+            if (!CanBoard(k) || k.Parked==null) return false;
             SimParked p = k.Parked;
             if (k.Exploring || p.Exploring)
             {
@@ -94,14 +120,15 @@ namespace SundayServiceKart
 
         public SimKart HijackTarget(SimKart k)
         {
-            if (!CanBoard(k)) return null;
+            if (!CanBoard(k) || k.GridStart || InSafeZone(k)) return null;
             SimKart target = null;
             float best = GrabRadius * GrabRadius;
             foreach (SimKart other in Karts)
             {
-                if (other == k || other.Down || other.Finished >= 0 || other.ProtectedUntil > Time) continue;
+                if (other == k || other.GridStart || InSafeZone(other) || other.Down || other.Finished >= 0 || other.ProtectedUntil > Time) continue;
                 SimParked p = other.Parked;
                 if (p == null && !InVehicle(other)) continue;
+                if (LeMans && p!=null && !p.Exploring && Safe(p.Distance,p.Lane,p.Cut)) continue;
                 // When both players are roaming, keep the thief’s last
                 // timing point. A field is never a way to skip a lap.
                 float d = p != null ? RangeSquared(k, p.Cut, p.Distance, p.X, p.Y, p.Z, p.Exploring)
@@ -123,7 +150,7 @@ namespace SundayServiceKart
             k.Find = k.StoredFind;
             k.BaseSpeed = RunSpeed;
             k.Speed = k.Boost = k.Turbo = k.Draft = k.Shove = k.SteerRate = k.Turn = 0;
-            k.Charge = k.DriftYaw = k.Bank = k.BeyondShoulder = 0;
+            k.Charge = k.DriftYaw = k.BeyondShoulder = 0;
             k.Level = k.Slide = k.JumpLevel = k.JumpTicks = k.Preload = 0;
             k.PreloadExpiry = -1;
             if (shift == 0) shift = k.Lane > 0 ? -1.85f : 1.85f;
@@ -148,6 +175,7 @@ namespace SundayServiceKart
         void Board(SimKart k)
         {
             k.Parked = null;
+            k.GridStart = false;
             k.StoredFind = k.Find;
             k.Find = -1;
             k.PadAiming = false; k.Strafe = k.AimPitch = 0;
@@ -204,7 +232,7 @@ namespace SundayServiceKart
             k.Hull = other.Hull; k.NextCrash = other.NextCrash;
             other.Hull = hull; other.NextCrash = next;
             AssignVehicle(k, other.Vehicle, other.Chassis, other.Setup);
-            AssignVehicle(other, replacement.Vehicle, chassis, previous);
+            AssignVehicle(other, replacement==null ? k.Vehicle : replacement.Vehicle, chassis, previous);
             if (parked == null)
             {
                 k.SeizedAt = Time;
@@ -222,10 +250,10 @@ namespace SundayServiceKart
                 LeaveSeat(other, replacement);
             }
             // One chassis per seat even when several drivers picked the same
-            // model. The victim can grab another or wait for their replacement.
+            // model. A driver without a parked car leaves no replacement.
             other.HijackedAt = Time;
-            other.ReturnAt = Time + SwapReturn;
-            other.ProtectedUntil = other.ReturnAt + 1;
+            other.ReturnAt = LeMans ? -1 : Time + SwapReturn;
+            other.ProtectedUntil = Time + SwapReturn + 1;
             k.ProtectedUntil = Time + 3;
             Say(other, "Kart stolen!", 1.2f);
             Say(k, parked == null ? "Got your ride!" : "Finders keepers!", 1.2f);
@@ -260,7 +288,7 @@ namespace SundayServiceKart
             k.Reversing = speed < 0;
             k.Speed = Math.Abs(speed);
             float move = (float)Math.Sqrt(speed*speed + k.Strafe*k.Strafe);
-            float scale = PaceScale * Dt * Math.Min(1,Math.Max(RunSpeed,k.Speed)/Math.Max(.001f,move));
+            float scale = FootScale * Dt * Math.Min(1,Math.Max(RunSpeed,k.Speed)/Math.Max(.001f,move));
             float startX = k.X, startZ = k.Z;
             float travel = MoveWithBlast(k,(Sin(k.Heading)*speed + Cos(k.Heading)*k.Strafe)*scale,
                 (Cos(k.Heading)*speed - Sin(k.Heading)*k.Strafe)*scale);

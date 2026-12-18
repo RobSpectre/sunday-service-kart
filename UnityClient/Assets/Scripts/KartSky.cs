@@ -20,7 +20,19 @@ namespace SundayServiceKart
         readonly Material skybox, weather;
         readonly Texture2D horizon, clouds;
         readonly Mesh motes;
+        readonly float fogNear, fogFar;
         bool disposed;
+
+        // Bring the haze forward with the revised draw distance, leaving
+        // the entire playable sightline in view on the lightest setting.
+        internal float SetDistance(int course,int tier)
+        {
+            float full=course>=15 ? 390 : 280;
+            float distance=tier==1 ? 200 : tier==2 ? full*.8f : full;
+            RenderSettings.fogStartDistance=Mathf.Min(fogNear,distance*.42f);
+            RenderSettings.fogEndDistance=Mathf.Min(fogFar,distance-8);
+            return distance;
+        }
 
         static Color32 RGB(int c) => new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255);
 
@@ -52,8 +64,8 @@ namespace SundayServiceKart
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = RGB(sky);
-            RenderSettings.fogStartDistance = course >= 15 ? (night ? 90 : 118) : course == 7 ? 30 : night ? 60 : 68;
-            RenderSettings.fogEndDistance = course >= 15 ? (night ? 290 : 344) : course == 7 ? 138 : night ? 208 : 234;
+            RenderSettings.fogStartDistance = fogNear = course >= 15 ? (night ? 90 : 118) : course == 7 ? 30 : night ? 60 : 68;
+            RenderSettings.fogEndDistance = fogFar = course >= 15 ? (night ? 290 : 344) : course == 7 ? 138 : night ? 208 : 234;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = RGB(course == 7 ? 0xcbd9ff : night ? 0xd1d9ff : 0xfffaff);
             RenderSettings.ambientEquatorColor = Color.Lerp(RGB(sky), RGB(0xfffaff), .42f);
@@ -73,7 +85,7 @@ namespace SundayServiceKart
             light.shadowStrength = night ? .57f : .84f;
             light.shadowBias = .045f;
             light.shadowNormalBias = .19f;
-            light.shadowResolution = LightShadowResolution.High;
+            light.shadowResolution = LightShadowResolution.FromQualitySettings;
             RenderSettings.sun = light;
 
             bool confetti = course == 10 || course == 18, spirits = course == 7;

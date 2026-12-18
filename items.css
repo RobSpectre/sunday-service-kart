@@ -126,6 +126,39 @@
   background-repeat: no-repeat;
   filter: drop-shadow(0 0.084em 0.045em #15143da8);
 }
+/* The small slot shows the next item and never covers the active key. */
+.reel-reserve:not([hidden]) {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 62%;
+  height: 62%;
+  top: -5%;
+  left: 109%;
+  background: radial-gradient(#3bb9e8, #11296f);
+  color: white;
+  font: 400 1em/1 var(--block);
+  border: 0.12em solid #81fff4;
+  border-radius: 28%;
+  box-shadow: 0 0 0 0.1em #08143c;
+  pointer-events: none;
+}
+#item .reel-reserve i {
+  width: 100%;
+  height: 100%;
+  background: center/contain no-repeat;
+}
+.sv-item .reel-reserve {
+  left: auto;
+  right: 121%;
+  top: 12%;
+}
+@media (max-width: 520px) {
+  #item .reel-reserve {
+    left: 35%;
+    top: -76%;
+  }
+}
 #item[data-state="rolling"] .reel-frame {
   box-shadow:
     0 0 0 0.15em #131544,

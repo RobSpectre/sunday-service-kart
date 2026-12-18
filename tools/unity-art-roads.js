@@ -27,7 +27,6 @@ function nativeLane(x, cut) {
   const s = Math.sign(x);
   const lane = Math.abs(x);
   if (lane < 7.5) return x; // jump, grind rail, racing line
-  if (lane === 8.36 || lane === 8.34) return s * 9.5; // ride wall and its sign
   if (lane <= 8.24) return x * bridgeScale; // bridge supports and chords
   return x + s * roadsideShift;
 }

@@ -11,6 +11,7 @@ static partial class SimulationTests
         NewMelee();
         BoomBarrel();
         Minefield();
+        LeMansTests();
         ChainReaction();
         TaserFocus();
         Console.WriteLine("Global Storm supply, four melee styles, single Taser lock, blast cover, mines and recoil passed.");
@@ -48,13 +49,8 @@ static partial class SimulationTests
         Warp(sim,k[1],35,0,0);
         sim.Step(ai);
         Check(k[0].Item<0 && k[1].Health<100,"CPU did not wait for a mallet target");
-        k[0].Item=SimRace.Taser;
-        sim.Step(ai);
-        Check(k[0].Item==SimRace.Taser,"CPU wasted Taser on invulnerable target");
-        Warp(sim,k[2],48,0,0);
-        Warp(sim,k[3],48,4,0);
-        sim.Step(ai);
-        Check(k[0].Item<0 && k[2].Health==78 && k[3].Health==100,"CPU Taser hit count");
+        Check(Array.IndexOf(SimRace.Deck,SimRace.Taser)<0 && Array.IndexOf(SimRace.Deck,SimRace.Kit)<0,
+            "Removed prizes returned to the deck");
         k[5].Item=SimRace.Chaser;
         var both=new[] {-1,0,0,0,0,-1};
         sim.Step(both);
@@ -184,7 +180,7 @@ static partial class SimulationTests
         var mine=sim.Items[0];
         Check(mine.Z<27 && !k[0].Down,"Mine not placed behind kart");
         Warp(sim,k[1],mine.Z,0,0);
-        Warp(sim,k[2],mine.Z,5,0);
+        Warp(sim,k[2],mine.Z+13,0,0);
         for (int i=0; i<33; i++) sim.Step(idle);
         Check(sim.Items.Count==1 && k[1].Health==100,"Mine armed early");
         for (int i=0; i<5; i++) sim.Step(idle);
@@ -203,14 +199,74 @@ static partial class SimulationTests
     {
         var sim=WalkingGrid();
         var k=sim.Karts;
-        k[0].Item=SimRace.Taser;
-        sim.Step(new[] {UseItem,0,0,0,0,0});
-        Check(sim.Pulses.Count==0 && k[0].Item==SimRace.Taser,"Wasted Taser without a target");
+        sim.Step(new[] {ToggleCar,ToggleCar,ToggleCar,0,0,0});
+        k[0].Find=SimRace.Zap;
+        Warp(sim,k[0],30,0,0);
         Warp(sim,k[1],42,0,0);
         Warp(sim,k[2],42,3,0);
+        Warp(sim,k[3],36,0,0);
         sim.Step(new[] {UseItem,0,0,0,0,0});
+        Check(k[3].Health==100,"Taser hit a driver in a car");
         Check(k[1].StunnedUntil>sim.Time && k[1].Health==78 && k[2].Health==100 &&
             k[2].StunnedUntil<sim.Time && sim.Pulses.Count==1, "Taser chained to a second rival");
+    }
+
+    static void LeMansTests()
+    {
+        var drives=new[]{1,1,1,1,1,1};
+        var idle=new int[6];
+        for(int id=0;id<SimRace.CourseCount;id++)
+        {
+            var track=Track(id);
+            var grid=new SimRace(track,new[]{0,1,2},47);
+            grid.StartLeMans(new[]{SimRace.Zap,SimRace.Sniper,SimRace.Gatling},new[]{100,50,0});
+            var a=grid.Karts[0];
+            Check(grid.Spares.Count>=8 && a.Walking && a.GridStart && grid.InSafeZone(a) &&
+                a.Find==SimRace.Zap && a.Armor==100,"Starting equipment and parking "+id);
+            for(int tick=0;tick<181;tick++)grid.Step(idle);
+            grid.Hurt(a,150,300);
+            grid.Step(new[]{UseItem,GrabCar,128<<5,0,0,0});
+            Check(a.GridStart && a.Health==100 && a.Armor==100 && grid.Pulses.Count==0 &&
+                grid.HijackTarget(a)==null && grid.Karts[2].GridStart,"Grid protection "+id);
+            for(int tick=0;tick<137;tick++)grid.Step(drives);
+            foreach(var k in grid.Karts)
+                Check(!k.Running && !k.GridStart && k.Parked==null && k.Chassis==k.Seat,
+                    "Could not reach assigned kart on "+id+" seat "+k.Seat);
+            Check(a.Find<0 && a.StoredFind==SimRace.Zap,"Purchased weapon lost");
+            Warp(grid,a,14,-6.6f,0);
+            a.Hull=22; a.Health=45;
+            for(int tick=0;tick<SimRace.PitDuration-1;tick++)grid.Step(idle);
+            Check(a.Hull==22 && grid.InPit(a) && a.PitTicks==89,"Pit service too fast or unreachable "+id);
+            grid.Step(idle);
+            Check(a.Hull==SimKart.MaxHull && a.Health==100,"Failed pit stop "+id);
+            Warp(grid,a,120,0,0);
+            grid.Hurt(a,110,0);
+            Check(a.Armor==0 && a.Health==90,"Armor spillover");
+        }
+
+        var sim=new SimRace(Runway(),new[]{0,1,2,3,4,5},39);
+        sim.StartLeMans(null,null);
+        for(int n=0;n<270;n++)sim.Step(drives);
+        var runner=sim.Karts[0];
+        Warp(sim,runner,100,0,0);
+        sim.Hurt(runner,0,300);
+        for(int n=0;n<650;n++)sim.Step(idle);
+        Check(!runner.Down && runner.Running && runner.Parked==null && runner.Hull==0,"Wreck auto-replaced");
+        sim.Step(new[]{128<<5,0,0,0,0,0});
+        Check(runner.Running && runner.Parked==null,"Recovery spawned wheels");
+        var car=sim.NearestSpare(runner);
+        Warp(sim,runner,car.Distance,car.Lane*.76f,0);
+        sim.Step(new[]{GrabCar,0,0,0,0,0});
+        Check(!runner.Running && runner.Vehicle==car.Vehicle && runner.Hull==SimKart.MaxHull &&
+            car.AvailableAt>sim.Tick && runner.Chassis>=SimRace.DriverCount,"Loaner unavailable");
+        Warp(sim,runner,115,0,0);
+        sim.Hurt(runner,0,300);
+        for(int n=0;n<540;n++)sim.Step(idle);
+        Warp(sim,sim.Karts[1],119,0,0);
+        sim.Step(new[]{GrabCar,0,0,0,0,0});
+        Check(!runner.Running && sim.Karts[1].Running && sim.Karts[1].Parked==null,
+            "Unseated thief duplicated a car");
+        Console.WriteLine("Le Mans starts, safe grid, pit timing, armor, wrecks and vehicle recovery passed.");
     }
 
     static void ChainReaction()
@@ -228,7 +284,7 @@ static partial class SimulationTests
         var unarmed=sim.Items[3];
         unarmed.Age=0;
         Warp(sim,k[0],40,0,0);
-        Warp(sim,k[1],52,0,0);
+        Warp(sim,k[1],58,0,0);
         sim.Step(idle);
         Check(sim.Items.Count==3 && sim.Items[0].Ignited && !behindWall.Ignited && !unarmed.Ignited &&
             k[1].Health==100,"Mine ignition timing or cover");

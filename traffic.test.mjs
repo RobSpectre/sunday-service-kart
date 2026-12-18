@@ -93,7 +93,6 @@ for (const immune of [
   { shield: 3 },
   { height: 2 },
   { rail: {} },
-  { wall: {} },
   { cut: {} },
   { finished: 1 },
 ])

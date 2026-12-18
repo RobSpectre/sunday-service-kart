@@ -3,6 +3,38 @@ using System.Collections.Generic;
 
 namespace SundayServiceKart
 {
+    public sealed partial class SimKart
+    {
+        // Only course pickups earn money. The separate speed bonus can be lost or looted.
+        public int CollectedCoins { get; internal set; }
+        public int ReserveItem = -1, ReservePeppers;
+        public float ReserveReady;
+        internal float ReserveUseAt;
+        public float DroppedAt = -100;
+        public int DroppedItem = -1;
+
+        internal void StorePrize(int type, int charges, float ready, float useAt, bool reserve)
+        {
+            if (reserve)
+            {
+                ReserveItem = type; ReservePeppers = charges;
+                ReserveReady = ready; ReserveUseAt = useAt;
+            }
+            else
+            {
+                Item = type; Peppers = charges;
+                Ready = ready; UseAt = useAt;
+            }
+        }
+
+        internal void AdvancePrize()
+        {
+            // Promotion never re-rolls a box or replenishes a partial stack.
+            StorePrize(ReserveItem, ReservePeppers, ReserveReady, ReserveUseAt, false);
+            ReserveItem = -1; ReservePeppers = 0; ReserveReady = ReserveUseAt = 0;
+        }
+    }
+
     public sealed class SimItem
     {
         public const int Wrench = 15;
@@ -70,9 +102,20 @@ namespace SundayServiceKart
         public int CrateAge(int pad, int column) => Tick - crateReady[3*pad+column];
         public bool CrateAvailable(int pad, int column) => !Trial && CrateAge(pad,column) >= 0;
 
+        void TakeCoin(SimKart k, SimCoin coin)
+        {
+            bool magnet = k.Magnet > Time;
+            coin.Active = false;
+            coin.PulledBy = magnet ? k.Seat : -1;
+            coin.Return = Time + 4;
+            k.Coins = Math.Min(SimKart.CoinLimit, k.Coins + 1);
+            if (!Trial) k.CollectedCoins++;
+            if (magnet) Boost(k, 44, .39f);
+        }
+
         void Collect(SimKart r, float old)
         {
-            if (r.Down || r.Walking || r.Wall != 0) return;
+            if (r.Down || r.Walking || (LeMans && r.Running)) return;
             PassGates(r,old);
             if (r.Height > 1.7f) return;
             float moved = r.Distance - old;
@@ -81,11 +124,7 @@ namespace SundayServiceKart
                 if (!coin.Active || coin.Cut != r.Cut || (r.Magnet <= Time && Math.Abs(coin.Lane - r.Lane) > 1.85f)) continue;
                 float gap = Wrap(coin.Distance - old);
                 if (gap <= 0 || gap > moved) continue;
-                coin.Active = false;
-                coin.PulledBy = r.Magnet > Time ? r.Seat : -1;
-                coin.Return = Time + 4;
-                r.Coins = Math.Min(SimKart.CoinLimit, r.Coins + 1);
-                if (r.Magnet > Time) Boost(r, 44, 0.39f);
+                TakeCoin(r, coin);
                 if (!r.Rail && r.Hit <= Time) r.Speed = Math.Min(Math.Max(r.Speed, r.TopSpeed), r.Speed + 1.7f);
             }
             if (r.Cut >= 0 || r.Air > 0 || r.Rail || r.OnRamp) return;
@@ -97,9 +136,9 @@ namespace SundayServiceKart
                 if (pad.Type == 0)
                 {
                     int column = r.Lane < -2 ? 0 : r.Lane < 2 ? 1 : 2;
-                    if (r.Item >= 0 || Math.Abs(r.Lane) >= 5.8f || !CrateAvailable(i,column)) continue;
+                    if (r.ReserveItem >= 0 || Math.Abs(r.Lane) >= 5.8f || !CrateAvailable(i,column)) continue;
                     crateReady[3*i+column] = Tick + 3*60;
-                    RollItem(r);
+                    RollItem(r, r.Item >= 0);
                 }
                 else if (Math.Abs(r.Lane - pad.X) < (pad.Type == 2 ? 2.55f : 2.75f))
                 {
@@ -128,7 +167,7 @@ namespace SundayServiceKart
 
         // Per-driver bags guarantee a fair mix, independent of the order in
         // which rivals pick up crates or enter and leave an online game.
-        internal void RollItem(SimKart r)
+        internal void RollItem(SimKart r, bool reserve = false)
         {
             int[] bag = r.Bag;
             if (r.BagLeft == 0)
@@ -149,11 +188,10 @@ namespace SundayServiceKart
                 }
             }
             r.DrawCount++;
-            r.Last = r.Item = DrawStorm(r) ? Chaser : bag[--r.BagLeft];
-            r.Ready = Time + 1.05f;
-            // A driver's reaction time should not depend on the grid slot.
-            r.UseAt = r.Ready + .24f + .013f*(PrizeKey(r,r.DrawCount)%49);
-            r.Peppers = r.Item == 9 ? 3 : 0;
+            r.Last = DrawStorm(r) ? Chaser : bag[--r.BagLeft];
+            float ready = Time + 1.05f;
+            float useAt = ready + .24f + .013f*(PrizeKey(r,r.DrawCount)%49);
+            r.StorePrize(r.Last, r.Last == 9 ? 3 : 0, ready, useAt, reserve);
         }
 
         bool AutoUse(SimKart k)
@@ -161,9 +199,8 @@ namespace SundayServiceKart
             int type = k.Item;
             if (type < 0 || k.Running || Time < k.UseAt || k.StunnedUntil > Time) return false;
             if (type == Chaser) return k.Place > 1;
-            if (type == Taser) return true; // The shared Use path requires a lock.
             if (k.Air > 0 || k.Hit > Time || k.Rail) return false;
-            if (type == 3 || type == 9 || type == Kit || type == 10)
+            if (type == 3 || type == 9 || type == 10)
                 return k.Boost <= Time + .12f;
             if (type == 5 || type == 1 || type == Mine) return true;
 
@@ -193,25 +230,18 @@ namespace SundayServiceKart
 
         void Use(SimKart r)
         {
-            if (r.Down || r.StunnedUntil > Time || (r.Running && (r.Find >= 0 || r.PulseAt == Time))) return;
+            if (InSafeZone(r) || r.Down || r.StunnedUntil > Time || (r.Running && (r.Find >= 0 || r.PulseAt == Time))) return;
             if (r.Item < 0 || Time < r.Ready || r.Finished >= 0) return;
             int type = r.Item;
             // Protect against duplicate activation independently of distribution.
-            if (type == Chaser && StormsFired >= StormLimit) type = Kit;
-            SimKart lockOn = type == Taser ? ArcTarget(r) : null;
-            if (type == Taser && lockOn == null)
-            {
-                // A driver can line up a single victim without wasting the charge.
-                // Retire a CPU's unused charge after a long empty straight.
-                if (r.CPU && Time > r.Ready + 9) r.Item = -1;
-                else if (!r.CPU) Say(r,"Aim at one rival",.72f);
-                return;
-            }
+            if (type == Chaser && StormsFired >= StormLimit) type = 3;
+            // Retired grid prizes retain their IDs for the artwork only.
+            if (type == Taser || type == Kit) return;
             r.UsedItem = type;
             r.UsedAt = Time;
-            if ((!Trial && type != 9) || --r.Peppers <= 0) r.Item = -1;
+            if ((!Trial && type != 9) || --r.Peppers <= 0) r.AdvancePrize();
             Say(r, ItemNames[type] + "!");
-            if (type >= Mallet) { Special(r,type,lockOn); return; }
+            if (type >= Mallet) { Special(r,type); return; }
             switch (type)
             {
                 case 1: Drop(r,false); return;
@@ -234,7 +264,7 @@ namespace SundayServiceKart
                         if (other != r && Nearby(r,other.X,other.Y,other.Z,23) && Reachable(r,other.X,other.Y,other.Z))
                             if (Hit(other, "Cowbell!", 0.56f, 0.63f, true)) Hurt(other, 15, 14);
                     return;
-                case 9: Boost(r, 50, 0.96f, 5); r.UseAt = Time + 1.13f; return;
+                case 9: Boost(r, 50, 0.96f, 5); if (r.Item == 9) r.UseAt = Time + 1.13f; return;
                 case 10: r.Magnet = Time + 8; Boost(r, 45, 1.15f); return;
             }
             int count = type == 7 ? 1 : 0;
@@ -259,20 +289,6 @@ namespace SundayServiceKart
         {
             float dx=x-r.X, dy=y-r.Y, dz=z-r.Z;
             return dx*dx+dy*dy+dz*dz < radius*radius;
-        }
-
-        // Native wall panels sit at 9.5 m after the road is widened.
-        // Use both faces for bodies, sight lines and projectiles alike.
-        void BuildItemWalls()
-        {
-            foreach (var wall in Track.Walls)
-                for (float d=wall.Start;d<wall.End;d+=2)
-                {
-                    var p=Sample(d+1,wall.Side*9.5f);
-                    AddSolid(p.X,p.Z,.17f,1.225f,p.Yaw,p.Y,p.Y+4.96f,ItemWall,
-                        d>wall.Start,d+2<wall.End);
-                    itemWallCount++;
-                }
         }
 
         // Sweep the projectile against the same oriented boxes used for karts.
@@ -349,7 +365,7 @@ namespace SundayServiceKart
 
         bool Hit(SimKart r, string text, float seconds, float loss, bool worldContact=false)
         {
-            if (r.Down || Time < r.TossedAt + TossDuration || Time < r.SeizedAt + GrabDuration || (r.Exploring && !worldContact) || r.Hit > Time || r.Shield > Time || r.Finished >= 0 || r.Wall != 0 || r.Rail || r.Air > 0) return false;
+            if (InSafeZone(r) || r.Down || Time < r.TossedAt + TossDuration || Time < r.SeizedAt + GrabDuration || (r.Exploring && !worldContact) || r.Hit > Time || r.Shield > Time || r.Finished >= 0 || r.Rail || r.Air > 0) return false;
             r.Hit = Time + seconds;
             r.LastHit = Time;
             r.Boost = r.Turbo = 0;
@@ -374,11 +390,7 @@ namespace SundayServiceKart
                 {
                     if (!k.Exploring || k.Magnet<=Time || k.Running || k.Finished>=0 ||
                         !Nearby(k,c.X,c.Y,c.Z,18) || !Reachable(k,c.X,c.Y-1,c.Z)) continue;
-                    c.Active=false;
-                    c.PulledBy=k.Seat;
-                    c.Return=Time+4;
-                    k.Coins=Math.Min(SimKart.CoinLimit,k.Coins+1);
-                    Boost(k,44,.39f);
+                    TakeCoin(k, c);
                     break;
                 }
             }

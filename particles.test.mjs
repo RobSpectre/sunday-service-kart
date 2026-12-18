@@ -87,6 +87,19 @@ emit.dispose();
 emit.dispose();
 assert.deepEqual(scene.children, [r.base]);
 
+const turning = kart(1);
+turning.r.sideForce = 36;
+for (let i = 0; i < 12; i++) turning.step();
+assert.ok(count(turning.road, 1) > 0, "Hard cornering scrubs both tires");
+turning.r.sideForce = 0;
+for (let i = 0; i < 90; i++) turning.step();
+assert.equal(count(turning.road, 1), 0, "Smoke clears on the straight");
+turning.r.v = 9;
+turning.r.acceleration = 11;
+for (let i = 0; i < 12; i++) turning.step();
+assert.ok(count(turning.road, 1) > 0, "Launch smoke");
+turning.emit.dispose();
+
 const brock = kart(4, false);
 brock.r.boost = 1;
 brock.r.m.rotation.z = 0.42;

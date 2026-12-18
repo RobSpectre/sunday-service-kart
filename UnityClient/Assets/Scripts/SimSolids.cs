@@ -29,6 +29,11 @@ namespace SundayServiceKart
         }
     }
 
+    public sealed partial class SimKart
+    {
+        internal int ContactTick = -100;
+    }
+
     public sealed partial class SimRace
     {
         // The fixed-step world owns these volumes, including on a remote seat.
@@ -37,7 +42,6 @@ namespace SundayServiceKart
         {
             public float X, Z, W, D, C, S, Bottom, Top;
             public int Kind;
-            public bool JoinedRear, JoinedFront;
             public SimStructure Part;
             public bool Gone => Part!=null && Part.Gone;
         }
@@ -45,9 +49,7 @@ namespace SundayServiceKart
         readonly Dictionary<long,List<int>> blockCells = new Dictionary<long,List<int>>();
         readonly List<SimStructure> structures = new List<SimStructure>();
         public IReadOnlyList<SimStructure> Structures => structures;
-        const int ItemWall = -1;
-        int itemWallCount;
-        public int SolidCount => blocks.Count-itemWallCount;
+        public int SolidCount => blocks.Count;
 
         void LoadSolids()
         {
@@ -100,14 +102,12 @@ namespace SundayServiceKart
             }
         }
 
-        internal void AddSolid(float x,float z,float w,float d,float yaw,float bottom,float top,int kind=1,
-            bool joinedRear=false,bool joinedFront=false)
+        internal void AddSolid(float x,float z,float w,float d,float yaw,float bottom,float top,int kind=1)
         {
             if (w<=0 || d<=0 || top<=bottom) throw new ArgumentException("Invalid scenery dimensions");
             float c=Cos(yaw), s=Sin(yaw);
             int index=blocks.Count;
-            blocks.Add(new Solid { X=x,Z=z,W=w,D=d,C=c,S=s,Bottom=bottom,Top=top,Kind=kind,
-                JoinedRear=joinedRear,JoinedFront=joinedFront });
+            blocks.Add(new Solid { X=x,Z=z,W=w,D=d,C=c,S=s,Bottom=bottom,Top=top,Kind=kind });
             float rx=Math.Abs(c)*w+Math.Abs(s)*d, rz=Math.Abs(s)*w+Math.Abs(c)*d;
             int right=CellOf(x+rx), end=CellOf(z+rz);
             for (int i=CellOf(x-rx);i<=right;i++)
@@ -195,18 +195,35 @@ namespace SundayServiceKart
                             !Slab(v,dx*b.S+dz*b.C,d,b.S,b.C,ref t,ref far,ref hitX,ref hitZ) ||
                             !Slab(a.Y-(upper+lower)*.5f,dy,(upper-lower)*.5f,0,0,ref t,ref far,ref hitX,ref hitZ) ||
                             far<=0 || t>=best) continue;
-                        // A continuous curved wall is built from short panels.
-                        // Slide along the side at an interior seam instead of
-                        // hitting a new end cap every two metres. The actual
-                        // first and last ends retain their head-on collisions.
-                        bool seam=body && (v<0 ? b.JoinedRear : b.JoinedFront) && Math.Abs(u)>b.W;
-                        if (t<0 || (seam && Math.Abs(hitX*b.S+hitZ*b.C)>.9f))
+                        // A rectangular sweep has square corners. Round just
+                        // the outer tyre margin so a slight step between two
+                        // panels deflects the car instead of catching its nose.
+                        // Neither face moves, and this still encloses the full
+                        // swept capsule (2 - sqrt(2) > .5).
+                        const float inv=.70710678f;
+                        float bevel=radius*.5f;
+                        if (length>0)
+                        {
+                            float du=dx*b.C-dz*b.S, dv=dx*b.S+dz*b.C;
+                            if (!Slab(u+v,du+dv,w+d-bevel,(b.C+b.S)*inv,(b.C-b.S)*inv,
+                                    ref t,ref far,ref hitX,ref hitZ) ||
+                                !Slab(u-v,du-dv,w+d-bevel,(b.C-b.S)*inv,-(b.C+b.S)*inv,
+                                    ref t,ref far,ref hitX,ref hitZ) ||
+                                far<=0 || t>=best) continue;
+                        }
+                        if (t<0)
                         {
                             if (!body) return 0;
                             // Rotation or an ejection can start us just inside
                             // the expanded face. Allow motion out or along the
                             // nearest wall, never driving across the interior.
-                            if (seam || w-Math.Abs(u)<d-Math.Abs(v))
+                            float right=w-Math.Abs(u), forward=d-Math.Abs(v);
+                            if (length>0 && (right+forward-bevel)*inv<Math.Min(right,forward))
+                            {
+                                hitX=(b.C*Math.Sign(u)+b.S*Math.Sign(v))*inv;
+                                hitZ=(b.C*Math.Sign(v)-b.S*Math.Sign(u))*inv;
+                            }
+                            else if (right<forward)
                             { hitX=b.C*Math.Sign(u); hitZ=-b.S*Math.Sign(u); }
                             else { hitX=b.S*Math.Sign(v); hitZ=b.C*Math.Sign(v); }
                             if (hitX*dx+hitZ*dz>=-.000001f) continue;
@@ -272,13 +289,20 @@ namespace SundayServiceKart
                 }
                 k.Shove=0;
                 if (impact>.67f) { k.Boost=k.Turbo=k.Draft=0; k.Slide=k.Level=0; k.Charge=0; }
-                k.Speed*=Math.Max(0,1-impact*impact);
-                // Scrape along the face instead of repeatedly grinding to a halt.
-                if (impact>.08f && impact<.995f && dx*dx+dz*dz>.000001f)
+                if (dot<0) k.ContactTick=Tick;
+                // Retain tangential speed with a small loss for tyre scrub.
+                // Square impacts still stop the car and cancel the boost.
+                float along=(float)Math.Sqrt(Math.Max(0,1-impact*impact));
+                k.Speed*=along<.1f ? 0 : along*(1-.17f*impact*impact);
+                if (impact>.04f && impact<.97f && dx*dx+dz*dz>.000001f)
                 {
                     float tangent=Bearing(dx,dz)+(k.Reversing?Pi:0);
+                    float turn=Angle(tangent-k.Heading);
+                    // When wedged in a corner, don't steer back into the
+                    // first wall each time the second wall is contacted.
+                    if (k.Speed<7 && turn*(k.Reversing?-k.Turn:k.Turn)<-.02f) continue;
                     k.Motion=Angle(tangent);
-                    k.Heading=Angle(k.Heading+Angle(tangent-k.Heading)*.64f);
+                    k.Heading=Angle(k.Heading+Clamp(turn*.64f,-.14f,.14f));
                 }
             }
             float movedX=a.X-k.X, movedZ=a.Z-k.Z;

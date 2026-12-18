@@ -14,7 +14,7 @@ namespace SundayServiceKart
     public sealed partial class SimRace
     {
         public const int Barrel = 21, Mine = 22, StormLimit = 2;
-        public const float BarrelRadius = 14, MineRadius = 9, MineTrigger = 2.45f;
+        public const float BarrelRadius = 14, MineRadius = 16, MineTrigger = 3.35f;
         public const float MineArming = .6f;
         public int StormsIssued { get; private set; }
         public int StormsFired { get; private set; }
@@ -28,7 +28,7 @@ namespace SundayServiceKart
             if (StormsIssued >= StormLimit || Tick < nextStorm || k.Place < 4 || k.Last == Chaser ||
                 (k.DrawCount - 1) % 3 != (int)(PrizeKey(k,-1) % 3)) return false;
             foreach (var other in Karts)
-                if (other.Item == Chaser && other.Finished < 0) return false;
+                if ((other.Item == Chaser || other.ReserveItem == Chaser) && other.Finished < 0) return false;
             foreach (var item in Items)
                 if (item.Type == Chaser) return false;
             StormsIssued++;
@@ -102,7 +102,7 @@ namespace SundayServiceKart
                 foreach (var k in Karts)
                 {
                     if ((o.Type == Barrel && o.Owner == k.Seat) || k.Down || k.Finished >= 0 ||
-                        k.Air > 0 || k.Rail || k.Wall != 0 ||
+                        k.Air > 0 || k.Rail ||
                         !Nearby(k,o.X,o.Y-.65f,o.Z,MineTrigger) || ClearFraction(center,PulseOrigin(k)) < 1) continue;
                     triggered = true;
                     break;

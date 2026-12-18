@@ -14,9 +14,9 @@ namespace SundayServiceKart
         const int Gold=0xffc235, Mint=0x34f7cf, Rust=0x922938, Red=0xe84838, Ochre=0xbb6c35;
         const float Tau=2*Mathf.PI;
         static readonly int[] Both={-1,1};
-        static readonly int[] Power={Ivory,0x24c7ff,0xff8b26,0xb368ff,0x49f88c,0xff5995,0xff4733,0x22e6ff,Mint,0xff4070,0xa440fb,Amber};
-        static readonly int[] Light={0xffffff,0xaaefff,0xffde74,0xf6b8ff,0xd8ffae,0xffbbec,0xffe291,0xc3fcff,Lemon,Pearl,0xff86be,Ivory};
-        static readonly int[] Shade={0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad,0x138150,0xae1651,0xa62720,0x234acf,Jade,Silk,0x451f98,Ash};
+        static readonly int[] Power={Ivory,0x24c7ff,0xff8b26,0xb368ff,0x49f88c,0xff5995,0xff4733,0x22e6ff,Mint,0xff4070,0xa440fb,Amber,0x42ffd0,0xff5c26};
+        static readonly int[] Light={0xffffff,0xaaefff,0xffde74,0xf6b8ff,0xd8ffae,0xffbbec,0xffe291,0xc3fcff,Lemon,Pearl,0xff86be,Ivory,0xcfffff,0xffe18c};
+        static readonly int[] Shade={0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad,0x138150,0xae1651,0xa62720,0x234acf,Jade,Silk,0x451f98,Ash,0x04655a,0x761b39};
         readonly SimRace sim;
         readonly SimKart[] players;
         readonly Transform root;
@@ -259,6 +259,12 @@ namespace SundayServiceKart
         public Transform Equip(int kind,Transform parent)
         {
             if(kind==SimRace.Sword || kind==SimRace.Nunchucks) return MartialGrip(kind,parent);
+            if(kind==SimRace.Gatling) return EquipGatling(parent);
+            if(!icons[kind])
+            {
+                Blaster(kind,1,Vector3.zero);
+                icons[kind]=Bake(SimRace.FindNames[kind]);
+            }
             return Part(parent,icons[kind],jewel);
         }
 
@@ -290,6 +296,38 @@ namespace SundayServiceKart
             {
                 var at=center+V(x,y,z)*scale;
                 Box(color,at.x,at.y,at.z,w*scale,h*scale,d*scale,angle);
+            }
+            if(kind==SimRace.Gatling)
+            {
+                Cannon(center,scale,true,true);
+                return;
+            }
+            if(kind==SimRace.Sniper)
+            {
+                // Open stock, long ported muzzle brake and twin lens optic.
+                Tile(Ink,-1.16f,.05f,0,.17f,.62f,.4f);
+                Tile(Shade[kind],-.86f,.19f,0,.63f,.24f,.35f);
+                Tile(Power[kind],-.86f,-.11f,0,.59f,.09f,.26f,21);
+                Tile(Ink,-.35f,-.24f,0,.24f,.55f,.26f,-18);
+                Tile(Steel,.04f,-.23f,0,.27f,.35f,.26f,7);
+                Tile(Ink,-.13f,.11f,0,1.14f,.38f,.37f);
+                Tile(Shade[kind],-.1f,.11f,0,.94f,.29f,.41f);
+                Tile(Power[kind],-.1f,.15f,0,.96f,.08f,.43f);
+                Tube(center,scale,Steel,.44f,1.39f,.10f,0,.078f);
+                Tube(center,scale,Navy,1.16f,1.59f,.10f,0,.145f);
+                Tube(center,scale,Power[kind],1.56f,1.62f,.10f,0,.164f);
+                Tube(center,scale,Ink,1.62f,1.64f,.10f,0,.094f);
+                for(int n=0;n<3;n++)Tile(Ink,1.24f+.114f*n,.1f,0,.06f,.13f,.305f,18);
+                Tile(Navy,-.29f,.37f,0,.37f,.18f,.19f);
+                Tube(center,scale,Steel,-.73f,.15f,.56f,0,.118f);
+                foreach(int side in Both)
+                {
+                    float x=-.29f+.37f*side;
+                    Tube(center,scale,Ink,x-.09f,x+.09f,.56f,0,.192f);
+                    Tube(center,scale,Power[kind],x-.105f,x+.105f,.56f,0,.133f);
+                    Tube(center,scale,Ivory,x-.109f,x+.109f,.59f,.04f,.047f);
+                }
+                return;
             }
             if(kind>=SimRace.Sword)
             {
@@ -355,10 +393,24 @@ namespace SundayServiceKart
             Tile(Power[kind],-.23f,.2f,0,.89f,deep+.16f,.44f);
             Tile(Light[kind],-.25f,.23f+deep*.5f,0,.75f,.08f,.46f);
             Tile(Shade[kind],-.21f,.1f-deep*.5f,0,.86f,.11f,.45f);
-            Tile(Gold,reach,.18f,0,.17f,deep+.19f,.48f);
-            Tile(Light[kind],reach+.1f,.18f,0,.055f,deep-.06f,.32f);
+            // Recess the dark bore inside a beveled collar. Two distinct
+            // barrels and a ribbed fore-end for the pump.
+            for(int n=0;n<(kind==2?2:1);n++)
+            {
+                float z=kind==2?(n*2-1)*.145f:0;
+                float r=kind==2?.134f:.166f;
+                Tube(center,scale,Navy,reach-.075f,reach+.24f,.18f,z,r);
+                Tube(center,scale,Gold,reach+.1f,reach+.22f,.18f,z,r+.028f);
+                Tube(center,scale,Ink,reach+.24f,reach+.26f,.18f,z,r*.65f);
+            }
+            Tile(Ink,reach-.09f,.49f,0,.084f,.155f,.09f);
+            Tile(Light[kind],reach-.09f,.565f,0,.089f,.066f,.097f);
             if(kind==1)Tile(Navy,.14f,-.21f,0,.25f,.47f,.27f,11);
-            if(kind==2)Tile(Rust,.49f,-.07f,0,.57f,.19f,.49f);
+            if(kind==2)
+            {
+                Tile(Rust,.53f,-.12f,0,.51f,.19f,.47f);
+                for(int n=0;n<4;n++)Tile(Gold,.35f+n*.12f,-.13f,0,.049f,.21f,.5f);
+            }
             if(kind==3)
             {
                 Tile(Ink,-.81f,.09f,0,.4f,.36f,.32f,12);

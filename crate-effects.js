@@ -194,7 +194,7 @@ export function crateEffects(scene, route, me, trial) {
       if (
         viewer.crate?.d === b.d &&
         viewer.crate.x === b.x &&
-        time - viewer.rolled < 1
+        time - (viewer.picked ?? viewer.rolled) < 1
       )
         continue;
       if (forward && distance < 14 ** 2) {
@@ -235,7 +235,7 @@ export function crateEffects(scene, route, me, trial) {
       }
     }
     for (const r of racers) {
-      const u = (time - r.rolled) / 0.42;
+      const u = (time - (r.picked ?? r.rolled)) / 0.42;
       if (
         !(u >= 0 && u < 1) ||
         r.base.position.distanceToSquared(viewer.base.position) > 75 ** 2

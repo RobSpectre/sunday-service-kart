@@ -19,7 +19,7 @@ namespace SundayServiceKart
         readonly GUIStyle block = Face("bungee"), race = Face("racing-sans-one"), condensed = Face("barlow-condensed");
         readonly GUIContent content = new GUIContent();
         readonly Texture2D map, plate, gunPin, sight, lockSight, hitFlash, endless;
-        readonly Texture2D[] guides = new Texture2D[3];
+        readonly Texture2D[] guides = new Texture2D[2];
         readonly Vector2[] pins = new Vector2[6], dots = new Vector2[6];
         readonly Vector2[,] displacement = new Vector2[4,6];
         readonly Vector2 center;
@@ -79,12 +79,10 @@ namespace SundayServiceKart
                     pixels[128 * y + x] = new Color32(tone,tone,tone,255);
                 }
             plate = Bake(pixels, 128, 48);
-            guides[0] = Arrow(0, Mint, new Vector2(21,10), new Vector2(21,83),
+            guides[0] = Arrow(Mint, new Vector2(21,10), new Vector2(21,83),
                 new Vector2(21,35), new Vector2(69,78), new Vector2(44,78),
                 new Vector2(69,78), new Vector2(69,53));
-            guides[1] = Arrow(1, Spark[3], new Vector2(9,13), new Vector2(28,23), new Vector2(41,42),
-                new Vector2(45,69), new Vector2(27,54), new Vector2(45,69), new Vector2(59,49));
-            guides[2] = Arrow(2, Spark[2], new Vector2(16,14), new Vector2(16,46), new Vector2(23,54),
+            guides[1] = Arrow(Spark[2], new Vector2(16,14), new Vector2(16,46), new Vector2(23,54),
                 new Vector2(75,54), new Vector2(53,76), new Vector2(75,54), new Vector2(53,32));
         }
 
@@ -117,7 +115,7 @@ namespace SundayServiceKart
                 }
         }
 
-        static Texture2D Arrow(int type, Color color, params Vector2[] points)
+        static Texture2D Arrow(Color color, params Vector2[] points)
         {
             var pixels = new Color32[96 * 96];
             for (int pass = 0; pass < 2; pass++)
@@ -126,7 +124,6 @@ namespace SundayServiceKart
                 Color tint = pass == 0 ? Ink : color;
                 for (int i = 1; i < points.Length; i++)
                     Stroke(pixels, 96, points[i-1], points[i], radius, tint);
-                if (type == 1) Stroke(pixels,96,new Vector2(78,14),new Vector2(78,81),radius,tint);
             }
             return Bake(pixels,96,96);
         }
@@ -158,9 +155,6 @@ namespace SundayServiceKart
                 Trace(pixels,c.Path,0,c.Path.Length-1,9,Ink);
                 Trace(pixels,c.Path,0,c.Path.Length-1,5,Mint);
             }
-            foreach (var w in track.Walls)
-                Trace(pixels,track.Path,Mathf.Clamp((int)(last*w.Start/track.Length),0,last),
-                    Mathf.Clamp((int)(last*w.End/track.Length),0,last),4,Spark[3]);
             Vector2 start = Project(track.Path[0].X,track.Path[0].Z);
             Vector2 f = (Project(track.Path[1].X,track.Path[1].Z) - start).normalized;
             Vector2 right = new Vector2(f.y,-f.x);
@@ -357,6 +351,19 @@ namespace SundayServiceKart
             "PULL", "REAR", "REAR", "", "", "", "SPIN", "AIM", "LOB", "1ST", "HEAL", "LOB", "REAR"
         };
 
+        void NextPrize(SimKart k, float time, float x, float y, float s)
+        {
+            if (k.ReserveItem < 0) return;
+            bool rolling = time < k.ReserveReady;
+            int id = rolling ? SimRace.Deck[(int)(time*16)%SimRace.Deck.Length] : k.ReserveItem;
+            Color color = rolling ? Gold : RaceWorld.PrizePaint(id);
+            Box(x-4*s,y-4*s,94*s,117*s,Ink,22*s);
+            Box(x,y,86*s,86*s,color,19*s);
+            Box(x+4*s,y+4*s,78*s,78*s,Navy,16*s);
+            Symbol(loot[id],new Rect(x+7*s,y+7*s,72*s,72*s),0);
+            Label(block,rolling?"...":k.ReservePeppers>0?"NEXT x"+k.ReservePeppers:"NEXT",x+43*s,y+99*s,16*s,color);
+        }
+
         void Reel(SimKart k, float time, float x, float y, float s)
         {
             int id = k.Item;
@@ -506,7 +513,6 @@ namespace SundayServiceKart
                 Label(block,Spring[k.JumpLevel],x,y-35*s,36*s,JumpPaint[k.JumpLevel],3*s);
                 return;
             }
-            else if (k.Wall != 0) { label = "WALL"; fill = k.WallPower; level = 3; }
             else if (k.Slide != 0)
             {
                 level = k.Level;
@@ -558,7 +564,6 @@ namespace SundayServiceKart
         {
             if (rear) { Label(block,"REAR",x,y+26*s,29*s,White,3*s); return; }
             if (k.Exploring || k.Cut >= 0 || sim.Time < 0 || k.Finished >= 0) return;
-            // The next wall is just past the picket. Show the safe side first.
             if (sim.Track.Id == 8 || sim.Track.Id == 0) foreach (var a in sim.Actors)
             {
                 if (a.Startled || (a.Type != SimActor.Picket && a.Type != 0) || !a.Active || a.Pose > 4.6f ||
@@ -567,7 +572,7 @@ namespace SundayServiceKart
                 Tag(x-170*s,y,340*s,64*s,Ink);
                 Tag(x-166*s,y+4*s,332*s,55*s,Gold);
                 Label(block,open>0?"KEEP RIGHT":"KEEP LEFT",x-open*24*s,y+32*s,29*s,Ink);
-                Sign(guides[2],open,x+open*128*s,y+9*s,46*s);
+                Sign(guides[1],open,x+open*128*s,y+9*s,46*s);
                 return;
             }
             foreach (var h in sim.Hecklers)
@@ -580,7 +585,7 @@ namespace SundayServiceKart
                 Tag(x-w/2,y+4*s,w,55*s,Red);
                 int side = h.Sheriff || sim.Track.Id == 8 ? (h.Aim > 0 ? -1 : 1) : h.Side;
                 Label(block,h.Sheriff?"SHERIFF!":sim.Track.Id==8?"WRENCH!":"BEER CAN!",x-side*22*s,y+32*s,28*s,White);
-                Sign(guides[2],side,x+side*98*s,y+9*s,46*s);
+                Sign(guides[1],side,x+side*98*s,y+9*s,46*s);
                 return;
             }
             foreach (var cut in sim.Track.Cuts)
@@ -591,17 +596,10 @@ namespace SundayServiceKart
                 Label(condensed,Mathf.CeilToInt(gap)+" m",x,y+92*s,29*s,White,3*s);
                 return;
             }
-            if (k.Wall == 0 && k.Air == 0 && !k.Rail)
-                foreach (var wall in sim.Track.Walls)
-                {
-                    if (sim.Wrap(wall.Start - k.Distance) > 68) continue;
-                    Sign(guides[1],wall.Side,x,y,78*s);
-                    return;
-                }
             var now = sim.Sample(k.Distance + 9);
             var ahead = sim.Sample(k.Distance + 44);
             float bend = now.DZ*ahead.DX - now.DX*ahead.DZ;
-            if (Mathf.Abs(bend) > .57f) Sign(guides[2],bend,x,y,81*s);
+            if (Mathf.Abs(bend) > .57f) Sign(guides[1],bend,x,y,81*s);
         }
 
         void Call(SimRace sim, SimKart k, bool waiting, Rect pane, float s)
@@ -639,7 +637,7 @@ namespace SundayServiceKart
                 Tag(x+(4+j*36)*s,y+4*s,30*s,11*s,j<marks?Red:RGB(0x475779));
             }
         }
-        void BadgePanel(SimRace sim,SimKart k,int index,float x,float y,float s)
+        void BadgePanel(SimRace sim,SimKart k,SimKart target,int index,float x,float y,float s)
         {
             int device=controls.ActiveDevice[index];
             string use=controls.MouseAiming(index)?"LMB":device>0?"RT":device==Controls.Arrows?"ENTER":"F";
@@ -659,7 +657,7 @@ namespace SundayServiceKart
             else if(device>0)
             {
                 Tag(x+146*s,y+65*s,155*s,37*s,Ink);
-                Label(block,"RS  AIM",x+223*s,y+83*s,19*s,White);
+                Label(block,"Y  SWAP SIDE",x+223*s,y+83*s,16*s,White);
             }
             float reload=Mathf.Clamp01((float)(sim.Tick-k.LastPulseTick)/SimRace.Beat(k.Find));
             if(reload<1)
@@ -667,13 +665,17 @@ namespace SundayServiceKart
                 Tag(x,y+104*s,301*s,7*s,Ink);
                 Tag(x,y+104*s,301*s*reload,7*s,color);
             }
-            var target=sim.BadgeTarget(k);
             if(target==null)return;
             float ty=y+148*s;
             Badge(target.Id,new Vector2(x+25*s,ty),27*s,false);
             if(!target.Running)DamagePips(x+61*s,ty-8*s,s,target.Damage);
             Tag(x+60*s,ty+14*s,220*s,12*s,Ink);
             Tag(x+62*s,ty+16*s,216*s*target.Health/SimKart.MaxHealth,8*s,Mint);
+            if(target.Armor>0)
+            {
+                Tag(x+60*s,ty+26*s,220*s,10*s,Ink);
+                Tag(x+62*s,ty+27*s,216*s*target.Armor/SimKart.MaxArmor,7*s,Spark[1]);
+            }
         }
 
         // The display faces do not all have an infinity glyph. Bake one
@@ -736,29 +738,79 @@ namespace SundayServiceKart
                 for(int i=0;i<4;i++)
                 {
                     var d=new Vector2((i&1)==0?-1:1,(i&2)==0?-1:1);
-                    Stroke(pixels,size,centre+d*10,centre+d*25,pass==0?7:4,pass==0?Ink:Gold);
+                    Stroke(pixels,size,centre+d*10,centre+d*25,pass==0?7:4,pass==0?Ink:White);
                 }
             return Bake(pixels,size,size);
         }
 
-        void Reticle(SimRace sim,SimKart k,int index,Rect pane,float s)
+        readonly SimKart[] acquired = new SimKart[4];
+        readonly float[] acquiredAt = new float[4];
+
+        // Bracket the actual driver, separate from the lead point. The
+        // closing animation plays once on acquisition, even during a burst.
+        void TargetFrame(SimRace sim,SimKart k,SimKart target,int index,Rect pane,float s)
+        {
+            if(acquired[index]!=target)
+            {
+                acquired[index]=target;
+                acquiredAt[index]=sim.Time;
+            }
+            if(target==null || k.Find==0 || SimRace.Melee(k.Find) || k.Find==SimRace.Zap)return;
+            var p=new Vector3(target.X,target.Y+1.55f,target.Z);
+            var view=world.View(index).WorldToViewportPoint(p);
+            if(view.z<=0)return;
+            float x=pane.x+view.x*pane.width, y=pane.yMax-view.y*pane.height;
+            float distance=Vector3.Distance(p,new Vector3(k.X,k.Y+1.6f,k.Z));
+            float radius=(43+Mathf.Clamp(530/view.z,0,38)+23*Mathf.Clamp01(1-(sim.Time-acquiredAt[index])/.16f))*s;
+            if(x-radius<pane.x || x+radius>pane.xMax || y-radius<pane.y || y+radius>pane.yMax)return;
+            for(int j=0;j<4;j++)
+            {
+                float dx=(j&1)==0?-1:1, dy=(j&2)==0?-1:1;
+                float u=x+dx*radius, v=y+dy*radius;
+                for(int pass=0;pass<2;pass++)
+                {
+                    float h=(pass==0?3:1.6f)*s;
+                    var color=pass==0?Ink:Mint;
+                    Box(u-h-(dx>0?12*s:0),v-h,12*s+2*h,2*h,color);
+                    Box(u-h,v-h-(dy>0?12*s:0),2*h,12*s+2*h,color);
+                }
+            }
+            if(y-radius-36*s>pane.y)
+                Label(block,(k.MouseAim?"":"LOCK  ")+Mathf.RoundToInt(distance)+" m",x,y-radius-18*s,18*s,Mint,2*s);
+        }
+
+        void Reticle(SimRace sim,SimKart k,SimKart target,int index,Rect pane,float s)
         {
             if(sim.Time-k.TossedAt<SimRace.TossDuration)return;
-            var aim=sim.AimPoint(k);
+            TargetFrame(sim,k,target,index,pane,s);
+            var aim=sim.Lead(k,target);
             var view=world.View(index).WorldToViewportPoint(new Vector3(aim.X,aim.Y,aim.Z));
             if(view.z<=0)return;
-            bool locked=sim.BadgeTarget(k)!=null;
-            float pulse=Mathf.Clamp01(1-(sim.Time-k.PulseAt)/.16f);
-            float size=((locked?87:78)+11*pulse*pulse)*s;
+            bool locked=target!=null;
+            float pulse=Mathf.Clamp01(1-(sim.Time-k.PulseAt)/.14f);
+            float bloom=k.Find==2?37:k.Find==SimRace.Sniper?29:14;
+            float size=((locked?72:78)+bloom*pulse*pulse)*s;
             float half=size*.5f;
             float x=Mathf.Clamp(pane.x+view.x*pane.width,pane.x+half,pane.xMax-half);
             float y=Mathf.Clamp(pane.yMax-view.y*pane.height,pane.y+half,pane.yMax-half);
             GUI.DrawTexture(new Rect(x-half,y-half,size,size),locked?lockSight:sight);
-            if(pulse>0 && k.PulseTarget>=0 && k.PulseType!=0)
+            int level=k.FeedbackSince(sim.Tick-31);
+            Color tint=level==3?Red:level==2?Spark[1]:Gold;
+            pulse=Mathf.Clamp01(1-(sim.Time-k.ConfirmedAt)/(level>1?.28f:.17f));
+            if(pulse>0)
             {
-                float burst=(70-20*pulse)*s;
+                float burst=((level>1?105:85)-32*pulse)*s;
+                tint.a=Mathf.Min(1,pulse*3);
                 GUI.DrawTexture(new Rect(x-burst*.5f,y-burst*.5f,burst,burst),hitFlash,
-                    ScaleMode.StretchToFill,true,0,new Color(1,1,1,Mathf.Min(1,pulse*3)),0,0);
+                    ScaleMode.StretchToFill,true,0,tint,0,0);
+            }
+            if(level>1)
+            {
+                string msg=level==2?"ARMOR BREAK":k.EjectedDriver?"EJECTED":"DOWN";
+                float cx=Mathf.Clamp(x,pane.x+113*s,pane.xMax-113*s);
+                float cy=Mathf.Min(y+84*s,pane.yMax-34*s);
+                Tag(cx-104*s,cy-17*s,208*s,34*s,Ink);
+                Label(block,msg,cx,cy,21*s,level==2?Spark[1]:White);
             }
         }
 
@@ -830,8 +882,12 @@ namespace SundayServiceKart
             if(near)Label(block,enter+"   GET IN",x,y-(target==null?41:94)*s,27*s,Spark[1],3*s);
             else if(target==null)
             {
-                var p=k.Parked;
-                Needle("Kart",p.X-k.X,p.Z-k.Z,k.Heading,x,y,s);
+                var p=k.Parked??sim.NearestSpare(k);
+                if(sim.SpareTarget(k)!=null)
+                    Label(block,enter+"   TAKE SPARE",x,y-41*s,27*s,Gold,3*s);
+                else if(k.MissedGate)
+                    Label(block,"RESET   R / VIEW",x,y-41*s,27*s,Gold,3*s);
+                else if(p!=null)Needle(k.Parked==null?"Spare":"Kart",p.X-k.X,p.Z-k.Z,k.Heading,x,y,s);
             }
         }
 
@@ -882,13 +938,21 @@ namespace SundayServiceKart
             }
 
             float coin = x + 237*s;
+            // Keep both coin benefits together, even with a four-digit
+            // payout beside Tokyo's drift goal in a portrait split pane.
+            Tag(coin-11*s,top,236*s,59*s,Ink);
             Box(coin,top+8*s,39*s,44*s,Ink,21*s);
             Box(coin+4*s,top+12*s,31*s,36*s,Gold,16*s);
             Box(coin+15*s,top+18*s,8*s,23*s,RGB(0xe07b09),4*s);
             Label(block,k.Coins.ToString("00"),coin+76*s,top+29*s,33*s,Gold,3*s);
 
-            if(!k.Running && k.Coins>0)
-                Label(condensed,"+"+(100*SimKart.CoinBonus(k.Coins)).ToString("0.##")+"%",coin+164*s,top+29*s,31*s,Gold,3*s);
+            bool speedBonus=!k.Running && k.Coins>0;
+            if(speedBonus)
+                Label(condensed,"+"+(100*SimKart.CoinBonus(k.Coins)).ToString("0.##")+"%",
+                    coin+164*s,top+(sim.Trial?29:14)*s,26*s,Gold);
+            if(!sim.Trial)
+                Label(condensed,"+$"+(k.CollectedCoins*SimWallet.CoinValue),
+                    coin+164*s,top+(speedBonus?42:29)*s,27*s,Mint);
             if (seats != 3)
             {
                 float size = s * 275;
@@ -896,8 +960,15 @@ namespace SundayServiceKart
             }
             if(!sim.Trial && sim.Karts[sim.Order[0]].Lap==3)
                 FinalOrder(sim,k,x,top+286*s,s);
-            if(k.Running&&!k.Down&&k.Find>=0)BadgePanel(sim,k,index,x+11*s,top+84*s,s);
-            else if(!k.Walking&&!k.Down)Reel(k,sim.Time,seats == 3 ? right-135*s : x+11*s,top + (seats == 3 ? 8 : 84)*s,s);
+            bool equipped=k.Running && !k.Down && k.Find>=0;
+            var target=equipped && !rear ? sim.BadgeTarget(k) : null;
+            if(equipped)BadgePanel(sim,k,target,index,x+11*s,top+84*s,s);
+            else if(!k.Running&&!k.Down)
+            {
+                float rx=seats==3?right-135*s:x+11*s, ry=top+(seats==3?8:84)*s;
+                NextPrize(k,sim.Time,rx+(seats==3?-111:149)*s,ry+10*s,s);
+                Reel(k,sim.Time,rx,ry,s);
+            }
 
             if (!sim.Trial)
             {
@@ -914,15 +985,14 @@ namespace SundayServiceKart
             if(!sim.Trial && k.Finished<0)Condition(sim,k,index,pane,right,bottom,s);
             if(k.Finished<0 && !k.Down && (k.Running||k.Offroad))
             {
-                string status=k.Walking?(k.ReturnAt>sim.Time?"RETURN IN "+Mathf.CeilToInt(k.ReturnAt-sim.Time)+"s":"ON FOOT"):
-                    k.Running?"RETURN IN "+Mathf.CeilToInt(Mathf.Max(0,Mathf.Max(k.ExplodedAt,k.StolenAt)+SimRace.TheftDuration-sim.Time))+"s":"OFF ROAD";
-                float baseline=bottom-(sim.Trial?0:80)*s;
+                string status=k.GridStart?"RUN TO KART":k.Walking?"ON FOOT":k.Running?"FIND A RIDE":"OFF ROAD";
+                float baseline=bottom-(sim.Trial?0:119)*s;
                 Tag(right-225*s,baseline-153*s,224*s,44*s,Ink);
                 Label(block,status,right-113*s,baseline-131*s,22*s,k.Running?Gold:RGB(0xff9854));
             }
-            if(k.Damage>0)DamagePips(right-221*s,bottom-(k.Running||k.Offroad?262:213)*s,s,k.Damage);
+            if(k.Damage>0)DamagePips(right-221*s,bottom-(k.Running||k.Offroad?301:251)*s,s,k.Damage);
             bool boost = sim.Time >= 0 && k.Boost > sim.Time && !k.Braking;
-            int mph = Mathf.RoundToInt(k.Speed / SimRace.MpsPerMph);
+            int mph = Mathf.RoundToInt(Mathf.Abs(k.Speed) / SimRace.MpsPerMph);
             Color speed = boost ? Spark[1] : k.Offroad ? RGB(0xff9954) : White;
             Label(race,(k.Reversing?"−":"")+mph,right-(mph < 100 ? 126 : 148)*s,bottom-56*s,88*s,speed,5*s);
             if(!k.Running)
@@ -934,13 +1004,13 @@ namespace SundayServiceKart
             Tag(right-227*s,bottom-11*s,227*s,11*s,Ink);
             Tag(right-225*s,bottom-9*s,223*s*Mathf.Clamp01(k.Speed/k.TopSpeed),7*s,boost ? Spark[1] : color);
 
-            if(!waiting && k.Running && !k.Down && k.Find<0 && k.Finished<0)PickupMarker(sim,k,index,pane,s);
-            if(!waiting && !rear && !k.Running && k.Item==SimRace.Taser && k.Ready<=sim.Time && k.Finished<0)
+            if(!waiting && k.Walking && !k.GridStart && !k.Down && k.Find<0 && k.Finished<0)PickupMarker(sim,k,index,pane,s);
+            if(!waiting && !rear && k.Running && !k.Down && !sim.InSafeZone(k) && k.Find==SimRace.Zap && k.Finished<0)
                 TaserLock(sim,k,index,pane,s);
-            if(!waiting && !rear && k.Running && !k.Down && k.Find>=0 && k.Finished<0 && !sim.Complete)
-                Reticle(sim,k,index,pane,s);
+            if(!waiting && !rear && k.Running && !k.Down && !sim.InSafeZone(k) && k.Find>=0 && k.Finished<0 && !sim.Complete)
+                Reticle(sim,k,target,index,pane,s);
             if(!waiting && k.Down)CrawlStatus(sim,k,pane.center.x,bottom,s);
-            else if(!waiting && (k.Walking||sim.LootTarget(k)!=null) && k.Finished<0)OnFoot(sim,k,index,pane.center.x,bottom-26*s,s);
+            else if(!waiting && k.Running && k.Finished<0)OnFoot(sim,k,index,pane.center.x,bottom-26*s,s);
             else if(!waiting)
             {
                 if(k.Exploring&&k.Finished<0)
@@ -953,7 +1023,32 @@ namespace SundayServiceKart
                 else if(k.MissedGate && k.Finished<0)
                     Label(condensed,"MISSED GATE   •   R / VIEW",pane.center.x,bottom-41*s,29*s,White,3*s);
                 else if(k.Finished<0)Charge(k,sim,pane.center.x,bottom-26*s,s);
-                Guide(sim,k,rear,pane.center.x,top,s);
+                bool lowerGuide=sim.Track.Id==SimRace.Tokyo || pane.width<1380*s;
+                Guide(sim,k,rear,pane.center.x,top+(lowerGuide?65*s:0),s);
+            }
+            if(!waiting && k.Finished<0)
+            {
+                if(sim.Track.Id==SimRace.Tokyo)
+                {
+                    float tx=Mathf.Max(pane.center.x,pane.x+629*s);
+                    bool complete=k.DriftMeters>=SimRace.DriftGoal;
+                    Tag(tx-124*s,top,248*s,47*s,Ink);
+                    Label(condensed,complete?"DRIFT COMPLETE":"DRIFT   "+(int)k.DriftMeters+" / "+SimRace.DriftGoal+" m",
+                        tx,top+21*s,30*s,complete?Mint:Gold);
+                    Tag(tx-124*s,top+45*s,248*s*k.DriftMeters/SimRace.DriftGoal,6*s,Mint);
+                }
+                bool safe=sim.InSafeZone(k);
+                bool approaching=sim.LeMans && !k.Running && !k.Exploring &&
+                    sim.Wrap(-k.Distance)<140 && (k.Hull<SimKart.MaxHull || k.Health<SimKart.MaxHealth);
+                if(safe || approaching || k.GridStart)
+                {
+                    string tip=k.GridStart?"SAFE   /   RUN FORWARD TO YOUR CAR":
+                        sim.InPit(k)?(k.PitTicks>=SimRace.PitDuration?"PIT   /   READY":k.Speed>3?"PIT   /   STOP TO REPAIR":
+                        "REPAIR   "+((SimRace.PitDuration-k.PitTicks)*SimRace.Dt).ToString("0.0")+"s"):
+                        approaching?"PIT LEFT   /   STOP AFTER LINE":"SAFE ZONE";
+                    Tag(pane.center.x-215*s,bottom-177*s,430*s,45*s,Ink);
+                    Label(condensed,tip,pane.center.x,bottom-156*s,29*s,safe?Mint:Gold);
+                }
             }
             Call(sim,k,waiting,pane,s);
         }

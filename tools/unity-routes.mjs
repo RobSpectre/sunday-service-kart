@@ -91,7 +91,6 @@ for(const [id,name] of venues.entries()){
   const Path=path(0,r.length);
   assert.deepEqual(Path[0],Path.at(-1));
   const Cuts=r.cuts.map(c=>({Start:round(c.start),End:round(c.end),Lane:c.lane,Path:path(c.start,c.end,c)}));
-  const Walls=r.walls.map(w=>({Start:round(w.start),End:round(w.end),Side:w.side}));
   const Pads=[];
   // courses.js places the gate 45m into the first full sector for the expansion tracks.
   for(const [j,st] of r.streets.entries()){
@@ -132,7 +131,7 @@ for(const [id,name] of venues.entries()){
   });
   assert(GroundTiles.length>0);
   assert.equal(Water.length>0,!!channels[id]||!!bridges[id]||r.streets.some(st=>st.water));
-  const result={Id:id,Length:round(r.length),CrossSlope:true,Path,Cuts,Walls,Pads,Surfaces,
+  const result={Id:id,Length:round(r.length),CrossSlope:true,Path,Cuts,Pads,Surfaces,
     GroundX,GroundZ,GroundStep,GroundColumns,GroundRows,Terrain,GroundTiles,Water};
   if (id >= 15) {
     // Reserve sightlines for the artwork on either side of the racing lane.

@@ -32,8 +32,7 @@ namespace SundayServiceKart
                     foreach (SimPad pad in Track.Pads)
                         if (pad.Type > 0 && Wrap(pad.D - r.Distance) < 48) { lane = pad.X; break; }
 
-                // Vary the chosen line by seat. A battered kart trades the
-                // sprint lane for the green repair lane.
+                // Vary the chosen line by seat.
                 if (!r.Running && r.Hit <= Time)
                 {
                     float nearest=42;
@@ -43,7 +42,7 @@ namespace SundayServiceKart
                         float gap=Wrap(gate.Distance-r.Distance);
                         if (gap>nearest || (gate.Kind==SimGate.Slalom && (r.Lap+r.Seat)%2!=0)) continue;
                         nearest=gap;
-                        lane=gate.Kind==SimGate.Service && r.Hull>142 && r.Health>63 ? -gate.Lane : gate.Lane;
+                        lane=gate.Lane;
                     }
                 }
                 foreach (SimKart other in Karts)
@@ -82,6 +81,12 @@ namespace SundayServiceKart
                     break;
                 }
             }
+            // Leave the racing line for a badly damaged car. Start braking
+            // before the line, then hold still inside the marked box.
+            float station=Gap(r.Distance);
+            bool pit=LeMans && r.Distance>0 && r.Distance<3*Length-130 &&
+                (r.Hull<=85 || r.Health<=38) && r.Cut<0 && station>=-120 && station<=PitEnd;
+            if (pit) lane=(PitLeft+PitRight)*.5f;
             SimPose point = Sample(targetD, lane, targetCut);
             float desired = Bearing(point.X - r.X, point.Z - r.Z);
             float error = Angle(desired - r.Heading);
@@ -103,7 +108,13 @@ namespace SundayServiceKart
                 targetSpeed = Math.Min(targetSpeed, allowed);
             }
             if (Math.Abs(error) > 0.62f) targetSpeed = Math.Min(targetSpeed, 20);
-            brake = speed > targetSpeed + 2 && r.Boost <= Time;
+            if (pit)
+            {
+                float stoppingSpeed=(float)Math.Sqrt(2*braking*Math.Max(0,12-station)/PaceScale);
+                targetSpeed=Math.Min(targetSpeed,Math.Max(6,stoppingSpeed));
+                if (station>=9 && InPit(r)) { gas=false; brake=true; r.ResetTimer=0; return; }
+            }
+            brake = speed > targetSpeed + 2 && (r.Boost <= Time || pit);
             gas = !brake;
             // A rival can spin its wheels against the outside of a wall
             // with a healthy speedometer. Measure forward progress along

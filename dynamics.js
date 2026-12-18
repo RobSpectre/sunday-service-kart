@@ -1,6 +1,10 @@
 import { MathUtils } from "three";
 const { clamp } = MathUtils;
 
+// Convert speed ratings into course metres once at each integration boundary.
+// Input, race clocks, effects and pickup durations continue in real seconds.
+export const paceScale = 0.9;
+
 // Race progress uses horizontal metres, but the speedometer measures speed
 // along the surface. Convert once per step, including the gradient of a cut.
 export function followRoad(r, ground) {
@@ -45,21 +49,22 @@ export function turboPulse(r, time) {
 
 function roadVelocity(r) {
   return (
-    (r.grade || 0) * r.v * (r.run ?? 1) + (r.cross || 0) * (r.lateral || 0)
+    paceScale * ((r.grade || 0) * r.v * (r.run ?? 1) + (r.cross || 0) * (r.lateral || 0))
   );
 }
 
 // Tie the lateral hop to the same clock as the vertical launch. The
 // projected touchdown time can still change with the ground underneath.
 export const hopDuration = 0.28;
-export function launchArc(r, time, hop) {
+export function launchArc(r, time, hop, roll = false) {
   // Solve the initial impulse for each intended airtime. Raising gravity
   // alone would make the kart jump higher for the same duration.
-  const span = hop ? hopDuration : 0.84;
-  const lift = hop ? 0 : (r.wallExit ?? 1.0);
-  const gravity = hop ? 54 : 38;
+  const span = roll ? 0.62 : hop ? hopDuration : 0.84;
+  const lift = hop ? 0 : 1;
+  const gravity = hop && !roll ? 54 : 38;
   const kick = (gravity * span) / 2 - lift / span;
   r.arc = {
+    span,
     floor: r.floor ?? 0,
     tangent: roadVelocity(r),
     lift,

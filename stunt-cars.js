@@ -116,8 +116,28 @@ const cars = [
       [-1.139,1.031,1.039,1.035],[-.815,.997,1.038,.986],[-.596,.939,1.022,.946],
       [.624,.927,.987,.936],[1.075,1.008,.938,.98],[1.291,1.024,.896,1.011],
       [1.62,.973,.842,.902],[1.952,.869,.755,.748],[2.047,.79,.716,.684]]
+  },
+  { // C8 Z06. Long engine deck, forward cabin and sharply tapered point.
+    plate:"C8 Z06",paint:0xff541c,accent:0xffb024,rims:carbon,spokes:5,
+    axles:[-1.157,1.12,.956,.376],bed:.744,
+    cab:[-1.326,-.618,1.254,.657],
+    body:[[-1.987,.913,.886,.86],[-1.879,1.036,.951,.972],[-1.613,1.103,.93,1.002],
+      [-1.178,1.124,.919,.991],[-.832,1.057,.923,.947],[-.657,.97,.93,.841],
+      [-.432,.938,.91,.783],[.367,.937,.895,.795],[.782,1.014,.843,.884],
+      [1.154,1.062,.754,.916],[1.517,1.023,.678,.816],[1.794,.917,.606,.715],
+      [1.953,.745,.55,.62]]
+  },
+  { // Skyline GT-R R34. Broad level trunk, squared shoulders and taller greenhouse.
+    plate:"R34",paint:0xc5d5ea,accent:0x1665eb,rims:alloy,spokes:6,
+    axles:[-1.167,1.13,.914,.379],bed:.862,
+    cab:[-1.527,-.823,1.392,.705],
+    body:[[-1.987,.887,.931,.941],[-1.866,.962,.995,.979],[-1.491,1.005,1.008,.966],
+      [-1.196,1.029,1.009,.98],[-.874,.982,1.013,.955],[-.617,.931,.998,.923],
+      [.67,.928,.969,.914],[.873,.994,.944,.914],[1.119,1.016,.927,.943],
+      [1.651,.966,.862,.87],[1.876,.914,.818,.795],[1.944,.822,.771,.771]]
   }
 ];
+export const vehicleCount = 7 + cars.length;
 
 function mesh(root, geometry, paint) {
   const mat = paint.isMaterial ? paint : new T.MeshStandardMaterial({color:paint, roughness:.58});
@@ -263,7 +283,7 @@ function glasshouse(root,spec,deckY) {
   const {cab:[base,top,h,rim],paint,id,bed,upright}=spec;
   const low=bed+.064;
   // Crown follows a curved fastback, or a near-vertical tailgate.
-  const roofColor=id===8||id===9||id===12?ink:paint;
+  const roofColor=id===8||id===9||id===12||id===20?ink:paint;
   const coating=new T.MeshStandardMaterial({vertexColors:true,metalness:.16,roughness:.165});
   const marine=new T.Color(0x12213b), sky=new T.Color(0x70aece);
   const glass=(rows)=>{
@@ -385,7 +405,7 @@ function wheel(root,spec,s,z) {
     for(let k=0;k<spokes;k++){
       const hub=group(a);
       hub.rotation.x=k*Math.PI*2/spokes;
-      const split=id===9||id===14||id===18;
+      const split=id===9||id===14||id===18||id===20;
       for(const dir of split?[-1,1]:[1])
         box(hub,rims,s*.189,r*.388,(split?.046:.025)*dir,.045,r*.609,
           split?.033:id===8?.077:.062,.011).rotation.x=dir*(id===8?.373:.164);

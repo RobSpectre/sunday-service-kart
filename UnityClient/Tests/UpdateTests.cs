@@ -77,16 +77,15 @@ static partial class SimulationTests
         Warp(race,race.Karts[1],item.Z+3,item.X,0);
         for(int i=0;i<4;i++)race.Step(keys);
         Check(race.Karts[1].Hit>race.Time && race.Items.Count==0,"Off-road world contact");
-        var track=Runway();
-        track.Walls=new[]{new SimWall{Start=80,End=100,Side=1}};
-        var trial=Trial(track);
+        var trial=Trial(Runway());
+        trial.AddSolid(9.5f,90,.17f,10,0,0,5);
         driver=trial.Karts[0];
         Warp(trial,driver,90,0,0);
         driver.Heading=driver.Motion=(float)Math.PI/2;
         driver.Item=0;
         Step(trial,64<<5);
         Step(trial,0,10);
-        Check(trial.Items[0].VX<0 && trial.Items[0].X<8,"Failed to rebound from rideable wall");
+        Check(trial.Items[0].VX<0 && trial.Items[0].X<8,"Failed to rebound from concrete barrier");
         race=WalkingGrid();
         keys[0]=ToggleCar;
         race.Step(keys);
@@ -101,6 +100,8 @@ static partial class SimulationTests
         race.AddSolid(2,55,.1f,2,0,0,6);
         keys[0]=512<<5;
         race.Step(keys);
+        keys[0]=0;
+        for(int i=0; i<30 && !k[1].Walking; i++) race.Step(keys);
         Check(k[1].Walking && k[2].Walking && !k[3].Running && !k[4].Running && !k[5].Running,
             "RPG direct hit, splash, wall, shield or distance");
         Console.WriteLine("Off-road launch, scenery bounce, grass collision and RPG area effect passed.");
@@ -158,7 +159,7 @@ static partial class SimulationTests
             for(int i=0;i<6;i++)race.Order[i]=i;
             race.ScoreRound(totals,order);
         }
-        Check(string.Join(",",totals)=="12,4,34,8,34,20" && string.Join(",",order)=="2,4,5,0,3,1","Cup standings");
+        Check(string.Join(",",totals)=="12,0,34,8,34,20" && string.Join(",",order)=="2,4,5,0,3,1","Cup standings");
 
         var shove=WalkingGrid();
         var buttons=new int[6];
@@ -169,6 +170,8 @@ static partial class SimulationTests
         Warp(shove,rival,62,0,35);
         buttons[0]=64<<5;
         shove.Step(buttons);
+        buttons[0]=0;
+        for(int i=0;i<10 && rival.Damage==0;i++)shove.Step(buttons);
         Check(rival.BumpedAt==shove.Time && rival.BumpForce==1 && rival.Damage==2, "Missing badge impact");
         buttons[0]=0;
         for(int i=0;i<32;i++)shove.Step(buttons);
@@ -257,9 +260,11 @@ static partial class SimulationTests
         for(int i=0;i<180;i++)sim.Step(keys);
         var sheriff=Array.Find(sim.Hecklers,h=>h.Sheriff);
         Check(sheriff!=null,"Sun City sheriff");
-        Warp(sim,sim.Karts[0],sheriff.Distance-31,0,50);
-        Warp(sim,sim.Karts[1],sheriff.Distance-31,5,50);
-        Warp(sim,sim.Karts[2],sheriff.Distance-31,-2,50);
+        // Start just outside the sheriff's .85 s warning window at any pace.
+        float approach=sheriff.Distance-.91f*50*SimRace.PaceScale;
+        Warp(sim,sim.Karts[0],approach,0,50);
+        Warp(sim,sim.Karts[1],approach,5,50);
+        Warp(sim,sim.Karts[2],approach,-2,50);
         sim.Karts[2].Shield=5;
         for(int tick=0;tick<51;tick++)sim.Step(keys);
         Check(sheriff.Throws==1 && sim.Karts[0].Hit>sim.Time && sim.Karts[1].Hit<=sim.Time &&

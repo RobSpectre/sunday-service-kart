@@ -49,7 +49,7 @@ export function timeTrial(models, previous, display) {
         Math.round(r.x * 100),
         Math.round(r.height * 100),
         Math.round((r.heading + 0.74 * r.yaw) * 100),
-        Math.round((r.wall ? 1.32 * r.wallBank : r.yaw * 0.16) * 100),
+        Math.round(r.yaw * 0.16 * 100),
         r.cut ? Math.round(r.cut.start) : -1,
       );
     },

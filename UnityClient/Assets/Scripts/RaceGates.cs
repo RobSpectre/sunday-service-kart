@@ -62,10 +62,10 @@ namespace SundayServiceKart
                 return Finish("Gilt air ring");
             }
 
-            public Mesh Arch(int step,bool pit=false,bool speed=false)
+            public Mesh Arch(int step,bool speed=false)
             {
-                Color trim=pit?Mint:speed?Lemon:Cyan, fill=pit?Green:speed?Amber:Blue;
-                float h=pit||speed?4.51f:2.35f;
+                Color trim=speed?Lemon:Cyan, fill=speed?Amber:Blue;
+                float h=speed?4.51f:2.35f;
                 for(int side=-1;side<=1;side+=2)
                 {
                     var foot=new Vector3(2.9f*side,-.24f,0);
@@ -85,33 +85,21 @@ namespace SundayServiceKart
                     Stroke(mark-Vector3.forward*4,mark,.112f,new Color(trim.r,trim.g,trim.b,0),trim,true);
                     Stroke(mark,mark+Vector3.forward*1.9f,.112f,trim,new Color(trim.r,trim.g,trim.b,0),true);
                 }
-                if(pit || speed)
+                if(speed)
                 {
                     var c=Vector3.up*(h+.56f);
                     Stroke(c-Vector3.right*2.68f,c+Vector3.right*2.68f,.36f,Ink,Ink);
                     Stroke(c-Vector3.right*2.68f,c+Vector3.right*2.68f,.15f,trim,trim);
                     Tile(c-Vector3.up*1.09f,c+Vector3.right*1.09f,c+Vector3.up*1.09f,c-Vector3.right*1.09f,Ink,Ink);
                     Tile(c-Vector3.up*.96f,c+Vector3.right*.96f,c+Vector3.up*.96f,c-Vector3.right*.96f,fill,trim);
-                    if(pit)
-                    {
-                        Stroke(c-Vector3.up*.59f,c+Vector3.up*.59f,.39f,Milk,Milk);
-                        Stroke(c-Vector3.right*.59f,c+Vector3.right*.59f,.39f,Milk,Milk);
-                    }
-                    else for(int i=-1;i<=1;i+=2)
+                    for(int i=-1;i<=1;i+=2)
                     {
                         var tip=c+Vector3.up*(.18f+i*.21f);
                         for(int j=-1;j<=1;j+=2)
                             Stroke(tip,tip+new Vector3(j*.43f,-.34f,0),.18f,Milk,Milk);
                     }
                 }
-                if(pit)
-                {
-                    var c=new Vector3(0,.128f,-1.2f);
-                    Stroke(c-Vector3.forward*1.91f,c+Vector3.forward*1.91f,3.87f,Green,Mint,true);
-                    Stroke(c-Vector3.forward*1.42f,c+Vector3.forward*1.42f,.81f,Milk,Milk,true);
-                    Stroke(c-Vector3.right*1.42f,c+Vector3.right*1.42f,.81f,Milk,Milk,true);
-                }
-                else for(int i=0;i<(speed?3:step+1);i++)
+                for(int i=0;i<(speed?3:step+1);i++)
                 {
                     var tip=new Vector3(0,.122f,.81f-i*1.52f);
                     for(int j=-1;j<=1;j+=2)
@@ -121,7 +109,77 @@ namespace SundayServiceKart
                         Stroke(tip,corner,.65f,Milk,trim,true);
                     }
                 }
-                return Finish(pit?"Service lane":speed?"Express lane":"Slalom");
+                return Finish(speed?"Express lane":"Slalom");
+            }
+
+            // One continuous mesh for the protected grid and service box.
+            // Sample both edges on the real road so banked starts work too.
+            public Mesh Paddock(SimRace sim)
+            {
+                Vector3 At(float d,float x) => Point(sim.Sample(d,x))+Vector3.up*.115f;
+                void Strip(float d,float end,float left,float right,Color color)
+                {
+                    for(float at=d;at<end;at+=1.5f)
+                    {
+                        float to=Mathf.Min(at+1.5f,end);
+                        Tile(At(at,left),At(at,right),At(to,right),At(to,left),color,color);
+                    }
+                }
+                float start=SimRace.SafeStart, end=SimRace.SafeEnd;
+                foreach(float boundary in new[]{start,end})
+                {
+                    Strip(boundary-.22f,boundary+.22f,-9,9,Mint);
+                    for(int j=0;j<18;j++)
+                        Strip(boundary-.54f,boundary-.26f,-9+j,-8.45f+j,Milk);
+                }
+                foreach(float side in new[]{-1f,1f})
+                    Strip(start,end,side*8.85f-.13f,side*8.85f+.13f,Mint);
+                foreach(var k in sim.Karts)
+                {
+                    float d=k.Parked.Distance;
+                    Strip(d-2.5f,d+2.5f,3.95f,4.07f,Milk);
+                    Strip(d-2.5f,d+2.5f,7.73f,7.85f,Milk);
+                    Strip(d-2.5f,d-2.37f,4,7.85f,Milk);
+                    // Running lanes lead directly to the assigned seat.
+                    for(int j=-4;j<4;j+=3)
+                    {
+                        Stroke(At(d-.69f,j),At(d,j+.7f),.25f,Mint,Milk,true);
+                        Stroke(At(d+.69f,j),At(d,j+.7f),.25f,Mint,Milk,true);
+                    }
+                }
+                float a=SimRace.PitStart,b=SimRace.PitEnd;
+                Strip(a,b,SimRace.PitLeft,SimRace.PitRight,new Color(.01f,.61f,.47f,.53f));
+                Strip(a,b,SimRace.PitRight-.14f,SimRace.PitRight,Milk);
+                for(int n=1;n<30;n+=2)Strip(n,n+1,-4.4f,-4.12f,Mint);
+                Strip(b-.35f,b,-9,-4.4f,Milk);
+                foreach(float d in new[]{4f,15f,25f})
+                {
+                    Strip(d-.22f,d+3.4f,-8.75f,-4.65f,Ink);
+                    Strip(d,d+3,-8.5f,-8.18f,Milk);
+                    Strip(d+2.55f,d+3,-8.18f,-7.4f,Milk);
+                    Strip(d+1.3f,d+2.55f,-7.72f,-7.4f,Milk);
+                    Strip(d+1.3f,d+1.72f,-8.18f,-7.72f,Milk);
+                    Strip(d,d+3,-6.97f,-6.61f,Milk);
+                    Strip(d+2.55f,d+3,-6.2f,-4.91f,Milk);
+                    Strip(d,d+2.55f,-5.72f,-5.4f,Milk);
+                }
+                return Finish("Protected start and pit lane");
+            }
+
+            public Mesh CarKey()
+            {
+                var head=Vector3.left*.31f;
+                for(int i=0;i<24;i++)
+                {
+                    float a=i*Mathf.PI/12,b=(i+1)*Mathf.PI/12;
+                    Tile(Circle(a,.92f,0),Circle(b,.92f,0),Circle(b,.81f,0),Circle(a,.81f,0),Milk,Lemon);
+                    Tile(Circle(a,.81f,0),Circle(b,.81f,0),Vector3.zero,Vector3.zero,Ink,Ink);
+                    Tile(head+Circle(a,.34f,0),head+Circle(b,.34f,0),head+Circle(b,.17f,0),head+Circle(a,.17f,0),Amber,Lemon);
+                }
+                Stroke(Vector3.zero,Vector3.right*.67f,.17f,Lemon,Lemon);
+                foreach(float x in new[]{.32f,.58f})
+                    Stroke(new Vector3(x,0,0),new Vector3(x,-.28f,0),.17f,Lemon,Amber);
+                return Finish("Claim a car");
             }
 
             Mesh Finish(string name)
@@ -137,11 +195,42 @@ namespace SundayServiceKart
         }
 
         Mesh[] signs;
+        // Only allocate full vehicle models for parking bays near a local
+        // player. Reuse the same three model types throughout a race.
+        sealed class Loaner
+        {
+            public int vehicle;
+            public Transform model,key;
+            public SimParked bay;
+            public bool used;
+        }
+        readonly List<Loaner> loaners=new List<Loaner>();
+        Loaner NewLoaner(int id)
+        {
+            var model=Parent(KartArt.Vehicle(-1,id),props);
+            var contact=Parent(new GameObject("Spare shadow"),model);
+            contact.localPosition=Vector3.up*.092f;
+            contact.gameObject.AddComponent<MeshFilter>().sharedMesh=ellipse;
+            contact.gameObject.AddComponent<MeshRenderer>().sharedMaterial=glow;
+            var slot=new Loaner { vehicle=id, model=model, key=PutSign(signs[6],default(SimPose)) };
+            loaners.Add(slot);
+            return slot;
+        }
+
         readonly List<(Transform t,Quaternion basis)> hoops=new List<(Transform,Quaternion)>();
         void BuildSigns()
         {
             var b=new Beacon();
-            signs=new[]{b.Hoop(),b.Arch(0),b.Arch(1),b.Arch(2),b.Arch(0,true),b.Arch(0,false,true)};
+            signs=new[]{b.Hoop(),b.Arch(0),b.Arch(1),b.Arch(2),b.Arch(0,true),
+                sim.LeMans?b.Paddock(sim):null,sim.LeMans?b.CarKey():null};
+            if(sim.LeMans)
+            {
+                PutSign(signs[5],default(SimPose));
+                // Warm the model cache during loading, never at racing speed.
+                var models=new HashSet<int>();
+                foreach(var p in sim.Spares)
+                    if(models.Add(p.Vehicle)) NewLoaner(p.Vehicle);
+            }
             foreach(var gate in sim.Gates)
             {
                 if(gate.Kind==SimGate.Air)
@@ -151,11 +240,7 @@ namespace SundayServiceKart
                     hoops.Add((t,t.rotation));
                 }
                 else if(gate.Kind==SimGate.Slalom)PutSign(signs[1+gate.Step],gate.Pose);
-                else
-                {
-                    PutSign(signs[4],gate.Pose);
-                    PutSign(signs[5],sim.Sample(gate.Distance,-gate.Lane));
-                }
+                else PutSign(signs[4],gate.Pose);
             }
         }
 
@@ -170,6 +255,34 @@ namespace SundayServiceKart
 
         void AnimateSigns(float time)
         {
+            foreach(var slot in loaners)slot.used=false;
+            foreach(var p in sim.Spares)
+            {
+                var position=new Vector3(p.X,p.Y,p.Z);
+                if(p.AvailableAt>sim.Tick || !NearPlayer(position,RaceGraphics.Fast?95:155))continue;
+                Loaner slot=null;
+                foreach(var candidate in loaners)
+                {
+                    if(candidate.used || candidate.vehicle!=p.Vehicle)continue;
+                    slot=candidate;
+                    if(slot.bay==p)break;
+                }
+                if(slot==null)slot=NewLoaner(p.Vehicle);
+                slot.used=true;
+                if(slot.bay!=p)
+                {
+                    slot.bay=p;
+                    slot.model.SetPositionAndRotation(position,Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,p.Roll*Rad));
+                }
+                slot.key.SetPositionAndRotation(position+Vector3.up*(3.48f+.15f*Mathf.Sin(3*time)),
+                    Rotation(p.Yaw+.32f*Mathf.Sin(time*2.3f)));
+            }
+            foreach(var slot in loaners)
+            {
+                if(slot.used==slot.model.gameObject.activeSelf)continue;
+                slot.model.gameObject.SetActive(slot.used);
+                slot.key.gameObject.SetActive(slot.used);
+            }
             var twist=Quaternion.AngleAxis(time*41,Vector3.forward);
             foreach(var hoop in hoops)hoop.t.localRotation=hoop.basis*twist;
         }

@@ -18,13 +18,13 @@ namespace SundayServiceKart
         public const int EjectAt = 6, RPG = 4;
         public const float BlastRadius = 6;
         public static readonly string[] FindNames = { "BB gun", "SMG", "Shotgun", "Assault rifle", "RPG", "Slugger", "Fair mallet", "Taser",
-            "Master Sword & Shield", "Katana", "Nunchucks", "Bo" };
-        static readonly int[] Marks = { 0, 1, 3, 2, EjectAt };
-        static readonly int[] BeatTicks = { 9, 4, 18, 3, 60, 35, 54, 105, 52, 38, 16, 47 };
+            "Master Sword & Shield", "Katana", "Nunchucks", "Bo", "Sniper rifle", "Gatling gun" };
+        static readonly int[] Marks = { 0, 1, 1, 2, EjectAt };
+        static readonly int[] BeatTicks = { 9, 4, 18, 3, 60, 35, 54, 105, 52, 38, 16, 47, 90, 3 };
         static readonly int[] BadgeOrder = {
-            1, Sword, RPG, 3, Nunchucks, 2, Bo, 3,
-            Katana, 2, 0, 1, 2, Sword, 1, Bo,
-            3, 0, Nunchucks, 2, 1, RPG, 3, Katana
+            1, Sword, RPG, Sniper, Nunchucks, 2, Bo, 3,
+            Katana, 2, 0, Gatling, 2, Sword, 1, Bo,
+            3, 0, Nunchucks, Sniper, 1, RPG, Gatling, Katana
         };
         public static int Beat(int kind) => BeatTicks[kind];
         public SimFind[] Finds { get; private set; } = Array.Empty<SimFind>();
@@ -51,6 +51,7 @@ namespace SundayServiceKart
             new float[] { 65, 22, 719, 22, 1388, -22, 2097, 22, 2543, -22, 3501, 22, 4163, 22, 4825, -22 },
             new float[] { 69, 22, 657, -22, 1230, -22, 1607, 22, 2233, -22, 3138, -22, 3904, -22, 4786, 22 },
             new float[] { 78, 22, 631, -22, 1367, -22, 2156, 22, 2742, 22, 3295, -22, 4040, 22, 4814, -22 },
+            new float[] { 81, -22, 562, 22, 1148, -22, 1833, 22, 2398, -22, 3220, 22, 4250, -22, 4960, 22 },
         };
 
         void BuildFinds()
@@ -79,7 +80,7 @@ namespace SundayServiceKart
                     // Two different useful choices by the grid. Rotate the
                     // colors by course without moving the white prank here.
                     int kind = BadgeOrder[group*8+i];
-                    f.Kind = kind >= Sword ? Sword + (kind-Sword+Track.Id)%4 :
+                    f.Kind = kind >= Sniper ? kind : kind >= Sword ? Sword + (kind-Sword+Track.Id)%4 :
                         kind>=1 && kind<=3 ? 1 + (kind-1+Track.Id)%3 : kind;
                     sites.Add(f);
                 }
@@ -197,7 +198,7 @@ namespace SundayServiceKart
         }
 
         // Zero in the high byte means legacy keyboard steering. A centred
-        // controller stick transmits 0x88, so releasing it holds the view.
+        // controller stick transmits 0x88, leaving the view available to track a shot.
         static int Stick(float axis) => 8 + (int)Math.Round(Clamp(axis,-1,1)*7);
         public static int PackAim(float x, float y) => (Stick(x)<<23) | (Stick(y)<<27);
         static float Response(int nibble)
@@ -206,13 +207,40 @@ namespace SundayServiceKart
             return a*(.29f+.71f*Math.Abs(a));
         }
 
-        static void ReadAim(SimKart k,int packet)
+        void ReadAim(SimKart k,int packet)
         {
             int axes = packet >> 23;
             k.PadAiming = axes > 0 && k.Find >= 0;
+            k.MouseAim = k.PadAiming && (packet & MouseAimBit)!=0;
+            bool assist = k.PadAiming && !k.MouseAim && k.Find>0 && !Melee(k.Find) && k.Find!=Zap;
+            if (!assist || k.LockWeapon!=k.Find)
+            {
+                k.LockSeat=-1;
+                k.LockWeapon=k.Find;
+                k.FreeAimUntil=0;
+            }
             if (!k.PadAiming) { k.AimPitch = k.Strafe = 0; return; }
-            k.Heading = k.Motion = Angle(k.Heading + Response(axes & 15)*3.8f*Dt);
-            k.AimPitch = Clamp(k.AimPitch + Response(axes>>4)*1.9f*Dt,-.49f,.62f);
+            float x = Response(axes & 15), y = Response(axes>>4);
+            if (assist && x*x+y*y>.045f)
+            {
+                // A deliberate stick movement releases instantly. Give the
+                // player time to cross another racer without snapping back.
+                k.LockSeat=-1;
+                k.FreeAimUntil=Tick+8;
+            }
+            k.Heading = k.Motion = Angle(k.Heading + x*3.8f*Dt);
+            k.AimPitch = Clamp(k.AimPitch + y*1.9f*Dt,-.49f,.62f);
+            if (!assist || Tick<k.FreeAimUntil) return;
+            var target=BadgeTarget(k);
+            k.LockSeat=target==null ? -1 : target.Seat;
+            // Track only while firing with a resting stick. Aiming by hand
+            // always gets full input, including small corrections in a lock.
+            if (target==null || x!=0 || y!=0 || (packet & ((512|64)<<5))==0) return;
+            float dx=target.X-k.X, dz=target.Z-k.Z;
+            float yaw=Angle(Bearing(dx,dz)-k.Heading);
+            float pitch=Bearing(target.Y-k.Y-.05f,(float)Math.Sqrt(dx*dx+dz*dz))-k.AimPitch;
+            k.Heading=k.Motion=Angle(k.Heading+Clamp(yaw*.28f,-.05f,.05f));
+            if (Math.Abs(pitch)>.003f) k.AimPitch=Clamp(k.AimPitch+Clamp(pitch*.28f,-.025f,.025f),-.49f,.62f);
         }
 
         SimPose AimPoint(SimKart k,SimKart rival)
@@ -225,11 +253,11 @@ namespace SundayServiceKart
             float t = ClearFraction(origin,end);
             if (k.Find==RPG && k.AimPitch<0)
             {
-                for (int i=1;i<=48 && i/48f<=t;i++)
+                for (int i=1;i<=length && i/length<=t;i++)
                 {
-                    float x=k.X+Sin(k.Heading)*range*i/48, z=k.Z+Cos(k.Heading)*range*i/48;
+                    float x=k.X+Sin(k.Heading)*range*i/length, z=k.Z+Cos(k.Heading)*range*i/length;
                     if (origin.Y+i*Sin(k.AimPitch)>TerrainPose(x,z,k.Heading).Y+.1f) continue;
-                    t=i/48f;
+                    t=i/length;
                     break;
                 }
             }
@@ -243,43 +271,55 @@ namespace SundayServiceKart
             return new SimPose { X=k.X, Y=k.Y+1.6f, Z=k.Z };
         }
 
-        public SimPose AimPoint(SimKart k) => AimPoint(k,BadgeTarget(k));
+        public SimPose AimPoint(SimKart k) => Lead(k,BadgeTarget(k));
 
         public SimKart BadgeTarget(SimKart k)
         {
-            if (!k.Running || k.Down || k.Find < 0 || k.Finished >= 0) return null;
+            if (!k.Running || k.Down || k.Find < 0 || k.Finished >= 0 || InSafeZone(k)) return null;
+            bool projectile=k.Find>0 && !Melee(k.Find) && k.Find!=Zap;
+            if (projectile && k.PadAiming && !k.MouseAim && Tick<k.FreeAimUntil) return null;
             float fx = Sin(k.Heading), fz = Cos(k.Heading), best = float.PositiveInfinity;
+            float reach=Reach(k.Find);
             SimKart target = null;
-            foreach (var rival in Karts)
+            // Check a retained lock first. Rendering only reads this state.
+            int locked=k.PadAiming && !k.MouseAim && k.LockWeapon==k.Find ? k.LockSeat : -1;
+            for (int i=locked>=0 ? -1 : 0;i<Karts.Length;i++)
             {
+                if (i==locked) continue;
+                var rival=Karts[i<0 ? locked : i];
                 if (!CanTag(k,rival)) continue;
                 float dx = rival.X-k.X, dz = rival.Z-k.Z, d2 = dx*dx+dz*dz;
                 float ahead = fx*dx + fz*dz;
-                float reach = Reach(k.Find);
                 if (d2 > reach*reach || ahead < 0) continue;
                 if (Melee(k.Find))
                 {
                     if (d2<best && InSwing(k,rival)) { target=rival; best=d2; }
                     continue;
                 }
-                if (k.Find==Zap && ahead*ahead < .79f*d2) continue;
+                if (k.Find==Zap && (!rival.Running || ahead*ahead < .79f*d2)) continue;
                 if (k.PadAiming)
                 {
-                    // Prefer the kart closest to the reticle. The margin
-                    // grows slightly at range, with no lock on a previous hit.
                     float dy = rival.Y - k.Y - .05f;
                     float range = ahead*Cos(k.AimPitch) + dy*Sin(k.AimPitch);
-                    if (range <= 0 || d2+dy*dy > 48*48) continue;
+                    if (range <= 0 || d2+dy*dy > reach*reach) continue;
                     float miss = Math.Max(0, d2 + dy*dy - range*range);
-                    float radius = 1.4f + range*.067f;
-                    float error = miss/(radius*radius) + range*.001f;
-                    if (miss > radius*radius || error >= best || ClearFraction(PulseOrigin(k),AimPoint(k,rival)) < 1) continue;
+                    float cone=k.Find==Sniper ? (i<0 ? .22f : .13f) : (i<0 ? .34f : .21f);
+                    float body=rival.Running ? .56f : 1.13f;
+                    float radius = k.MouseAim ? body : .95f + range*(projectile ? cone : .068f);
+                    if (miss > radius*radius) continue;
+                    // Favour the near body when several racers line up.
+                    float gap=Math.Max(0,(float)Math.Sqrt(miss)-body);
+                    float error = gap*gap/(radius*radius) + .16f*range/reach;
+                    if (error >= best || ClearFraction(PulseOrigin(k),AimPoint(k,rival)) < 1) continue;
+                    if (!k.MouseAim && projectile && !Intercept(k,rival,out _)) continue;
+                    if (i<0) return rival;
                     best = error;
                     target = rival;
                     continue;
                 }
-                if (Math.Abs(k.Y-rival.Y)>4 || ahead*ahead < .27f*d2 ||
+                if (Math.Abs(k.Y-rival.Y)>4+ahead*.12f || ahead*ahead < (k.Find==Sniper ? .98f : .27f)*d2 ||
                     ClearFraction(PulseOrigin(k),AimPoint(k,rival)) < 1) continue;
+                if (projectile && !Intercept(k,rival,out _)) continue;
                 // Keep the current combo on one driver even when a
                 // passing kart briefly crosses the centre of the view.
                 if (k.PulseTarget == rival.Seat && Time < k.PulseAt + .85f) return rival;
@@ -294,6 +334,7 @@ namespace SundayServiceKart
 
         void UpdateFinds(int[] controls)
         {
+            UpdateRounds();
             for (int i = 0; i < Humans; i++)
             {
                 SimKart k = Karts[i];
@@ -317,7 +358,11 @@ namespace SundayServiceKart
                     f.Ready = Time + 16;
                     Say(k, FindNames[f.Kind] + "!", 1.1f);
                 }
-                if (!active || k.Hit>Time) continue;
+                if (!active || k.Hit>Time || InSafeZone(k))
+                {
+                    k.LockSeat=-1;
+                    continue;
+                }
                 int packet = Read(controls,i);
                 ReadAim(k,packet);
                 int edges = packet >> 5;
@@ -327,42 +372,20 @@ namespace SundayServiceKart
                 var target = BadgeTarget(k);
                 k.PulseAt = Time;
                 k.PulseType = k.Find;
-                k.PulseTarget = target == null ? -1 : target.Seat;
+                k.PulseTarget = k.Find == Zap && target != null ? target.Seat : -1;
                 k.PulseX = k.X; k.PulseY = k.Y; k.PulseZ = k.Z;
-                k.PulseEnd = AimPoint(k,target);
+                k.PulseEnd = Lead(k,target);
                 if (k.PulseType == 0) { Say(k, "Pfft!", .32f); continue; }
                 if (Melee(k.PulseType)) { Swing(k,false); continue; }
                 if (k.PulseType == Zap) { Shock(k,target,k.PulseEnd); continue; }
-                if (k.PulseType != RPG)
-                {
-                    if (target != null) Mark(k,target);
-                    continue;
-                }
-                // Evaluate every seat against the same impact point, even
-                // when the player aimed at a wall or an empty patch of ground.
-                var center = k.PulseEnd;
-                if (target == null)
-                {
-                    // Move just clear of the face hit by the reticle.
-                    center.X -= .03f * Sin(k.Heading) * Cos(k.AimPitch);
-                    center.Z -= .03f * Cos(k.Heading) * Cos(k.AimPitch);
-                    center.Y -= .03f * Sin(k.AimPitch);
-                }
-                foreach (var rival in Karts)
-                {
-                    if (!CanTag(k,rival)) continue;
-                    var point = AimPoint(k,rival);
-                    float x=point.X-center.X, y=point.Y-center.Y, z=point.Z-center.Z;
-                    if (x*x+y*y+z*z > BlastRadius*BlastRadius || ClearFraction(center,point)<1) continue;
-                    if (k.PulseTarget<0) k.PulseTarget=rival.Seat;
-                    Mark(k,rival);
-                }
-                BlastArea(center,BlastRadius,75);
+                FireRounds(k);
             }
         }
 
-        void Mark(SimKart k, SimKart target)
+        void Mark(SimKart k, SimKart target, int kind)
         {
+            k.ConfirmedAt = Time;
+            k.PulseTarget = target.Seat;
             // Route arcade knockback through normal road movement so
             // scenery still stops the slide. Repeated marks never stack it.
             int side = target.Lane == 0 ? (target.Id%2==0 ? -1 : 1) : Math.Sign(target.Lane);
@@ -370,8 +393,16 @@ namespace SundayServiceKart
             target.BumpedAt = Time;
             target.BumpForce = 1;
             target.TaggedAt = Time;
-            int marks = Marks[k.PulseType];
+            int marks = kind==Sniper ? 5 : kind==Gatling ? 1 : Marks[kind];
+            int armor = target.Armor;
             Hurt(target, marks * (target.Running ? 16 : 9), marks * 7);
+            k.GunHitTick = Tick;
+            if (armor > 0 && target.Armor == 0) k.ArmorBreakTick = Tick;
+            if (target.Down || (!target.Running && target.Damage + marks >= EjectAt))
+            {
+                k.FinishHitTick = Tick;
+                k.EjectedDriver = !target.Down;
+            }
             if (target.Running) return;
             target.Damage += marks;
             if (target.Damage < EjectAt) return;
@@ -379,9 +410,8 @@ namespace SundayServiceKart
             // bounced out. A rival may claim it once the landing ends.
             Toss(target, new SimParked(target), -1, target.Lane > 0 ? -1 : 1);
             target.ProtectedUntil = Time + TossDuration;
-            target.ReturnAt = target.CPU ? Time + SwapReturn : -1;
+            target.ReturnAt = !LeMans && target.CPU ? Time + SwapReturn : -1;
             Say(target, "Ejected!", 1.1f);
-            Say(k, "Pop goes the driver!", 1.2f);
         }
     }
 }

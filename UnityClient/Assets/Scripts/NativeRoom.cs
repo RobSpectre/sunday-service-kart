@@ -15,7 +15,7 @@ namespace SundayServiceKart
         [Serializable] public sealed class Message
         {
             public string type, code, message;
-            public int[] drivers, localIds, grid, inputs, vehicles, stages, setups;
+            public int[] drivers, localIds, grid, inputs, vehicles, stages, setups, orders;
             public int cc, where, frame, rocketSeat;
             public uint seed;
             public bool host, grand;
@@ -25,7 +25,7 @@ namespace SundayServiceKart
         [Serializable] sealed class Request
         {
             public string type, code;
-            public int[] drivers, inputs;
+            public int[] drivers, inputs, balances, orders, prizes, coinWinnings;
             public int cc, where, index, id, stage, dir, setup, vehicle;
             public bool protectedRocket, grand;
         }
@@ -38,7 +38,7 @@ namespace SundayServiceKart
         int[] held;
         bool stopped;
 
-        public void Connect(string url, string code, int[] drivers, int where, int cc)
+        public void Connect(string url, string code, int[] drivers, int where, int cc, int[] balances)
         {
             if (stopped || held != null) throw new InvalidOperationException("Create a new room connection.");
             if (drivers == null || drivers.Length < 1 || drivers.Length > 4)
@@ -64,7 +64,7 @@ namespace SundayServiceKart
             Send(new Request
             {
                 type = code.Length == 0 ? "create" : "join",
-                code = code, drivers = drivers, where = where, cc = cc
+                code = code, drivers = drivers, where = where, cc = cc, balances = balances
             });
             // Socket I/O must continue answering pings and receiving ordered
             // ticks even while Unity is paused or the window is unfocused.
@@ -83,7 +83,9 @@ namespace SundayServiceKart
             Send(new Request { type = action, index = seat, stage = step, dir = direction, protectedRocket = safe, vehicle = vehicle, setup = setup });
         public void StartRace() => Send(new Request { type = "start" });
         public void Loaded() => Send(new Request { type = "loaded" });
-        public void Back(bool safe) => Send(new Request { type = "back", protectedRocket = safe });
+        public void Buy(int[] orders) => Send(new Request { type = "buy", orders = orders });
+        public void Back(bool safe, int[] prizes, int[] coinWinnings) =>
+            Send(new Request { type = "back", protectedRocket = safe, prizes = prizes, coinWinnings = coinWinnings });
         public void Dispose() => Stop(null);
 
         // Outgoing inputs are in localIds order. The server remaps these
@@ -99,7 +101,7 @@ namespace SundayServiceKart
                 changed |= packed != held[i];
                 // Resend action edges even on consecutive frames. Both
                 // sticks are held, including a return to centre or keyboard.
-                held[i] = packed & ~Controls.Edges;
+                held[i] = packed & ~Controls.Edges(packed);
             }
             if (changed) Send(new Request { type = "input", inputs = packedLocalInputs });
         }
@@ -200,7 +202,7 @@ namespace SundayServiceKart
                     Stop(packet.message ?? "Unable to join the room.");
                     return;
                 }
-                if (packet.type == "lobby") racers = 0;
+                if (packet.type == "lobby" || packet.type == "shop") racers = 0;
                 else if (packet.type == "start")
                 {
                     racers = packet.grid.Length;

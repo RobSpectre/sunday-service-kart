@@ -8,12 +8,14 @@ import { bus, london, towerBridge } from "./cosmo-london.js";
 import { petersburg } from "./cosmo-petersburg.js";
 import { charlesBridge, prague } from "./cosmo-prague.js";
 import { shenzhen, skyline } from "./cosmo-shenzhen.js";
+import { tokyo, cityBlock } from "./cosmo-tokyo.js";
 
 const cities = {
   15: { build: london, sign: "#14416d", stripe: "#e32939", park: [4, 8] },
   16: { build: petersburg, sign: "#125464", stripe: "#ffc248", park: [4, 5, 8] },
   17: { build: prague, sign: "#852b20", stripe: "#eda44c", park: [8, 9, 13] },
   18: { build: shenzhen, sign: "#272369", stripe: "#04efde", park: [2, 3, 4, 5] },
+  19: { build: tokyo, sign: "#341947", stripe: "#ff325f", park: [2, 5, 12, 15] },
 };
 
 // The channel crosses two different sectors. Find each midpoint using the
@@ -87,6 +89,7 @@ const walls = {
 
 function borough(a, id, seed, far) {
   if (id === 18) return skyline(a, seed, far);
+  if (id === 19) return cityBlock(a, seed, far);
   const paint = walls[id][seed % 5];
   const h = (far ? 24 : 10) + (seed * 7 % 4) * 3;
   const w = far ? 30 : 18;
@@ -128,6 +131,17 @@ function borough(a, id, seed, far) {
 // canopies clear of landmark signs and leaving walking paths to the shops.
 function boulevard(a, id, seed) {
   const warm = id === 17 && seed % 3 === 0;
+  if (id === 19) {
+    // A slim lantern at eye level leaves the illuminated shops visible.
+    const accent = seed % 3 === 0 ? 0xff4669 : 0xffb26e;
+    box(a, ink, 0, 1.96, 0, .23, 4.12, .23);
+    box(a, ink, 0, 4, 0, .32, .2, 2.92);
+    for (const side of both) {
+      luminous(cyl(a, accent, 0, 3.32, side, .35, 1.15));
+      cyl(a, ink, 0, 2.69, side, .24, .11);
+    }
+    return;
+  }
   if (id === 18) {
     const palm = group(a);
     palm.rotation.y = seed;
@@ -202,7 +216,7 @@ export function cosmo({ world, route, id, at, sign, sailboat, streetlight, fount
   }
 
   // Use the same world-space samples for both rows of houses. Side streets
-  // open up in front of the landmarks and around the eight shortcut exits.
+  // open up in front of the landmarks and around the shortcut exits.
   const near = (d, s, radius) => route.landmarks.some(m => {
     const gap = Math.abs(d - m.d);
     const side = m.side === s || m.name === "Civic Center" || m.name === "Gangxia North";
@@ -233,6 +247,7 @@ export function cosmo({ world, route, id, at, sign, sailboat, streetlight, fount
       } else borough(a, id, seed, true);
     }
     for (let j = -6; j <= 6; j++) {
+      if (id === 19 && j % 2 === 0) continue;
       const d = m.d + j * 9.6, lane = s * (78 + 5 * Math.sin(j + i));
       if (!dry(d, lane, 8) || !clear(d, lane, 23)) continue;
       const p = route.frame(d, lane).pos;
@@ -249,6 +264,7 @@ export function cosmo({ world, route, id, at, sign, sailboat, streetlight, fount
     for (let j = 0; j < n; j++) {
       const d = st.start + (j + .5) * span / n;
       if (channel && !dry(d, 0, 35)) continue;
+      if (id === 19 && Math.abs(d) < 100) continue; // grid and pit entrances
       for (const s of both) {
         const seed = k * 23 + j + (s + 1) * 4;
         if (seed % 3 !== 0 && clear(d - 8, 13.4 * s, 5) && !near(d - 8, s, 31) && dry(d - 8, 13.4 * s, 6))

@@ -233,7 +233,7 @@ export function detail(scene, renderer, where, world) {
 }
 
 // A moving world-space volume wraps behind the camera. Each paper strip
-// falls independently of the player's steering, including during wall rides.
+// falls independently of the player's steering.
 function atmosphere(scene, id) {
   const paper = id === 10,
     ghost = id === 7;

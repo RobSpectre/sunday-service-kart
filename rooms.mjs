@@ -3,16 +3,25 @@ import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
 
 // These clients share garage messages but simulate different race physics.
-const cupRooms = new Set(["/race-v11", "/race-v12", "/race-v13", "/race-v14", "/race-v15", "/race-v16"]);
+const cupRooms = new Set(["/race-v11", "/race-v12", "/race-v13", "/race-v14", "/race-v15", "/race-v16", "/race-v17"]);
+const paddock = "/race-v17";
+// Per-device balances follow local seats. As with finishing order, the game
+// reports its local results. The relay validates prices and locks orders once.
+const prices = [0, 200, 350, 450, 650, 800];
+const cost = kit => prices[kit % 6] + Math.floor(kit / 6) * 250;
+const purses = [1000, 850, 700, 600, 500, 400];
+const coinValue = 10;
+const cosmoVenues = desktopVenues.slice(0, 19);
+const cosmoCups = desktopCups.map(c => ({ ...c, tracks: c.tracks.filter(id => id < 19) }));
 const cosmoRoom = "/race-v16";
-const hasClasses = protocol => protocol === "/race-v15" || protocol === cosmoRoom;
-const vehicleCount = protocol => protocol === cosmoRoom ? 20 : protocol === "/race-v15" ? 16 : protocol === "/race-v14" ? 7 : 6;
+const hasClasses = protocol => protocol === "/race-v15" || protocol === cosmoRoom || protocol === paddock;
+const vehicleCount = protocol => protocol === paddock ? 22 : protocol === cosmoRoom ? 20 : protocol === "/race-v15" ? 16 : protocol === "/race-v14" ? 7 : 6;
 // Appending tracks to the catalogue must not expose new IDs to older players.
 const stuntVenues = desktopVenues.slice(0, 15);
 const stuntCups = desktopCups.slice(0, 3);
 const hasSetups = protocol => protocol === "/race-v14" || hasClasses(protocol);
 const validClass = cc => cc === 50 || cc === 100 || cc === 200;
-const tracksFor = protocol => protocol === cosmoRoom ? desktopVenues : protocol === "/race-v15" ? stuntVenues : venues;
+const tracksFor = protocol => protocol === paddock ? desktopVenues : protocol === cosmoRoom ? cosmoVenues : protocol === "/race-v15" ? stuntVenues : venues;
 const fastRooms = new Set(["/race-v10", ...cupRooms]);
 const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5", "/race-v6", "/race-v7", "/race-v8", "/race-v9", ...fastRooms]);
 
@@ -89,28 +98,36 @@ function garageGrid(room) {
   const byId = new Map(seats(room).map((s) => [s.driver, s]));
   const vehicles = room.grid.map((driver) => byId.get(driver).vehicle);
   const rockets = room.grid.flatMap((driver, i) => vehicles[i] === 4 ? [i] : []);
-  let rocketSeat = -1;
+  let rocketSeat = -1, rest = room.rocketRest;
   if (rockets.length) {
     // Roll once per race, independent of how many New Shepards were picked.
     // Respect the cooldown on each player's machine and in this room.
-    if (room.rocketRest > 0) room.rocketRest--;
+    if (rest > 0) rest--;
     else if (!seats(room).some((s) => s.protected) && randomInt(5) === 0) {
       rocketSeat = rockets[randomInt(rockets.length)];
-      room.rocketRest = 4;
+      rest = 4;
     }
   }
+  // A cancelled v17 load should consume neither cash nor a protected race.
+  if (room.protocol === paddock) room.pendingRest = rest;
+  else room.rocketRest = rest;
   if (hasSetups(room.protocol)) {
     const setups = room.grid.map((driver) => byId.get(driver).setup ?? 0);
+    if (room.protocol === paddock) {
+      const orders = room.grid.map(id => byId.get(id).order);
+      return { vehicles, rocketSeat, setups, orders };
+    }
     return { vehicles, rocketSeat, setups };
   }
   return { vehicles, rocketSeat };
 }
 
-function record(seat, packed, heldBadge = false) {
+function record(seat, packed, heldBadge = false, aimMode = false) {
   // v11 repurposes bit 14 for sustained badge use. Latch short taps
   // for one sample too, even when release arrives in the same interval.
-  seat.held = packed & ~((heldBadge ? 511 : 1023) << 5);
-  seat.edges |= packed & (1023 << 5);
+  const mouse = aimMode && (packed >>> 23) !== 0;
+  seat.held = packed & ~((mouse ? 255 : heldBadge ? 511 : 1023) << 5);
+  seat.edges |= packed & ((mouse ? 767 : 1023) << 5);
 }
 
 export function attachRooms(
@@ -123,6 +140,7 @@ export function attachRooms(
     maxRooms = 32,
     joinTimeout = 15_000,
     lobbyTimeout = 30 * 60_000,
+    loadingTimeout = 60_000,
   } = {},
 ) {
   const rooms = new Map();
@@ -198,7 +216,7 @@ export function attachRooms(
     }
   }
   function cupTracks(room) {
-    const roster = room.protocol === cosmoRoom ? desktopCups : room.protocol === "/race-v15" ? stuntCups : cups;
+    const roster = room.protocol === paddock ? desktopCups : room.protocol === cosmoRoom ? cosmoCups : room.protocol === "/race-v15" ? stuntCups : cups;
     return roster.find(c => c.tracks.includes(room.where)).tracks;
   }
   function anotherRound(room) {
@@ -207,9 +225,19 @@ export function attachRooms(
   function startRace(room) {
     const { native, garage, protocol } = room;
     if (room.grand) room.where = cupTracks(room)[room.round];
+    if (protocol === paddock && room.phase !== "shop") {
+      room.phase = "shop";
+      room.until = Date.now() + 30000;
+      for (const q of room.people) {
+        q.back = q.bought = false;
+        for (const seat of q.seats) seat.order = 0;
+        send(q, { type: "shop", cc: room.cc, where: room.where, grand: room.grand, round: room.round });
+      }
+      return;
+    }
     room.phase = "loading";
     room.loading = performance.now();
-    room.until = Date.now() + 60000;
+    room.until = Date.now() + loadingTimeout;
     room.frame = 0;
     for (const q of room.people) q.loaded = q.back = false;
     room.grid = seats(room).map((seat) => {
@@ -236,8 +264,16 @@ export function attachRooms(
   }
   function synchronize(room, changed = false) {
     if (!room.people.length) return;
+    if (room.phase === "shop") {
+      if (room.people.every(q => q.bought)) startRace(room);
+      return;
+    }
     if (room.phase === "loading" && room.people.every((p) => p.loaded)) {
       room.phase = "race";
+      if (room.protocol === paddock) {
+        room.rocketRest = room.pendingRest;
+        for (const seat of seats(room)) seat.cash -= cost(seat.order);
+      }
       if (fastRooms.has(room.protocol)) {
         room.started = performance.now();
         room.lastTick = room.started;
@@ -348,8 +384,22 @@ export function attachRooms(
           seat.vehicle = seat.driver;
           seat.stage = 0;
         }
+        if (protocol === paddock) p.seats.forEach((seat,i) => {
+          const balance = m.balances?.[i];
+          seat.cash = Number.isInteger(balance) && balance >= 0 && balance <= 99999 ? balance : 1000;
+        });
         room.people.push(p);
         lobby(room);
+        return;
+      }
+      if (room.phase === "shop") {
+        if (p.bought || m.type !== "buy" || !Array.isArray(m.orders) || m.orders.length !== p.seats.length) return;
+        p.seats.forEach((seat,i) => {
+          const kit = m.orders[i];
+          seat.order = Number.isInteger(kit) && kit >= 0 && kit < 18 && cost(kit) <= seat.cash ? kit : 0;
+        });
+        p.bought = true;
+        synchronize(room);
         return;
       }
       const host = p === room.people[0];
@@ -403,6 +453,22 @@ export function attachRooms(
               maxGapMs: Math.round(room.maxGap), otherDevices: room.people.filter(q => q !== p && !q.back).length,
             });
           }
+          if (protocol === paddock && !p.back) {
+            // Each local seat can earn a purse and a separate coin payout,
+            // including coins collected past the speed cap or before a DNF.
+            const payouts = values => Array.isArray(values) && values.length === p.seats.length ? values : [];
+            const prizes = payouts(m.prizes), coins = payouts(m.coinWinnings);
+            // Two network frames per step. Allow a road pickup and a magnet
+            // pickup on every step, even during the starting countdown.
+            const maxCoins = Math.min(99999, room.frame * coinValue);
+            p.seats.forEach((seat, i) => {
+              const prize = purses.includes(prizes[i]) ? prizes[i] : 0;
+              const value = coins[i];
+              const bonus = Number.isInteger(value) && value >= 0 && value <= maxCoins &&
+                value % coinValue === 0 ? value : 0;
+              seat.cash = Math.min(99999, seat.cash + prize + bonus);
+            });
+          }
           p.back = true;
           if (fastRooms.has(protocol)) for (const seat of p.seats) {
             seat.stage = cupRooms.has(protocol) ? 2 : 0;
@@ -417,7 +483,7 @@ export function attachRooms(
           m.inputs.length === p.seats.length &&
           m.inputs.every((n) => Number.isInteger(n) && n >= 0 && n <= maxInput)
         ) {
-          p.seats.forEach((seat, i) => record(seat, m.inputs[i], cupRooms.has(protocol)));
+          p.seats.forEach((seat, i) => record(seat, m.inputs[i], cupRooms.has(protocol), protocol === paddock));
         } else if (
           m.type === "input" &&
           !native &&
@@ -453,6 +519,7 @@ export function attachRooms(
     const now = Date.now();
     for (const room of rooms.values()) {
       if (now > room.until) {
+        if (room.phase === "shop") { startRace(room); continue; }
         if (room.phase === "lobby") {
           for (const p of room.people) p.close(1001, "Lobby expired");
         } else lobby(room);

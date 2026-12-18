@@ -1,10 +1,10 @@
 import { createSplitInput } from "./split-input.js";
 import { splitView } from "./split-view.js";
 import { minimap } from "./minimap.js";
-import { contact, drive, followRoad, turboPulse } from "./dynamics.js";
+import { contact, drive, followRoad, paceScale, turboPulse } from "./dynamics.js";
 import { itemEffects, moveProp } from "./item-effects.js";
 import { moveRearItem } from "./rear-items.js";
-import { items, itemReel, drawItem } from "./pickups.js";
+import { items, itemReel, drawItem, takeItem } from "./pickups.js";
 import { clock } from "./championship.js";
 import { stickPressure, getLayout, padActive } from "./gamepad.js";
 import { rewards, preload, launch, draft } from "./rewards.js";
@@ -23,7 +23,6 @@ import {
   driftMeter,
   jump,
   jumpPrompt,
-  rideWall,
   takeoff,
   perform,
   flight,
@@ -152,8 +151,6 @@ export function play({
       yaw: 0,
       level: 0,
       boostSpeed: 48,
-      wall: null,
-      wallPower: 0,
       sideHop: 0,
     };
   });
@@ -271,7 +268,7 @@ export function play({
   window.addEventListener("resize", resize, opts);
   const drivingKeys = split
     ? `<p>${split.controls}</p><p>Hold jump while steering to drift. Tap jump again in mid-air to trick.</p>`
-    : `<p>WASD or arrows · F item · V camera · Hold Q or D-pad ↑ to look back · R reset</p>
+    : `<p>WASD or arrows · F use · E drop · V camera · Hold Q or D-pad ↑ to look back · R reset</p>
     <p>Use Space, the controller jump button or Hop on touch. Hold jump and steer through landing to drift. Release for turbo.</p>
     <p>Tap jump again in the air for tricks. Steer for a roll or brake for a flip. Chain up to three on a big jump.</p>
 `;
@@ -341,6 +338,7 @@ export function play({
   $("#pause").onclick = pause;
   function resetKart(r) {
     Object.assign(r, {
+      edgeSide: 0,
       x: 0,
       v: 0,
       lateral: 0,
@@ -353,9 +351,6 @@ export function play({
       height: 0,
       ramp: null,
       rail: null,
-      wall: null,
-      wallExit: null,
-      wallPower: 0,
       sideHop: 0,
       level: 0,
       charge: 0,
@@ -437,11 +432,11 @@ export function play({
         say("Back on track!", 450);
       }
     }
-    if (e.code === "KeyF" || e.code === "Space") {
+    if (e.code === "KeyE" || e.code === "KeyF" || e.code === "Space") {
       e.preventDefault();
       if (e.repeat) return;
-      if (e.code === "KeyF") {
-        if (e.type === "keydown") fire();
+      if (e.code !== "Space") {
+        if (e.type === "keydown") fire(e.code === "KeyE");
       } else if (e.type === "keydown") {
         keys.add("Space");
         jumpPressed();
@@ -501,17 +496,18 @@ export function play({
       Number(keys.has("ArrowLeft") || keys.has("KeyA"))
     );
   }
-  function use(r) {
-    if (paused || done || time < 0 || r.item == null || time < r.ready) return;
-    const type = r.item;
+  function use(r, discard = false) {
+    if (paused || done) return;
+    const type = takeItem(r, time, discard);
+    if (type == null) return;
+    if (discard) {
+      if (r === me) say("Dropped " + items[type], 350);
+      return;
+    }
+    if (r.item != null) r.useAt = time + 1.13;
     loot.activate(r, type, time);
     if (players.includes(r)) itemCue("use", type);
-    r.item = trial && --r.ciders > 0 ? 3 : null;
     if (type === 9) {
-      if (--r.peppers > 0) {
-        r.item = 9;
-        r.useAt = time + 1.13;
-      }
       boost(r, time, 50, 0.96);
       return;
     }
@@ -533,7 +529,6 @@ export function play({
           target === r ||
           !nearby(target) ||
           target.shield > time ||
-          target.wall ||
           target.air ||
           target.finished != null
         )
@@ -581,11 +576,15 @@ export function play({
       objects.push(obj);
     }
   }
-  function fire() {
-    if (net) input(64);
-    else use(me);
+  function fire(discard = false) {
+    if (net) input(discard ? 256 : 64);
+    else use(me, discard);
   }
-  itemButton.onclick = fire;
+  itemButton.onclick = () => fire();
+  itemButton.oncontextmenu = (e) => {
+    e.preventDefault();
+    fire(true);
+  };
   function clearObject(index) {
     const { model } = objects.splice(index, 1)[0];
     model.removeFromParent();
@@ -642,8 +641,7 @@ export function play({
           r.cut !== o.cut ||
           r.shield > time ||
           r.air > 0 ||
-          r.rail ||
-          r.wall
+          r.rail
         )
           continue;
         const delta = wrap(r.d - o.d + length / 2) - length / 2;
@@ -722,7 +720,8 @@ export function play({
           if (action & 128) resetKart(r);
           if (action & 7)
             doJump(r, action & 2 ? -1 : action & 4 ? 1 : 0, action & 16);
-          if (action & 64) use(r);
+          if (action & 256) use(r, true);
+          else if (action & 64) use(r);
         }
         const pressure = inputs ? (bits >>> 15 || 255) / 255 : stickPressure();
         updateDrift(
@@ -775,7 +774,7 @@ export function play({
           target = fork.lane;
         const desired = clamp((target - r.x) * 3, -5, 5);
         r.lateral = T.MathUtils.damp(r.lateral, desired, 9, dt);
-        r.x += dt * r.lateral;
+        r.x += dt * r.lateral * paceScale;
         r.turn = r.lateral / 6;
         r.heading = T.MathUtils.damp(
           r.heading,
@@ -789,49 +788,32 @@ export function play({
       if (r.cut) r.x = clamp(r.x, -4, 4);
       const cap = speedLimit(r, time, top, grass, cpu, j);
       drive(r, time, dt, gas, braking, cap, accel, brakes);
-      if ((!cpu || r.wall) && !r.cut) {
-        const distance = wrap(r.d);
-        const panel = route.walls.find(
-          (w) => distance >= w.start && distance < w.end,
-        );
-        if (panel && !r.wall && r.x * panel.side > 6.65)
-          r.x = panel.side * 6.65;
-        const wasRiding = !!r.wall;
-        if (rideWall(r, panel, time, dt) && !wasRiding && local) beep(780, 0.2);
-      }
       const onCut = !!r.cut;
-      r.travel += r.v * dt;
+      r.travel += r.v * dt * paceScale;
       r.bump = T.MathUtils.damp(r.bump || 0, 0, 7, dt);
-      advance(
-        route,
-        r,
-        progressSpeed(r, bend) * dt,
-        !r.rail && !r.ramp && !r.wall && r.wallExit == null,
-      );
-      if (r.air || r.ramp || r.rail || r.wall)
-        followRoad(r, frame(r.d, r.x, r.cut));
+      advance(route, r, progressSpeed(r, bend) * dt, !r.rail && !r.ramp);
+      if (r.air || r.ramp || r.rail) followRoad(r, frame(r.d, r.x, r.cut));
       prizes.pick(r, old, time);
       if (!onCut && r.cut && local) beep(830, 0.22);
       if (onCut && !r.cut) r.x = clamp(r.x, -8.2, 8.2);
-      if (!r.wall && !r.cut && !onCut)
+      if (!r.cut && !onCut)
         for (const p of pads) {
           const gap = wrap(p.d - old);
           if (gap <= 0 || gap > r.d - old + 1e-8 || r.air > 0 || r.rail)
             continue;
           if (p.type === "crate") {
-            if (!trial && r.item == null && Math.abs(r.x) < 5.8) {
-              drawItem(r, lootSeed, time);
+            if (!trial && Math.abs(r.x) < 5.8 && drawItem(r, lootSeed, time)) {
               r.crate = { d: p.d, x: Math.round(r.x / 4) * 4 };
-              r.useAt = time + 1.8 + j * 0.54;
+              if (!r.reserve) r.useAt = time + 1.8 + j * 0.54;
               if (local) beep(680, 0.18);
             }
           } else if (Math.abs(r.x - p.x) < (p.type === "rail" ? 2.55 : 2.75)) {
             r.ramp = { start: old + gap, p };
           }
         }
-      if (!r.wall) r.height = 0;
+      r.height = 0;
       if (r.ramp) {
-        const { start, p, move } = r.ramp;
+        const { start, p, move, side } = r.ramp;
         r.height = 0.16 * (r.d - start);
         if (r.d - start >= 6) {
           if (p.type === "rail") {
@@ -840,7 +822,7 @@ export function play({
             r.ramp = null;
             if (local) say("Grinding!", 840);
           } else takeoff(r, time);
-          if (move) perform(r, time, move);
+          if (move) perform(r, time, move, side);
         }
       }
       if (r.rail) {
@@ -886,8 +868,6 @@ export function play({
           a.shield > time ||
           b.shield > time ||
           Math.abs(a.height - b.height) > 1 ||
-          a.wall ||
-          b.wall ||
           a.rail ||
           b.rail ||
           Math.abs(a.d - b.d) > 3.2
@@ -957,25 +937,21 @@ export function play({
         (time - me.gleam < 0.105 ? " pulse" : "");
     }
     const turbo = me.turboEnd > time && me.boost > time;
-    const level = me.wall ? 3 : me.slide ? me.level : turbo ? me.turboLevel : 0;
-    const fill = me.wall
-      ? me.wallPower
-      : me.slide
-        ? driftMeter(me.charge)
+    const level = me.slide ? me.level : turbo ? me.turboLevel : 0;
+    const fill = me.slide
+      ? driftMeter(me.charge)
+      : turbo
+        ? (me.turboEnd - time) / (me.turboEnd - me.turboStart)
+        : 0;
+    charge.textContent = me.slide
+      ? level === 4
+        ? "Release!"
+        : "Drift"
+      : me.chain && !me.hopping
+        ? me.trickName + (me.chain > 1 ? " ×" + me.chain : "")
         : turbo
-          ? (me.turboEnd - time) / (me.turboEnd - me.turboStart)
-          : 0;
-    charge.textContent = me.wall
-      ? "Wall"
-      : me.slide
-        ? level === 4
-          ? "Release!"
-          : "Drift"
-        : me.chain && !me.hopping
-          ? me.trickName + (me.chain > 1 ? " ×" + me.chain : "")
-          : turbo
-            ? "Turbo"
-            : "";
+          ? "Turbo"
+          : "";
     charge.className = "level" + level + (fill > 0 ? " charging" : "");
     charge.style?.setProperty("--fill", fill);
     if (time >= -1 && time < 0 && !autoGas) {
@@ -1006,7 +982,7 @@ export function play({
     chase.surge = damp(chase.surge, surge, surge > chase.surge ? 16 : 6, dt);
     chase.offset = damp(
       chase.offset,
-      me.lateral * 0.082 + me.yaw * 0.84 + (me.wall?.side || 0) * 2.7,
+      me.lateral * 0.082 + me.yaw * 0.84,
       8,
       dt,
     );
@@ -1077,7 +1053,7 @@ export function play({
       `<span>Lap ${clamp(Math.floor(me.d / length) + 1, 1, 3)}/3</span>`;
     if (hud.innerHTML !== status) hud.innerHTML = status;
     const offroad =
-      !me.wall && !me.air && Math.abs(me.x) > (me.cut ? 3.35 : 6.65);
+      !me.air && Math.abs(me.x) > (me.cut ? 3.35 : 6.65);
     speed.classList?.toggle("offroad", offroad);
     alert.textContent =
       time < 0
@@ -1094,40 +1070,25 @@ export function play({
     alert.classList?.toggle("notice", time > 1);
     speed.style?.setProperty("--fill", Math.min(1, me.v / me.topSpeed));
     speed.textContent = Math.round(me.v / MPS_PER_MPH) + " mph";
-    // Teal split, pink wall jump, orange hairpin. Never stack three
-    // instructions on top of a driver at the approach to a corner.
+    // Give a nearby shortcut priority over the sharp turn warning.
     const fork = !me.cut && route.cuts.find((c) => wrap(c.start - me.d) < 83);
     const bend = frame(me.d + 9).side.dot(frame(me.d + 44).f);
-    const panel =
-      !me.cut &&
-      !me.wall &&
-      !me.air &&
-      !me.rail &&
-      route.walls.find(
-        (w) =>
-          wrap(w.start - me.d) < 68 ||
-          (wrap(me.d) >= w.start && wrap(me.d) < w.end && me.x * w.side > 3.5),
-      );
     const cue = rear
       ? "rear"
       : me.cut || time < 0
         ? ""
         : fork
           ? "fork"
-          : panel
-            ? "wall"
-            : Math.abs(bend) > 0.57
-              ? "braking"
-              : "";
-    const left = (fork?.side ?? panel?.side ?? bend) < 0;
+          : Math.abs(bend) > 0.57
+            ? "braking"
+            : "";
+    const left = (fork?.side ?? bend) < 0;
     const hint =
       cue === "rear"
         ? "Rear view"
         : cue === "fork"
           ? "Shortcut"
-          : cue === "wall"
-            ? "Wall ride"
-            : "Sharp turn";
+          : "Sharp turn";
     const label = !cue
       ? ""
       : cue === "rear"
@@ -1142,7 +1103,7 @@ export function play({
         cue === "fork" ? Math.ceil(wrap(fork.start - me.d)) + "m" : "";
     const pad = padActive();
     const classic = getLayout() === "classic";
-    displayItem(me, time, trial, pad ? (classic ? "B" : "LB") : "F");
+    displayItem(me, time, trial, pad ? (classic ? "B" : "LT") : "F", pad ? "LB" : "E");
     const prompt = jumpPrompt(me, time);
     const binding = pad ? (classic ? "A" : "RB") : "Space";
     hopButton.textContent = prompt.replace("Space", binding);
@@ -1167,6 +1128,7 @@ export function play({
   if (split)
     players.forEach((r, i) => {
       const device = split.devices[i];
+      r.dropKey = device === "wasd" ? "E" : device === "arrows" ? "Comma" : "LB";
       r.itemKey =
         device === "wasd"
           ? "F"
@@ -1174,7 +1136,7 @@ export function play({
             ? "Enter"
             : getLayout() === "classic"
               ? "B"
-              : "LB";
+              : "LT";
     });
   const views =
     split &&

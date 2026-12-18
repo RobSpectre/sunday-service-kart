@@ -114,6 +114,7 @@ namespace SundayServiceKart
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "Encores", course + ".mp3"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Finales.png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Cosmo.png"));
+            RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Tokyo.png"));
             string art = Path.Combine(assets, "KartArt");
             for (int i = 0; i < SimRace.DriverCount; ++i)
                 RequireFile(Path.Combine(art, "driver" + i + ".kart"));
@@ -136,7 +137,7 @@ namespace SundayServiceKart
                 if (track == null || track.Id != i || track.Cuts?.Length != 2 || !track.CrossSlope ||
                     !json.Contains("\"LeftY\"") || !json.Contains("\"RightY\""))
                     throw new BuildFailedException("Invalid route " + i + ". Run npm run unity:prepare to refresh edge heights.");
-                if (i >= 15 && (track.Landmarks?.Length != (i == 18 ? 14 : 13) ||
+                if (i >= 15 && (track.Landmarks?.Length != (i >= 18 ? 14 : 13) ||
                     Array.Exists(track.Landmarks, m => string.IsNullOrWhiteSpace(m.Name) ||
                         !(m.D >= 0 && m.D < track.Length) || m.Side < -1 || m.Side > 1)))
                     throw new BuildFailedException("Missing or invalid city tour on course " + i);

@@ -156,6 +156,16 @@ namespace SundayServiceKart
             var up=Vector3.up*h;
             var fork=p+up*.31f;
             var lean=Radial(phase)*(.034f*h);
+            // Keep each trunk and silhouette at the same station. Only
+            // touch gardenRandom, never the stream used to place solids.
+            if(RaceGraphics.Fast)
+            {
+                Twig(p-Vector3.up*.51f,p+up*.8f,h*.063f,h*.018f,bark,6);
+                var canopy=column?V(.16f,.36f,.16f):V(.34f,.28f,.34f);
+                Lobe(p+up*.65f+lean,h*canopy,tint,135,8,5);
+                Lobe(p+up*.82f-lean,h*canopy*.67f,Mix(tint,0xfcd34d,.15f),172,6,4);
+                return;
+            }
             Twig(p-Vector3.up*.51f,fork,h*.063f,h*.037f,bark,10);
             Twig(fork,fork+up*.47f+lean,h*.04f,h*.016f,bark,8);
             for(int i=0;i<5;i++)
@@ -197,6 +207,15 @@ namespace SundayServiceKart
             var up=Vector3.up*h;
             var bark=Tint(0x864933);
             Twig(p-Vector3.up*.38f,p+up*.86f,h*.054f,h*.008f,bark,7);
+            if(RaceGraphics.Fast)
+            {
+                for(int tier=0;tier<3;tier++)
+                {
+                    float width=.28f-.06f*tier;
+                    Lobe(p+up*(.27f+.26f*tier),V(width,.25f,width)*h,tint,108,6,4);
+                }
+                return;
+            }
             float phase=Pick(0,Tau);
             for(int tier=0;tier<5;tier++)
             {
@@ -217,6 +236,11 @@ namespace SundayServiceKart
 
         void Shrub(Vector3 p,float size,Color32 tint)
         {
+            if(RaceGraphics.Fast)
+            {
+                Lobe(p+Vector3.up*size*.36f,V(1.05f,.75f,.85f)*size,tint,78,6,4);
+                return;
+            }
             Lobe(p+Vector3.up*size*.36f,V(1,.75f,.73f)*size,tint,78,10,6);
             for(int j=0;j<8;j++)
             {
@@ -331,6 +355,7 @@ namespace SundayServiceKart
                 {
                     float at=start+k*span/strips;
                     int groups=Prairie?23:id==8?13:Greenbelt(at)?10:6;
+                    if(RaceGraphics.Fast)groups=(groups+2)/3;
                     foreach(int side in Both)
                     {
                         if(branch<0)ShadeTree(at+32+side*14,side);

@@ -56,7 +56,7 @@ export function fixtureJoint(o) {
   return { name: ["Break", o.userData.breakable, ...values.map(x => Math.round(x*1000))].join(" "), p };
 }
 
-// Portable race furniture sits off the paint, away from wall rides and forks.
+// Portable race furniture sits off the paint, away from forks.
 // Sections are independent, so even a grazing impact opens a visible gap.
 export function courseFurniture(route, id) {
   const fixtures = group(route.world);
@@ -64,8 +64,7 @@ export function courseFurniture(route, id) {
   const paint = [7, 10].includes(id) ? 0xfc318c : 0xff5024;
   for (let i = 0, d = 34; d < route.length - 27; ++i, d += 108 + (i % 3) * 19) {
     const side = i % 2 ? 1 : -1;
-    if (route.walls.some(w => w.side === side && d > w.start-18 && d < w.end+18) ||
-        route.cuts.some(c => c.side === side && d > c.start-20 && d < c.end+20) ||
+    if (route.cuts.some(c => c.side === side && d > c.start-20 && d < c.end+20) ||
         (route.bridge && Math.abs(d-route.bridge.center) < route.bridge.half+14)) continue;
     for (let j = -2; j <= 2; j++) {
       const f = route.frame(d+j*4);

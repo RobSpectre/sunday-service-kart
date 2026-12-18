@@ -15,11 +15,12 @@ namespace SundayServiceKart
     public sealed partial class SimRace
     {
         public const int Slugger = 5, Hammer = 6, Zap = 7, Sword = 8, Katana = 9, Nunchucks = 10, Bo = 11;
-        public static bool Melee(int kind) => kind >= Slugger && kind != Zap;
+        public const int Sniper = 12, Gatling = 13;
+        public static bool Melee(int kind) => kind >= Slugger && kind <= Bo && kind != Zap;
         public const int Mallet = 16, Taser = 17, Stun = 18, Chaser = 19, Kit = 20;
         public const float StunRadius = 12, StormRadius = 10;
         public static readonly int[] Deck = {
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, Mallet, Taser, Stun, Kit, Barrel, Mine
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, Mallet, Stun, Barrel, Mine
         };
         public readonly List<SimPulse> Pulses = new List<SimPulse>();
 
@@ -33,15 +34,16 @@ namespace SundayServiceKart
 
         bool CanTag(SimKart owner, SimKart rival)
         {
-            if (owner == rival || rival.Down || rival.Finished >= 0 || rival.ProtectedUntil > Time ||
+            if (InSafeZone(owner) || InSafeZone(rival) || owner == rival || rival.Down || rival.Finished >= 0 || rival.ProtectedUntil > Time ||
                 rival.Hit > Time || rival.Shield > Time || Time < rival.TossedAt + TossDuration ||
                 Time < rival.SeizedAt + GrabDuration) return false;
             return rival.Running ? rival.Air <= 0 : InVehicle(rival);
         }
 
-        static float Reach(int kind) => kind == Slugger ? 5.6f : kind == Hammer ? 4.7f :
+        public static float Reach(int kind) => kind == Slugger ? 5.6f : kind == Hammer ? 4.7f :
             kind == Sword ? 5.2f : kind == Katana ? 6.2f : kind == Nunchucks ? 3.8f :
-            kind == Bo ? 6.9f : kind == Zap ? 19 : 48;
+            kind == Bo ? 6.9f : kind == Zap ? 19 : kind == Sniper ? 550 : kind == Gatling ? 210 :
+            kind == 1 ? 160 : kind == 2 ? 90 : kind == 3 ? 280 : kind == RPG ? 180 : 48;
 
         // Cosine of each weapon's half-arc, shared by the reticle and the hit test.
         public static float SwingCone(int kind) => kind == Slugger ? .49f : kind == Katana ? .83f :
@@ -55,26 +57,13 @@ namespace SundayServiceKart
                 Nearby(r,k.X,k.Y,k.Z,Reach(k.Find)) && Reachable(k,r.X,r.Y,r.Z);
         }
 
-        public SimKart ArcTarget(SimKart k)
-        {
-            SimKart target = null;
-            float best = 26 * 26;
-            foreach (var r in Karts)
-            {
-                float dx = r.X - k.X, dz = r.Z - k.Z, ahead = Sin(k.Heading)*dx + Cos(k.Heading)*dz;
-                float d = dx*dx + dz*dz;
-                if (d >= best || ahead < 0 || ahead*ahead < .79f*d || Math.Abs(k.Y-r.Y) > 3.5f ||
-                    !CanTag(k,r) || !Reachable(k,r.X,r.Y,r.Z)) continue;
-                target = r;
-                best = d;
-            }
-            return target;
-        }
+        public SimKart ArcTarget(SimKart k) => k.Find == Zap ? BadgeTarget(k) : null;
 
         void Shock(SimKart attacker, SimKart target, SimPose end)
         {
             Signal(attacker,Taser,end,0);
             if (target == null || !Hit(target,"Zapped!",1.34f,.18f,true)) return;
+            attacker.ConfirmedAt = Time;
             target.StunnedUntil = target.Hit;
             Hurt(target,22,9);
         }
@@ -106,6 +95,7 @@ namespace SundayServiceKart
                 if (!CanTag(k,r)) continue;
                 if (kart ? !Nearby(r,k.X,k.Y,k.Z,radius) || !Reachable(k,r.X,r.Y,r.Z) : !InSwing(k,r)) continue;
                 if (!Hit(r,text,stun,.43f,true)) continue;
+                k.ConfirmedAt = Time;
                 k.PulseTarget = r.Seat;
                 r.BumpedAt = Time;
                 Blowback(r,at,push);
@@ -113,20 +103,13 @@ namespace SundayServiceKart
             }
         }
 
-        void Special(SimKart k, int type, SimKart lockOn)
+        void Special(SimKart k, int type)
         {
             switch (type)
             {
                 case Mallet: Swing(k,true); break;
-                case Taser:
-                    Shock(k,lockOn,AimPoint(k,lockOn));
-                    break;
                 case Mine:
                     Drop(k,true);
-                    break;
-                case Kit:
-                    Service(k,45,90);
-                    Boost(k,46,1.35f);
                     break;
                 case Barrel:
                 case Stun:

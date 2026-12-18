@@ -117,10 +117,10 @@ static partial class SimulationTests
             k[0].BurnCharge == 0 && k[1].BurnCharge == 0, "Theft transferred or preserved a stored launch");
         keys[1] = 0;
         keys[2] = Pedals | (4 << 5) | 16 | 8 | UseItem;
-        k[2].Item = SimRace.Kit;
+        k[2].Item = 3;
         sim.Hurt(k[2], 50, 0);
         sim.Step(keys);
-        Check(k[2].Burnout && k[2].Speed < 4 && k[2].Air == 0 && k[2].Health == 95 && k[2].Item == -1,
+        Check(k[2].Burnout && k[2].Speed < 4 && k[2].Air == 0 && k[2].Health == 50 && k[2].Item == -1,
             "Simultaneous jump, item and both pedals triggered incompatible movement");
         sim.Hurt(k[2], 100, 0);
         Check(k[2].Down && !k[2].Burnout && k[2].BurnCharge == 0, "Knockout retained burnout state");

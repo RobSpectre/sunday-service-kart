@@ -59,6 +59,8 @@ static partial class SimulationTests
         keys[0] = 64 << 5;
         keys[1] = 0;
         sim.Step(keys);
+        keys[0] = 0;
+        for (int i=0;i<12 && !runner.Down;i++) sim.Step(keys);
         Check(runner.Down && runner.Walking && runner.Parked == parked && runner.Hull == SimKart.MaxHull &&
             runner.ReviveTick == sim.Tick + 360, "On-foot knockout failed");
         Check(!sim.CanRemount(runner) && sim.LootTarget(runner) == null && sim.BadgeTarget(runner) == null &&
@@ -131,7 +133,7 @@ static partial class SimulationTests
         keys[0] = GrabCar;
         sim.Step(keys);
         sim.Step(keys);
-        Check(target.Looted && a.Health == 80 && a.Hull == 182, "Empty pack salvage or repeat loot");
+        Check(target.Looted && a.Health == 80 && a.Hull == 150, "Empty pack salvage or repeat loot");
         b = sim.Karts[2];
         Warp(sim, b, 62, 0, 0);
         sim.Hurt(b, 100, 0);

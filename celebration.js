@@ -2,6 +2,7 @@ import * as T from "three";
 import { clock as formatTime } from "./championship.js";
 import { venues } from "./catalog.js";
 import { pose } from "./motion.js";
+import { paceScale } from "./dynamics.js";
 import { names, colors } from "./models.js";
 
 const $ = (s) => document.querySelector(s);
@@ -91,7 +92,6 @@ export function parade({
       height: 0,
       ramp: null,
       rail: null,
-      wall: null,
       sideHop: 0,
       bank: 0,
       thrust: 0,
@@ -113,7 +113,7 @@ export function parade({
   let elapsed = 0;
   function draw(dt) {
     elapsed += dt;
-    const d = 19 + elapsed * 27;
+    const d = 19 + elapsed * 27 * paceScale;
     const portrait = cam.aspect < 0.91;
     const { pos, f, side } = route.frame(d);
     for (const [j, r] of order.entries()) {
@@ -122,7 +122,7 @@ export function parade({
       const x = lane + 0.32 * Math.sin(elapsed * 1.75 + j * 1.34);
       const p = route.frame(d - row * 4.5, x);
       r.v = 27;
-      r.travel += r.v * dt;
+      r.travel += r.v * dt * paceScale;
       r.base.position.copy(p.pos);
       r.turn = Math.cos(elapsed * 1.75 + j * 1.34) * 0.21;
       r.parade = elapsed;

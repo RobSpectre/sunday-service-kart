@@ -5,6 +5,11 @@ using SundayServiceKart;
 
 static partial class SimulationTests
 {
+    // The reference runs used 0.68 m of travel per speedometer metre.
+    // Keep the same distance budget for slower classes and race pacing.
+    static float RaceBudget(float seconds,int cc=100) =>
+        seconds*.68f/(SimRace.PaceScale*SimRace.ClassSpeed(cc));
+
     static void Check(bool ok, string issue)
     {
         if (!ok) throw new Exception(issue);
@@ -321,6 +326,34 @@ static partial class SimulationTests
             Check(Math.Abs(peak - peaks[tier]) < .03f && car.Air == 0 && car.JumpLevel == 0 &&
                 car.Boost == 0, "Peak or unboosted landing at tier " + tier);
         }
+        foreach(int side in new[]{-1,1})
+        foreach(int tier in new[]{1,2,3})
+        {
+            var roll = HoldJump(12*tier);
+            var car = roll.Karts[0];
+            if(tier==2)Step(roll,1,4); // late steering just after takeoff
+            int steer = side<0 ? 4 : 8;
+            Step(roll,1|steer,10);
+            string expected = side<0 ? "Barrel Roll Left" : "Barrel Roll Right";
+            Check(car.Chain==1 && car.Trick==expected && car.Roll*side < -1, "Directional roll "+expected);
+            for(int i=0;i<70 && car.Air>0;i++)Step(roll,1|steer);
+            Check(car.Air==0 && car.LastChain==1 && car.LastCombo==expected && Math.Abs(car.Roll)<.1f &&
+                car.Boost>roll.Time,"Roll repeated or missed its landing");
+        }
+        foreach (int side in new[]{-1,1})
+        {
+            var boosted=Trial(Runway());
+            var car=boosted.Karts[0];
+            Warp(boosted,car,32,0);
+            Step(boosted,1|UseItem);
+            float ends=car.Boost;
+            int direction=side<0?4:8;
+            Step(boosted,1|16|direction|((side<0?2:4)<<5));
+            Step(boosted,1|16|direction,6);
+            Check(car.Roll*side < -1 && car.Trick.StartsWith("Barrel Roll"), "Turbo hop missing roll");
+            Step(boosted,1|16,11);
+            Check(car.Slide==side && car.Boost==ends && car.Air==0, "Turbo roll changed drift entry or extended boost");
+        }
         var auto = HoldJump(45);
         var r = auto.Karts[0];
         Check(!r.ChargingJump && r.JumpLevel == 3 && r.Air > 0, "Missing automatic launch");
@@ -345,7 +378,7 @@ static partial class SimulationTests
         Combo("360 + Kickflip + Big Spin", 1, 1, 1);
         Combo("Backflip + 360 + 720", 17, 17, 17);
         Combo("Kickflip + 360 + Hardflip", 2, 2, 2);
-        Console.WriteLine("Jump charge, release, automatic launch, all ten tricks and combo rewards passed.");
+        Console.WriteLine("Jump charge, release, automatic launch, directional barrel rolls, tricks and combo rewards passed.");
     }
 
     static void Stunts()
@@ -357,7 +390,8 @@ static partial class SimulationTests
             var sim = Trial(track);
             SimKart r = sim.Karts[0];
             Warp(sim, r, 29.8f, 0, 35);
-            Step(sim, 1, 15);
+            // Begin the combo on takeoff, after crossing the six-metre ramp.
+            for (int tick=0;tick<20 && !r.Rail && r.Air<=0;tick++) Step(sim,1);
             if (kind == 2) Check(r.Rail, "Missed rail");
             else Check(r.Air > 0.6f, "Missed ramp");
             for (int j = 0; j < 3; j++)
@@ -369,17 +403,12 @@ static partial class SimulationTests
             Step(sim, 1, 25);
             Check(r.Air == 0 && r.Height == 0 && r.Boost > sim.Time + 0.8f, "Combo landing");
         }
-        var wallTrack = Runway();
-        wallTrack.Walls = new[] { new SimWall { Start = 20, End = 180, Side = 1 } };
-        var wall = Trial(wallTrack);
-        var k = wall.Karts[0];
-        Warp(wall, k, 30, 7.7f, 41);
-        Step(wall, 1 | (4 << 5)); Step(wall, 1, 70);
-        Check(k.Wall == 1 && k.WallPower > 0.5f && k.Height > 1.4f, "Wall ride");
-        Step(wall, 1 | (1 << 5));
-        Check(k.Wall == 0 && k.Air > 0 && k.Chain == 1, "Trick off wall");
-        Step(wall, 1, 53);
-        Check(k.Air == 0 && k.Boost > wall.Time + 1 && k.Lane < 6, "Wall trick boost");
+        var verge = Trial(Runway());
+        var k = verge.Karts[0];
+        Warp(verge, k, 30, 7.7f, 41);
+        Step(verge, 1 | (4 << 5)); Step(verge, 1, 70);
+        Check(k.Air == 0 && k.Height == 0 && k.Lane > 9.5f && k.Boost <= verge.Time,
+            "A side hop should land on the open verge without a boost");
     }
 
     static void VehicleChoice()
@@ -1073,7 +1102,7 @@ static partial class SimulationTests
         Warp(sim, a, 107.8f, 4);
         a.Magnet = sim.Time + 6;
         sim.Step(mask);
-        Check(a.Coins == 1 && !sim.Coins[0].Active, "Magnet");
+        Check(a.Coins == 1 && a.CollectedCoins == 1 && !sim.Coins[0].Active, "Magnet");
         for (int i = 0; i < 245; i++) sim.Step(mask);
         Check(sim.Coins[0].Active, "Coin respawn");
     }
@@ -1191,7 +1220,7 @@ static partial class SimulationTests
         var site = Array.Find(rallies, a => Math.Abs(a.Home - 2465) < 1);
         Check(site != null && rallies.Length == 3, "Missing construction site demonstration");
         var k = sim.Karts;
-        Warp(sim, k[0], site.Home - 55, 0, 40);
+        Warp(sim, k[0], site.Home - 2*40*SimRace.PaceScale, 0, 40);
         sim.Step(keys);
         Check(site.Active && site.Warning > 1, "Missing advance rally cue");
         int first = site.Side;
@@ -1207,23 +1236,195 @@ static partial class SimulationTests
         keys[2] = 0;
         for (int i = 0; i < 280; i++) sim.Step(keys);
         Check(!site.Active, "Crowd failed to disperse");
-        Warp(sim, k[0], site.Home + sim.Length - 55, 0, 40);
+        Warp(sim, k[0], site.Home + sim.Length - 2*40*SimRace.PaceScale, 0, 40);
         sim.Step(keys);
         Check(site.Active && site.Side == -first, "Rally did not switch side");
     }
 
+    static void CoinRewards()
+    {
+        var race = WalkingGrid();
+        var keys = new int[6];
+        var collector = race.Karts[1];
+        var looter = race.Karts[0];
+        for (int i = 0; i < 21; i++)
+        {
+            var coin = race.Coins[i];
+            coin.Distance = 50.1f;
+            coin.Lane = 0;
+            Warp(race, collector, 50, 0);
+            race.Step(keys);
+        }
+        Warp(race, collector, 50, 0);
+        race.Step(keys);
+        Check(collector.Coins == 20 && collector.CollectedCoins == 21, "Coin cap or inactive coin payout");
+
+        Warp(race, collector, 62, 0, 0);
+        Warp(race, looter, 59, 0, 0);
+        race.Hurt(collector, 120, 35);
+        keys[0] = ToggleCar;
+        race.Step(keys);
+        keys[0] = GrabCar;
+        race.Step(keys);
+        Check(looter.Coins == 5 && collector.Coins == 15 && looter.CollectedCoins == 0 &&
+            collector.CollectedCoins == 21, "Loot transferred course earnings");
+        var wallet = new SimWallet();
+        wallet.Award(collector);
+        Check(wallet.CoinCash == 210 && wallet.Prize == 210 && wallet.Cash == 1210, "DNF coin payout");
+        wallet.Award(looter);
+        Check(wallet.CoinCash == 0 && wallet.Prize == 0 && wallet.Cash == 1210, "Paid for stolen coins");
+
+        var driver = race.Karts[2];
+        keys[0] = 0;
+        Warp(race, driver, 90, 28, 0);
+        driver.Magnet = race.Time + 1;
+        var nearby = race.Coins[21];
+        nearby.X = 28; nearby.Y = 1; nearby.Z = 90;
+        race.Step(keys);
+        Check(driver.Exploring && nearby.PulledBy == driver.Seat && driver.CollectedCoins == 1,
+            "Off-road magnet payout");
+        driver.Finished = 1;
+        driver.Place = 2;
+        wallet.Award(driver);
+        Check(wallet.CoinCash == 10 && wallet.Prize == 860 && wallet.Cash == 2070, "Purse plus coin payout");
+
+        var trial = Trial(Runway());
+        Warp(trial, trial.Karts[0], 107.9f, 0);
+        Step(trial, 1);
+        Check(trial.Karts[0].Coins == 1 && trial.Karts[0].CollectedCoins == 0, "Cash earned in time trial");
+    }
+
+    static void SessionWallets()
+    {
+        CoinRewards();
+        var weapons = new[] { -1, SimRace.Zap, 1, 2, SimRace.Sniper, SimRace.Gatling };
+        var prices = new[] { 0, 200, 350, 450, 650, 800 };
+        var seats = new[] { new SimWallet(), new SimWallet() };
+        Check(seats[0].Cash == 1000 && seats[0].Prize == 0, "Starting wallet");
+        for (int tier = 0; tier <= 2; tier++)
+        for (int gun = 0; gun < weapons.Length; gun++)
+        {
+            int kit = tier * weapons.Length + gun, cost = prices[gun] + tier * 250;
+            Check(SimWallet.Weapon(kit) == weapons[gun] && SimWallet.Armor(kit) == tier * 50 &&
+                SimWallet.Cost(kit) == cost && seats[0].CanBuy(kit) == (cost <= 1000), "Shop code " + kit);
+        }
+        foreach (int kit in new[] { -1, 18, 17 })
+        {
+            bool rejected = false;
+            try { seats[0].Buy(kit); } catch (ArgumentException) { rejected = true; }
+            Check(rejected && !seats[0].CanBuy(kit) && seats[0].Cash == 1000, "Invalid or unaffordable order " + kit);
+        }
+
+        // Second seat wins. Change drivers and cars for round two and spend the winner's exact balance.
+        var race = new SimRace(Runway(), new[] { 5, 3 }, vehicles: new[] { 20, 21 });
+        var orders = new[] { 10, 15 };
+        race.StartLeMans(Array.ConvertAll(orders, SimWallet.Weapon), Array.ConvertAll(orders, SimWallet.Armor));
+        for (int i = 0; i < seats.Length; i++) seats[i].Buy(orders[i]);
+        var controls = new[] { 1, 1 };
+        for (int i = 0; i < 300; i++) race.Step(controls);
+        Warp(race, race.Karts[0], race.Length * 3 - .3f, -3, 40);
+        Warp(race, race.Karts[1], race.Length * 3 - .1f, 3, 40);
+        race.Step(controls);
+        Check(race.Complete && race.Order[0] == 1, "Two-seat wallet race");
+        for (int i = 0; i < seats.Length; i++) seats[i].Award(race.Karts[i]);
+        Check(seats[0].Prize == 850 && seats[0].Cash == 950 && seats[1].Prize == 1000 &&
+            seats[1].Cash == 1050 && !seats[0].CanBuy(11) && seats[1].CanBuy(11), "Seat earnings");
+        var next = new SimRace(Runway(), new[] { 3, 5 }, vehicles: new[] { 21, 20 });
+        orders = new[] { 0, 11 };
+        next.StartLeMans(Array.ConvertAll(orders, SimWallet.Weapon), Array.ConvertAll(orders, SimWallet.Armor));
+        for (int i = 0; i < seats.Length; i++) seats[i].Buy(orders[i]);
+        Check(seats[0].Cash == 950 && next.Karts[0].Find == -1 && next.Karts[0].Armor == 0 &&
+            seats[1].Cash == 0 && next.Karts[1].Find == SimRace.Gatling && next.Karts[1].Armor == 50,
+            "Cash or equipment followed the driver");
+        for (int i = 0; i < 300; i++) next.Step(controls);
+        Warp(next, next.Karts[0], next.Length * 3 - .2f, 0, 45);
+        controls[1] = 0;
+        for (int i = 0; i < 1201; i++) next.Step(controls);
+        Check(next.Complete && next.Karts[1].Finished < 0, "Second round DNF");
+        seats[1].Award(next.Karts[1]);
+        Check(seats[1].Prize == 0 && seats[1].Cash == 0 && seats[1].CanBuy(0), "DNF retained prize or refunded purchase");
+
+        int[] purses = { 1000, 850, 700, 600, 500, 400 };
+        for (int i = 0; i < purses.Length; i++)
+        {
+            seats[0].Award(new SimKart { Finished = 1, Place = i + 1 });
+            Check(seats[0].Prize == purses[i], "Purse for place " + (i + 1));
+        }
+        for (int i = 0; i < 100; i++) seats[0].Award(race.Karts[1]);
+        Check(seats[0].Cash == SimWallet.Limit && new SimWallet().Cash == 1000, "Cash cap or fresh session");
+        Console.WriteLine("Shop codes, seat balances, coin payouts, purses, DNF and session reset passed.");
+    }
+
+    static void TokyoFinish()
+    {
+        var sim = Trial(Track(SimRace.Tokyo), vehicle: 21);
+        var k = sim.Karts[0];
+        float finish = 3 * sim.Length;
+        Warp(sim, k, finish - .2f, 0, 45);
+        Step(sim, 1);
+        Check(!sim.Complete && k.Finished < 0 && float.IsInfinity(sim.Deadline) &&
+            k.Distance == finish - 910 && k.DriftMeters == 0, "Tokyo straight-line finish");
+
+        // Stop one metre short. A retry preserves progress, but the hop itself earns nothing.
+        k.DriftMeters = SimRace.DriftGoal - 1;
+        Warp(sim, k, finish - .2f, 0, 45);
+        Step(sim, 1);
+        Check(k.Finished < 0 && k.Distance == finish - 910 && k.DriftMeters == SimRace.DriftGoal - 1,
+            "Incomplete drift counted or progress lost");
+        Warp(sim, k, finish - 75, -3, 32);
+        Step(sim, 1 | 8 | 16 | (4 << 5));
+        Step(sim, 1 | 16, 12);
+        Check(k.Air > 0 && k.DriftMeters == SimRace.DriftGoal - 1, "Airborne drift credit");
+        Step(sim, 1 | 8 | 16, 16);
+        Check(k.Slide == 1 && k.DriftMeters == SimRace.DriftGoal, "Grounded slide failed to complete drift");
+        Step(sim, 1);
+        Warp(sim, k, finish - .2f, 0, 45);
+        Step(sim, 1);
+        Check(sim.Complete && k.Finished > 0 && k.Lap == 3, "Qualified Tokyo finish");
+        Console.WriteLine("Tokyo drift requirement, retries and grounded credit passed.");
+    }
+
+    static void RivalDeadline()
+    {
+        var sim = new SimRace(Runway(), new[] { 4 });
+        sim.StartLeMans(null, null);
+        Step(sim, 0, 320);
+        SimKart human = sim.Karts[0], cpu = sim.Karts[1];
+        Check(human.GridStart && cpu.CPU && !cpu.Running, "CPU start");
+        Warp(sim, cpu, sim.Length * 3 - .2f, 0, 45);
+        Step(sim, 0);
+        Check(!sim.Complete && cpu.Finished > 0 && sim.Deadline == cpu.Finished + 20, "CPU win failed to start clock");
+        Step(sim, 0, 599);
+        Warp(sim, sim.Karts[2], sim.Length * 3 - .2f, 0, 45);
+        Step(sim, 0, 600);
+        Check(sim.Karts[2].Finished > cpu.Finished && sim.Deadline == cpu.Finished + 20, "Second CPU reset clock");
+        Check(!sim.Complete && sim.Time < sim.Deadline, "CPU win shortened grace period");
+        Step(sim, 0);
+        Check(sim.Complete && sim.Time >= sim.Deadline && sim.Order[0] == cpu.Seat && human.Finished < 0,
+            "CPU win left a slow human racing after 20 seconds");
+        var points = new int[6];
+        sim.ScoreRound(points, new[] { 0, 1, 2, 3, 4, 5 });
+        Check(points[cpu.Id] == 10 && points[human.Id] == 0, "CPU winner or DNF points");
+        Console.WriteLine("CPU win and 20-second grace period passed.");
+    }
+
     static void Deadline()
     {
-        var sim = new SimRace(Runway(), new[] { 1, 2 });
-        var controls = new[] { 0, 0 };
+        var sim = new SimRace(Runway(), new[] { 1, 2, 3 });
+        var controls = new[] { 0, 0, 0 };
         for (int i = 0; i < 180; i++) sim.Step(controls);
         Warp(sim, sim.Karts[0], sim.Length * 3 - 0.2f, 0, 45);
         sim.Step(controls);
-        Check(!sim.Complete && sim.Karts[0].Finished > 0 && sim.Deadline >= 90, "Premature race end");
-        for (int i = 0; i < 5399; i++) sim.Step(controls);
-        Check(!sim.Complete, "Racer lost the full 90-second grace period");
-        sim.Step(controls); sim.Step(controls);
-        Check(sim.Complete && sim.Order[0] == 0 && sim.Karts[1].Finished < 0, "Deadline");
+        Check(!sim.Complete && sim.Karts[0].Finished > 0 && sim.Deadline >= 20 && sim.Deadline < 21, "Premature race end");
+        for (int i = 0; i < 1199; i++) sim.Step(controls);
+        Check(!sim.Complete, "Racer lost the full 20-second grace period");
+        // On the final tick these two crossings fall on opposite sides of the exact cutoff.
+        Warp(sim, sim.Karts[1], sim.Length * 3 - .4f, -3, 45);
+        Warp(sim, sim.Karts[2], sim.Length * 3 - .1f, 3, 45);
+        sim.Step(controls);
+        Check(sim.Complete && sim.Order[0] == 0 && sim.Karts[2].Finished > 20 && sim.Karts[2].Finished <= sim.Deadline,
+            "Just-in-time crossing lost");
+        Check(sim.Karts[1].Finished < 0, "Late crossing counted at " + sim.Karts[1].Finished + " past " + sim.Deadline);
     }
 
     static void SplitRace()
@@ -1339,7 +1540,7 @@ static partial class SimulationTests
         var trial = Trial(track, id % 6);
         var human = trial.Karts[0];
         int[] buttons = { 1 };
-        while (!trial.Complete && trial.Time < 430)
+        while (!trial.Complete && trial.Time < RaceBudget(430))
         {
             SimPose point = trial.Sample(human.Distance + 9 + 0.25f * human.GroundSpeed, 0, human.Cut);
             double aim = Math.Atan2(point.X - human.X, point.Z - human.Z) - human.Heading;
@@ -1347,6 +1548,11 @@ static partial class SimulationTests
             int pressure = (int)Math.Min(255, Math.Abs(aim) * 900);
             buttons[0] = Math.Abs(aim) > 0.38 && human.Speed > 18 ? 2 : 1;
             if (pressure > 3) buttons[0] |= (aim > 0 ? 8 : 4) | (pressure << 15);
+            if(id == SimRace.Tokyo && human.DriftMeters < SimRace.DriftGoal && Math.Abs(aim) > .08)
+            {
+                buttons[0] |= 16;
+                if(human.Air <= 0 && human.Slide == 0) buttons[0] |= (aim > 0 ? 4 : 2) << 5;
+            }
             trial.Step(buttons);
         }
         Check(trial.Complete && human.Finished > 0 && human.Lap == 3, "Human trial " + id);
@@ -1355,10 +1561,11 @@ static partial class SimulationTests
     static void Race(int id, int cc = 100, int seed = 27)
     {
         var sim = new SimRace(Track(id), Array.Empty<int>(), seed, engineCC: cc);
+        sim.StartLeMans(null,null);
         int cuts = 0, jumps = 0, hits = 0, tosses = 0;
         var cut = new int[6];
         for (int i = 0; i < 6; i++) cut[i] = -1;
-        while (!sim.Complete && sim.Time < 420 / SimRace.ClassSpeed(cc))
+        while (!sim.Complete && sim.Time < RaceBudget(420,cc))
         {
             sim.Step(null);
             for (int i = 0; i < sim.Karts.Length; i++)
@@ -1391,6 +1598,11 @@ static partial class SimulationTests
 
     static void Main(string[] args)
     {
+        if (Array.IndexOf(args, "--session") >= 0)
+        {
+            SessionWallets(); TokyoFinish(); Deadline(); RivalDeadline();
+            return;
+        }
         if (Array.IndexOf(args, "--scenery") >= 0)
         {
             UpdateTests(); DestructionTests(); SceneryContact();
@@ -1398,8 +1610,8 @@ static partial class SimulationTests
         }
         if (Array.IndexOf(args, "--combat") >= 0)
         {
-            DriverBags(); CrateClocks(); Swings(); StunAndRepair(); GrenadeBurst(); ChaseLeader();
-            OrdnanceTests(); DamageTests(); WorldItems(); Pickups(); UnlimitedBadges();
+            DriverBags(); CrateClocks(); TwoSlots(); Swings(); StunAndRepair(); GrenadeBurst(); ChaseLeader();
+            OrdnanceTests(); DamageTests(); WorldItems(); Pickups(); UnlimitedBadges(); Ballistics();
             return;
         }
         if (Array.IndexOf(args, "--balance") >= 0 || Array.IndexOf(args, "--balance-all") >= 0)
@@ -1444,6 +1656,7 @@ static partial class SimulationTests
         FootRace();
         Walking();
         CarSwaps();
+        Ballistics();
         Finds();
         CrowdReactions();
         SceneryContact();
@@ -1461,7 +1674,10 @@ static partial class SimulationTests
         Demonstration();
         DraftAndContact();
         SplitRace();
+        SessionWallets();
+        TokyoFinish();
         Deadline();
+        RivalDeadline();
         for (int id = 0; id < SimRace.CourseCount; id++)
         {
             Routes(id);

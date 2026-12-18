@@ -15,20 +15,20 @@ namespace SundayServiceKart
         readonly string[] nicknames={"Traffas","Keegan","Rob","Jess","Brock","Curly"};
         static readonly string[] vehicleNames={"Combine","Outback","E63 AMG","Prius","New Shepard","Pacifica","New Glenn",
             "Explorer Interceptor","Model 3 Plaid","R8","Hoonicorn","Hoonipig","Hoonitron","Airslayer","Family Huckster","BRATAROO",
-            "Gymkhana Cossie","S1 · Group B","BRZ","Fairlady Z Rally"};
+            "Gymkhana Cossie","S1 · Group B","BRZ","Fairlady Z Rally","C8 Z06","Skyline GT-R R34"};
         static readonly string[] brands={"Massey Ferguson","Subaru","Mercedes-Benz","Toyota","Blue Origin","Chrysler","Blue Origin",
             "Ford Police","Tesla · Custom","Audi","Ford Mustang","Porsche · Hoonipigasus","Audi","Subaru","Subaru","Subaru",
-            "Ford Escort RS Cosworth","Audi Sport quattro","Subaru","1983 Nissan · Z31"};
+            "Ford Escort RS Cosworth","Audi Sport quattro","Subaru","1983 Nissan · Z31","Chevrolet Corvette","Nissan · Silver & blue"};
         static readonly string[] newTraits={"All-terrain patrol","Instant torque","V10 precision","Drag specialist",
             "Apex hunter","Electric launch","Rally turn-in","Gravel grip","Dirt specialist",
-            "Gravel sprinter","Turbo charge","Quickest turn-in","Rally brakes"};
+            "Gravel sprinter","Turbo charge","Quickest turn-in","Rally brakes","Mid-engine grip","Drift specialist"};
         const int KartColumns=SimRace.VehicleCount/2;
         static readonly string[] chapters={"DRIVER","KART","COURSE"};
         bool Selecting=>page==Page.Drivers||page==Page.Karts||page==Page.Ready||page==Page.Courses;
         int formatFocus = -1; // -1 for the track grid, 0 for Single, 1 for Grand Prix
         bool CanPickCourse=>room==null||lobby.host;
         // Ghosts store absolute heights. Keep previous times and recordings together on disk.
-        internal const string CourseRevision = "v9-";
+        internal const string CourseRevision = "v12-";
         string RecordKey(int id)=>(mode==Mode.Trial?"trial-":"race-")+CourseRevision+engineCC+"-"+id;
         void LoadSelectionArt()
         {
@@ -86,7 +86,7 @@ namespace SundayServiceKart
             var k=Keyboard.current;
             if(count==1)
             {
-                // Portraits are three across. A vertical kart move swaps rows in the 10 x 2 grid.
+                // Portraits are three across. A vertical kart move swaps rows in the 11 x 2 grid.
                 dir=input.X!=0?input.X:input.Y*(tuning[seat]?2:page==Page.Drivers?3:KartColumns);
                 confirm=input.Accept;cancel=input.Back;return;
             }
@@ -215,7 +215,7 @@ namespace SundayServiceKart
                     else
                     {
                         if(mode==Mode.Cup){round=0;Array.Clear(points,0,points.Length);}
-                        Load();
+                        if(mode==Mode.Trial)Load();else OpenShop();
                     }
                 }
                 return;
@@ -506,7 +506,8 @@ namespace SundayServiceKart
             "Gypsum bluffs   /   Rolling prairie", "Cosmosphere   /   Rocket plaza",
             "Brooklyn Bridge   /   Manhattan Bridge",
             "Thames   /   Tower Bridge", "White nights   /   Palace Square",
-            "Charles Bridge   /   Prague Castle", "Civic Center   /   Neon skyline"
+            "Charles Bridge   /   Prague Castle", "Civic Center   /   Neon skyline",
+            "Shibuya   /   Tokyo Tower"
         };
 
         void Courses()
@@ -533,8 +534,8 @@ namespace SundayServiceKart
             {
                 float best=PlayerPrefs.GetFloat(RecordKey(course),0);
                 Text(courseDetails[course],new Rect(x+25,510,546,45),29,Frost,body);
-                if(mode==Mode.Trial||best>0&&count==1&&room==null)
-                    Text(best>0?"BEST   "+Clock(best):"FIRST RUN",new Rect(x+20,554,556,41),23,Teal,block);
+                if(course==SimRace.Tokyo||mode==Mode.Trial||best>0&&count==1&&room==null)
+                    Text(course==SimRace.Tokyo?"DRIFT 60 M TO FINISH":best>0?"BEST   "+Clock(best):"FIRST RUN",new Rect(x+20,554,556,41),23,Teal,block);
             }
             Text(CanPickCourse?"CLASS   G / Y":"ENGINE CLASS",new Rect(x+18,607,170,49),20,Frost,block);
             for(int i=0;i<Classes.Length;i++)
@@ -570,15 +571,15 @@ namespace SundayServiceKart
                 for(int j=0;j<roster.Cups[c].Tracks.Length;j++)
                 {
                     int id=roster.Cups[c].Tracks[j];
-                    float y=210+j*116;
+                    float y=210+j*(c==3?102:116);
                     bool selected=grand?c==cup:id==course;
-                    Rect r=new Rect(dx+4,y,164,110);
+                    Rect r=new Rect(dx+4,y,164,c==3?98:110);
                     Box(r,selected?(formatFocus<0?Sun:Teal):Tile,9);
-                    CourseArt(new Rect(dx+9,y+5,154,70),id);
-                    Text(roster.Courses[id].Name,new Rect(dx+8,y+75,156,33),22,selected?Ink:Foam);
+                    CourseArt(new Rect(dx+9,y+5,154,c==3?62:70),id);
+                    Text(roster.Courses[id].Name,new Rect(dx+8,y+(c==3?65:75),156,33),22,selected?Ink:Foam);
                     if(CanPickCourse)Hit(10+id,r);
                 }
-                if(c==3)TourTile(dx);
+                if(c==3 && room==null)TourTile(dx);
             }
             Footer(!CanPickCourse?"BACK    Change kart":mode==Mode.Trial?"LEFT / RIGHT    Cup        UP / DOWN    Course":
                 formatFocus>=0?"UP / DOWN    Race type       ENTER / B    Select       RIGHT    Courses":

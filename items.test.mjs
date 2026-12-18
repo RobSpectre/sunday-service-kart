@@ -3,7 +3,7 @@ import { Group, Vector3 } from "three";
 import { collect } from "./rewards.js";
 import { itemEffects, moveProp } from "./item-effects.js";
 import { crateEffects } from "./crate-effects.js";
-import { drawItem, items, itemIcons, itemReel, spinTime } from "./pickups.js";
+import { drawItem, takeItem, items, itemIcons, itemReel, spinTime } from "./pickups.js";
 
 function roll(seed) {
   const r = { count: 0, id: 2 };
@@ -17,6 +17,7 @@ function roll(seed) {
       entries.add(r.item);
       assert.equal(r.ready, r.rolled + spinTime);
       if (r.item === 9) assert.equal(r.peppers, 3);
+      takeItem(r, r.ready, true);
     }
     assert.equal(entries.size, items.length);
   }
@@ -25,14 +26,32 @@ function roll(seed) {
 assert.deepEqual(roll(87), roll(87));
 assert.notDeepEqual(roll(87), roll(88));
 
+// Double crates preserve both spin clocks and consume a single RNG draw each.
+const slots = { id: 0, count: 0, pool: [2, 0, 9] };
+assert.ok(drawItem(slots, 3, 1) && drawItem(slots, 3, 1.5));
+assert.deepEqual([slots.item, slots.reserve.item], [9, 0]);
+assert.equal(drawItem(slots, 3, 2), false);
+assert.equal(slots.count, 2);
+assert.equal(takeItem(slots, 2, true), null, "Can't skip a reel");
+assert.equal(takeItem(slots, 2.1), 9);
+assert.equal(slots.peppers, 2);
+assert.equal(takeItem(slots, 2.2, true), 9);
+assert.equal(slots.item, 0);
+assert.equal(slots.ready, 1.5 + spinTime);
+assert.equal(takeItem(slots, 2.4), null);
+assert.ok(drawItem(slots, 3, 2.5));
+assert.equal(takeItem(slots, 4), 0);
+assert.equal(takeItem(slots, 4), 2);
+assert.equal(slots.item, null);
+
 // Verify the DOM reel moves while awarding the same underlying item across frame rates.
-const strip = { style: {} },
+const strip = { style: {} }, spare = {},
   label = {};
 const btn = {
   ownerDocument: {},
   dataset: {},
   querySelector: (s) =>
-    s === ".reel-strip" ? strip : s === ".loot-name" ? label : {},
+    s === ".reel-strip" ? strip : s === ".loot-name" ? label : s === ".reel-reserve" ? spare : {},
 };
 const draw = itemReel(btn, () => {});
 const driver = { id: 1, count: 0 };
@@ -47,6 +66,15 @@ draw(driver, 1 + spinTime, false);
 assert.equal(btn.disabled, false);
 assert.ok(strip.innerHTML.includes("--loot" + driver.item + ")"));
 assert.ok(label.textContent.startsWith(items[driver.item]));
+drawItem(driver, 74, 3);
+draw(driver, 3.2, false);
+assert.equal(spare.innerHTML, "?");
+draw(driver, 4.1, false);
+assert.ok(spare.innerHTML.includes("--loot" + driver.reserve.item + ")"));
+const next = driver.reserve.item;
+takeItem(driver, 4.2, true);
+draw(driver, 4.3, false);
+assert.ok(spare.hidden && strip.innerHTML.includes("--loot" + next + ")"));
 draw({ item: 3, ciders: 3 }, -2, true);
 assert.equal(label.textContent, "Hot cider ×3 · F");
 for (const id of [11, 12]) {

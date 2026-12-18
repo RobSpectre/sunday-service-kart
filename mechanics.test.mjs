@@ -18,8 +18,6 @@ import {
   hop,
   jump,
   jumpPrompt,
-  rideWall,
-  leaveWall,
   flight,
   takeoff,
   perform,
@@ -29,6 +27,8 @@ import { Group, Vector3 } from "three";
 import { roadside } from "./roadside.js";
 import assert from "node:assert/strict";
 const noop = () => {};
+assert.equal(progressSpeed({ v: 50, x: 0, lateral: 0 }, 0), 45);
+assert.equal(progressSpeed({ v: 50, rail: true }, 0), 45);
 function racer() {
   return {
     x: 0,
@@ -188,6 +188,32 @@ assert.ok(
 const wall = { ...racer(), x: 8.19, turn: 1, lateral: 8, heading: 0.32 };
 steerKart(wall, 0.02, 1, 0, 14);
 assert.ok(wall.x <= 8.2 && wall.lateral < 0 && wall.heading < 0);
+for (const side of [-1, 1]) {
+  for (const cut of [false, true]) {
+    const edge = cut ? 4 : 8.2;
+    const r = {
+      ...racer(), cut, x: (edge - 0.01) * side, turn: side,
+      lateral: side * 9, heading: side * 0.32,
+    };
+    for (let i = 0; i < 120; i++) {
+      steerKart(r, 1 / 60, side, 0, 14);
+      assert.ok(Math.abs(r.x) <= edge && progressSpeed(r, 0) > 24);
+    }
+    assert.ok(Math.abs(r.x) < edge - 0.45, "Glancing contact creates clearance");
+    for (let i = 0; i < 22; i++) steerKart(r, 1 / 60, -side, 0, 14);
+    assert.ok(r.x * side < edge - 1.8 && !r.edgeSide, "Steer away freely");
+  }
+  const r = { ...racer(), turn: -side };
+  boost(r, 1, 48, 1);
+  assert.ok(jump(r, 1.1, side));
+  assert.equal(r.stunts[0].axis, "z");
+  assert.equal(r.stunts[0].sign, -side);
+  flight(r, 1.41, true, noop);
+  assert.ok(r.height > 1.5, "Boosted roll clears the road");
+  flight(r, 1.75, true, noop);
+  assert.equal(r.stunts, null);
+  assert.equal(r.boost, 2, "A roll cannot refresh itself");
+}
 for (const [move, axis] of [
   ["360", "y"],
   ["Flip", "x"],
@@ -361,26 +387,18 @@ for (const car of handling) {
   if (car === handling[2]) continue;
   assert.ok(car[0] < handling[2][0] && car[1] > handling[2][1]);
 }
+// A sideways hop near the edge returns to the road without a free boost.
 for (const side of [-1, 1]) {
-  const r = { ...racer(), x: side * 2.6, turn: 0 };
+  const r = { ...racer(), x: side * 5.2, turn: 0 };
   assert.ok(hop(r, 1, side));
-  const wall = { side };
-  for (let i = 1; i <= 28 && !r.wall; i++) {
+  for (let i = 1; i <= 80 && r.air > 0; i++) {
     steerKart(r, 0.01, 0, 0, 12);
     flight(r, 1 + i * 0.01, true, noop);
-    rideWall(r, wall, 1 + i * 0.01, 0.01);
   }
-  assert.equal(r.wall, wall);
-  for (let j = 0; j < 40; j++) rideWall(r, wall, 1.4 + j * 0.1, 0.1);
-  assert.equal(r.wallPower, 1);
-  if (side < 0) rideWall(r, null, 5.4, 0.01);
-  else {
-    leaveWall(r, 5.4);
-    assert.ok(perform(r, 5.41, "Flip"));
-  }
-  assert.ok(!r.wall && r.air > 0 && r.lateral * side < 0);
-  flight(r, 6.24, true, noop);
-  assert.ok(r.boost >= 7.74 + (side > 0 ? 0.38 : 0));
+  assert.equal(r.air, 0);
+  assert.equal(r.height, 0);
+  assert.equal(r.sideHop, 0);
+  assert.ok(!r.boost);
 }
 
 // A launch carries the tangent at takeoff; an uphill catch lands earlier,

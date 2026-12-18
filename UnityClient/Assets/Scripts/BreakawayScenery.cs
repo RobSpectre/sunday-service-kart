@@ -158,7 +158,7 @@ namespace SundayServiceKart
             {
                 var k=sim.Karts[i];
                 var pos=new Vector3(k.X,k.Y,k.Z);
-                bool now=sim.Time>=0 && !k.Running && k.Finished<0 && k.Wall==0 && !k.Rail &&
+                bool now=sim.Time>=0 && !k.Running && k.Finished<0 && !k.Rail &&
                     sim.Time>=k.SeizedAt+SimRace.GrabDuration;
                 // Ignore teleports, recovery and car changes.
                 float speed=Mathf.Abs(k.GroundSpeed), reachThisFrame=2.2f+dt*(speed+12);

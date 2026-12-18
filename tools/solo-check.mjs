@@ -1,12 +1,12 @@
 // Exercise the real menu, physics, storage, podium and rematch in Chrome.
-// Run five game seconds per frame during races, keeping the 20 ms physics step.
+// Run five game seconds per frame during races, keeping the 60 Hz physics step.
 // Skip repetitive WebGL work in software rendering, except for the final podium.
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const server = await createServer({
   configFile: false,
-  server: { host: "127.0.0.1", port: 0 },
+  server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
   plugins: [
     {
       name: "fast-solo-test",
@@ -79,7 +79,7 @@ try {
     const scores = await page.locator(".standings small").allInnerTexts();
     assert.equal(
       scores.reduce((sum, s) => sum + Number(s.match(/(\d+) PTS/i)[1]), 0),
-      28 * (round + 1),
+      27 * (round + 1),
     );
   }
   await page.waitForTimeout(800);
@@ -95,7 +95,7 @@ try {
   assert.ok(
     await page.evaluate(
       () =>
-        JSON.parse(localStorage.getItem("ssk.v2.trial.10")).frames.length >
+        JSON.parse(localStorage.getItem("ssk.v2.trial.pace90.10")).frames.length >
         3000,
     ),
   );

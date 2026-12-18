@@ -6,21 +6,21 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 [![Rob and Jess lead the field in Sharon](docs/grid.jpg)](https://robspectre.github.io/sunday-service-kart/)
 
-## [Desktop 0.11.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.11.0-desktop)
+## [Desktop 0.12.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.12.0-desktop)
 
-[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.11.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.11.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.11.0-desktop/Sunday-Service-Kart-Linux.tar.gz) · [Desktop player guide](UnityClient/README.md)
+[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Linux.tar.gz) · [Desktop player guide](UnityClient/README.md)
 
-Pair any of six drivers with one of **20 karts**. Race all **19 courses** solo, share a screen with up to four players or take your group online. The new [Cosmo Cup](MAPS.md#cosmo-cup) takes you through London, St. Petersburg, Prague and Shenzhen. Choose **City tour** on the offline course picker to explore each city's landmarks.
+Pair any of six drivers with one of **22 karts**, including the Corvette C8 Z06 and Skyline GT-R R34. Race **20 courses** across four five-race cups. Tokyo closes the [Cosmo Cup](MAPS.md#cosmo-cup) with a 60 m drift challenge. Grand Prix keeps your driver, car and setup between rounds.
 
-Steering is fully manual. Try the new driver builds, tune your kart and experiment with melee weapons, explosive barrels and mines.
+Before each race, buy weapons and armor in the [grid shop](UnityClient/README.md#grid-shop-and-le-mans-start), then sprint to your car for a Le Mans start. Finishing prizes and coin earnings carry over until you quit. Try the [Performance graphics preset](UnityClient/README.md#hardware) on older hardware.
 
 **Updating?** Quit the game, then use the [Windows Start menu or desktop shortcut](UnityClient/README.md#windows-startup-updates) or run [`./sunday-service-kart` on Linux](UnityClient/README.md#linux-startup-updates). Windows players on the original 0.8.0 or earlier need to run Setup once. Update the Windows portable ZIP and macOS app manually.
 
-**Online** connects to the public room server. Up to six drivers can race together on the same desktop version. Choose **Host online** and press **C** to copy the four-character code. Friends choose **Join online** and enter the code. The host picks the [engine class](UnityClient/README.md#speed-classes) and a single race or a four- or five-race cup. Browser players have separate rooms.
+**Online** connects to the [public desktop room server](HOSTING.md#unity-desktop-rooms). Up to four local players can share a screen and up to six drivers can race online. Everyone in a room needs the same desktop version. Choose **Host online** and press **C** to copy the four-character code. Friends choose **Join online** and enter the code. The host picks the [engine class](UnityClient/README.md#speed-classes) and a single race or a five-race cup. Browser players have separate rooms.
 
 - **In the garage**, press **T** or Xbox **X** at kart selection to [tune your ride](UnityClient/README.md#kart-setup). Press **G** or Xbox **Y** on Courses to switch between 50cc, 100cc and 200cc. Records and ghosts are separate for each class.
-- **On the track**, launch out of a [donut](UnityClient/README.md#gymkhana), chain slalom gates or jump through gold rings for boosts. At a service lane, choose repairs or speed.
-- **In a pileup**, watch for New Glenn’s 34-metre blast. [Downed drivers](UnityClient/README.md#driver-and-kart-damage) crawl for six seconds and can be looted once. Get out to find [30 pickups per course](UnityClient/README.md#on-foot-and-off-course). Question boxes on the road offer 18 items and reappear after three seconds.
+- **On the track**, launch out of a [donut](UnityClient/README.md#gymkhana), chain slalom gates or jump through gold rings for boosts. For repairs, stop for 1.5 seconds in the left pit lane just past the start/finish line.
+- **In a pileup**, watch for New Glenn’s 34-metre blast. [Downed drivers](UnityClient/README.md#driver-and-kart-damage) crawl for six seconds and can be looted once. After a wreck, take a roadside spare to finish. On foot, look for [30 pickups per course](UnityClient/README.md#on-foot-and-off-course). Question boxes on the road offer 18 items and reappear after three seconds.
 
 Press **F1** or **View / Select** for the [controls guide](UnityClient/README.md#opening-lap-and-controller-guide). [Opening lap](docs/desktop-opening.jpg) · [Rodeo](docs/desktop-rodeo.jpg) · [Kart swap](docs/kart-swap.jpg) · [Kiowa hideout](docs/kiowa-hideout.jpg) · [Build the Unity project](UnityClient/README.md#open-the-project)
 
@@ -35,7 +35,7 @@ If your browser blocks audio autoplay, click **Start** or press Enter for the op
 ## Solo play
 
 - **Single race** puts you on any of the 12 starting grids with five CPU rivals.
-- **Grand Prix** runs the four courses of a cup in order. Select any thumbnail to preview it. Start Cup always begins at the first track. Opponents get faster with each round. Places earn 10, 7, 5, 3, 2 and 1 points. The better finish in the latest race wins a tie. Enter on the cooldown lap continues to the next race. Restarting from pause retries the current course. Exiting the race ends the cup.
+- **Grand Prix** runs the four courses of a cup in order. Select any thumbnail to preview it. Start Cup always begins at the first track. Opponents get faster with each round. Places earn 10, 7, 5, 3, 2 and 0 points. The better finish in the latest race wins a tie. Enter on the cooldown lap continues to the next race. Restarting from pause retries the current course. Exiting the race ends the cup.
 - **Time trial** gives you the track to yourself for three laps. Use F for one of your three cider boosts. Beat your best time to save a new ghost. The split below the clock compares your pace with the ghost at the same point on the course.
 
 Best finishes, times, ghosts and driving assists are saved in browser storage on the current device. The offline and hosted editions may use different storage. If storage is disabled, records last until you close the page.
@@ -58,10 +58,10 @@ Choose **Split screen** on the title screen. Pick two, three or four drivers and
 
 Each screen supports up to four controllers, or a mix of controllers and the two keyboard layouts below. Two players can share one keyboard. For three players add at least one controller, and for four add at least two. Some keyboards have limits on simultaneous key presses.
 
-| Keyboard | Drive | Hop, drift, trick | Item | Look back | Camera | Reset |
+| Keyboard | Drive | Hop, drift, trick | Use / drop | Look back | Camera | Reset |
 | --- | --- | --- | --- | --- | --- | --- |
-| WASD | W A S D | Space | F | Q | V | R |
-| Arrows | ↑ ← ↓ → | Right Shift | Enter | / | . | Backspace |
+| WASD | W A S D | Space | F / E | Q | V | R |
+| Arrows | ↑ ← ↓ → | Right Shift | Enter / Comma | / | . | Backspace |
 
 With three players, the fourth panel shows the map and standings. With four, each player has a quarter of the screen. Split races leave solo records, ghosts and driving assists unchanged.
 
@@ -80,19 +80,19 @@ Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday
 
 For a LAN or private room server, run `npm ci`, `npm run build` and `npm start` in order. The game and room server share port 8080. Use [localhost](http://localhost:8080/) for two browsers on one computer. For a LAN race, open the host’s network address before copying an invite. Room codes work only on the server that issued them.
 
-The server sends browser inputs at 30 Hz. [Desktop 0.11.0 rooms](HOSTING.md#unity-desktop-rooms) use a separate 120 Hz input stream and a 60 Hz simulation. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
+The server sends browser inputs at 30 Hz. [Desktop 0.12.0 rooms](HOSTING.md#unity-desktop-rooms) use a separate 120 Hz input stream and a 60 Hz simulation. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
 
 ## Racing
 
 Single races and Grand Prix rounds last three laps against five computer drivers. The standings lock when you finish. All six drivers take a cooldown lap. Press Enter to race again or Esc to change setup. Hold W or ↑ for gas, S or ↓ for brakes and A/D or ←/→ to steer. On touchscreens, hold Gas and steer with the arrows. P or Esc pauses. V cycles three camera views. Hold Q or D-pad ↑ to look back. R resets your kart on the road.
 
-- Look for your gold-ringed portrait and direction arrow on the upper-right map. When the pack bunches up, lines connect nearby portraits to their actual positions. Teal arrows mark shortcuts, pink arrows indicate wall rides and orange arrows warn of tight bends.
+- Look for your gold-ringed portrait and direction arrow on the upper-right map. When the pack bunches up, lines connect nearby portraits to their actual positions. Teal arrows mark shortcuts and orange arrows warn of tight bends.
 - Start holding gas when the countdown shows **1**. Hold it through GO for a rocket start. Follow closely behind another kart for about a second to earn a slipstream boost. Gold coins give a small kick and improve acceleration by 0.5% each, up to ten. You lose two on a hit.
 - **G** toggles automatic acceleration. **H** toggles steering assist in solo play. Solo players can also change these settings from the pause menu.
 - Brake before turning in. Steering changes your heading and the tyres take time to grip. Start unwinding before the exit and try a tighter line to shorten the distance around each bend. Aim for about 40–45 mph on the tightest corners.
 - Watch the turquoise countdown and steer into the indicated outside lane before the fork. Enter at least 2.5 m from the centerline. The narrower alternate route rejoins automatically. Follow the center of the main track to keep collecting crates and riding rails. Rivals can take either path.
-- Collect a floating crate to spin the reel. After it stops, press F, LB or LT on the default Xbox layout, or tap the item. Each racer draws from a shuffled set of 13 items before any repeat. Time trials keep their three ready-to-use ciders.
-- Tap **Space**, **RB** or **RT** on the default Xbox layout or the on-screen **Hop** button to jump. Steer as you jump for a side hop. A plain hop gives no speed boost. Hopping in grass keeps the grass speed limit. Hop toward a pink wall at speed to ride it. Jump again to launch a trick. Longer rides earn more landing boost.
+- Collect a floating crate to spin the reel. You can hold two items. Press F or LT to use the first one, or E or LB to discard it. The reserve moves up automatically. You can also tap to use or right-click to drop. Each racer draws from a shuffled set of 13 items before any repeat. Time trials keep their three ready-to-use ciders.
+- Tap **Space**, **RB** or **RT** on the default Xbox layout or the on-screen **Hop** button to jump. Steer as you jump for a side hop. A plain hop gives no speed boost. Hopping in grass keeps the grass speed limit. Steer left or right as you hop under boost for a barrel roll.
 - Gravity pulls you down faster on a hop than on a ramp or rail jump. On level ground a hop lasts about 0.28 seconds and a full jump lasts about 0.84 seconds. A rising road can cut that time short. Start your tricks as soon as you leave the ground.
 - To **drift**, hold jump and steer through landing at 16 mph or faster. If you prefer, Shift, C or the trigger layout’s RB can take over the hold during the jump. A fresh jump is required for each drift. Once sliding, ease off steering to hold the line or countersteer to widen it. Each spark tier adds speed while you hold the slide. On a straight, holding countersteer stops the meter from filling. Reach orange or better to chain a turbo while the previous one is still active. Turning into a bend charges faster. Listen for a rising note each time the meter fills another segment. Release for a turbo. Blue, orange, pink and gold sparks give 0.72, 1.08, 1.54 and 2.12 seconds respectively.
 - For **tricks**, tap jump again early in a hop for a kick. For another kick boost, start the next hop at 16 mph or faster at least one second after the last rewarded kick landed. Orange ramps launch you automatically. Jump on a cyan rail to launch early or wait until the end. In the air, tap jump for a 360°, brake and jump for a backflip, or steer and jump for a barrel roll. Start early and leave at least 0.11 seconds between taps to chain up to three. A kick, single, double or triple landing gives 0.21, 0.39, 0.65 or 0.96 seconds of boost.
@@ -114,11 +114,11 @@ Connect by USB or pair via Bluetooth. Focus the game and press a controller butt
 
 Use the left stick or D-pad to steer. Push the stick partway for a gentler turn. Hold jump and steer through landing to drift, release for a boost, or tap jump again in the air to trick. Menu pauses or resumes, View resets the kart and clicking the right stick cycles cameras.
 
-| Layout | Gas | Brake | Hop, drift, trick | Use item | Hold to look back |
+| Layout | Gas | Brake | Hop, drift, trick | Use / drop | Hold to look back |
 | --- | --- | --- | --- | --- | --- |
-| Kart positions (default) | B or X | A | RB or RT | LB or LT | Y or D-pad ↑ |
-| Match letters | A or Y | B | RB or RT | LB or LT | X or D-pad ↑ |
-| Trigger throttle | RT | LT | A | LB or B | X or D-pad ↑ |
+| Kart positions (default) | B or X | A | RB or RT | LT / LB | Y or D-pad ↑ |
+| Match letters | A or Y | B | RB or RT | LT / LB | X or D-pad ↑ |
+| Trigger throttle | RT | LT | A | B / LB | X or D-pad ↑ |
 
 In menus, move the left stick or D-pad to highlight a choice. Nudge once for a single step or hold to scroll. **B selects** and **A goes back** in every layout. LB and RB change mode. Press Y or select the controller icon to open the guide. Use left and right to change the layout. The pause menu also has a layout selector. Your choice is saved on this device.
 

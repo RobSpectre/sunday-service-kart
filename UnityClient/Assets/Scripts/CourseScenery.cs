@@ -30,7 +30,7 @@ namespace SundayServiceKart
         Vector3 origin;
         Quaternion bearing;
         bool Prairie=>id==0||id==1||id==4||id==5||id==12;
-        bool AfterDark=>id==3||id==7||id==10||id==18;
+        bool AfterDark=>id==3||id==7||id==10||id==18||id==19;
         float R(float low,float high)=>low+(float)rand.NextDouble()*(high-low);
         static Vector3 V(float x,float y,float z)=>new Vector3(x,y,z);
         static Color32 Tint(int c)=>new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);
@@ -607,7 +607,7 @@ namespace SundayServiceKart
                 Structure(0xc43730,0,4,-9,21,12,7);
                 foreach(int s in Both)Box(Navy,0,11,-9+s*1.9f,23,.533f,5.3f,0,s*30);
             }
-            else if(id==4&&i%3==0)
+            else if(id==4&&i%30==6)
             {
                 for(int j=-1;j<=1;j++)Silo(j*8.4f,0,19);
                 Box(Steel,0,22.56f,0,22,1.096f,1.39f);

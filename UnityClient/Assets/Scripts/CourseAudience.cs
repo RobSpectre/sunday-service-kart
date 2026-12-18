@@ -259,9 +259,10 @@ namespace SundayServiceKart
                     viewpoints[i]=V(p.X,p.Y,p.Z);
                 }
             }
+            float radius=RaceGraphics.Fast?93:RaceGraphics.Tier==2?162:225;
             foreach(var actor in cast)
             {
-                float best=225*225;
+                float best=radius*radius;
                 Vector3 delta=Vector3.zero;
                 for(int i=0;i<local.Length;i++)
                 {
@@ -270,7 +271,7 @@ namespace SundayServiceKart
                     best=dir.sqrMagnitude;
                     delta=dir;
                 }
-                bool visible=best<225*225;
+                bool visible=best<radius*radius;
                 if(actor.feet.gameObject.activeSelf!=visible)actor.feet.gameObject.SetActive(visible);
                 if(actor.mic && actor.mic.gameObject.activeSelf!=visible)actor.mic.gameObject.SetActive(visible);
                 if(!visible || RunForCover(actor,time))continue;

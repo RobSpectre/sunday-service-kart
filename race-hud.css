@@ -25,9 +25,6 @@
 #race #road.fork::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 50'%3E%3Cpath d='M11 45V6' stroke='%23081731' stroke-width='12'/%3E%3Cpath d='M11 45V6' stroke='%23fff' stroke-width='6'/%3E%3Cpath d='M6 45V35L31 13L24 6H54V34L44 26L21 45Z' fill='%2305f6bb' stroke='%23081839' stroke-width='6' stroke-linejoin='round'/%3E%3Cpath d='M6 45V35L31 13L24 6H54V34L44 26L21 45Z' fill='%2305f6bb' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
-#race #road.wall::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 50'%3E%3Cpath d='M5 41Q6 17 24 14V5L45 21L24 37V29Q13 30 5 41ZM48 5H56V45H48Z' fill='%23ff4e9e' stroke='%2307173b' stroke-width='7' stroke-linejoin='round'/%3E%3Cpath d='M5 41Q6 17 24 14V5L45 21L24 37V29Q13 30 5 41ZM48 5H56V45H48Z' fill='%23ff4e9e' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E");
-}
 #race #road.left::before {
   transform: scaleX(-1);
 }

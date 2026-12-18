@@ -1,0 +1,34 @@
+cue,resource,stem,start_ms,max_ms,role,line
+announcer,Ported/announcer.mp3,announcer,0,2120,Arcade host,Sunday Service Kart!
+credit,Opening/Credit.wav,credit-presents,0,2650,Narrator,Chivalrous Productions presents…
+credit,Opening/Credit.wav,credit-game,2650,1850,Narrator,A Clutch Kick game.
+call,Opening/Call.wav,call-sunday,0,720,Arcade host,Sunday!
+call,Opening/Call.wav,call-service,720,740,Arcade host,Service!
+call,Opening/Call.wav,call-kart,1460,1740,Host joined by crowd,Kart!
+juice,Ported/temperance/juice.mp3,juice,0,2100,Carry,That better be apple juice!
+draft,Ported/temperance/draft.mp3,draft,0,2100,Carry,Draft the kart! Skip the beer!
+cyclone,Ported/temperance/cyclone.mp3,cyclone,0,2100,Carry,Cyclone Carry’s back!
+hooch,Ported/temperance/hooch.mp3,hooch,0,2100,Carry,No hooch on my highway!
+cup,Ported/temperance/cup.mp3,cup,0,2100,Carry,Win the cup! Leave it empty!
+root,Ported/temperance/root.mp3,root,0,2100,Carry,Root beer gets a pass!
+arrests,Ported/temperance/arrests.mp3,arrests,0,2100,Carry,Thirty arrests! Still faster!
+dry,Ported/temperance/dry.mp3,dry,0,2100,Carry,Keep Kansas dry!
+booze,Ported/temperance/booze.mp3,booze,0,2100,Carry,Down with booze!
+heckler-0,Hecklers/0.mp3,heckler-0,0,3200,Fan A,Biden! You shook up my beer!
+heckler-1,Hecklers/1.mp3,heckler-1,0,3200,Fan B,"Oh, come on! Biden moved the finish line!"
+heckler-2,Hecklers/2.mp3,heckler-2,0,3200,Fan C,Biden! Give me back my cup holder!
+heckler-3,Hecklers/3.mp3,heckler-3,0,3200,Fan D,"My beer is warm! Thanks, Biden!"
+heckler-4,Hecklers/4.mp3,heckler-4,0,3200,Fan B,Biden put the wind in my face!
+heckler-5,Hecklers/5.mp3,heckler-5,0,3200,Fan C,Biden! I paid for a full six pack!
+heckler-6,Hecklers/6.mp3,heckler-6,0,3200,Fan D,Joe Biden stole my shortcut!
+heckler-7,Hecklers/7.mp3,heckler-7,0,3200,Fan A,"Why, Biden? Why the foam?"
+wells,Plant/Wells.wav,wells-lead,20,1080,Rally leader A,"Hey, Google!"
+wells,Plant/Wells.wav,wells-reply,1200,2000,Rally crowd,Hands off our wells!
+whose,Plant/Whose.wav,whose-lead,20,1080,Rally leader B,Whose water?
+whose,Plant/Whose.wav,whose-reply,1200,2000,Rally crowd,Our water!
+farms,Plant/Farms.wav,farms-lead,20,1330,Rally leader C,What do we want?
+farms,Plant/Farms.wav,farms-reply,1450,1750,Rally crowd,"Farms, not servers!"
+water,Plant/Water.wav,water-first,20,1430,Rally crowd,Save our water!
+water,Plant/Water.wav,water-second,1450,1500,Rally crowd,No data center!
+scab,Plant/Scab.wav,scab-first,20,744,Picket crowd,Scab!
+scab,Plant/Scab.wav,scab-second,764,836,Picket crowd,Scab!

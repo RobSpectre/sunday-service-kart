@@ -23,7 +23,8 @@ function Assert-KartInstallation([string]$ExpectedVersion) {
     }
     $expanded = [version]$ExpectedVersion -ge [version]'0.10.0'
     $cosmo = [version]$ExpectedVersion -ge [version]'0.11.0'
-    $lastCourse = if ($cosmo) { 18 } elseif ($expanded) { 14 } else { 11 }
+    $tokyo = [version]$ExpectedVersion -ge [version]'0.12.0'
+    $lastCourse = if ($tokyo) { 19 } elseif ($cosmo) { 18 } elseif ($expanded) { 14 } else { 11 }
     foreach ($course in 0..$lastCourse) {
         if (!(Test-Path "$data\KartArt\solids$course.json") -or !(Test-Path "$data\Routes\$course.json")) {
             throw "Missing course $course"
@@ -31,7 +32,7 @@ function Assert-KartInstallation([string]$ExpectedVersion) {
         if ($expanded -and !(Test-Path "$data\KartArt\course$course.kart")) { throw "Missing scenery for course $course" }
     }
     if ($expanded) {
-        $lastVehicle = if ($cosmo) { 19 } else { 15 }
+        $lastVehicle = if ($tokyo) { 21 } elseif ($cosmo) { 19 } else { 15 }
         foreach ($vehicle in 0..$lastVehicle) {
             if (!(Test-Path "$data\KartArt\vehicle$vehicle.kart")) { throw "Missing vehicle $vehicle" }
         }

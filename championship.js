@@ -1,5 +1,5 @@
 import { cups } from "./catalog.js";
-export const points = [10, 7, 5, 3, 2, 1];
+export const points = [10, 7, 5, 3, 2, 0];
 export function clock(seconds) {
   const hundredths = Math.round(Math.max(0, seconds) * 100);
   return (

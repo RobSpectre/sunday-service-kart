@@ -7,10 +7,10 @@ namespace SundayServiceKart
         HideoutView hideouts;
         sealed class Burst
         {
-            public LineRenderer Arc;
             public Transform Prop;
-            public int Equipped=-1;
-            public Vector3 End;
+            public int Equipped=-1, Launch=-1;
+            public Vector3 Muzzle;
+            public float Angle, SpunAt, KickAt=-100;
             public float Found=-100, Fired=-100, Stung=-100, Snatched=-100, Released=-100;
         }
         Burst[] bursts;
@@ -21,7 +21,8 @@ namespace SundayServiceKart
             new Color32(255,139,38,255),new Color32(179,104,255,255),new Color32(73,248,140,255),
             new Color32(255,113,168,255),new Color32(255,132,64,255),new Color32(87,227,255,255),
             new Color32(64,255,196,255),new Color32(255,104,146,255),
-            new Color32(199,147,255,255),new Color32(255,194,60,255)};
+            new Color32(199,147,255,255),new Color32(255,194,60,255),
+            new Color32(66,255,208,255),new Color32(255,92,38,255)};
 
         void Snatch(int i,SimKart k,float t)
         {
@@ -105,61 +106,70 @@ namespace SundayServiceKart
             }
         }
 
-        void Pulse(int i,SimKart k,Color tint)
-        {
-            Vector3 origin=new Vector3(k.PulseX,k.PulseY+1.6f,k.PulseZ);
-            if(k.PulseType==0) { Rosette(i,origin+Rotation(k.Heading)*Vector3.forward,tint,12);return; }
-            // The burst and its reticle use the same sampled endpoint,
-            // including a free-aim miss with no rival.
-            Vector3 end=new Vector3(k.PulseEnd.X,k.PulseEnd.Y,k.PulseEnd.Z);
-            bursts[i].End=end;
-            if(k.PulseType==SimRace.RPG)
-            {
-                Pop(end-Vector3.up*1.65f);
-                for(int j=0;j<48;j++)
-                {
-                    float angle=j*Mathf.PI/24;
-                    sparks[i].Emit(new ParticleSystem.EmitParams{
-                        position=end, velocity=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*SimRace.BlastRadius/.32f,
-                        startLifetime=.32f,startColor=tint,startSize=.43f
-                    },1);
-                }
-                audio.Impact(true);
-            }
-            Rosette(i,origin+Rotation(k.Heading)*Vector3.forward,tint,5);
-            if(k.PulseTarget>=0)Rosette(i,end,Color.Lerp(tint,Color.white,.6f),k.PulseType==SimRace.RPG?48:12);
-        }
+        // Projectiles can overlap, including several pellets from one
+        // shotgun blast. Reuse streaks instead of allocating at the fire rate.
+        readonly System.Collections.Generic.List<LineRenderer> streaks =
+            new System.Collections.Generic.List<LineRenderer>();
+        int lastRoundTick = -1;
 
-        // Short, straight streak with a bright tip. Only the visual moves:
-        // the hit and cover checks use the same snapshot on every machine.
-        void Tracer(SimKart k,Burst b,float elapsed)
+        void DrawRounds()
         {
-            bool heavy=k.PulseType==SimRace.RPG;
-            float duration=heavy?.16f:k.PulseType==3?.05f:.065f;
-            if(k.PulseType==0||k.PulseType>=SimRace.Slugger||elapsed>=duration)
+            int used=0;
+            foreach(var shot in sim.Rounds)
             {
-                if(b.Arc)b.Arc.enabled=false;
-                return;
+                bool rocket=shot.Kind==SimRace.RPG;
+                var end=Point(shot.At);
+                if(shot.Ended>lastRoundTick && shot.Ended!=0)
+                {
+                    if(rocket)
+                    {
+                        Explosion(end,SimRace.BlastRadius,shot.Seat);
+                        Scatter(end,BadgePaint[shot.Kind],44,1.5f);
+                        if(NearPlayer(end,90))audio.Impact(true);
+                    }
+                    else if(shot.Contact) BulletImpact(shot,end);
+                }
+                if(shot.Fired==sim.Tick) continue;
+                if(rocket && shot.Ended==0 && sim.Tick!=lastRoundTick)
+                {
+                    Haze(end,Vector3.up,.63f,.51f,new Color(.48f,.46f,.53f,.71f));
+                    Haze(end,Vector3.zero,.52f,.095f,new Color(1,.56f,.08f));
+                }
+                if(used==streaks.Count)
+                {
+                    var arc=Parent(new GameObject("Tracer"),props).gameObject.AddComponent<LineRenderer>();
+                    arc.useWorldSpace=true;
+                    arc.positionCount=2;
+                    arc.sharedMaterial=glow;
+                    arc.numCapVertices=2;
+                    streaks.Add(arc);
+                }
+                var line=streaks[used++];
+                float strength=shot.Ended==0 ? 1 : Mathf.Clamp01(1-(sim.Tick-shot.Ended)/(float)SimRace.TrailTicks);
+                line.enabled=true;
+                float width=rocket?.39f:shot.Kind==SimRace.Sniper?.16f:shot.Kind==2?.069f:.094f;
+                // Retain a bright core at distance. The tail fades and retracts on impact.
+                if(!rocket)width*=1+Mathf.Min(2.5f,(SimRace.Reach(shot.Kind)-shot.Remaining)*.009f);
+                Color tail=BadgePaint[shot.Kind];tail.a=.13f*strength;
+                line.startColor=tail;
+                line.endColor=new Color(1,.96f,.71f,strength);
+                line.startWidth=width*.21f*strength;
+                line.endWidth=width*strength;
+                // Attach the first three ticks to the launch muzzle, then
+                // draw a short trailing line behind the projectile.
+                var burst=bursts[shot.Seat];
+                int step=(shot.Ended==0?sim.Tick:shot.Ended)-shot.Fired;
+                var start=Point(shot.From);
+                if(!rocket)
+                {
+                    if(step<=3 && burst.Launch==shot.Fired)start=burst.Muzzle;
+                    else if(step>1)start+=(start-end)*Mathf.Min(step-1,2);
+                }
+                line.SetPosition(0,Vector3.Lerp(end,start,strength));
+                line.SetPosition(1,end);
             }
-            if(!b.Arc)
-            {
-                b.Arc=Parent(new GameObject("Tracer"),props).gameObject.AddComponent<LineRenderer>();
-                b.Arc.useWorldSpace=true;
-                b.Arc.positionCount=2;
-                b.Arc.sharedMaterial=glow;
-                b.Arc.numCapVertices=4;
-            }
-            var start=new Vector3(k.PulseX,k.PulseY+1.6f,k.PulseZ);
-            var travel=b.End-start;
-            float head=Mathf.Lerp(.16f,1,elapsed/duration);
-            float tail=Mathf.Max(0,head-(heavy?2.6f:1.65f)/Mathf.Max(.01f,travel.magnitude));
-            b.Arc.enabled=true;
-            b.Arc.startColor=BadgePaint[k.PulseType];
-            b.Arc.endColor=new Color(1,.96f,.64f);
-            b.Arc.startWidth=heavy?.14f:.032f;
-            b.Arc.endWidth=heavy?.46f:.115f;
-            b.Arc.SetPosition(0,start+travel*tail);
-            b.Arc.SetPosition(1,start+travel*head);
+            while(used<streaks.Count)streaks[used++].enabled=false;
+            lastRoundTick=sim.Tick;
         }
 
         void DrawStunts()
@@ -169,7 +179,7 @@ namespace SundayServiceKart
                 var k=sim.Karts[i];var b=bursts[i];
                 float t=sim.Time;
                 if(!k.Running&&t-k.SeizedAt<SimRace.GrabDuration)Snatch(i,k,t-k.SeizedAt);
-                if(k.Walking&&t-k.TossedAt<SimRace.TossDuration)Eject(i,k,t-k.TossedAt);
+                if(k.Running&&(k.PulledBy>=0||k.Walking)&&t-k.TossedAt<SimRace.TossDuration)Eject(i,k,t-k.TossedAt);
                 int equipped=k.Running && !k.Down && t-k.TossedAt>=SimRace.TossDuration ? k.Find : -1;
                 if(equipped!=b.Equipped)
                 {
@@ -181,7 +191,8 @@ namespace SundayServiceKart
                         b.Prop.localScale=Vector3.one*(equipped>=SimRace.Slugger?.95f:.73f);
                     }
                 }
-                if(equipped>=SimRace.Sword)
+                if(b.Fired!=k.PulseAt)b.KickAt=t;
+                if(equipped>=SimRace.Sword && equipped<=SimRace.Bo)
                 {
                     float phase=k.PulseType==equipped?Mathf.Clamp01((t-k.PulseAt)/(SimRace.Beat(equipped)*SimRace.Dt)):1;
                     runners[i].GetComponent<KartArtInstance>().MartialPose(b.Prop,equipped,phase,k.Shield>t);
@@ -193,8 +204,7 @@ namespace SundayServiceKart
                     runners[i].GetComponent<KartArtInstance>().Swing(b.Prop,phase,heavy);
                 }
                 else if(equipped>=0)
-                    runners[i].GetComponent<KartArtInstance>().Carry(b.Prop,k.AimPitch*Rad,
-                        Mathf.Clamp01(1-(t-k.PulseAt)*18));
+                    AimGun(i,k,b);
                 int seat=System.Array.IndexOf(local,k);
                 if(b.Snatched!=k.SeizedAt)
                 {
@@ -204,27 +214,34 @@ namespace SundayServiceKart
                 if(b.Found!=k.FoundAt)
                 {
                     b.Found=k.FoundAt;
-                    if(k.Find>=0)Rosette(i,Hips(k),BadgePaint[k.Find],30);
+                    if(k.Find>=0)Scatter(Hips(k),BadgePaint[k.Find],30);
                     if(seat>=0){audio.Tone(7);controls.Rumble(seat,.32f,.16f);}
                 }
                 if(b.Fired!=k.PulseAt)
                 {
                     b.Fired=k.PulseAt;
-                    if(k.PulseType<SimRace.Slugger)Pulse(i,k,BadgePaint[k.PulseType]);
-                    if(seat>=0)
+                    if(k.PulseType<SimRace.Slugger || k.PulseType>=SimRace.Sniper)
+                        FireGun(i,k,b,seat);
+                    else if(seat>=0)
                     {
                         bool hit=k.PulseType!=0 && k.PulseTarget>=0;
                         audio.Tone(hit?6:Mathf.Min(k.PulseType+1,7));
                         controls.Rumble(seat,hit?.46f:.16f,hit?.075f:.035f);
                     }
                 }
-                Tracer(k,b,t-k.PulseAt);
+                int feedback=k.FeedbackSince(lastRoundTick);
+                if(seat>=0 && feedback>0)
+                {
+                    audio.GunHit(feedback);
+                    controls.Motors(seat,feedback==3?.86f:.2f,feedback==1?.69f:1,feedback==3?.14f:.058f);
+                }
                 if(b.Stung!=k.TaggedAt)
                 {
                     b.Stung=k.TaggedAt;
                     if(seat>=0){audio.Tone(0);controls.Rumble(seat,.55f,.15f);}
                 }
             }
+            DrawRounds();
         }
     }
 }

@@ -5,15 +5,47 @@ namespace SundayServiceKart
 {
     sealed partial class RaceWorld
     {
-        // A single world-space particle pool serves every vehicle and camera.
-        readonly float[] smokeBudget=new float[SimRace.DriverCount];
-        readonly int[] smokeSeed=new int[SimRace.DriverCount];
-        readonly Vector3[] smokeLast=new Vector3[SimRace.DriverCount];
-        readonly bool[] smoking=new bool[SimRace.DriverCount];
-        readonly float[] spinView=new float[4];
-        readonly int[] previousDonuts=new int[4];
+        // One world-space pool for the whole grid and all split views. Keep
+        // separate wheel histories so a donut draws two curved contact paths.
+        struct WheelWake
+        {
+            public Vector3 left, right, sample;
+            public int chassis, seed;
+            public float pressure, pairs, speed;
+        }
+        readonly WheelWake[] wakes = new WheelWake[SimRace.DriverCount];
+        readonly float[] spinView = new float[4];
+        readonly int[] previousDonuts = new int[4];
         ParticleSystem tireSmoke;
         Material smokePaint;
+        Texture2D plume;
+
+        // Bake density and highlights once. The shader needs a single texture
+        // fetch even with six cars laying down drifting clouds simultaneously.
+        static Texture2D SmokeMap()
+        {
+            const int size=128;
+            var map=new Texture2D(size,size,TextureFormat.RGBA32,true,true) {
+                name="Rolling tire smoke",wrapMode=TextureWrapMode.Clamp
+            };
+            var texels=new Color32[size*size];
+            for(int y=0;y<size;y++)
+            for(int x=0;x<size;x++)
+            {
+                float u=(x+.5f)/size, v=(y+.5f)/size;
+                float dx=u*2-1, dy=v*2-1;
+                float r=Mathf.Sqrt(dx*dx+dy*dy);
+                float billows=Mathf.PerlinNoise(u*4.7f,v*4.7f);
+                float eddies=Mathf.PerlinNoise(u*11+7,v*11)+.46f*Mathf.PerlinNoise(u*28,v*28);
+                float body=1-r+(billows-.5f)*.56f+(eddies-.73f)*.15f;
+                float density=Mathf.SmoothStep(0,1,body*1.65f)*Mathf.Clamp01((1-r)*6);
+                float light=.66f+billows*.27f+eddies*.11f;
+                texels[y*size+x]=new Color(light,light,light,density);
+            }
+            map.SetPixels32(texels);
+            map.Apply(true,true);
+            return map;
+        }
 
         void PrepareSmoke()
         {
@@ -22,75 +54,120 @@ namespace SundayServiceKart
             tireSmoke.Stop();
             var main=tireSmoke.main;
             main.simulationSpace=ParticleSystemSimulationSpace.World;
-            main.maxParticles=1632;
+            main.maxParticles=960;
             main.startSpeed=0;
             main.cullingMode=ParticleSystemCullingMode.AlwaysSimulate;
             var shape=tireSmoke.shape;shape.enabled=false;
             var emission=tireSmoke.emission;emission.enabled=false;
             var growth=tireSmoke.sizeOverLifetime;growth.enabled=true;
-            growth.size=new ParticleSystem.MinMaxCurve(1,AnimationCurve.EaseInOut(0,.42f,1,1.54f));
+            growth.size=new ParticleSystem.MinMaxCurve(1,new AnimationCurve(
+                new Keyframe(0,.68f,2.3f,2.3f),new Keyframe(.3f,1.15f,.95f,.95f),new Keyframe(1,1.58f,0,0)));
             var fade=tireSmoke.colorOverLifetime;fade.enabled=true;
-            var plume=new Gradient();
-            plume.SetKeys(new[]{
-                new GradientColorKey(new Color(.76f,.78f,.87f),0),
-                new GradientColorKey(Color.white,.33f),
-                new GradientColorKey(new Color(.85f,.91f,1),1)},
-                new[]{new GradientAlphaKey(.66f,0),new GradientAlphaKey(.86f,.12f),
-                    new GradientAlphaKey(.44f,.56f),new GradientAlphaKey(0,1)});
-            fade.color=plume;
+            var ramp=new Gradient();
+            ramp.SetKeys(new[]{
+                new GradientColorKey(new Color(.91f,.94f,1),0),
+                new GradientColorKey(Color.white,.17f),
+                new GradientColorKey(new Color(.81f,.87f,1),1)},
+                new[]{new GradientAlphaKey(1,0),new GradientAlphaKey(.76f,.27f),
+                    new GradientAlphaKey(.31f,.6f),new GradientAlphaKey(0,1)});
+            fade.color=ramp;
             var view=tireSmoke.GetComponent<ParticleSystemRenderer>();
-            view.sharedMaterial=smokePaint=new Material(Resources.Load<Shader>("KartSmoke"));
+            smokePaint=new Material(Resources.Load<Shader>("KartSmoke"));
+            smokePaint.mainTexture=plume=SmokeMap();
+            view.sharedMaterial=smokePaint;
             view.shadowCastingMode=ShadowCastingMode.Off;
             view.receiveShadows=false;
             view.renderMode=ParticleSystemRenderMode.Billboard;
             tireSmoke.Play();
         }
 
+        // Slip at the contact patch drives normal steering smoke as well as
+        // deliberate drift. Rear-wheel spin, wheel lock, landings and launches
+        // are visible even when the road is completely straight.
+        float TireSlip(SimKart k,float previousSpeed,float dt)
+        {
+            if(k.Burnout)return .85f+.15f*k.BurnCharge;
+            if(k.ReverseEntry)return .81f+.19f*Mathf.Clamp01(k.EntryAngle/90);
+            float speed=k.GroundSpeed;
+            float lateral=speed*Mathf.Abs(Mathf.Sin(k.Yaw-k.Motion));
+            float slip=Mathf.InverseLerp(.85f,6,lateral)*.78f;
+            float corner=Mathf.InverseLerp(7,38,speed*Mathf.Abs(k.SteerRate))*.66f;
+            float load=Mathf.Max(slip,corner);
+            if(k.Slide!=0)load=Mathf.Max(load,.78f+.055f*k.Level);
+            if(k.Braking&&!k.Reversing)load=Mathf.Max(load,Mathf.InverseLerp(4,21,speed)*.8f);
+            if(k.Hit>sim.Time)load=Mathf.Max(load,.78f);
+            if(k.Offroad)load=Mathf.Max(load,Mathf.InverseLerp(6,24,speed)*.49f);
+            if(sim.Time-k.Landed<.24f && speed>8)load=Mathf.Max(load,.78f);
+            // The first few metres after a standing start or a turbo release.
+            if(speed>0 && speed<15 && speed-previousSpeed>dt*6)load=Mathf.Max(load,.72f);
+            if(k.Turbo>sim.Time)
+                load=Mathf.Max(load,k.Turbo-sim.Time>k.TurboDuration-.29f ? .98f : .54f);
+            return load;
+        }
+
         void SmokeTires(SimKart k,Vector3 center,Quaternion body,Vector2 axle,float dt)
         {
             if(dt<=0)return;
-            int seat=k.Seat;
-            bool grounded=!k.Running && k.Air<=0 && !k.Rail && k.Wall==0 && !k.OnRamp && k.Finished<0;
-            bool spin=k.Burnout||k.ReverseEntry;
-            float strength=k.Burnout?.79f+.21f*k.BurnCharge:k.ReverseEntry?.64f+.36f*Mathf.Clamp01(k.EntryAngle/90):
-                k.Slide!=0?.34f+.088f*k.Level:k.Braking&&k.Speed>30?.19f:0;
-            if(!grounded || strength<=0)
+            ref WheelWake wake=ref wakes[k.Seat];
+            if(k.Running || k.Air>0 || k.Rail || k.OnRamp || k.Finished>=0 ||
+               sim.Time<0 || !NearPlayer(center,RaceGraphics.Fast?102:165))
             {
-                smoking[seat]=false;
-                smokeBudget[seat]=0;
+                wake.pressure=wake.pairs=0;
+                wake.speed=k.GroundSpeed;
                 return;
             }
-            // Cover the full sweep between rendered poses even on split screens.
-            // Never draw a stripe across a reset or the first frame of a slide.
-            var sweep=smokeLast[seat]-center;
-            if(!smoking[seat] || sweep.sqrMagnitude>100)sweep=Vector3.zero;
-            smokeLast[seat]=center;
-            smoking[seat]=true;
-            float rate=k.ReverseEntry?169:k.Burnout?134:119;
-            smokeBudget[seat]=Mathf.Min(16,smokeBudget[seat]+dt*rate*strength);
-            float count=smokeBudget[seat];
-            while(smokeBudget[seat]>=1)
+            var left=center+body*new Vector3(-axle.x,.22f,axle.y);
+            var right=center+body*new Vector3(axle.x,.22f,axle.y);
+            float travel=Vector3.Distance(wake.sample,left);
+            wake.sample=left;
+            bool continuous=wake.pressure>0 && wake.chassis==k.Chassis && travel<13;
+            float pressure=TireSlip(k,wake.speed,dt);
+            wake.speed=k.GroundSpeed;
+            wake.chassis=k.Chassis;
+            wake.pressure=continuous ? Mathf.Max(pressure,wake.pressure-dt*2.65f) : pressure;
+            if(wake.pressure<.12f){wake.pressure=wake.pairs=0;return;}
+
+            // Keep low frame rates and split screen connected by interpolating
+            // along the swept axle. Never bridge a recovery or a change of car.
+            bool fast=RaceGraphics.Fast;
+            float pairsPerSecond=(k.Burnout?28:38)*wake.pressure;
+            float byTravel=continuous ? travel*Mathf.Lerp(.22f,.94f,wake.pressure) : 0;
+            wake.pairs+=Mathf.Max(dt*pairsPerSecond,byTravel)*(fast?.66f:1);
+            if(!continuous)wake.pairs=Mathf.Max(1,wake.pairs);
+            int count=Mathf.FloorToInt(wake.pairs);
+            if(count==0)return;
+            wake.pairs-=count;
+            count=Mathf.Min(count,fast?5:9);
+            var tint=k.Offroad ? new Color(.82f,.58f,.33f) :
+                Color.Lerp(Color.white,charges[Mathf.Clamp(k.Level,0,4)],.16f);
+            // Drag the newest smoke along behind the rear tires. It then
+            // peels out to the sides, rises and hangs above the skid marks.
+            var drift=Rotation(k.Motion)*Vector3.forward*(k.GroundSpeed*.15f);
+            for(int i=0;i<count;i++)
             {
-                smokeBudget[seat]-=1;
-                int n=smokeSeed[seat]++;
-                int side=(n&1)==0?-1:1;
-                float phase=n*2.39996f,dither=Mathf.Sin(phase*1.58f);
-                var foot=body*new Vector3(side*axle.x,.19f,axle.y);
-                var discharge=body*new Vector3(side*(1.27f+.91f*Mathf.Sin(phase)),
-                    0,-1.6f-1.07f*Mathf.Cos(phase));
-                // Quick wisps at the patch, then a larger rolling cloud that
-                // carries away from the wheel, leaving the cockpit visible.
-                bool cloud=(n&2)!=0;
-                float alpha=(spin?.46f:.33f)+.08f*dither;
-                tireSmoke.Emit(new ParticleSystem.EmitParams{
-                    position=center+foot+discharge*.055f+sweep*(smokeBudget[seat]/count),
-                    velocity=discharge*(cloud?1.26f:.85f)+Vector3.up*((cloud?1.36f:.68f)+.44f*dither),
-                    startSize=(spin?(cloud?3.68f:2.16f):cloud?2.7f:1.67f)+.44f*Mathf.Sin(phase),
-                    startLifetime=(k.Burnout?1.98f:k.ReverseEntry?1.41f:.97f)+(cloud?.27f:-.24f)+.21f*dither,
-                    rotation=phase*Rad,angularVelocity=85*dither,
-                    startColor=k.Offroad?new Color(.79f,.56f,.31f,alpha):new Color(.96f,.98f,1,alpha)
-                },1);
+                float phase=continuous ? (i+1f)/count : 1;
+                for(int hand=-1;hand<=1;hand+=2)
+                {
+                    var foot=hand<0 ? Vector3.Lerp(wake.left,left,phase) : Vector3.Lerp(wake.right,right,phase);
+                    float angle=(wake.seed++%1024)*2.39996f;
+                    float swirl=Mathf.Sin(angle), variance=Mathf.Sin(angle*1.81f);
+                    // Roll out to either side so denser, longer-lived clouds
+                    // frame the car instead of lingering over the bodywork.
+                    var outflow=body*new Vector3(hand*(2.38f+1.27f*swirl),0,-1.75f+.93f*variance);
+                    float volume=Mathf.Lerp(1.95f,4.15f,wake.pressure)+.59f*variance;
+                    tint.a=(.26f+.43f*wake.pressure)*(fast?1.11f:1);
+                    tireSmoke.Emit(new ParticleSystem.EmitParams {
+                        position=foot+outflow*.13f+Vector3.up*(volume*.091f),
+                        velocity=outflow+drift+Vector3.up*(1.39f+.66f*swirl),
+                        startSize=volume,
+                        startLifetime=(.77f+1.51f*wake.pressure+.23f*variance)*(fast?.72f:1),
+                        rotation=angle*Rad,angularVelocity=82*swirl,
+                        startColor=tint
+                    },1);
+                }
             }
+            wake.left=left;
+            wake.right=right;
         }
     }
 }

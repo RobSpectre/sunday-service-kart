@@ -20,9 +20,9 @@ namespace SundayServiceKart
         public KartPreview(int seat,bool full)
         {
             layer=27+seat;
-            int w=full?768:384;
+            int w=RaceGraphics.Fast?(full?512:256):(full?768:384);
             Image=new RenderTexture(w,w*3/4,24,RenderTextureFormat.ARGB32) {
-                antiAliasing=full?4:2, name="Garage P"+(seat+1)
+                antiAliasing=RaceGraphics.Fast?1:full?4:2, name="Garage P"+(seat+1)
             };
             camera=new GameObject("Turntable P"+(seat+1)).AddComponent<Camera>();
             camera.cullingMask=1<<layer;

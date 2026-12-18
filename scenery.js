@@ -295,8 +295,7 @@ export function dress(route, id, at, sign, reserved) {
     const s = i % 2 ? 1 : -1;
     if (
       !reserved?.(d, s) &&
-      free(d, s * 11.8, 2.8) &&
-      !route.walls.some((w) => w.side === s && d > w.start - 6 && d < w.end + 6)
+      free(d, s * 11.8, 2.8)
     ) {
       const a = at(d, 11.8 * s);
       if (i % 5 === 0) {

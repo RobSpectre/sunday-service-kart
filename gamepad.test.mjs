@@ -49,7 +49,7 @@ for (const [layout, controls] of Object.entries({
     "ArrowUp",
     "ArrowUp",
     "KeyQ",
-    "KeyF",
+    "KeyE",
     "Space",
     "KeyF",
     "Space",
@@ -59,7 +59,7 @@ for (const [layout, controls] of Object.entries({
     "ArrowDown",
     "KeyQ",
     "ArrowUp",
-    "KeyF",
+    "KeyE",
     "Space",
     "KeyF",
     "Space",
@@ -69,7 +69,7 @@ for (const [layout, controls] of Object.entries({
     "KeyF",
     "KeyQ",
     "KeyV",
-    "KeyF",
+    "KeyE",
     "ShiftRight",
     "ArrowDown",
     "ArrowUp",
@@ -87,7 +87,7 @@ pad.axes[0] = -0.56;
 const race = padState(pad, true);
 assert.deepEqual(
   [...race.keys],
-  ["ArrowLeft", "ArrowUp", "Space", "KeyF", "KeyV", "KeyR", "KeyP"],
+  ["ArrowLeft", "ArrowUp", "Space", "KeyE", "KeyV", "KeyR", "KeyP"],
 );
 assert.ok(race.pressure > 0.35 && race.pressure < 0.7);
 assert.deepEqual([...padState(pad.press(15), true).keys], ["ArrowRight"]);

@@ -24,7 +24,7 @@ static partial class SimulationTests
                 var k = sim.Karts[0];
                 int[] packet = { 1 };
                 int last = 0;
-                while (sim.Time < 155 / SimRace.ClassSpeed(cc) && k.RaceDistance < sim.Length)
+                while (sim.Time < RaceBudget(155,cc) && k.RaceDistance < sim.Length)
                 {
                     if (sim.Tick % frames == 0)
                     {

@@ -12,7 +12,7 @@ namespace SundayServiceKart
 
     public sealed partial class ServiceKart : MonoBehaviour
     {
-        enum Page { Title, Garage, Join, Connecting, Drivers, Karts, Ready, Courses, Loading, Race, Pause, Finish, Settings, Credits, Failure, Opening, Tour }
+        enum Page { Title, Garage, Join, Connecting, Drivers, Karts, Ready, Courses, Loading, Race, Pause, Finish, Settings, Credits, Failure, Opening, Tour, Shop }
         enum Mode { Single, Cup, Trial, Host, Join }
         Page page, optionsFrom;
         Mode mode;
@@ -29,7 +29,7 @@ namespace SundayServiceKart
         }
         int CycleClass(int direction) => Classes[Mod(Array.IndexOf(Classes,engineCC)+direction,Classes.Length)];
         int MusicTrack => course==12 ? 5 : course==13 ? 2 : course==14 ? 9 :
-            course==15 ? 8 : course==16 ? 7 : course==17 ? 6 : course==18 ? 10 : course;
+            course==15 ? 8 : course==16 ? 7 : course==17 ? 6 : course==18 ? 10 : course==19 ? 3 : course;
         readonly int[] picks={0,2,3,5};
         readonly int[] points=new int[6];
         readonly int[] ranks={0,1,2,3,4,5};
@@ -55,7 +55,7 @@ namespace SundayServiceKart
         KartSound sound;
         AudioOutput audioOutput;
         Ghost ghost;
-        internal const string RoomPath="/race-v16";
+        internal const string RoomPath="/race-v17";
         public const string PublicServer="wss://sunday-service-kart.onrender.com"+RoomPath;
         SimInputBuffer frames;
         float lastReport;
@@ -77,6 +77,7 @@ namespace SundayServiceKart
             Debug.Log("Sunday Service Kart v"+Application.version);
             QualitySettings.vSyncCount=1;
             Application.targetFrameRate=120;
+            RaceGraphics.Load();
             backdrop=gameObject.AddComponent<Camera>();backdrop.clearFlags=CameraClearFlags.SolidColor;
             backdrop.backgroundColor=new Color32(12,30,69,255);backdrop.cullingMask=0;backdrop.depth=-10;
             var listener=new GameObject("Game audio");
@@ -147,7 +148,7 @@ namespace SundayServiceKart
         {
             room=new NativeRoom();
             Go(Page.Connecting);
-            room.Connect(server,joinCode,Selected(),course,engineCC);
+            room.Connect(server,joinCode,Selected(),course,engineCC,Balances());
         }
         int[] Selected(int[] source=null)
         {
@@ -162,7 +163,7 @@ namespace SundayServiceKart
                 {
                     if(connected && page==Page.Connecting)
                         Debug.Log($"Room return reply in {Age*1000:F0} ms, {m.drivers.Length} seats");
-                    if(!connected||page==Page.Connecting||sim!=null)
+                    if(!connected||page==Page.Connecting||sim!=null||launchPending)
                     {
                         DisposeWorld();sound.Song("intro");
                     }
@@ -180,17 +181,24 @@ namespace SundayServiceKart
                     }
                     SelectionPage();
                 }
+                else if(m.type=="shop")
+                {
+                    engineCC=SimRace.NormalizeClass(m.cc);course=m.where;round=m.round;lobby.grand=m.grand;
+                    OpenShop();
+                }
                 else if(m.type=="start")
                 {
                     engineCC=SimRace.NormalizeClass(m.cc);course=m.where;Array.Copy(m.localIds,picks,count);
                     round=m.round;
                     lobby.grand=m.grand;
                     if(round==0)Array.Clear(points,0,points.Length);
-                    Load(m.grid,unchecked((int)m.seed),m.vehicles,m.rocketSeat,m.setups);
+                    Load(m.grid,unchecked((int)m.seed),m.vehicles,m.rocketSeat,m.setups,m.orders);
                 }
                 else if(m.type=="tick"&&sim!=null&&!sim.Complete)
                 {
                     if(!frames.Add(m.frame,m.inputs)){Fail("Room clock lost. Rejoin between races.");return;}
+                    // The first ordered frame confirms every device finished loading.
+                    if(m.frame==0)CommitGrid();
                 }
             }
             if(frames==null || sim.Complete)return;
@@ -205,11 +213,12 @@ namespace SundayServiceKart
                 lastReport=Time.unscaledTime;lastTick=sim.Tick;renders=0;
             }
         }
-        void Load(int[] grid=null,int? raceSeed=null,int[] vehicles=null,int scheduled=-1,int[] setups=null)
+        void Load(int[] grid=null,int? raceSeed=null,int[] vehicles=null,int scheduled=-1,int[] setups=null,int[] kits=null)
         {
             DisposeWorld();
             launchGrid=grid??Selected();seed=raceSeed??Environment.TickCount;
             launchVehicles=vehicles??Selected(selectedKarts);
+            launchOrders=kits??Selected(orders);
             launchSetups=setups??new int[launchGrid.Length];
             if(room==null)for(int i=0;i<count;i++)launchSetups[i]=SavedSetup(i,launchVehicles[i]).Code;
             rocketSeat=mode==Mode.Trial?-1:room!=null?scheduled:
@@ -226,6 +235,15 @@ namespace SundayServiceKart
                 throw new InvalidDataException("Missing course collision data.");
             return track;
         }
+        void CommitGrid()
+        {
+            for(int i=0;i<count;i++)wallets[i].Buy(launchOrders[localSeats[i]]);
+            if(Array.IndexOf(launchVehicles,4)>=0)
+            {
+                PlayerPrefs.SetInt(ProtectionKey,SimRocketChance.AfterRace(RocketRest,rocketSeat));
+                PlayerPrefs.Save();
+            }
+        }
         void Launch()
         {
             launchPending=false;
@@ -233,6 +251,12 @@ namespace SundayServiceKart
             {
                 var track=ReadCourse(course);
                 sim=new SimRace(track,launchGrid,seed,mode==Mode.Trial,launchVehicles,rocketSeat,launchSetups,engineCC);
+                if(mode!=Mode.Trial)
+                {
+                    int[] weapons=Array.ConvertAll(launchOrders,SimWallet.Weapon);
+                    int[] armor=Array.ConvertAll(launchOrders,SimWallet.Armor);
+                    sim.StartLeMans(weapons,armor);
+                }
                 Debug.Log($"Course {track.Id} • {mode} • {sim.Finds.Length} on-foot pickups");
                 packet=new int[count];locals=new SimKart[count];localSeats=new int[count];
                 rest=0;pb="";
@@ -240,6 +264,8 @@ namespace SundayServiceKart
                 {
                     int seat=Array.IndexOf(launchGrid,picks[i]);
                     locals[i]=sim.Karts[seat];localSeats[i]=seat;
+                    if(mode!=Mode.Trial&&!wallets[i].CanBuy(launchOrders[seat]))
+                        throw new InvalidDataException("Invalid grid order.");
                     input.Rear[i]=false;
                 }
                 if(mode==Mode.Trial)ghost=new Ghost(course,picks[0],locals[0].Vehicle,locals[0].Setup.Code,engineCC);
@@ -247,14 +273,8 @@ namespace SundayServiceKart
                 race.Open(sim,locals,roster.Courses[course],input,sound,ghost);
                 MapBuild(track);
                 race.Render(0);
+                if(mode!=Mode.Trial&&room==null)CommitGrid();
                 backdrop.enabled=false;
-                // Reserve protected races before play. Restarting or switching between
-                // local and online play cannot reroll an already scheduled failure.
-                if(mode!=Mode.Trial && Array.IndexOf(launchVehicles,4)>=0)
-                {
-                    PlayerPrefs.SetInt(ProtectionKey,SimRocketChance.AfterRace(RocketRest,rocketSeat));
-                    PlayerPrefs.Save();
-                }
                 Go(Page.Race);
                 if(room!=null)
                 {
@@ -270,7 +290,7 @@ namespace SundayServiceKart
         }
         static void ClearEdges(int[] packed)
         {
-            for(int i=0;i<packed.Length;i++)if(packed[i]>=0)packed[i]&=~Controls.Edges;
+            for(int i=0;i<packed.Length;i++)if(packed[i]>=0)packed[i]&=~Controls.Edges(packed[i]);
         }
         void Step(int[] packed)
         {
@@ -289,7 +309,7 @@ namespace SundayServiceKart
                 int buttons=input.Read(i,autoGas&&room==null,count==1,locals[i].Running,locals[i].Running&&!locals[i].Down&&locals[i].Find>=0);
                 // Preserve a brief click between local simulation steps.
                 heldFire[i]=buttons&(512<<5);
-                packet[i]=buttons|(packet[i]&(Controls.Edges|(room==null && locals[i].Running?512<<5:0)));
+                packet[i]=buttons|(packet[i]&(Controls.Edges(packet[i])|(room==null && locals[i].Running?512<<5:0)));
             }
             if(room!=null)
             {
@@ -331,6 +351,8 @@ namespace SundayServiceKart
                 }
                 PlayerPrefs.Save();
             }
+            if(mode!=Mode.Trial)
+                for(int i=0;i<count;i++)wallets[i].Award(locals[i]);
             race.Finish();Go(Page.Finish);
         }
         void Repeat()
@@ -338,14 +360,14 @@ namespace SundayServiceKart
             if(room!=null)
             {
                 Debug.Log($"Returning to room after {Age:F2}s on results");
-                room.Back(RocketRest>0);Go(Page.Connecting);return;
+                room.Back(RocketRest>0,Winnings(),CoinWinnings());Go(Page.Connecting);return;
             }
             if(mode==Mode.Cup)
             {
                 round=(round+1)%Rounds;if(round==0)Array.Clear(points,0,6);
                 course=roster.Cups[Cup].Tracks[round];
             }
-            Load();
+            if(mode==Mode.Trial)Load();else OpenShop();
         }
         void Update()
         {
@@ -380,6 +402,7 @@ namespace SundayServiceKart
             if(page==Page.Connecting && connected)return;
             if(holdFrames>0){holdFrames--;return;}
             if(page==Page.Loading)return;
+            if(page==Page.Shop){ShopInput();return;}
             if(page==Page.Pause&&input.Pause){Resume();return;}
             if(Selecting){SelectionInput();return;}
             if(input.Back){Back();return;}

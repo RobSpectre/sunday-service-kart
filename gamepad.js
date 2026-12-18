@@ -98,7 +98,7 @@ function bindings(pad, mask, race, preset) {
       bind("ArrowDown", down(6) || down(13));
       bind("ShiftRight", down(5));
       bind("Space", down(0));
-      bind("KeyF", down(1) || down(4));
+      bind("KeyF", down(1));
       bind("KeyQ", down(2) || down(12));
       bind("KeyV", down(3));
     } else {
@@ -107,8 +107,9 @@ function bindings(pad, mask, race, preset) {
       bind("ArrowDown", down(letters ? 1 : 0));
       bind("KeyQ", down(letters ? 2 : 3) || down(12));
       bind("Space", down(5) || down(7));
-      bind("KeyF", down(4) || down(6));
+      bind("KeyF", down(6));
     }
+    bind("KeyE", down(4));
     bind("KeyV", down(11));
     bind("KeyR", down(8));
     bind("KeyP", down(9));

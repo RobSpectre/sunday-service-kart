@@ -42,6 +42,7 @@ function stream(scene, additive, capacity) {
     void main() {
       q=position.xy; mode=origin.w; ink=tint;
       vec4 center=viewMatrix*vec4(origin.xyz,1.);
+      if(mode==1.) ink.a*=smoothstep(1.8,6.5,-center.z);
       if(mode==5.) {
         // Slipstream lines run towards the margins, away from the racing line.
         vec2 axis=normalize(origin.xy);
@@ -325,7 +326,7 @@ export function exhaust(r, scene = r.base.parent, route, local = true) {
     if (slip > 0 || dust) {
       // Distance controls how much material is displaced. Spread the
       // emissions along the last movement so slow frames don't leave gaps.
-      w.smoke += dt * (r.v * (dust ? 0.92 : 0.52) + slip * 17);
+      w.smoke += dt * (r.v * (dust ? 0.92 : 0.25 + slip * 0.45) + slip * 18);
       while (w.smoke >= 1) {
         w.smoke--;
         const age = rand() * dt;
@@ -333,17 +334,17 @@ export function exhaust(r, scene = r.base.parent, route, local = true) {
         const a = spawn(
           smoke,
           current,
-          0.28 + 0.32 * rand(),
-          0.48 + rand() * 0.4,
+          0.36 + 0.3 * rand() + slip * 0.46,
+          0.52 + rand() * 0.32 + slip * 0.27,
           dust ? (r.surface === "gravel" ? 0xd9cdb8 : 0xebbc7e) : 0xe3e8f3,
-          0.31 + slip * 0.09,
+          0.31 + slip * 0.27,
           age,
         );
         a.v
           .copy(velocity)
-          .multiplyScalar(0.33 + 0.14 * rand())
-          .addScaledVector(across, s * (1.4 + rand() * 3.6))
-          .addScaledVector(up, 1.2 + 1.4 * rand());
+          .multiplyScalar(0.25 + 0.14 * rand())
+          .addScaledVector(across, s * (1.9 + rand() * 3.6))
+          .addScaledVector(up, 1.4 + 1.4 * rand());
       }
     }
     if (grind || level) {
@@ -367,7 +368,6 @@ export function exhaust(r, scene = r.base.parent, route, local = true) {
           .multiplyScalar(0.36 + rand() * 0.38)
           .addScaledVector(across, s * (2 + 8 * rand()))
           .addScaledVector(up, 0.7 + rand() * 5.4);
-        if (r.wall) a.v.addScaledVector(across, r.wall.side * 6);
       }
       const h = 0.6 + level * 0.1;
       current
@@ -414,7 +414,7 @@ export function exhaust(r, scene = r.base.parent, route, local = true) {
           a.opacity * Math.min(1, fade * 2),
         );
       } else if (a.mode === smoke) {
-        const size = a.size * (0.46 + age * 3.7);
+        const size = a.size * (0.55 + Math.min(1.9, age * 3.4));
         road.put(
           smoke,
           current,
@@ -484,28 +484,27 @@ export function exhaust(r, scene = r.base.parent, route, local = true) {
     model.updateWorldMatrix(true, false);
     across.set(1, 0, 0).applyQuaternion(r.base.quaternion);
     up.set(0, 1, 0).applyQuaternion(r.base.quaternion);
-    const ground = !r.air && !r.wall && !r.rail && !r.ramp && time >= 0;
-    const grind = r.wall || r.rail;
-    const level = r.wall
-      ? 3
-      : r.rail
-        ? 1
-        : ground && r.slide
-          ? r.level || 0
-          : 0;
+    const ground = !r.air && !r.rail && !r.ramp && time >= 0;
+    const grind = r.rail;
+    const level = r.rail ? 1 : ground && r.slide ? r.level || 0 : 0;
     const loose =
       r.surface === "dirt" ||
       r.surface === "gravel" ||
       r.surface === "blend" ||
       Math.abs(r.x) > (r.cut ? 4.6 : 7.59);
-    const slip =
-      ground && r.v > 5
-        ? r.slide || r.hit > time
-          ? 1
-          : r.braking
-            ? 0.66
-            : 0
-        : 0;
+    // Hard cornering and a standing start can scrub tires without the drift
+    // button. Coast on clean rubber as the steering and acceleration settle.
+    let slip = 0;
+    if (ground && r.v > 5) {
+      const corner = clamp((Math.abs(r.sideForce || 0) - 10) / 45, 0, 0.68);
+      slip = Math.max(
+        corner > 0.12 ? corner : 0,
+        r.slide || r.hit > time ? 1 : 0,
+        r.braking ? 0.77 : 0,
+        r.v < 17 && r.acceleration > 6 ? 0.68 : 0,
+        r.turboEnd > time && r.boost > time ? 0.54 : 0,
+      );
+    }
     const print = ground && r.v > 5 && (slip > 0 || loose);
     const landing =
       ground &&

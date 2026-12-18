@@ -40,10 +40,12 @@ namespace SundayServiceKart
 
         internal void Hurt(SimKart k, int health, int hull)
         {
-            if (Trial || Complete || Time < 0 || k.Down || k.Finished >= 0 || k.Shield > Time) return;
+            if (Trial || Complete || InSafeZone(k) || Time < 0 || k.Down || k.Finished >= 0 || k.Shield > Time) return;
             if (health > 0)
             {
-                k.Health = Math.Max(0, k.Health - health);
+                int absorbed = Math.Min(k.Armor, health);
+                k.Armor -= absorbed;
+                k.Health = Math.Max(0, k.Health - (health-absorbed));
                 k.HurtAt = Time;
             }
             if (!k.Running && hull > 0)
@@ -51,17 +53,17 @@ namespace SundayServiceKart
                 k.Hull = Math.Max(0, k.Hull - hull);
                 k.DentedAt = Time;
             }
-            if (k.Health > 0 && k.Hull > 0) return;
-            bool wreck = k.Hull == 0;
+            if (k.Health > 0 && (k.Running || k.Hull > 0)) return;
+            bool wreck = !k.Running && k.Hull == 0;
             k.Health = k.Damage = 0;
             k.ReviveTick = Tick + CrawlTicks;
             k.Looted = false;
             k.ProtectedUntil = Time + CrawlTicks * Dt;
             k.TaggedAt = Time;
             k.Hit = k.StunnedUntil = k.Turbo = k.Boost = k.Draft = k.Magnet = 0;
-            k.Air = k.Height = k.Grind = k.Bank = k.WallPower = k.VerticalSpeed = 0;
-            k.OnRamp = k.Hopping = k.Rail = k.FromWall = k.PadAiming = false;
-            k.Chain = k.Wall = k.JumpTicks = k.JumpLevel = k.Slide = k.Level = 0;
+            k.Air = k.Height = k.Grind = k.VerticalSpeed = 0;
+            k.OnRamp = k.Hopping = k.Rail = k.PadAiming = false;
+            k.Chain = k.JumpTicks = k.JumpLevel = k.Slide = k.Level = 0;
             k.Trick = "";
             k.BlastX = k.BlastZ = 0;
             k.Speed = k.Strafe = k.AimPitch = k.Shove = k.Turn = k.DriftYaw = 0;
@@ -105,6 +107,17 @@ namespace SundayServiceKart
         void Revive(SimKart k)
         {
             k.Health = SimKart.MaxHealth;
+            if (LeMans)
+            {
+                // Only a surviving parked chassis may be reclaimed. A wreck
+                // leaves no parked car and cannot be recovered via reset.
+                k.BaseSpeed=RunSpeed;
+                k.ReturnAt=-1;
+                k.Shield=k.ProtectedUntil=Time+2;
+                k.RepairedAt=Time;
+                Say(k,k.Parked==null?"Find a ride!":"On foot!",1.2f);
+                return;
+            }
             if (k.Hull == 0) k.Hull = SimKart.MaxHull;
             k.Looted = false;
             Board(k);
@@ -125,13 +138,13 @@ namespace SundayServiceKart
 
         public SimKart LootTarget(SimKart runner)
         {
-            if (!runner.Running || runner.Down || runner.Hit > Time || runner.Air > 0 ||
+            if (InSafeZone(runner) || !runner.Running || runner.Down || runner.Hit > Time || runner.Air > 0 ||
                 runner.Finished >= 0 || Time < runner.TossedAt + TossDuration || Complete) return null;
             SimKart best = null;
             float range = 4.5f * 4.5f;
             foreach (var other in Karts)
             {
-                if (!other.Down || other.Looted || Math.Abs(other.Y-runner.Y)>2) continue;
+                if (InSafeZone(other) || !other.Down || other.Looted || Math.Abs(other.Y-runner.Y)>2) continue;
                 float x = runner.X-other.X, z = runner.Z-other.Z, d = x*x+z*z;
                 if (d >= range || !Reachable(runner,other.X,other.Y,other.Z)) continue;
                 best = other;
@@ -148,14 +161,11 @@ namespace SundayServiceKart
             k.Coins += coins;
             // Never overwrite the looter's equipment or duplicate pepper charges.
             string prize = "";
-            if (target.Item >= 0 && k.Item < 0)
+            if (target.Item >= 0 && k.ReserveItem < 0)
             {
-                k.Item = target.Item;
-                k.Peppers = target.Peppers;
-                k.Ready = Time;
-                target.Item = -1;
-                target.Peppers = 0;
-                prize = ItemNames[k.Item];
+                prize = ItemNames[target.Item];
+                k.StorePrize(target.Item, target.Peppers, Time, Time, k.Item >= 0);
+                target.AdvancePrize();
             }
             if (target.Find >= 0 && k.Find < 0)
             {
@@ -168,7 +178,6 @@ namespace SundayServiceKart
             {
                 // An empty pack still has salvage. It cannot be farmed twice.
                 k.Health = Math.Min(SimKart.MaxHealth, k.Health + 20);
-                k.Hull = Math.Min(SimKart.MaxHull, k.Hull + 32);
                 k.RepairedAt = Time;
                 prize = "Salvage";
             }

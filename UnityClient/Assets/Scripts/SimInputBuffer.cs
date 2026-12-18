@@ -25,7 +25,7 @@ namespace SundayServiceKart
             Received++;
             if ((frame & 1)==0) { first=inputs; return true; }
             for(int i=0;i<inputs.Length;i++)
-                if(inputs[i]>=0 && first[i]>=0)inputs[i]|=first[i] & (1023<<5);
+                if(inputs[i]>=0 && first[i]>=0)inputs[i]|=first[i] & ((first[i]>>23!=0 ? 767 : 1023)<<5);
             pending.Enqueue(inputs);
             return true;
         }

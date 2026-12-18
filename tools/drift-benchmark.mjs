@@ -1,6 +1,6 @@
 // Compare three ways to take the same 218 m sector. Preserve real geometry,
 // slopes, steering and fixed-step timing. Exclude pickups, other drivers,
-// wall rides, shortcuts and ramps to isolate the handling and turbo.
+// shortcuts and ramps to isolate the handling and turbo.
 import assert from "node:assert/strict";
 import { courseCurve } from "../routes.js";
 import { handling, MPS_PER_MPH, names } from "../models.js";

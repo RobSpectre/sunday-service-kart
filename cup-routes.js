@@ -639,4 +639,42 @@ export const cupRoutes = {
     ],
     cuts: [[5, "Kite trail"], [11, "Expo tunnel"]],
   },
+  // A compressed night run from the city lights to the harbor. The grid
+  // straight feeds a right-left-right sequence, with a second set of linked
+  // bends climbing back through the entertainment district.
+  19: {
+    sectors: [
+      [-510, 378, "Shibuya"],
+      [-510, -214, "Omotesando"],
+      [-230, -246, "Aoyama"],
+      [-177, -555, "Shinjuku"],
+      [165, -607, "Kabukicho"],
+      [324, -355, "Suidobashi"],
+      [112, -135, "Akihabara"],
+      [330, 72, "Asakusa"],
+      [593, -127, "Sumida"],
+      [818, 109, "Tokyo Bay"],
+      [818, 592, "Ariake"],
+      [462, 679, "Odaiba"],
+      [388, 375, "Shiba Park"],
+      [102, 339, "Roppongi"],
+      [14, 618, "Ebisu"],
+      [-296, 692, "Daikanyama"],
+      [-508, 605, "Dogenzaka"],
+    ],
+    shape: {
+      3: [[.5, -23]], 7: [[.55, 22]], 9: [[.45, -31]],
+      11: [[.43, 18]], 14: [[.48, -35]],
+    },
+    marks: [
+      [0, .34, "Scramble Crossing", 1], [0, .71, "Harajuku", -1],
+      [2, .42, "National Stadium", 1], [3, .46, "Tokyo City Hall", -1],
+      [4, .52, "Kabukicho Gate", 1], [5, .48, "Tokyo Dome", -1],
+      [6, .48, "Electric Town", 1], [7, .44, "Thunder Gate", -1],
+      [8, .43, "Skytree", 1], [9, .51, "Port of Tokyo", -1],
+      [10, .43, "Big Sight", 1], [11, .48, "Fuji Sphere", -1],
+      [12, .45, "Tokyo Tower", 1], [14, .47, "Ebisu Garden", -1],
+    ],
+    cuts: [[2, "Lantern alley"], [12, "Park descent"]],
+  },
 };

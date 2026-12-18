@@ -16,9 +16,9 @@ import zipfile
 
 
 PROJECT = Path(__file__).resolve().parents[1] / "UnityClient"
-VEHICLES = 20
-COURSES = 19
-ITEM_MODELS = 23  # 20 box items plus the beer can, Temperance token and wrench.
+VEHICLES = 22
+COURSES = 20
+ITEM_MODELS = 23  # Model slots include non-box items and legacy artwork.
 ARCHIVES = {
     "linux": "Linux.tar.gz",
     "windows": "Windows.zip",
@@ -105,7 +105,7 @@ def check_streaming(streaming):
         route = json.loads(path.read_bytes())
         if i >= 15:
             sights = route.get("Landmarks", [])
-            if len(sights) != (14 if i == 18 else 13) or any(
+            if len(sights) != (14 if i >= 18 else 13) or any(
                 not m.get("Name") or not 0 <= m["D"] < route["Length"] or m["Side"] not in (-1, 0, 1)
                 for m in sights
             ):
@@ -150,6 +150,7 @@ def check_source(project):
     require(resources / "UI/Logo.png")
     require(resources / "UI/Finales.png")
     require(resources / "UI/Cosmo.png")
+    require(resources / "UI/Tokyo.png")
 
 
 def excluded(name):

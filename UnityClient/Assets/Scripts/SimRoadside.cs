@@ -37,14 +37,12 @@ namespace SundayServiceKart
 
         float ClearSpot(float start)
         {
-            // Keep windups in view. Avoid placing an actor inside a wall,
-            // ramp or within an alternative route.
+            // Keep windups in view and clear of ramps and alternate routes.
             for (int i = 0; i < 30; i++)
             {
                 float d = Wrap(start + i * 21);
                 if (d < 100 || d > Length - 80) continue;
                 bool ok = true;
-                foreach (SimWall w in Track.Walls) if (d >= w.Start - 9 && d <= w.End + 9) ok = false;
                 foreach (SimCut c in Track.Cuts) if (d >= c.Start - 12 && d <= c.End + 22) ok = false;
                 foreach (SimPad p in Track.Pads) if (p.Type > 0 && d >= p.D - 9 && d < p.D + p.Size + 20) ok = false;
                 if (ok && Math.Abs(Angle(Sample(d).Yaw - Sample(d - 60).Yaw)) < 0.65f) return d;
@@ -157,7 +155,7 @@ namespace SundayServiceKart
             foreach (SimKart r in Karts)
             {
                 if (r.Exploring || r.Reversing || r.Finished >= 0 || r.Speed < 7 || r.Cut >= 0) continue;
-                float travel = Wrap(d - r.Distance) / (r.Speed * PaceScale);
+                float travel = Wrap(d - r.Distance) / r.GroundSpeed;
                 if (travel >= eta || travel < 0.36f) continue;
                 eta = travel;
                 nearest = r;

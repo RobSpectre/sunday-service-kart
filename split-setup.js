@@ -29,9 +29,9 @@ export function courseOptions(where) {
 
 const hint = (id) =>
   id === "wasd"
-    ? "Space · Hop   F · Item"
+    ? "Space · Hop   F · Use   E · Drop"
     : id === "arrows"
-      ? "R Shift · Hop   Enter · Item"
+      ? "R Shift · Hop   Enter · Use   Comma · Drop"
       : id
         ? "Xbox layout"
         : "Press a controller button";

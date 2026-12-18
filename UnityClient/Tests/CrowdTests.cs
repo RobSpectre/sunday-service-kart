@@ -30,7 +30,7 @@ static partial class SimulationTests
         var idle = new int[6];
         var sim = CrowdGrid(0);
         var rally = Array.Find(sim.Actors, a=>a.Type==0);
-        Warp(sim,sim.Karts[0],rally.Home-55,0,40);
+        Warp(sim,sim.Karts[0],rally.Home-2*40*SimRace.PaceScale,0,40);
         for(int i=0;i<83;i++) sim.Step(idle);
         Check(rally.Active && Math.Abs(rally.Lane)<3,"Test rally missing");
         var repeat = SignalCrowd(sim,rally.Home);
@@ -45,7 +45,7 @@ static partial class SimulationTests
             "Repeated pulses rewound the crowd or sent it into scenery");
         for(int i=0;i<360;i++) sim.Step(idle);
         Check(!rally.Startled && !rally.Active,"Rally did not regroup");
-        Warp(sim,sim.Karts[0],rally.Home-55,0,40);
+        Warp(sim,sim.Karts[0],rally.Home-2*40*SimRace.PaceScale,0,40);
         sim.Step(idle);
         Check(rally.Active && rally.Warning>1,"Rally failed to restart normally");
 

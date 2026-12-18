@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace SundayServiceKart
 {
-    sealed class KartSound
+    sealed partial class KartSound
     {
         readonly AudioSource jukebox, fx, call, skid, gravel, soles, production, drive;
         readonly AudioSource[] motors=new AudioSource[4];
@@ -41,6 +41,7 @@ namespace SundayServiceKart
             for(int i=0;i<notes.Length;i++)notes[i]=Synth(i==6?.37f:.14f,190+i*95,2+i);
             for(int i=0;i<prizes.Length;i++)prizes[i]=PrizeSound(i);
             for(int i=0;i<spring.Length;i++)spring[i]=SpringNote(i);
+            PrepareGunshots(host);
             Apply();
         }
         // The surface loops use a band of tyre roar, irregular stone strikes
@@ -196,7 +197,7 @@ namespace SundayServiceKart
             {
                 case 0: return Engine.Diesel;
                 case 1: case 11: case 13: case 14: case 15: case 18: return Engine.Boxer;
-                case 2: case 10: return Engine.V8;
+                case 2: case 10: case 20: return Engine.V8;
                 case 4: case 6: return Engine.Rocket;
                 case 8: return Engine.Electric;
                 case 9: return Engine.V10;
@@ -288,6 +289,7 @@ namespace SundayServiceKart
         public void Apply()
         {
             jukebox.volume=Music;fx.volume=Effects;call.volume=Effects;
+            for(int i=0;i<delayed.Length;i++)delayed[i].volume=gunGains[i]*Effects;
             for(int i=0;i<motors.Length;i++)motors[i].volume=gains[i]*Effects;
             PlayerPrefs.SetFloat("music",Music);PlayerPrefs.SetFloat("effects",Effects);
         }
@@ -404,7 +406,7 @@ namespace SundayServiceKart
             gains[seat]=Mathf.MoveTowards(gains[seat],gain/Mathf.Sqrt(count),dt*2);
             source.volume=Effects*gains[seat];
         }
-        public void Engines(SimKart[] local,float time)
+        public void Engines(SimKart[] local,float time,float scrub)
         {
             if(paused)return;
             // Switch only at the end of a full arrangement. Preserve pause
@@ -415,7 +417,9 @@ namespace SundayServiceKart
                 jukebox.Play();
             }
             float dt=Time.unscaledDeltaTime;
-            float sliding=0,rough=0,feet=0,spin=0;
+            // Let the same tire load that draws smoke drive the quiet
+            // scrub under braking before a full slide takes over.
+            float sliding=.34f*scrub*scrub,rough=0,feet=0,spin=0;
             for(int i=0;i<local.Length;i++)
             {
                 var r=local[i];
@@ -445,6 +449,7 @@ namespace SundayServiceKart
         public void Pause(bool value)
         {
             paused=value;
+            if(value)StopGunshots();
             foreach(var s in motors)
                 if(value)s.Pause();else s.UnPause();
             foreach(var s in new[]{jukebox,skid,call,gravel,soles,fx})
@@ -453,6 +458,7 @@ namespace SundayServiceKart
         public void Stop()
         {
             encore=null;main=null;paused=false;
+            StopGunshots();
             gravel.Stop();soles.Stop();fx.Stop();stride=roughness=0;
             for(int i=0;i<motors.Length;i++)
             {

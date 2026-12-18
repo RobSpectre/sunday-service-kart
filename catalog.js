@@ -33,20 +33,20 @@ export const venues = [
   "Times Square",
   "Williamsburg Waterfront",
 ];
-// Desktop has three five-round US cups and one four-round international cup.
+// Desktop has three five-round US cups and one five-round international cup.
 // The original browser menu, championship lengths and saved times stay intact.
 export const desktopVenues = [
   ...venues, "Gyp Hills", "Hutchinson", "Two Bridges",
-  "London", "St. Petersburg", "Prague", "Shenzhen",
+  "London", "St. Petersburg", "Prague", "Shenzhen", "Tokyo",
 ];
 export const desktopCups = [
   ...cups.map((c, index) => ({
     ...c,
     tracks: [...c.tracks, venues.length + index],
   })),
-  { name: "Cosmo", state: "International", color: "#8aff94", tracks: [15, 16, 17, 18] },
+  { name: "Cosmo", state: "International", color: "#8aff94", tracks: [15, 16, 17, 18, 19] },
 ];
-const places = { 13: "Hutchinson, KS", 15: "England", 16: "Russia", 17: "Czechia", 18: "China" };
+const places = { 13: "Hutchinson, KS", 15: "England", 16: "Russia", 17: "Czechia", 18: "China", 19: "Japan" };
 function listCircuits(names, groups) {
   return names.map((name, id) => {
     const cup = groups.findIndex((c) => c.tracks.includes(id));
@@ -65,6 +65,9 @@ export const desktopCircuits = listCircuits(desktopVenues, desktopCups);
 // Leave 15 metres clear for a shortcut entrance. Keep the shorter grind
 // on approaches such as Sharon's opening straight.
 export function padLength(d, rail, cuts, course, street) {
+  // Leave the linked Tokyo bends clear. A rail on a short approach sends
+  // the driver past the turn-in point while the rear is still in the air.
+  if (course === 19 && street !== 0 && street !== 9) return 0;
   // Keep control through the Lake City slalom and Columbus Park's double bend.
   if ((course === 12 && street === 8) || (course === 14 && street === 11)) return 0;
   const blocked = size => cuts.some(c => d + size > c.start - 15 && d < c.start + 15);

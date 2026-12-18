@@ -284,7 +284,6 @@ export function roadside(
             r.cut ||
             r.shield > t ||
             r.hit > t ||
-            r.wall ||
             r.rail ||
             r.height > (ground ? 0.27 : 1.26) ||
             Math.abs(wrap(d + z - r.d)) > 1.98 ||

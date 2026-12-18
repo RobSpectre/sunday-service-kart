@@ -103,10 +103,9 @@ namespace SundayServiceKart
 
         // Expanding hot lobes sit under a bright core, followed by a wider
         // ground-hugging dust ring and a slower rising column of soot.
-        void Explosion(SimPulse pulse)
+        void Explosion(Vector3 center,float radius,int seat)
         {
-            var center=Point(pulse.At);
-            float radius=Mathf.Min(pulse.Radius,20);
+            radius=Mathf.Min(radius,20);
             for(int n=0;n<60;n++)
             {
                 var heading=Rotation(n*2.39996f)*Vector3.forward;
@@ -127,7 +126,7 @@ namespace SundayServiceKart
             {
                 float speed=.74f+.45f*Mathf.Cos(j*1.19f);
                 var ray=Rotation(j*2.39996f)*new Vector3(0,j%4==0?.9f:.28f,1);
-                sparks[pulse.Seat].Emit(new ParticleSystem.EmitParams{
+                sparks[seat].Emit(new ParticleSystem.EmitParams{
                     position=center,velocity=ray*(radius*speed*2.5f),
                     startSize=.15f+.041f*(j%5),startLifetime=.41f+(j%5)*.075f,
                     startColor=j%3==0?Color.white:charges[j%2==0?2:4]
@@ -158,11 +157,11 @@ namespace SundayServiceKart
             }
             waves.Add(wave);
             var origin=Point(pulse.At);
-            Rosette(pulse.Seat,origin,WavePaint(pulse),type<13?22:39);
+            Scatter(origin,WavePaint(pulse),blast?62:type<13?24:39,blast?1.86f:1.24f);
             if(blast)
             {
                 if(type>=0)Pop(origin-Vector3.up*1.65f);
-                Explosion(pulse);
+                Explosion(origin,pulse.Radius,pulse.Seat);
             }
             foreach(var player in local)
             {

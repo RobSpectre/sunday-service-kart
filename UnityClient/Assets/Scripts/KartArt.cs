@@ -218,12 +218,13 @@ namespace SundayServiceKart
                 if (!shader) throw new InvalidOperationException("Missing Resources/KartArt.shader");
                 try
                 {
-                    using (var stream = new MemoryStream())
+                    // Archives are strictly sequential. Feeding the reader
+                    // in chunks avoids keeping the entire decompressed city
+                    // alongside its expanded meshes during course changes.
+                    using (var file = File.OpenRead(Path.Combine(Folder, key + ".kart")))
+                    using (var zip = new GZipStream(file, CompressionMode.Decompress))
+                    using (var stream = new BufferedStream(zip, 65536))
                     {
-                        using (var file = File.OpenRead(Path.Combine(Folder, key + ".kart")))
-                        using (var zip = new GZipStream(file, CompressionMode.Decompress))
-                            zip.CopyTo(stream);
-                        stream.Position = 0;
                         using (var r = new BinaryReader(stream))
                         {
                             if (r.ReadUInt32() != 0x314b5353)
@@ -247,7 +248,7 @@ namespace SundayServiceKart
                                 resources.Add(mesh);
                                 parts[i] = new Part { material = material, joint = joint, mesh = mesh };
                             }
-                            if (stream.Position != stream.Length)
+                            if (stream.ReadByte() != -1)
                                 throw new InvalidDataException("Trailing data in " + key);
                         }
                     }
@@ -306,11 +307,11 @@ namespace SundayServiceKart
                 if (course && (flags & 12) != 0)
                 {
                     bool neon = (flags & 3) == 2 && mat.mainTextureScale.x == 1 &&
-                        (key == "course10" || key == "course3" || key == "course7" || key == "course18");
+                        (key == "course10" || key == "course3" || key == "course7" || key == "course18" || key == "course19");
                     mat.EnableKeyword(neon ? "KART_NEON" : "KART_WORLD");
                     mat.SetTexture("_Grain", TerrainGrain());
                     if (neon) mat.SetVector("_Neon", key == "course10" ? new Vector4(1,.025f,.43f,.14f) :
-                        key == "course18" ? new Vector4(.04f,.9f,1,.14f) :
+                        (key == "course18" || key == "course19") ? new Vector4(.04f,.9f,1,.14f) :
                         key == "course3" ? new Vector4(1,.22f,.09f,.057f) : new Vector4(.51f,.1f,1,.049f));
                     // Native shoulders are double-sided grass strips. The
                     // exported turf map repeats 250 times on the ground.

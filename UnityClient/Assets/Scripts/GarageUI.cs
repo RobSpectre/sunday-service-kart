@@ -16,7 +16,7 @@ namespace SundayServiceKart
         static readonly string[] Gas={"B / X","A / Y","RT"};
         static readonly string[] Brake={"A","B","LT"};
         static readonly string[] Drift={"RB / RT","RB / RT","A / RB"};
-        static readonly string[] Item={"LB / LT","LB / LT","B / LB"};
+        static readonly string[] Item={"LT / LB","LT / LB","B / LB"};
         int LaunchButton=>3+count;
         int RowCount()
         {
@@ -24,7 +24,7 @@ namespace SundayServiceKart
             {
                 case Page.Title:return 4;
                 case Page.Garage:return LaunchButton+1;
-                case Page.Settings:return 7;
+                case Page.Settings:return 8;
                 case Page.Pause:return 3;
                 case Page.Finish:return room==null?2:1;
                 default:return 1;
@@ -36,9 +36,9 @@ namespace SundayServiceKart
             switch(page)
             {
                 case Page.Pause: Resume();break;
-                case Page.Finish:if(room!=null)Repeat();else Leave(Page.Garage);break;
+                case Page.Finish:if(room!=null||NextRound)Repeat();else Leave(Page.Garage);break;
                 case Page.Settings: PlayerPrefs.Save();Go(optionsFrom,optionsFrom==Page.Title?2:1);break;
-                case Page.Credits:Go(Page.Settings,5);break;
+                case Page.Credits:Go(Page.Settings,6);break;
                 case Page.Title:focus=3;break;
                 case Page.Garage:Go(Page.Title,mode>=Mode.Host?1:0);break;
                 case Page.Join:Go(Page.Garage);break;
@@ -108,7 +108,8 @@ namespace SundayServiceKart
                     }
                     else if(focus==3){autoGas=!autoGas;PlayerPrefs.SetInt("autoGas",autoGas?1:0);}
                     else if(focus==4){audioOutput.Cycle(dir);sound.Tone(4);}
-                    else if(press){if(focus==5)Go(Page.Credits);else Back();}
+                    else if(focus==5)RaceGraphics.Cycle(dir);
+                    else if(press){if(focus==6)Go(Page.Credits);else Back();}
                     break;
                 case Page.Pause:
                     if(!press)return;
@@ -145,7 +146,7 @@ namespace SundayServiceKart
             if(input.Y!=0)code[cursor]=Hex[Mod(Hex.IndexOf(code[cursor])-input.Y,16)];
         }
 
-        Texture2D skyPicture,logo,atlas,finales,cosmo;
+        Texture2D skyPicture,logo,atlas,finales,cosmo,tokyo;
         readonly Texture2D[] cars=new Texture2D[6], portraits=new Texture2D[6];
         GUIStyle display,body,block;
         readonly GUIContent content=new GUIContent();
@@ -161,6 +162,7 @@ namespace SundayServiceKart
             LoadSelectionArt();
             logo=Resources.Load<Texture2D>("UI/Logo");
             atlas=Resources.Load<Texture2D>("UI/Atlas");
+            tokyo=Resources.Load<Texture2D>("UI/Tokyo");
             cosmo=Resources.Load<Texture2D>("UI/Cosmo");
             finales=Resources.Load<Texture2D>("UI/Finales");
             for(int i=0;i<6;i++)
@@ -263,6 +265,7 @@ namespace SundayServiceKart
         void CourseArt(Rect r,int id)
         {
             if(!Drawing)return;
+            if(id==SimRace.Tokyo){GUI.DrawTexture(r,tokyo,ScaleMode.ScaleAndCrop);return;}
             if(id>=15)
             {
                 int cell=id-15;
@@ -302,13 +305,13 @@ namespace SundayServiceKart
         {
             Banner("Options");
             float x=left+55;
-            string[] labels={"Music","Effects","Gamepad","Auto gas","Audio out"};
-            string[] values={Mathf.RoundToInt(100*sound.Music)+"%",Mathf.RoundToInt(100*sound.Effects)+"%",Pads[input.Layout],autoGas?"Local only":"Off",audioOutput.Label};
-            for(int i=0;i<5;i++)Bar(i,new Rect(x,173+i*87,583,70),labels[i],values[i]);
-            Bar(5,new Rect(x,610,583,70),"Credits");Bar(6,new Rect(x,698,583,70),"Back");
-            string[] actions={"DRIVE","BRAKE","STEER","HOP","ITEM","REAR","CAMERA","RESET"};
-            string[] keys={"W","S","A / D","Space","F","Q","V","R"};
-            string[] alt={"Up","Down","Left / Right","Right Shift","Enter","Slash","Period","Backspace"};
+            string[] labels={"Music","Effects","Gamepad","Auto gas","Audio out","Graphics"};
+            string[] values={Mathf.RoundToInt(100*sound.Music)+"%",Mathf.RoundToInt(100*sound.Effects)+"%",Pads[input.Layout],autoGas?"Local only":"Off",audioOutput.Label,RaceGraphics.Label};
+            for(int i=0;i<labels.Length;i++)Bar(i,new Rect(x,173+i*79,583,64),labels[i],values[i]);
+            Bar(6,new Rect(x,647,583,64),"Credits");Bar(7,new Rect(x,726,583,64),"Back");
+            string[] actions={"DRIVE","BRAKE","STEER","HOP","USE / DROP","REAR","CAMERA","RESET"};
+            string[] keys={"W","S","A / D","Space","F / G","Q","V","R"};
+            string[] alt={"Up","Down","Left / Right","Right Shift","Enter / ,","Slash","Period","Backspace"};
             int l=input.Layout;
             string[] pad={Gas[l],Brake[l],"Stick / D-pad",Drift[l],Item[l],RearKey[l],CameraKey[l],"View"};
             x+=634;
@@ -320,8 +323,8 @@ namespace SundayServiceKart
                 for(int i=0;i<8;i++)
                     Text(col[i],new Rect(x+166*j,256+53*i,166,53),j==0?21:28,j==0?Frost:Foam,j==0?block:body);
             }
-            Text("Hold hop through a turn, then release to boost.",new Rect(x,715,665,49),29,Teal,body);
-            Footer("Tap hop in midair to trick");
+            Text(focus==5?RaceGraphics.Hint:"Hold hop through a turn, then release to boost.",new Rect(x,715,665,49),29,Teal,body);
+            Footer(focus==5?"New scenery detail applies next race":"Tap hop in midair to trick");
         }
         void Credits()
         {
@@ -357,13 +360,19 @@ namespace SundayServiceKart
                 if(mine)Box(new Rect(x+6,y,495,62),Tile,11);
                 Text((i+1).ToString(),new Rect(x,y,64,62),32,Sun,block);
                 Picture(portraits[k.Id],x+91,y+31,63);
-                Text(roster.Drivers[k.Id].Name,new Rect(x+132,y,181,62),32,mine?Teal:Foam,display,TextAnchor.MiddleLeft);
-                string score=cup?(k.Running?"DNF":"#"+k.Place)+"    "+points[k.Id]+" pts":k.Finished<0?(k.CPU?"-":"DNF"):Clock(k.Finished);
-                Text(score,new Rect(x+313,y,165,62),30,Foam,body,TextAnchor.MiddleRight);
+                Text(roster.Drivers[k.Id].Name,new Rect(x+132,y,181,mine?36:62),32,mine?Teal:Foam,display,TextAnchor.MiddleLeft);
+                if(mine)
+                {
+                    var wallet=wallets[Array.IndexOf(picks,k.Id,0,count)];
+                    string coins=wallet.CoinCash>0?"  ($"+wallet.CoinCash+" from coins)":"";
+                    Text("+$"+wallet.Prize+coins+"   /   $"+wallet.Cash,new Rect(x+132,y+34,346,26),21,Sun,body,TextAnchor.MiddleLeft);
+                }
+                string score=cup?(k.Finished<0?"DNF":"#"+k.Place)+"    "+points[k.Id]+" pts":k.Finished<0?(k.CPU?"-":"DNF"):Clock(k.Finished);
+                Text(score,new Rect(x+313,y,165,mine?36:62),30,Foam,body,TextAnchor.MiddleRight);
             }
             if(pb!=""&&mode==Mode.Single)Text(pb,new Rect(x,588,504,41),21,Sun,block);
             Bar(0,new Rect(x+24,635,457,76),NextRound?"Next race":room!=null?"Return to room":"Race again",null,true);
-            if(room==null)Bar(1,new Rect(x+24,733,457,68),"Garage");
+            if(room==null)Bar(1,new Rect(x+24,733,457,68),NextRound?"Leave cup":"Garage");
             else Text("ROOM  "+lobby.code+"    /    "+Mathf.CeilToInt(15-Age)+"s",new Rect(x+24,733,457,68),27,Teal,block);
         }
         void Overlay()
@@ -396,6 +405,7 @@ namespace SundayServiceKart
         void OnGUI()
         {
             if(!Drawing&&Event.current.type!=EventType.MouseDown)return;
+            if(Drawing)race?.Present();
             float unit=Screen.height/900f;
             width=Screen.width/unit;
             if(page==Page.Race)
@@ -419,6 +429,7 @@ namespace SundayServiceKart
             }
             switch(page)
             {
+                case Page.Shop:ShopScreen();break;
                 case Page.Title:TitleScreen();break;
                 case Page.Garage:Garage();break;
                 case Page.Join:CodeEntry();break;

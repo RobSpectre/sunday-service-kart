@@ -13,20 +13,20 @@ namespace SundayServiceKart
             Width = width;
             Height = height;
             Depth = depth;
-            Launch = 1 - .048f * load;
-            Turn = 1 - .023f * load;
-            Brake = 1 + .056f * load;
-            Grip = 1 + .086f * load;
-            Inertia = 1 + .145f * load;
+            Launch = 1 - .068f * load;
+            Turn = 1 - .046f * load;
+            Brake = 1 + .078f * load;
+            Grip = 1 + .108f * load;
+            Inertia = 1 + .19f * load;
         }
 
         static readonly SimDriver[] Profiles = {
-            new SimDriver("Broad",    1.09f,  1.03f, 1.075f,  .61f),
-            new SimDriver("Lean",      .96f,  1.06f,  .94f,  -.16f),
-            new SimDriver("Heavy",    1.16f,  1.13f, 1.12f,  1f),
+            new SimDriver("Broad",    1.14f,  1.02f, 1.075f,  .61f),
+            new SimDriver("Lean",      .91f,  1.09f,  .92f,  -.16f),
+            new SimDriver("Heavy",    1.21f,  1.15f, 1.16f,  1f),
             new SimDriver("Light",     .91f,   .96f,  .93f,  -.61f),
-            new SimDriver("Stocky",   1.04f,   .99f, 1.03f,   .16f),
-            new SimDriver("Feather",   .84f,   .87f,  .88f, -1f)
+            new SimDriver("Stocky",   1.09f,   .94f, 1.12f,   .16f),
+            new SimDriver("Feather",   .80f,   .85f,  .83f, -1f)
         };
         public static SimDriver For(int id) => Profiles[id];
     }

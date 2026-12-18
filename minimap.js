@@ -91,12 +91,6 @@ function backdrop(route, project) {
     stroke(ctx, branch, ink, 7);
     stroke(ctx, branch, "#21f6c7", 4);
   }
-  for (const wall of route.walls) {
-    const line = new Path2D();
-    for (let d = wall.start; d <= wall.end; d += 5)
-      line.lineTo(...project(route.frame(d, wall.side * 10).pos));
-    stroke(ctx, line, "#ec2e96", 3.5);
-  }
   const { pos, f } = route.frame(0);
   ctx.translate(...project(pos));
   ctx.rotate(Math.atan2(f.z, f.x));

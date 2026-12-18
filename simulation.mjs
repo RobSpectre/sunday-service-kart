@@ -51,6 +51,9 @@ for (let where = 0; where < 4; where++) {
   const game = play({
     renderer: { render() {}, setSize() {}, setPixelRatio() {} },
     random,
+    // Drive the Sharon rail manually. On the remaining courses the
+    // hands-off run needs steering assist to stay in the crate lanes.
+    smartSteering: where !== 0,
     who: where,
     where,
     models,

@@ -39,7 +39,7 @@ function chaseCamera() {
     rise = damp(rise, r.height, 10, dt);
     offset = damp(
       offset,
-      r.lateral * 0.082 + r.yaw * 0.84 + (r.wall?.side || 0) * 2.7,
+      r.lateral * 0.082 + r.yaw * 0.84,
       8,
       dt,
     );
@@ -56,7 +56,7 @@ function chaseCamera() {
 
     const sign = r.rear ? -1 : 1;
     const zoom = [0, 2.2, -1.42][r.view] ?? 0;
-    // Narrow panes need more road on both sides during a drift or wall ride.
+    // Narrow panes need more road on both sides during a drift.
     const narrow = clamp((1.2 - aspect) / 0.5, 0, 1);
     const sway = 1 - 0.47 * narrow;
     const back = 7.45 + 1.55 * narrow + zoom + surge * 0.45;
@@ -98,14 +98,9 @@ function updateGuide(el, r, route, time, ground) {
   if (r.rear) cue = "rear";
   else if (!r.cut && time >= 0 && r.finished == null) {
     const fork = route.cuts.find((c) => route.wrap(c.start - r.d) < 83);
-    const wall =
-      !r.wall &&
-      !r.air &&
-      !r.rail &&
-      route.walls.find((w) => route.wrap(w.start - r.d) < 68);
-    if (fork || wall) {
-      cue = fork ? "fork" : "wall";
-      side = (fork || wall).side;
+    if (fork) {
+      cue = "fork";
+      side = fork.side;
     } else {
       side = ground.side.dot(route.frame(r.d + 44).f);
       if (Math.abs(side) > 0.57) cue = "bend";
@@ -123,10 +118,6 @@ function updateCharge(el, r, time) {
     label = r.armed ? "Ready!" : r.pedalAt != null ? "Tap gas" : "Gas now!";
     level = r.armed ? 4 : 1;
     fill = r.armed ? 1 : 1 + time;
-  } else if (r.wall) {
-    label = "Wall";
-    level = 3;
-    fill = r.wallPower;
   } else if (r.slide) {
     label = r.level === 4 ? "Release!" : "Drift";
     level = r.level;
@@ -160,7 +151,6 @@ function playerHUD(root, r, index, route, cue) {
       <svg viewBox="0 0 60 50" aria-hidden="true">
         <path class="fork" d="M12 44V6M12 34L34 12H48M32 5H54V28"/>
         <path class="bend" d="M10 44V31Q10 21 22 21H50M35 6L50 21L35 36"/>
-        <path class="wall" d="M7 44Q32 38 31 15M18 21L33 9L42 25M54 6V44"/>
       </svg>
     </div>
     <div class="sv-rank"><strong></strong><sup></sup><span></span></div>
@@ -188,9 +178,9 @@ function playerHUD(root, r, index, route, cue) {
     pane.classList.toggle("boosting", time > 0 && r.boost > time && !r.braking);
     pane.classList.toggle(
       "offroad",
-      !r.wall && !r.air && Math.abs(r.x) > (r.cut ? 3.35 : 6.65),
+      !r.air && Math.abs(r.x) > (r.cut ? 3.35 : 6.65),
     );
-    reel(r, time, false, r.itemKey ?? "");
+    reel(r, time, false, r.itemKey ?? "", r.dropKey);
     updateGuide(guide, r, route, time, ground);
     if (waiting || r.finished != null) text(charge, "");
     else updateCharge(charge, r, time);

@@ -5,7 +5,7 @@ namespace SundayServiceKart
 {
     public sealed class SimGate
     {
-        public const int Air = 0, Slalom = 1, Service = 2;
+        public const int Air = 0, Slalom = 1, Express = 2;
         public int Kind, Step;
         public float Distance, Lane;
         public SimPose Pose;
@@ -24,7 +24,7 @@ namespace SundayServiceKart
         public readonly List<SimGate> Gates = new List<SimGate>();
 
         // Stations are measured on the rounded race spline. The first pair
-        // are split service / sprint lanes. Signed stations after that start
+        // are sprint lanes. Signed stations after that start
         // three-gate runs, with the sign setting the side of the first turn.
         static readonly int[][] Sections = {
             new[]{ 1059,-3975,  633,-1668,3069,-4101 }, // Sharon
@@ -45,7 +45,8 @@ namespace SundayServiceKart
             new[]{ -933, 3729,  394,-1692,2963,-4238 },   // London
             new[]{ 1361,-4228, -329,1552,-2377,4712 },    // St. Petersburg
             new[]{ -927, 3011,  371,-1408,2106,-3602 },   // Prague
-            new[]{ 1008,-2914, -376,1511,-2306,3982 }     // Shenzhen
+            new[]{ 1008,-2914, -376,1511,-2306,3982 },    // Shenzhen
+            new[]{ 1202,-4622, -1413,1855,-2302,4792 }    // Tokyo
         };
 
         void BuildGates()
@@ -57,7 +58,7 @@ namespace SundayServiceKart
                 int d = Math.Abs(stations[i]), side = Math.Sign(stations[i]);
                 if (i<2)
                 {
-                    if (!Trial) Gate(SimGate.Service,d,side*4.35f,0);
+                    if (!Trial) Gate(SimGate.Express,d,-side*4.35f,0);
                     continue;
                 }
                 for (int j=0; j<3; j++)
@@ -104,20 +105,11 @@ namespace SundayServiceKart
                     Boost(k,trick?56:50,trick?1.65f:1.07f,3);
                     Say(k,trick?"Showstopper!":"Air ring!");
                 }
-                else if (g.Kind==SimGate.Service)
+                else if (g.Kind==SimGate.Express)
                 {
-                    if (k.Air>0) continue;
-                    if (aligned)
-                    {
-                        Service(k,22,54);
-                        Say(k,"Pit stop!");
-                    }
-                    else if (Math.Abs(k.Lane+g.Lane)<2.72f)
-                    {
-                        Boost(k,52,1.5f,4);
-                        Say(k,"Express lane!");
-                    }
-                    else continue;
+                    if (k.Air>0 || !aligned) continue;
+                    Boost(k,52,1.5f,4);
+                    Say(k,"Express lane!");
                 }
                 else
                 {

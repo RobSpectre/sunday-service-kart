@@ -25,7 +25,7 @@ namespace SundayServiceKart
         bool CanSpin(SimKart k)
         {
             return !k.CPU && !k.Running && k.Finished < 0 && k.Hit <= Time &&
-                k.Wall == 0 && !k.Rail && !k.OnRamp && k.Air <= 0 &&
+                !k.Rail && !k.OnRamp && k.Air <= 0 &&
                 Time >= k.SeizedAt + GrabDuration && Time >= k.TossedAt + TossDuration;
         }
 

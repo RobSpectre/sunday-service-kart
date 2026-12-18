@@ -111,7 +111,7 @@ for (const k of [
   "Space",
   "KeyQ",
   "KeyV",
-  "KeyF",
+  "KeyE",
   "ArrowDown",
   "ArrowRight",
   "ShiftRight",
@@ -127,9 +127,9 @@ emitted.length = 0;
 frame(10);
 assert.deepEqual(emitted, [], "No synthetic race keys escape to another seat");
 assert.deepEqual(game.poll(), [
-  input({ mask: 21, pressure: 255, actions: 66, view: true, rear: true }),
+  input({ mask: 21, pressure: 255, actions: 258, view: true, rear: true }),
   input({ mask: 26, pressure: 255, actions: 148, view: true }),
-  input({ mask: 21, pressure: 143, actions: 66, view: true, rear: true }),
+  input({ mask: 21, pressure: 143, actions: 258, view: true, rear: true }),
   input({ mask: 26, pressure: 255, actions: 148 }),
 ]);
 key("Space", "keydown", true);
@@ -172,6 +172,14 @@ assert.deepEqual(game.poll(), [
   neutral,
 ]);
 assert.deepEqual(game.poll(), idle, "Quick taps are consumed once");
+key("KeyF");
+key("Comma");
+second.press(6);
+assert.deepEqual(game.poll().map((s) => s.actions), [64, 256, 64, 0]);
+assert.deepEqual(game.poll().map((s) => s.actions), [0, 0, 0, 0]);
+up("KeyF");
+up("Comma");
+second.press();
 key("KeyM");
 key("KeyM", "keydown", true);
 assert.equal(music, 1);
@@ -225,7 +233,7 @@ assert.deepEqual(
   game.poll()[3],
   input({
     mask: 17,
-    actions: 65,
+    actions: 257,
     view: true,
     rear: true,
   }),

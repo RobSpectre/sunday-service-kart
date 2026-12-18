@@ -27,7 +27,7 @@ static partial class SimulationTests
             }
         }
         Check(SimRace.Mph.Max() <= 1.04f*SimRace.Mph.Min(),"Stock speed spread exceeded 4%");
-        Console.WriteLine("Driver size order, coin progression and all 120 launch profiles passed.");
+        Console.WriteLine($"Driver size order, coin progression and all {SimRace.VehicleCount * SimRace.DriverCount} launch profiles passed.");
     }
 
     // Use exactly the same test driver for every pairing. No teleports, resets,
@@ -37,7 +37,7 @@ static partial class SimulationTests
     {
         const int cars=SimRace.VehicleCount, drivers=SimRace.DriverCount, count=cars*drivers;
         var total=new double[count];
-        double timeout=185/SimRace.ClassSpeed(cc);
+        double timeout=RaceBudget(185,cc);
         var wins=new int[count];
         double worst=0;
         for(int id=0;id<courses;id++)
