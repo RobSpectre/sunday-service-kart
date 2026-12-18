@@ -5,6 +5,7 @@ namespace SundayServiceKart
     sealed partial class HideoutView
     {
         Mesh housing, rotor;
+        Mesh rifle, lever;
 
         // Cylinders run down the local X axis. Keep faces flat like the kart
         // models. The same dimensions are used on the sign and the prop.
@@ -69,8 +70,64 @@ namespace SundayServiceKart
             return gun;
         }
 
+        void LeverRifle(Vector3 center,float scale)
+        {
+            void Tile(int color,float x,float y,float w,float h,float d,float angle=0)
+            {
+                var at=center+V(x,y,0)*scale;
+                Box(color,at.x,at.y,at.z,w*scale,h*scale,d*scale,angle);
+            }
+            // Walnut, brass and a slim pair of blued metal tubes.
+            int wood=Shade[SimRace.Lever], brass=Power[SimRace.Lever];
+            Tile(wood,-.85f,.025f,.97f,.35f,.24f,7);
+            Tile(Ink,-1.34f,-.035f,.105f,.45f,.258f);
+            Tile(brass,-1.235f,-.022f,.056f,.37f,.25f);
+            Tile(Ochre,-.398f,.078f,.58f,.225f,.204f,11);
+            Tile(brass,-.029f,.121f,.611f,.302f,.248f);
+            Tile(wood,-.025f,.105f,.298f,.12f,.263f);
+            Tile(Ink,-.248f,.285f,.13f,.119f,.121f,-23);
+            Tube(center,scale,Ink,.22f,1.70f,.212f,0,.09f);
+            Tube(center,scale,Steel,.26f,1.49f,.056f,0,.075f);
+            Tile(wood,.71f,.068f,.872f,.211f,.26f);
+            Tile(brass,1.091f,.113f,.067f,.325f,.28f);
+            Tile(brass,1.51f,.151f,.062f,.307f,.2f);
+            Tile(Red,1.54f,.327f,.077f,.098f,.058f);
+            Tube(center,scale,Steel,1.64f,1.71f,.212f,0,.098f);
+            Tube(center,scale,Ink,1.71f,1.72f,.212f,0,.065f);
+        }
+
+        void LeverLoop(Vector3 center,float scale)
+        {
+            // Hinge at the hand origin. The loop swings down and forward.
+            for(int i=0;i<12;i++)
+            {
+                Vector3 At(int n)=>V(-.194f+.234f*Mathf.Cos(n*Tau/12),-.14f+.117f*Mathf.Sin(n*Tau/12),0);
+                var a=At(i);var b=At(i+1);
+                var p=center+(a+b)*(.5f*scale);
+                Box(Gold,p.x,p.y,p.z,((a-b).magnitude+.011f)*scale,.052f*scale,.072f*scale,
+                    Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg);
+            }
+        }
+
+        Transform EquipLever(Transform parent)
+        {
+            if(!rifle)
+            {
+                LeverRifle(Vector3.zero,1);
+                rifle=Bake(".30-06 rifle");
+                LeverLoop(Vector3.zero,1);
+                lever=Bake("Brass lever");
+            }
+            var gun=Part(parent,rifle,jewel);
+            Part(gun,lever,jewel);
+            return gun;
+        }
+
         public static Vector3 Muzzle(int kind) => kind==SimRace.Sniper ? V(1.64f,.10f,0) :
             kind==SimRace.Gatling ? V(1.44f,.27f,0) : kind==SimRace.RPG ? V(1.45f,.07f,0) :
+            kind==SimRace.Cannon ? V(1.03f,.19f,0) : kind==SimRace.Carbine ? V(1.34f,.15f,0) :
+            kind==SimRace.Lever ? V(1.72f,.212f,0) : kind==SimRace.Plasma ? V(1.34f,.14f,0) :
+            kind==SimRace.Portal ? V(1.53f,.11f,0) :
             V(kind==0?.68f:kind==1?.91f:kind==2?1.18f:1.30f,.18f,0);
     }
 }

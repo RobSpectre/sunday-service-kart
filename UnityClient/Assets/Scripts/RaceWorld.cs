@@ -429,6 +429,7 @@ namespace SundayServiceKart
             prints.Draw(t);
             DrawWaves();
             DrawStunts();
+            DrawTools();
             DrawItems();
             DrawPrizeEffects();
             breakables.Draw();
@@ -667,6 +668,7 @@ namespace SundayServiceKart
             if(world){world.SetActive(false);Object.Destroy(world);}
             foreach(var line in guides)line?.Dispose();
             prints?.Dispose();
+            DisposeTools();
             if(glintPaint)Object.Destroy(glintPaint);
             if(chipPaint)Object.Destroy(chipPaint);
             if(prizeMesh)Object.Destroy(prizeMesh);

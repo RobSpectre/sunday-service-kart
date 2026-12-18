@@ -230,19 +230,20 @@ namespace SundayServiceKart
 
             // Each mount is built against the actual deck or roof of its
             // vehicle. X is half the bracket spacing, Z points forward.
-            static readonly Vector3[] Foot = {
+            static readonly Vector3[] Foot = new Vector3[SimRace.VehicleCount] {
                 V(.422f,2.046f,-1.13f), V(.46f,1.601f,-1.361f), V(.46f,.991f,-1.52f),
                 V(.477f,1.112f,-1.528f), V(.336f,1.423f,-1.47f), V(.489f,1.754f,-1.494f),
                 V(.443f,1.538f,-1.797f), V(.451f,1.78f,-1.515f), V(.473f,.95f,-1.785f),
                 V(.443f,.946f,-1.603f), V(.482f,1.12f,-1.929f), V(.54f,1.538f,-1.957f),
                 V(.465f,1.384f,-1.772f), V(.499f,1.52f,-1.935f), V(.504f,1.68f,-1.777f),
                 V(.512f,1.455f,-1.93f), V(.46f,1.535f,-1.807f), V(.49f,1.478f,-1.886f),
-                V(.45f,.995f,-1.779f), V(.49f,1.079f,-1.766f)
+                V(.45f,.995f,-1.779f), V(.49f,.996f,-1.91f),
+                V(.504f,1.164f,-1.944f), V(.47f,1.356f,-1.808f)
             };
-            static readonly int[] Accent = {
+            static readonly int[] Accent = new int[SimRace.VehicleCount] {
                 0xf43b2f, 0x36dcca, 0xff4632, 0x48dbe7, 0x2783ff, 0xbe89ff, 0xff972c,
                 0x3678ff, 0xff3356, 0xffac0d, 0x38d7ec, 0xff246e, 0xff4328, 0xf4e534, 0xf43528, 0xff5924,
-                0x0ce1ca, 0xffcc28, 0xff642a, 0xe92f25
+                0x0ce1ca, 0xffcc28, 0xff642a, 0xe92f25, 0xffb024, 0x1665eb
             };
 
             // Taper both ends of a cambered foil with a contrasting lip.

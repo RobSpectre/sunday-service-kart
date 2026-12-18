@@ -2,6 +2,14 @@
 
 **December 17, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
 
+## Desktop 0.13.0
+
+[Desktop 0.13.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.13.0-desktop) keeps the 20 courses, 22 vehicles and six driver IDs. The [paddock](UnityClient/README.md#paddock-and-le-mans-start) opens after course loading. Single races and cup rounds give players 20 seconds to shop. Time trials skip the paddock. The [v18 relay](HOSTING.md#unity-desktop-rooms) waits for every device to load, accepts revised orders and sends one final grid before the first race tick. Keep the v17 shop and its prices separate for 0.12.0.
+
+Run `npm run test:unity -- --session` for orders and payouts, `npm run test:unity -- --combat` for the new weapons, portals and spike strips, and `npm run test:rooms` for checkout and version isolation. Run the [built player course test](UnityClient/README.md#test-course-loading) as well. It exercises all 20 courses and checks both upgraded wing styles on the Corvette and Skyline at Towne West Mall.
+
+The six drivers have distinct models and full-body portraits. Keep their handling profiles in `SimDriver.cs`. After a full export, use `node tools/unity-art.mjs driver` to refresh just the drivers and their portraits or `node tools/unity-art.mjs vehicle19` for the 1985 Fairlady Z. Include the corresponding PNG and Unity metadata changes.
+
 ## Desktop 0.12.0
 
 The [desktop player guide](UnityClient/README.md) covers the 20 courses, 22 karts and four five-round cups. Use a matching [v17 room server](HOSTING.md#unity-desktop-rooms). The browser game still has twelve courses. The desktop client uses new record and ghost keys to keep times from different driving models separate.
@@ -54,9 +62,9 @@ Plain hops and charged jumps grant no automatic speed bonus. Manual jump tricks 
 
 The active game is a standalone **Unity desktop client**. The original Three.js game still works and supplies much of the source art and course data. For a general gameplay request, start in Unity. Keep solo, up to four local players and six-player online rooms with mixed split-screen groups working. Aim for an arcade game with readable action, expressive motion and little overlay text. Keep the illustrated track portraits, animated opening and surprise soundtrack.
 
-- Drivers are Traffas, Keegan, Rob, Jess, Brock and Curly. Players pick a driver, then a vehicle independently, then ready up before course selection. Preserve the order of IDs in `models.js` and `catalog.js`. The 15 desktop course IDs differ from cup display order.
+- Drivers are Traffas, Keegan, Rob, Jess, Brock and Curly. Players pick a driver, then a vehicle independently, then ready up before course selection. Preserve the order of IDs in `models.js` and `catalog.js`. The 20 desktop course IDs differ from cup display order.
 - Xbox menus use **B to confirm**, **A to back out**, both stick axes and the D-pad. Space or RB handles hops, charged jumps and tricks. Drifting follows a hop. View opens the guide at the title. See the [full controls](UnityClient/README.md#driving).
-- 0.8.1 has 24 arcade gun pickups per course, nearby crowd dispersal, building and freight-car collision, and improved off-road movement. Pickups have unlimited uses and stay with the driver across kart swaps. Dry land is explorable. Re-enter pavement anywhere while respecting timing gates. Test road, shortcut and bridge re-entry separately.
+- Each course has 30 on-foot pickups. Equipment stays with the driver across kart swaps. Dry land is explorable. Re-enter pavement anywhere while respecting timing gates. Test road, shortcut and bridge re-entry separately.
 
 ## Where to edit
 
@@ -67,13 +75,15 @@ Unity loads `UnityClient/Assets/Scenes/Sunday.unity` and creates most of the wor
 | Game flow, controller input, menus | `ServiceKart.cs`, `Controls.cs`, `ControlGuide.cs`, `GarageUI.cs`, `Selection.cs` |
 | Gymkhana and tire effects | `SimGymkhana.cs`, `RaceSmoke.cs`, `RaceLines.cs`, `KartArtInstance.cs`, `KartSound.cs` |
 | Garage and driving aids | `GarageTuning.cs`, `SimSetup.cs`, `KartPreview.cs`, `KartArtTuning.cs`, `RaceLines.cs` |
+| Paddock, wallets and grid | `GridShop.cs`, `PaddockView.cs`, `SimWallet.cs`, `SimPaddock.cs` |
+| On-foot weapons and tools | `SimFinds.cs`, `SimRounds.cs`, `SimTools.cs`, `RaceGunEffects.cs`, `RaceTools.cs` |
 | Damage, items and gates | `SimDamage.cs`, `SimArsenal.cs`, `SimGates.cs`, `RaceCondition.cs`, `RaceImpacts.cs`, `RaceGates.cs` |
 | Driving and race rules | `SimRace.cs`, `SimDriving.cs`, `SimTrack.cs`, `SimItems.cs`, `SimRocketChance.cs` |
 | Walking, pickups, crowd response, collision | `SimWalking.cs`, `SimFinds.cs`, `SimCrowd.cs`, `SimExploration.cs`, `SimSolids.cs` |
 | Visuals, cameras, opening, sound | `RaceWorld.cs`, `RaceHUD.cs`, `CourseAudience.cs`, `CourseScenery.cs`, `OpeningRide.cs`, `KartSound.cs`, `AudioOutput.cs` |
 | Online play | `NativeRoom.cs`, `ServiceKart.cs`, then root `rooms.mjs` and `server.mjs` |
 
-For shared content, start with [map provenance](MAPS.md), `routes.js`, `courses.js`, `models.js`, `faces.js` and `caps.js`. The exporters are `tools/unity-routes.mjs`, `tools/unity-art.mjs` and `tools/unity-solids.mjs`. Edit the source and regenerate. Most exported content is ignored by Git. The 15 `solids*.json` files are tracked. Review their diffs and keep Unity metadata paired with its assets.
+For shared content, start with [map provenance](MAPS.md), `routes.js`, `courses.js`, `models.js`, `driver-details.js`, `faces.js` and `caps.js`. The exporters are `tools/unity-routes.mjs`, `tools/unity-art.mjs` and `tools/unity-solids.mjs`. Edit the source and regenerate. Most exported content is ignored by Git. The 20 `solids*.json` files are tracked. Review their diffs and keep Unity metadata paired with its assets.
 
 ## Set up and verify
 
@@ -88,7 +98,7 @@ npm test
 python3 -B tools/test_linux_launcher.py
 ```
 
-These checks passed at handoff, including 90 CPU finishes and 14 updater tests. The room tests open a temporary loopback port. A sandbox `listen EPERM` requires permission for localhost. The .NET suite covers the `Sim*.cs` game logic. Verify UI, rendering, audio and controller changes in an actual Unity build.
+The room tests open a temporary loopback port. A sandbox `listen EPERM` requires permission for localhost. The .NET suite covers the `Sim*.cs` game logic. Verify UI, rendering, audio and controller changes in an actual Unity build.
 
 Unity **6000.3.30f1** is installed locally. Close any editor using this project before a batch build. Run one target at a time.
 
@@ -104,15 +114,15 @@ Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local mult
 
 ## Keep multiplayer compatible
 
-The Node service relays inputs. Desktop 0.12.0 uses `/race-v17`, 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+The Node service relays inputs. Desktop 0.13.0 uses `/race-v18`, 0.12.0 uses `/race-v17`, 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
 
-If identical inputs would now produce different results, give the new client a separate route. Update both C# endpoint definitions, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). The owner allows existing rooms to close during deployments. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
+If identical inputs would now produce different results, give the new client a separate route. Update `ServiceKart.RoomPath`, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). The owner allows existing rooms to close during deployments. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
 
 ## When a release is requested
 
 1. A push to `main` triggers Pages. Render deploys and desktop releases are separate. Render holds rooms in memory, so rooms close on restart. Deploy the matching revision before distributing a client that needs a new route.
 2. Set `bundleVersion` in `UnityClient/ProjectSettings/ProjectSettings.asset`. Build `Linux64`, `Win64` and `OSXUniversal` sequentially. Check all three `version.txt` files under `UnityClient/Builds`. Confirm the intended commit before tagging.
-3. Follow [desktop packaging](UnityClient/README.md#open-the-project) and [installer instructions](tools/INSTALLERS.md). `python3 tools/prepare-desktop-release.py` packages existing builds, signs Linux and prints a proposed release command. It omits the EXE and DMG. Build those separately and regenerate `SHA256SUMS.txt` for the final files. Keep the private signing key and local credentials out of Git.
+3. Follow [desktop packaging](UnityClient/README.md#open-the-project) and [installer instructions](tools/INSTALLERS.md). `python3 tools/prepare-desktop-release.py` packages existing builds, signs Linux and prints a proposed preview command. For a stable release, remove `--prerelease`. Build the EXE, Windows signature and DMG separately. Regenerate `SHA256SUMS.txt` for the final files. Keep the private signing key and local credentials out of Git.
 4. Publish the Linux archive and matching `Linux.ed25519` together under `vX.Y.Z-desktop`. Build Setup with `python3 tools/windows-installer.py --sign` and publish it with `Windows.ed25519`. Published previews reach both launchers. Windows portable ZIPs and Mac require manual updates. There is no Windows publisher certificate, Apple Developer ID signature or Apple notarization. OS warnings or blocks are possible.
 5. Run **Verify desktop installers** from `main` against the published release. Its read-only token cannot fetch drafts. Supply the numeric version and **all three SHA-256 values** for the Mac ZIP, Windows EXE and Mac DMG. Enable the Windows startup test for the newest signed release. If the Mac build repairs a signature, use its verified portable ZIP under the canonical Mac ZIP name. Recheck the public files after any replacement.
 

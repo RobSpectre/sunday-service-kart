@@ -15,7 +15,9 @@ namespace SundayServiceKart
     public sealed partial class SimRace
     {
         public const int Slugger = 5, Hammer = 6, Zap = 7, Sword = 8, Katana = 9, Nunchucks = 10, Bo = 11;
-        public const int Sniper = 12, Gatling = 13;
+        public const int Sniper = 12, Gatling = 13, Cannon = 14, Carbine = 15;
+        public const int Lever = 16, Plasma = 17, Portal = 18, Spikes = 19;
+        public const int WeaponCount = Spikes + 1;
         public static bool Melee(int kind) => kind >= Slugger && kind <= Bo && kind != Zap;
         public const int Mallet = 16, Taser = 17, Stun = 18, Chaser = 19, Kit = 20;
         public const float StunRadius = 12, StormRadius = 10;
@@ -43,6 +45,8 @@ namespace SundayServiceKart
         public static float Reach(int kind) => kind == Slugger ? 5.6f : kind == Hammer ? 4.7f :
             kind == Sword ? 5.2f : kind == Katana ? 6.2f : kind == Nunchucks ? 3.8f :
             kind == Bo ? 6.9f : kind == Zap ? 19 : kind == Sniper ? 550 : kind == Gatling ? 210 :
+            kind == Cannon ? 240 : kind == Carbine ? 320 : kind == Lever ? 430 : kind == Plasma ? 165 :
+            kind == Portal ? 54 : kind == Spikes ? 2 :
             kind == 1 ? 160 : kind == 2 ? 90 : kind == 3 ? 280 : kind == RPG ? 180 : 48;
 
         // Cosine of each weapon's half-arc, shared by the reticle and the hit test.

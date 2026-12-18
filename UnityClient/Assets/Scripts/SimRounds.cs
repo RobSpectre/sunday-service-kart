@@ -10,6 +10,7 @@ namespace SundayServiceKart
         public SimPose From, At;
         public int Seat, Kind, Fired, Ended;
         public bool Hit, Contact;
+        internal int PiercedSeat, PierceTick;
         internal float VX, VY, VZ, Remaining, Speed;
     }
 
@@ -17,6 +18,7 @@ namespace SundayServiceKart
     {
         public float ConfirmedAt = -100;
         internal bool MouseAim;
+        internal int BurstLeft;
         internal int LockSeat = -1, LockWeapon = -1, FreeAimUntil;
     }
 
@@ -26,12 +28,17 @@ namespace SundayServiceKart
         // distinguish mouse / right-stick aim from the keyboard controls.
         public const int MouseAimBit = 256 << 5;
         public const int TrailTicks = 10;
+        public const float PlasmaRadius = 4;
         public readonly List<SimRound> Rounds = new List<SimRound>(32);
         readonly SimPose[] lastBody = new SimPose[DriverCount];
 
         static float MuzzleSpeed(int kind) => kind == Sniper ? 620 : kind == RPG ? 74 :
+            kind == Cannon ? 295 : kind == Carbine ? 490 :
+            kind == Lever ? 565 : kind == Plasma ? 86 :
             kind == 1 ? 255 : kind == 2 ? 220 : kind == Gatling ? 345 : 420;
         static float Spread(int kind) => kind == Sniper ? .0007f : kind == RPG ? 0 :
+            kind == Cannon ? .0028f : kind == Carbine ? .0022f :
+            kind == Lever ? .0014f : kind == Plasma ? 0 :
             kind == 1 ? .009f : kind == 2 ? .026f : kind == Gatling ? .009f : .0035f;
 
         // The reticle and launch share one solution. Every projectile flies
@@ -76,7 +83,7 @@ namespace SundayServiceKart
                 if (divisor <= 0) return false;
                 t = distance2/divisor;
                 if (speed*t > Reach(k.Find)) return false;
-                lift = 4.905f*t*t;
+                lift = k.Find==Plasma ? 0 : 4.905f*t*t;
                 if (rival.Air<=0 && Track.Terrain!=null)
                     lift += Track.Ground(rival.X+vx*t,rival.Z+vz*t)-Track.Ground(rival.X,rival.Z);
             }
@@ -108,7 +115,7 @@ namespace SundayServiceKart
                 float dy=y+Cos(angle)*spread;
                 float speed = MuzzleSpeed(kind), scale = speed/(float)Math.Sqrt(dx*dx+dy*dy+dz*dz);
                 Rounds.Add(new SimRound {
-                    Seat=k.Seat, Kind=kind, Fired=Tick, From=a, At=a, Remaining=Reach(kind),
+                    Seat=k.Seat, Kind=kind, Fired=Tick, From=a, At=a, Remaining=Reach(kind), PiercedSeat=-1,
                     VX=dx*scale, VY=dy*scale, VZ=dz*scale, Speed=speed
                 });
             }
@@ -153,44 +160,65 @@ namespace SundayServiceKart
             float travel = Math.Min(shot.Remaining,shot.Speed*Dt);
             float dt = travel/shot.Speed;
             var a = shot.At;
-            var b = new SimPose { X=a.X+shot.VX*dt, Y=a.Y+(shot.VY-4.905f*dt)*dt, Z=a.Z+shot.VZ*dt };
+            float drop=shot.Kind==Plasma ? 0 : 4.905f*dt;
+            var b = new SimPose { X=a.X+shot.VX*dt, Y=a.Y+(shot.VY-drop)*dt, Z=a.Z+shot.VZ*dt };
             shot.From = a;
-            shot.VY -= 9.81f*dt;
+            shot.VY -= 2*drop;
             shot.Remaining -= travel;
-            float limit = ClearFraction(a,b,shot.Kind==RPG ? .12f : .012f);
+            float limit = ClearFraction(a,b,shot.Kind==RPG ? .12f : shot.Kind==Plasma ? .2f : .012f);
             float floor = Track.Terrain==null ? 0 : Track.Ground(b.X,b.Z);
             if (b.Y<floor && a.Y>b.Y) limit=Math.Min(limit,Clamp((a.Y-floor)/(a.Y-b.Y),0,1));
-            SimKart victim = null;
-            foreach (var rival in Karts)
+            float cover=limit;
+            var victim=RoundTarget(shot.Seat,shot.PiercedSeat,a,b,ref limit);
+            if (shot.Kind==Lever && shot.PiercedSeat<0 && victim!=null && CanTag(owner,victim))
             {
-                if (rival == owner || rival.Finished>=0 || rival.Down || InSafeZone(rival)) continue;
-                float t = BodyEntry(a,b,lastBody[rival.Seat],rival);
-                if (t>=limit) continue;
-                limit=t;
-                victim=rival;
+                // A second driver may be inside this very same tick's sweep.
+                // Reuse the cover distance and never hit the first seat twice.
+                Mark(owner,victim,Lever);
+                shot.PiercedSeat=victim.Seat;
+                shot.PierceTick=Tick;
+                shot.Hit=true;
+                limit=cover;
+                victim=RoundTarget(shot.Seat,shot.PiercedSeat,a,b,ref limit);
             }
             shot.At = Between(a,b,limit);
             if (limit>=1 && shot.Remaining>0) return;
             shot.Ended = Tick;
             shot.Contact = limit<1;
-            if (shot.Kind==RPG)
+            if (shot.Kind==RPG || shot.Kind==Plasma)
             {
+                bool orb=shot.Kind==Plasma;
+                float radius=orb ? PlasmaRadius : BlastRadius;
                 foreach (var rival in Karts)
                 {
                     if (!CanTag(owner,rival)) continue;
                     var p=AimPoint(owner,rival);
                     float dx=p.X-shot.At.X, dy=p.Y-shot.At.Y, dz=p.Z-shot.At.Z;
-                    if (dx*dx+dy*dy+dz*dz > BlastRadius*BlastRadius || ClearFraction(shot.At,p)<1) continue;
-                    Mark(owner,rival,shot.Kind);
+                    if (dx*dx+dy*dy+dz*dz > radius*radius || ClearFraction(shot.At,p)<1) continue;
+                    Mark(owner,rival,shot.Kind,orb && rival!=victim ? 1 : 0);
                     shot.Hit=true;
                 }
-                if (!InSafeZone(owner)) BlastArea(shot.At,BlastRadius,75);
+                if (!orb && !InSafeZone(owner)) BlastArea(shot.At,BlastRadius,75);
             }
             else if (victim!=null && CanTag(owner,victim))
             {
-                Mark(owner,victim,shot.Kind);
+                Mark(owner,victim,shot.Kind,shot.Kind==Lever ? 2 : 0);
                 shot.Hit=true;
             }
+        }
+
+        SimKart RoundTarget(int owner,int skip,SimPose a,SimPose b,ref float limit)
+        {
+            SimKart victim=null;
+            foreach (var rival in Karts)
+            {
+                if (rival.Seat==owner || rival.Seat==skip || rival.Finished>=0 || rival.Down || InSafeZone(rival)) continue;
+                float t=BodyEntry(a,b,lastBody[rival.Seat],rival);
+                if (t>=limit) continue;
+                limit=t;
+                victim=rival;
+            }
+            return victim;
         }
     }
 }

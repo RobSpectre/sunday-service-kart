@@ -117,7 +117,11 @@ namespace SundayServiceKart
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Tokyo.png"));
             string art = Path.Combine(assets, "KartArt");
             for (int i = 0; i < SimRace.DriverCount; ++i)
+            {
                 RequireFile(Path.Combine(art, "driver" + i + ".kart"));
+                foreach(string panel in new [] { "Build", "Driver", "Car" })
+                    RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", panel + i + ".png"));
+            }
             for (int i = 0; i < SimRace.VehicleCount; ++i)
             {
                 RequireFile(Path.Combine(art, "vehicle" + i + ".kart"));

@@ -648,8 +648,14 @@ namespace SundayServiceKart
                 (k.Find==SimRace.Sword?21:34)*s,color);
             GUI.DrawTexture(new Rect(x+226*s,y+4*s,54*s,54*s),endless);
             Tag(x,y+65*s,146*s,37*s,color);
-            Label(block,"HOLD "+use,x+72*s,y+83*s,19*s,Ink);
-            if(k.Find==SimRace.Sword && k.Shield>sim.Time)
+            bool tool=k.Find==SimRace.Portal || k.Find==SimRace.Spikes;
+            Label(block,(tool?"TAP ":"HOLD ")+use,x+72*s,y+83*s,19*s,Ink);
+            if(tool)
+            {
+                Tag(x+146*s,y+65*s,155*s,37*s,Navy);
+                Label(block,k.Find==SimRace.Portal?"LINK ROAD":"LAY STRIP",x+223*s,y+83*s,16*s,White);
+            }
+            else if(k.Find==SimRace.Sword && k.Shield>sim.Time)
             {
                 Tag(x+146*s,y+65*s,155*s,37*s,Navy);
                 Label(block,"GUARD",x+223*s,y+83*s,19*s,Mint);
@@ -961,7 +967,7 @@ namespace SundayServiceKart
             if(!sim.Trial && sim.Karts[sim.Order[0]].Lap==3)
                 FinalOrder(sim,k,x,top+286*s,s);
             bool equipped=k.Running && !k.Down && k.Find>=0;
-            var target=equipped && !rear ? sim.BadgeTarget(k) : null;
+            var target=equipped && !rear && k.Find!=SimRace.Portal && k.Find!=SimRace.Spikes ? sim.BadgeTarget(k) : null;
             if(equipped)BadgePanel(sim,k,target,index,x+11*s,top+84*s,s);
             else if(!k.Running&&!k.Down)
             {
@@ -1007,7 +1013,8 @@ namespace SundayServiceKart
             if(!waiting && k.Walking && !k.GridStart && !k.Down && k.Find<0 && k.Finished<0)PickupMarker(sim,k,index,pane,s);
             if(!waiting && !rear && k.Running && !k.Down && !sim.InSafeZone(k) && k.Find==SimRace.Zap && k.Finished<0)
                 TaserLock(sim,k,index,pane,s);
-            if(!waiting && !rear && k.Running && !k.Down && !sim.InSafeZone(k) && k.Find>=0 && k.Finished<0 && !sim.Complete)
+            if(!waiting && !rear && equipped && k.Find!=SimRace.Portal && k.Find!=SimRace.Spikes &&
+                !sim.InSafeZone(k) && k.Finished<0 && !sim.Complete)
                 Reticle(sim,k,target,index,pane,s);
             if(!waiting && k.Down)CrawlStatus(sim,k,pane.center.x,bottom,s);
             else if(!waiting && k.Running && k.Finished<0)OnFoot(sim,k,index,pane.center.x,bottom-26*s,s);

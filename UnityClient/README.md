@@ -1,10 +1,10 @@
 # Sunday Service Kart for desktop
 
-## Desktop 0.12.0
+## Desktop 0.13.0
 
-[Download desktop 0.12.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.12.0-desktop) for Windows, macOS or Linux. Race **20 courses** with **six drivers and 22 karts**. Play solo or split-screen offline without a Unity account. Choose **Online** to [host or join a room](#get-on-the-grid) on the public server. Everyone in the room needs the same desktop version.
+[Download desktop 0.13.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.13.0-desktop) for Windows, macOS or Linux. Race **20 courses** with **six drivers and 22 karts**. Play solo or split-screen offline without a Unity account. Choose **Online** to [host or join a room](#get-on-the-grid) on the public server. Everyone in the room needs the same desktop version.
 
-The garage adds a **Corvette C8 Z06** and a silver and blue **Skyline GT-R R34**. Turn-in is quicker at speed. At the same speedometer reading, a car covers 10% less ground per second than in 0.11.0. Running speed and the race clock stay the same. On contact with a wall, ease the wheel away from the wall while applying throttle or reversing.
+Walk the [paddock](#paddock-and-le-mans-start) before the sprint to your car. Try four new weapons, open a two-way portal or lay a spike strip. In the garage, compare the six drivers at the same scale and take the rebuilt [1985 Fairlady Z](#cars-and-circuits) for a spin.
 
 Race the **Cosmo Cup** in Grand Prix, or pick any of its five rounds in Single race and Time trial.
 
@@ -24,15 +24,15 @@ The city layouts compress real places into racing circuits. See the [course note
 
 Quit all running copies before updating. The title and pause screens show which version you’re running. For a portable copy, extract the entire archive and keep the data folder beside the executable.
 
-* On Linux, extract the [Linux archive](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Linux.tar.gz). Run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
-* On Windows, run [Sunday-Service-Kart-Setup.exe](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Setup.exe) to install for your account. Launch from Start or the desktop shortcut for automatic updates. For a portable copy, run `SundayServiceKart.exe` inside the extracted [Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Windows.zip).
-* On macOS, open [Sunday-Service-Kart-macOS.dmg](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-macOS.dmg). Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. Alternatively, extract the [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-macOS.zip) and move the app to Applications. The universal app supports Intel and Apple silicon.
+* On Linux, extract the [Linux archive](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Linux.tar.gz). Run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
+* On Windows, run [Sunday-Service-Kart-Setup.exe](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Setup.exe) to install for your account. Launch from Start or the desktop shortcut for automatic updates. For a portable copy, run `SundayServiceKart.exe` inside the extracted [Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Windows.zip).
+* On macOS, open [Sunday-Service-Kart-macOS.dmg](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-macOS.dmg). Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. Alternatively, extract the [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-macOS.zip) and move the app to Applications. The universal app supports Intel and Apple silicon.
 
 The Windows portable ZIP and macOS app require manual updates. Windows Setup has no publisher certificate and the macOS app has no Apple notarization. Your operating system may warn you or block installation.
 
 ## Windows startup updates
 
-If you installed the original 0.8.0 or an older version, run the [0.12.0 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy to keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
+If you installed the original 0.8.0 or an older version, run the [0.13.0 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy to keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
 
 The shortcuts run `SundayServiceKartLauncher.exe`. It checks GitHub for newer desktop releases, including previews, and verifies the Ed25519 signature, download size and SHA-256 before running Setup. If the check fails or you're offline, it starts the installed game. See `%LOCALAPPDATA%\Sunday Service Kart\launcher.log` for the latest check. Use `--no-update` to skip one check, `--update-only` to update without playing, or set `SSK_AUTO_UPDATE=0` to disable automatic checks.
 
@@ -68,6 +68,8 @@ Select **? Controls**, press **F1** or **?**, or use **View / Select** at the ti
 2. Each player locks in a unique driver, then picks a kart. Six drivers and 22 karts give you 132 combinations. In solo selection, move up or down to jump between rows or click a vehicle thumbnail. Two drivers can take the same model. The chassis sets top speed. **Rob** is the largest driver, with better braking, grip and resistance to knockback. **Curly** is the smallest, with quicker acceleration and tighter steering. These traits stay with the driver during a kart swap.
 3. Confirm the kart to ready up, or open [Setup](#kart-setup) first. Once everyone is ready, choose a cup with left or right and a track with up or down. All 20 course portraits are in the gallery. Confirm again to race.
 
+The full-body portraits show how the drivers compare. Traffas has broad shoulders, Keegan is tall and lean, Rob has a heavy build, Jess has a light frame, Brock is stocky and Curly is the featherweight. Their new looks carry over to the cockpit and the track. The handling bonuses stay the same.
+
 On a shared keyboard the WASD player chooses with **W/A/S/D**, confirms with **Space** and goes back with **Q**. The arrows player uses **all four arrows**, **Enter** and **Backspace**. Each gamepad uses its own stick or D-pad, **B** and **A**. Choose up to four local drivers with one input per player.
 
 * **Single race** fills the six-driver grid with CPU rivals.
@@ -77,11 +79,45 @@ On a shared keyboard the WASD player chooses with **W/A/S/D**, confirms with **S
 
 Online races continue during pause. The last lap shows live positions without changing the gaps. You must be driving a kart to finish. Once anyone crosses first, including a CPU, the remaining drivers have at most **20 seconds**. Results appear earlier if all human players finish. Anyone still racing at the cutoff gets a DNF, zero points and no finishing purse. On results, confirm or go back to advance, or wait 15 seconds. Each device keeps its seats and controller assignments. The next round starts when all connected groups advance. Single races and completed cups return you to course selection with the same room code, drivers and karts. Back unlocks a kart. Click **Leave**, press **L** in selection, or choose **Leave room** during pause to disconnect. If the host leaves, the next connected computer takes over.
 
-Desktop 0.12.0 connects to `wss://sunday-service-kart.onrender.com/race-v17` by default. Browser players and earlier desktop versions use separate rooms. For a [private server](../HOSTING.md#unity-desktop-rooms), launch with `--server ws://127.0.0.1:8080` on the host. Use the host’s LAN address on other computers. The game adds the room path automatically.
+Desktop 0.13.0 connects to `wss://sunday-service-kart.onrender.com/race-v18` by default. Browser players and earlier desktop versions use separate rooms. For a [private server](../HOSTING.md#unity-desktop-rooms), launch with `--server ws://127.0.0.1:8080` on the host. Use the host’s LAN address on other computers. The game adds the room path automatically.
 
-## Grid shop and Le Mans start
+## Paddock and Le Mans start
 
-Each local seat starts with **$1,000**. Before each race, select one weapon and an optional 50 or 100 armor points, then choose **Ready**. You can skip both. Armor absorbs damage before driver HP. Unspent cash and race winnings stay with that seat until you quit. The six finishing positions pay $1,000, $850, $700, $600, $500 and $400. A sixth-place finish pays cash and zero cup points. Purchases last one race.
+Single races and Grand Prix rounds start in the paddock. Time trials skip it and start in the car.
+
+Walk up to a stand using the left stick, D-pad, WASD or arrow keys. You have **20 seconds** once everyone has loaded. The race clock stays stopped and weapons stay disabled. To lock in your choices, walk up the middle through the starting gate or use the Ready button. When everyone is ready, the countdown starts early.
+
+| Action | Gamepad | WASD | Arrows |
+| --- | --- | --- | --- |
+| Buy, swap or return gear | B | Space | Enter |
+| Ready | Y | R | Right Shift |
+
+Use the same weapon stand again to return it. The armor stand cycles through 50 points, 100 points and no armor. Each 50 costs $250. If the next upgrade would cost too much, you can return the vest. The timer locks in the last affordable order. Leaving before the grid locks costs nothing.
+
+| Weapon or tool | Price | Range |
+| --- | ---: | ---: |
+| Taser | $200 | 19 m |
+| Spike strip | $300 | 2 m |
+| SMG | $350 | 160 m |
+| Hand cannon | $400 | 240 m |
+| Shotgun | $450 | 90 m |
+| .30-06 lever-action rifle | $500 | 430 m |
+| Assault rifle | $550 | 280 m |
+| Burst carbine | $600 | 320 m |
+| Sniper rifle | $650 | 550 m |
+| Plasma gun | $700 | 165 m |
+| Gatling gun | $800 | 210 m |
+| Portal gun | $850 | 54 m |
+| RPG | $950 | 180 m |
+
+The hand cannon hits hard with a longer pause between shots. A tap on the burst carbine fires three rounds. The .30-06 lever action can hit two drivers in line, dealing less damage to the second. The plasma gun fires glowing orbs with a four-metre splash radius.
+
+The portal gun and spike strips work **only on foot**, outside the safe zone. Tap **RT**, **F** or **Enter** while standing on the main road. Getting into a car stows your gear until you step out again.
+
+* **Portal gun** — Aim along a clear straight. Drivers can run or drive through the linked gates in either direction for 12 seconds. A wall, corner, shortcut or start line can shorten or block the link.
+* **Spike strip** — Lay a strip across part of the lane. It arms after 0.4 seconds and lasts up to 20 seconds. It damages and slows the first vulnerable rival car to cross it. You can drive over your own strip.
+
+Each local seat starts with **$1,000**. Choose one weapon or tool, add a vest if you like, or skip either purchase to save cash. Armor absorbs damage before driver HP. Unspent cash and race winnings stay with that seat until you quit. The six finishing positions pay $1,000, $850, $700, $600, $500 and $400. A sixth-place finish pays cash and zero cup points. Purchases last one race.
 
 Every track coin you collect in a race adds **$10** at the results screen. This includes magnet pickups and coins beyond the 20-coin speed cap. The green dollar counter shows this race’s coin earnings. Getting hit or looted can cost speed, but you keep the cash, even on a DNF. Coins taken from another driver and time trial pickups pay no cash.
 
@@ -101,7 +137,9 @@ The classes are arcade pace settings for every vehicle, including the electric c
 
 ## Cars and circuits
 
-* Try the **Gymkhana Cossie**, **Audi Sport quattro S1** (Group B), **Subaru BRZ** or **1983 Nissan Fairlady Z** (rally trim). Use **T** at kart selection to tune tires, wing, suspension and gearing.
+* Try the **Gymkhana Cossie**, **Audi Sport quattro S1** (Group B), **Subaru BRZ** or **1985 Nissan Fairlady Z 300ZX**. Use **T** at kart selection to tune tires, wing, suspension and gearing.
+* The Fairlady wears the red, white and blue No. 23 livery of the [1985 All Japan Rally champion in Nissan’s Heritage Collection](https://www.nissan-global.com/EN/HERITAGE_COLLECTION/fairlady_z_300zx_100.html). Look for its raised headlights, twin rally lamps and mesh wheels.
+* The **Corvette C8 Z06** and silver and blue **Skyline GT-R R34** now load correctly with either the Sport or High downforce rear wing.
 * **New Glenn** joins New Shepard in the garage. Watch its durability gauge. A [wreck](#driver-and-kart-damage) can set off other damaged karts nearby.
 * **Ford Explorer Police Interceptor**, **Tesla Model 3 Plaid** and **Audi R8** bring a patrol SUV, an instant-launch EV and a V10 to the garage. The Plaid is a custom in-game Model 3. All ratings are fictional.
 * **Hoonicorn**, **Hoonipig** (Hoonipigasus) and **Hoonitron** trade off straight-line speed, cornering and electric acceleration. **Airslayer**, **Family Huckster** and **BRATAROO** round out the Subaru lineup.
@@ -128,7 +166,7 @@ On the kart screen, press **T**, **Right Shift** on the arrow layout or **X** on
 
 For individual adjustments, choose **Edit gear ratios**. Each of the five forward gears and the final drive has five settings. A larger number increases pull and lowers the speed of the next upshift. Leaving too big a gap between adjacent gears costs acceleration. Engine power limits how much extra speed a tall fifth can deliver. Final drive changes all five gears together. The solo chart shows shift speeds and top speed in mph before coins or boosts. Choose **Done** to return, then **Save setup**. Shifting is automatic.
 
-Steering is manual in every class. The game never turns you into a corner or brakes for you. The racing line follows the player through a kart swap. Parts and damage follow the vehicle. Old Guided setups retain a visible racing line.
+Steering is manual in every class. The game never turns you into a corner or brakes for you. On contact with a wall, steer away while applying throttle or reversing. The racing line follows the player through a kart swap. Parts and damage follow the vehicle. Old Guided setups retain a visible racing line.
 
 ## Driving
 
@@ -254,8 +292,20 @@ Unity -batchmode -nographics -quit -projectPath "$PWD/UnityClient" -buildTarget 
 python3 tools/unity-package.py linux
 ```
 
+### Test course loading
+
+Run the built player with `--test-course-loads` on a graphical display. On Linux with Xvfb, run this from the repository root.
+
+```sh
+timeout 300s xvfb-run -a UnityClient/Builds/Linux/SundayServiceKart.x86_64 -force-glcore -screen-fullscreen 0 --graphics performance --test-course-loads -logFile -
+```
+
+Require exit code 0 and the final `PASS course loads` log line. The test walks both rows of paddock stands, starts Towne West Mall twice with upgraded rear wings on the Corvette and Skyline, then loads every cup course with four local players. The Mall tests also equip the new weapons and tools. The test checks the safe zone, checkout, gear, HUD initialization and boarding. It uses in-memory setups and wallets.
+
+### Simulation checks and packaging
+
 For a driving comparison, run `npm run test:unity -- --handling` from the repository root. It runs one lap per course with two keyboard sampling intervals and an analog profile. It reports steering changes, lap time, off-road time, mean lateral offset and recoveries. Run `npm run test:unity -- --classes` to cover all 22 cars, 20 courses, three engine classes and three input profiles (3,960 laps). Run `npm run test:unity -- --rivals` to check 960 CPU finishes at 50cc and 200cc across four starting seeds. Run `npm run test:unity -- --balance-all` for 7,920 laps comparing all 132 stock pairings in each class. This uses the same scripted inputs and normalizes times by course average.
 
 For Windows and macOS use `Win64` and `OSXUniversal` respectively. Package with `windows`, `mac` or `source`. The package script writes to `Builds/Release` by default. The simulation suite runs independently of the editor with .NET 8 using `dotnet run -c Release --project Tests/Simulation.csproj` from this directory.
 
-For maintainers publishing an update, set the bundle version before rebuilding. After rebuilding all three platforms, run `python3 tools/prepare-desktop-release.py --notes-file <notes.md>` at the repository root on the signing machine. It packages and signs the player, verifies the Linux installation against the launcher key, writes the checksums and prints the GitHub release command. Review the commit and run that command when ready. A push to main alone publishes Pages. Publish the Linux tarball and its matching `Linux.ed25519` signature together under `vX.Y.Z-desktop` on GitHub. Keep the private signing key outside the repository.
+For maintainers publishing an update, set the bundle version before rebuilding. After rebuilding all three platforms, run `python3 tools/prepare-desktop-release.py --notes-file <notes.md>` at the repository root on the signing machine. It packages the players, signs and verifies the Linux archive, writes initial checksums and prints a GitHub preview command. For a stable release, remove `--prerelease`. Follow the [installer guide](../tools/INSTALLERS.md) for Windows Setup and the macOS disk image. Include both launcher signatures and regenerate checksums for all final files. Review the commit and assets before publishing under `vX.Y.Z-desktop`. A push to main alone publishes Pages. Keep the private signing key outside the repository.

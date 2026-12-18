@@ -28,8 +28,9 @@ run these commands in the extracted directory.
 npm install
 npm start
 
-For desktop rooms, use matching desktop players. Desktop 0.12.0 uses
-/race-v17. Launch the player on the host with --server ws://127.0.0.1:8080
+For desktop rooms, use matching desktop players. Builds with the in-world
+paddock use /race-v18. Desktop 0.12.0 uses /race-v17.
+Launch the player on the host with --server ws://127.0.0.1:8080
 or replace 127.0.0.1 with the host's LAN address on other computers.
 Select Online, create a room and give friends the code. This archive
 includes the server and browser game. The desktop players come separately.

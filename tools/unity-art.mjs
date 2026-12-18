@@ -92,7 +92,7 @@ try {
     return filename;
   });
   await page.exposeFunction("saveKartPortrait", async (id, data, series) => {
-    if (!["Kart","Driver","Car","Loot"].includes(series)) throw Error("Bad series");
+    if (!["Kart","Driver","Build","Car","Loot"].includes(series)) throw Error("Bad series");
     if (!Number.isInteger(id) || id < 0 || id >= (series === "Loot" ? 23 : series === "Kart" ? vehicleCount : 6)) throw Error("Unknown kart portrait");
     await writeFile(resolve(portraits, series + id + ".png"), Buffer.from(data, "base64"));
   });

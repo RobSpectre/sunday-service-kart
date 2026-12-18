@@ -12,13 +12,14 @@ namespace SundayServiceKart
         readonly float[] nextMove = new float[4];
         readonly int[] lastMove = new int[4];
         readonly Texture2D[] kartIcons = new Texture2D[SimRace.VehicleCount];
+        readonly Texture2D[] standingDrivers = new Texture2D[SimRace.DriverCount];
         readonly string[] nicknames={"Traffas","Keegan","Rob","Jess","Brock","Curly"};
         static readonly string[] vehicleNames={"Combine","Outback","E63 AMG","Prius","New Shepard","Pacifica","New Glenn",
             "Explorer Interceptor","Model 3 Plaid","R8","Hoonicorn","Hoonipig","Hoonitron","Airslayer","Family Huckster","BRATAROO",
-            "Gymkhana Cossie","S1 · Group B","BRZ","Fairlady Z Rally","C8 Z06","Skyline GT-R R34"};
+            "Gymkhana Cossie","S1 · Group B","BRZ","Fairlady Z 300ZX","C8 Z06","Skyline GT-R R34"};
         static readonly string[] brands={"Massey Ferguson","Subaru","Mercedes-Benz","Toyota","Blue Origin","Chrysler","Blue Origin",
             "Ford Police","Tesla · Custom","Audi","Ford Mustang","Porsche · Hoonipigasus","Audi","Subaru","Subaru","Subaru",
-            "Ford Escort RS Cosworth","Audi Sport quattro","Subaru","1983 Nissan · Z31","Chevrolet Corvette","Nissan · Silver & blue"};
+            "Ford Escort RS Cosworth","Audi Sport quattro","Subaru","1985 Nissan · HZ31 #23","Chevrolet Corvette","Nissan · Silver & blue"};
         static readonly string[] newTraits={"All-terrain patrol","Instant torque","V10 precision","Drag specialist",
             "Apex hunter","Electric launch","Rally turn-in","Gravel grip","Dirt specialist",
             "Gravel sprinter","Turbo charge","Quickest turn-in","Rally brakes","Mid-engine grip","Drift specialist"};
@@ -33,6 +34,19 @@ namespace SundayServiceKart
         void LoadSelectionArt()
         {
             for(int i=0;i<kartIcons.Length;i++)kartIcons[i]=Resources.Load<Texture2D>("UI/Kart"+i);
+            for(int i=0;i<standingDrivers.Length;i++)standingDrivers[i]=Resources.Load<Texture2D>("UI/Build"+i);
+        }
+
+        // Keep the shoes on one baseline at the same scale as the race models.
+        // The smaller HUD and multiplayer icons still use the face closeups.
+        void StandingDriver(int id,float x,float floor,float size)
+        {
+            if(!Drawing)return;
+            var figure=standingDrivers[id];
+            if(!figure){Picture(portraits[id],x,floor-size*.5f,size);return;}
+            var profile=SimDriver.For(id);
+            float w=size*profile.Width, h=size*profile.Height;
+            GUI.DrawTexture(new Rect(x-w*.5f,floor-h,w,h),figure,ScaleMode.StretchToFill);
         }
 
         void SelectionPage()
@@ -215,7 +229,7 @@ namespace SundayServiceKart
                     else
                     {
                         if(mode==Mode.Cup){round=0;Array.Clear(points,0,points.Length);}
-                        if(mode==Mode.Trial)Load();else OpenShop();
+                        Load();
                     }
                 }
                 return;
@@ -410,7 +424,7 @@ namespace SundayServiceKart
                     Box(new Rect(bx-sz*.55f,by-sz*.55f,sz*1.1f,sz*1.1f),Paint(p.Color),sz*.55f);
                     Picture(portraits[id],bx,by,sz);
                 }
-                if(driver)Picture(portraits[id],hero,cy+bob,picSize*SimDriver.For(id).Height*(count==1?.94f:1));
+                if(driver)StandingDriver(id,hero,cy+picSize*.485f+bob,picSize*.89f);
                 else Preview(i,hero,cy,count==1?359:count==4?185:232);
                 float desc=count==1?221:driver?490:412;
                 Text(driver?p.Name:vehicleNames[kart],new Rect(caption-captionW/2,desc,captionW,count==1?103:67),
@@ -426,7 +440,7 @@ namespace SundayServiceKart
                         {
                             float px=caption+(j%3-1)*181,py=413+(j/3)*163;
                             Box(new Rect(px-83,py-74,166,148),id==j?Sun:Tile,16);
-                            Picture(portraits[j],px,py,146);
+                            StandingDriver(j,px,py+72,126);
                             Hit(100+j,new Rect(px-83,py-74,166,148));
                         }
                     }

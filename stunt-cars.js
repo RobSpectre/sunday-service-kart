@@ -108,14 +108,14 @@ const cars = [
       [.571,.904,.883,.828],[1.065,.997,.798,.886],[1.328,.991,.759,.829],
       [1.696,.868,.692,.754],[1.853,.708,.661,.654]]
   },
-  { // 1983 Fairlady Z, long wedge nose with semi-retractable lamps on a rally chassis.
-    plate:"Z  1983",paint:0xfff1d2,accent:0xe92f25,rims:0xd79c4a,spokes:8,
-    axles:[-1.178,1.227,.936,.418],bed:.872,
-    cab:[-1.809,-.803,1.386,.694],
-    body:[[-1.971,.822,.914,.898],[-1.883,.954,.994,.965],[-1.392,.989,1.031,1.024],
-      [-1.139,1.031,1.039,1.035],[-.815,.997,1.038,.986],[-.596,.939,1.022,.946],
-      [.624,.927,.987,.936],[1.075,1.008,.938,.98],[1.291,1.024,.896,1.011],
-      [1.62,.973,.842,.902],[1.952,.869,.755,.748],[2.047,.79,.716,.684]]
+  { // Nissan Heritage #100, the 1985 HZ31 Fairlady Z 300ZX in its No. 23 colors.
+    paint:0xfcfbf6,accent:0xe92f25,blue:0x133d89,rims:0xc4b6a1,spokes:16,
+    axles:[-1.138,1.182,.822,.357],bed:.897,
+    cab:[-1.763,-.789,1.349,.687],
+    body:[[-2.047,.866,.981,.942],[-1.971,.918,.99,.971],[-1.748,.951,.993,.985],
+      [-1.144,.962,1.006,1.002],[-.707,.946,.998,.97],[-.402,.925,.996,.963],
+      [.565,.921,.976,.938],[1.18,.958,.912,.927],[1.512,.949,.864,.877],
+      [1.859,.898,.754,.772],[2.045,.826,.641,.64]]
   },
   { // C8 Z06. Long engine deck, forward cabin and sharply tapered point.
     plate:"C8 Z06",paint:0xff541c,accent:0xffb024,rims:carbon,spokes:5,
@@ -206,6 +206,13 @@ function buildBody(root,spec,material) {
       for(const [,y,z] of wall)uv.push((768-side*z*345)/1536, 1-((side===1?221:669)+(.622-y)*363)/1024);
     }
     skin(root,finish,deck,side);
+    if(id===19) {
+      // Follow the actual outer edge of each fender with the blue shoulder.
+      for(const [start,end] of [[-1.986,-.51],[.77,1.934]]) {
+        const band=deck.filter(row=>row[0][2]>=start && row[0][2]<=end);
+        skin(root,spec.blue,band.map(row=>row.map(([x,y,z])=>[x||.4,y+.004,z])),side);
+      }
+    }
     skin(root,material,flank,side,uv);
     const lipColor = id===7 || id===12 || id===15 ? ink : paint;
     for(const z of [front,back]) {
@@ -217,7 +224,7 @@ function buildBody(root,spec,material) {
         arch.push([[w*.982,y+.042,at+.039*c],[w+.025,y+.025,at+.029*c],
           [w+.03,y-.022,at-.017*c],[w*.963,y-.05,at-.042*c]]);
         liner.push([[w-.017,y-.023,at-.016*c],[.684,y-.023,at-.016*c]]);
-        if(id>=10 && i%5===0)bolts.push([side*(w+.033),y+.001,at]);
+        if(id>=10 && id!==19 && i%5===0)bolts.push([side*(w+.033),y+.001,at]);
       }
       // Liner faces into the wheel well.
       skin(root,lipColor,arch,side);
@@ -226,14 +233,17 @@ function buildBody(root,spec,material) {
     }
     const sill = (back+front)*.5;
     box(root,ink,side*.894,.205,sill,.202,.112,front-back-2*r-.028,.025);
-    box(root,id===7?alloy:spec.accent,side*.984,.212,sill,.029,.027,front-back-2*r-.099,.01);
+    if(id!==19)box(root,id===7?alloy:spec.accent,side*.984,.212,sill,.029,.027,front-back-2*r-.099,.01);
     const mirror=group(root,side*.933,samples[Math.round(count*.6)].h+.108,.745);
     box(mirror,ink,side*.026,-.036,0,.279,.048,.077,.021).rotation.z=side*.259;
-    box(mirror,id===7?ink:paint,side*.153,.027,0,.201,.116,.161,.054);
+    box(mirror,id===7||id===19?ink:paint,side*.153,.027,0,.201,.116,.161,.054);
     box(mirror,carbon,side*.151,.008,-.054,.184,.094,.079,.034);
     box(mirror,0x8cc8e4,side*.152,.013,-.096,.151,.07,.014,.006);
     box(mirror,0xffae41,side*.184,.012,.077,.092,.014,.012);
-    if(id<=10||id>=13)
+    if(id===19) {
+      box(root,ink,side*breadth(-.388),.864,-.388,.018,.085,.127,.008);
+      box(root,0x515762,side*(breadth(-.388)+.012),.879,-.388,.017,.023,.096,.006);
+    } else if(id<=10||id>=13)
       box(root,id===7?ink:alloy,side*(breadth(-.367)*.993),bed-.048,-.367,.024,.042,.154,.011);
   }
   // Match the actual crown of the deck at both bulkheads.
@@ -253,13 +263,15 @@ function buildBody(root,spec,material) {
     const length=z<0 ? back-r-.04-rear : nose-front-r-.04;
     box(root,ink,0,.23,z-Math.sign(z)*length*.5,1.77,.086,length,.029);
   }
-  const badge=new T.PlaneGeometry(id===7?.894:.621,id===7?.199:.14);
-  const uv=badge.attributes.uv;
-  for(let i=0;i<uv.count;i++)uv.setXY(i,(uv.getX(i)*532+6)/1536,(uv.getY(i)*112+4)/1024);
-  const plate=mesh(root,badge,material);
-  plate.rotation.y=Math.PI;
-  plate.position.set(0,id===7?.583:.513,rear-.09);
-  box(root,id===7?ink:alloy,0,plate.position.y,rear-.058,id===7?.946:.657,id===7?.231:.171,.056,.025);
+  if(id!==19) {
+    const badge=new T.PlaneGeometry(id===7?.894:.621,id===7?.199:.14);
+    const uv=badge.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,(uv.getX(i)*532+6)/1536,(uv.getY(i)*112+4)/1024);
+    const plate=mesh(root,badge,material);
+    plate.rotation.y=Math.PI;
+    plate.position.set(0,id===7?.583:.513,rear-.09);
+    box(root,id===7?ink:alloy,0,plate.position.y,rear-.058,id===7?.946:.657,id===7?.231:.171,.056,.025);
+  }
   // Sample the same panels as the body so race stripes stay just above
   // the finish, including on the low sloping noses.
   function deckY(x,z) {
@@ -276,7 +288,7 @@ function buildBody(root,spec,material) {
     };
     return T.MathUtils.lerp(height(a),height(b),(z-a.z)/(b.z-a.z));
   }
-  return {rear,nose,deckY};
+  return {rear,nose,deckY,material};
 }
 
 function glasshouse(root,spec,deckY) {
@@ -318,7 +330,7 @@ function glasshouse(root,spec,deckY) {
   skin(root,coating,screen,1,null,glass(screen));
   tube(root,roofColor,.03,screen.at(-1));
   tube(root,ink,.032,screen[0]);
-  if(id===9||id===10||id===12||id===19){
+  if(id===9||id===10||id===12){
     const n=id===10?6:4;
     for(let j=0;j<n;j++){
       const t=(j+1)/(n+1);
@@ -348,9 +360,9 @@ function glasshouse(root,spec,deckY) {
       const v=screen[i][0]; frontPillar.push([v[0]*s,v[1],v[2]]);
     }
     skin(root,coating,sidePanel,s,null,glass(sidePanel));
-    tube(root,roofColor,upright?.058:.067,rearPillar);
+    tube(root,id===19?spec.blue:roofColor,upright?.058:.067,rearPillar);
     tube(root,roofColor,.038,frontPillar);
-    tube(root,ink,.042,[[s*.826,low,-.423],[s*rim,h,-.423]]);
+    tube(root,id===19?spec.blue:ink,id===19?.064:.042,[[s*.826,low,-.423],[s*rim,h,-.423]]);
     if(upright&&id!==15)
       tube(root,ink,.039,[[s*.84,low,-1.148],[s*(rim+.007),h,-1.119]]);
     tube(root,ink,.023,[[s*.833,low+.046,base+.167],[s*.851,low+.052,-.397],[s*.857,low+.019,.91]]);
@@ -358,6 +370,15 @@ function glasshouse(root,spec,deckY) {
   }
   const length=-top-.342;
   box(root,roofColor,0,h+.014,top+length*.5,2*rim+.073,.117,length,.052);
+  if(id===19) {
+    box(root,spec.accent,0,h+.073,top+length*.5,.466,.012,length-.033,.006);
+    for(const s of [-1,1])
+      box(root,spec.blue,s*.574,h+.035,top+length*.5,.304,.092,length+.003,.035);
+    // Thin rubber gasket and wiper on the unobstructed sloping hatch.
+    tube(root,ink,.018,wind[1]);
+    tube(root,ink,.021,wind.at(-1));
+    tube(root,ink,.013,[[.346,1.011,-1.81],[.031,1.085,-1.584],[-.293,1.121,-1.5]]);
+  }
   box(root,ink,0,h-.226,-.438,rim*1.983,.47,.071,.031);
   if(upright&&id!==15){
     for(let j=0;j<4;j++){
@@ -393,7 +414,16 @@ function wheel(root,spec,s,z) {
   cyl(a,0x0c111e,0,0,0,r*.709,.301,"x");
   cyl(a,0x495064,s*.154,0,0,r*.543,.012,"x");
   const disc=id===7 || (id===12&&z>0);
-  if(disc) {
+  if(id===19) {
+    // Each pair of spokes crosses the next to form the 15-inch basket weave.
+    for(let k=0;k<spokes;k++) {
+      const hub=group(a);
+      hub.rotation.x=k*Math.PI*2/spokes;
+      for(const sign of [-1,1])
+        box(hub,rims,s*.178,r*.404,r*.12*sign,.016,r*.572,.014).rotation.x=sign*.58;
+    }
+    ring(rims,.64,.186,.009);
+  } else if(disc) {
     cyl(a,rims,s*.184,0,0,r*.667,.043,"x");
     for(let j=0;j<12;j++){
       const t=j*Math.PI/6;
@@ -415,7 +445,7 @@ function wheel(root,spec,s,z) {
   }
   cyl(a,rims,s*.202,0,0,r*.244,.044,"x");
   cyl(a,ink,s*.229,0,0,r*.168,.022,"x");
-  cyl(a,id===7?alloy:spec.accent,s*.244,0,0,r*.095,.022,"x");
+  cyl(a,id===7?alloy:id===19?carbon:spec.accent,s*.244,0,0,r*.095,.022,"x");
   for(let j=0;j<5;j++){
     const t=j*Math.PI*.4;
     cyl(a,alloy,s*.233,r*.197*Math.cos(t),r*.197*Math.sin(t),.008,.019,"x");

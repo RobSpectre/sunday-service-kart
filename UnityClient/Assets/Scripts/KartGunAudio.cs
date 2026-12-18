@@ -21,7 +21,7 @@ namespace SundayServiceKart
         double nextConfirm;
         int lastConfirm;
 
-        static bool Automatic(int kind)=>kind==1 || kind==3 || kind==SimRace.Gatling;
+        static bool Automatic(int kind)=>kind==1 || kind==3 || kind==SimRace.Gatling || kind==SimRace.Carbine;
 
         void PrepareGunshots(GameObject host)
         {
@@ -62,18 +62,24 @@ namespace SundayServiceKart
             }
         }
 
-        public void Gunshot(int kind,float gain,int seat=-1,int launchTick=0,int elapsedTicks=1)
+        public void Gunshot(int kind,float gain,int seat=-1,int launchTick=0,int elapsedTicks=1,int shots=1)
         {
             if(paused || gain<=0 || Effects<=0)return;
             bool automatic=Automatic(kind);
             double now=AudioSettings.dspTime, start=now;
-            int count=1, period=SimRace.Beat(kind);
+            int count=1, period=kind==SimRace.Carbine?SimRace.BurstGap:SimRace.Beat(kind);
             double interval=period*(double)SimRace.Dt;
             if(automatic && seat>=0 && seat<volleys.Length)
             {
                 var previous=volleys[seat];
                 int gap=launchTick-previous.Tick;
-                if(previous.Kind==kind && gap>0 && gap%period==0 && now-previous.Next<.16)
+                if(kind==SimRace.Carbine)
+                {
+                    count=shots;
+                    if(previous.Kind==kind && gap==count*period)
+                        start=Math.Max(now,Math.Min(now+interval,previous.Next));
+                }
+                else if(previous.Kind==kind && gap>0 && gap%period==0 && now-previous.Next<.16)
                 {
                     // Never fill silence between taps. Only recover intervals
                     // that the renderer actually skipped, up to two extra.
@@ -103,16 +109,51 @@ namespace SundayServiceKart
             fx.PlayOneShot(feedback[level],level==1?.49f:level==2?.64f:.72f);
         }
 
+        // A falling electronic zap for the orb and a rising chord for a
+        // portal. The strip instead unfolds with a series of metal clicks.
+        static AudioClip ToolReport(int kind,int variation)
+        {
+            bool portal=kind==SimRace.Portal;
+            double duration=portal?.62:kind==SimRace.Plasma?.37:.28;
+            var pcm=new float[2*(int)(duration*GunRate)];
+            if(kind==SimRace.Spikes)
+            {
+                for(int j=0;j<6;j++)
+                    Strike(pcm,j*.028,374+201*j+variation*28,.53-j*.04,j*.17-.42,.086);
+            }
+            else
+            {
+                double phase=0;
+                for(int i=0;i<pcm.Length;i+=2)
+                {
+                    double t=i/(2.0*GunRate), progress=t/duration;
+                    double hz=portal?117+401*progress:73+940*Math.Exp(-t*23);
+                    phase+=TwoPi*(hz+variation*6)/GunRate;
+                    double env=(1-Math.Exp(-t*415))*Math.Exp(-t*(portal?4:10));
+                    double tone=(.56*Math.Sin(phase)+.34*Math.Sin(phase*1.5)+.24*Math.Sin(phase*.5))*env;
+                    double pan=.19*Math.Sin(phase*2+t*36)*env;
+                    pcm[i]=(float)(tone+pan);
+                    pcm[i+1]=(float)(tone-pan);
+                }
+                Strike(pcm,.004,portal?685:1240,.36,.17,.076);
+                Reflection(pcm,.048,.064,.25);
+            }
+            return FinishGunClip(SimRace.FindNames[kind],pcm);
+        }
+
         // Each clip is baked once. Keep the pressure wave centred, spread
         // the air and the room across the speakers, and pan the mechanism.
         static AudioClip Report(int kind,int variation)
         {
+            if(kind==SimRace.Plasma || kind==SimRace.Portal || kind==SimRace.Spikes)
+                return ToolReport(kind,variation);
             bool sniper=kind==SimRace.Sniper,rocket=kind==SimRace.RPG,rotary=kind==SimRace.Gatling;
+            bool cannon=kind==SimRace.Cannon,carbine=kind==SimRace.Carbine,lever=kind==SimRace.Lever;
             bool pump=kind==2, air=kind==0, smg=kind==1;
-            double duration=sniper?1.06:rocket?.82:pump?.55:rotary?.16:smg?.134:air?.17:.204;
-            double pitch=(air?580:smg?159:kind==3?102:sniper?61:pump?76:rocket?47:68)*
+            double duration=lever?.74:cannon?.56:carbine?.145:sniper?1.06:rocket?.82:pump?.55:rotary?.16:smg?.134:air?.17:.204;
+            double pitch=(lever?89:cannon?74:carbine?183:air?580:smg?159:kind==3?102:sniper?61:pump?76:rocket?47:68)*
                 (variation==0?1:variation==1?.964:variation==2?1.042:.989);
-            double decay=rocket?9:sniper?13:pump?21:air?45:rotary?57:smg?79:48;
+            double decay=lever?16:cannon?18:carbine?75:rocket?9:sniper?13:pump?21:air?45:rotary?57:smg?79:48;
             var pcm=new float[2*(int)(duration*GunRate)];
             var random=new System.Random(17+kind*71+variation*159);
             double bass=0,mid=0,side=0,phase=0;
@@ -138,6 +179,9 @@ namespace SundayServiceKart
                     width*=2;
                 }
                 if(sniper)sound+=.43*Math.Sin(phase*.63)*Math.Exp(-t*9)+.68*crack;
+                if(lever)sound+=.38*Math.Sin(phase*.52)*Math.Exp(-t*13)+.81*crack;
+                if(cannon)sound+=.61*Math.Sin(phase*.72)*Math.Exp(-t*12)+.39*crack;
+                if(carbine)sound+=.38*Math.Sin(phase*2.42)*Math.Exp(-t*96);
                 if(rocket)
                 {
                     double exhaust=(1-Math.Exp(-t*28))*Math.Exp(-t*5);
@@ -159,7 +203,7 @@ namespace SundayServiceKart
             if(!air)
             {
                 Reflection(pcm,.023,.031,.18);
-                if(sniper || pump || rocket)
+                if(sniper || pump || rocket || cannon || lever)
                 {
                     Reflection(pcm,.097,.074,.22);
                     Reflection(pcm,.157,.184,.12);
@@ -168,11 +212,18 @@ namespace SundayServiceKart
             }
             // Pump, bolt or feed cam. A separate return stroke keeps the
             // slow weapons moving throughout their cooldowns.
-            double action=pump?.143:sniper?.353:rotary?.017:rocket?.092:air?.009:.026;
+            double action=lever?.203:pump?.143:sniper?.353:rotary?.017:rocket?.092:air?.009:.026;
             Strike(pcm,action,(air?1900:rotary?840:1150)+variation*31,pump||sniper?.56:.31,.36,.038);
-            if(pump || sniper)
+            if(cannon)
             {
-                double close=action+(pump?.092:.141);
+                // A delayed double click as the drum advances.
+                Strike(pcm,.198,442,.47,.26,.078);
+                Strike(pcm,.239,1384,.33,.44,.058);
+            }
+            if(carbine)Strike(pcm,.009,2730,.29,-.21,.027);
+            if(pump || sniper || lever)
+            {
+                double close=action+(lever?.229:pump?.092:.141);
                 Strike(pcm,action+.024,428,.32,.31,.084);
                 Strike(pcm,close,734,.57,.21,.055);
                 Strike(pcm,close+.012,2460,.41,.58,.092);

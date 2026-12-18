@@ -1297,18 +1297,51 @@ static partial class SimulationTests
     static void SessionWallets()
     {
         CoinRewards();
-        var weapons = new[] { -1, SimRace.Zap, 1, 2, SimRace.Sniper, SimRace.Gatling };
-        var prices = new[] { 0, 200, 350, 450, 650, 800 };
+        var weapons = new[] { -1, SimRace.Zap, 1, 2, SimRace.Sniper, SimRace.Gatling, 3, SimRace.RPG,
+            SimRace.Cannon, SimRace.Carbine, SimRace.Lever, SimRace.Plasma, SimRace.Portal, SimRace.Spikes };
+        var prices = new[] { 0, 200, 350, 450, 650, 800, 550, 950, 400, 600, 500, 700, 850, 300 };
         var seats = new[] { new SimWallet(), new SimWallet() };
-        Check(seats[0].Cash == 1000 && seats[0].Prize == 0, "Starting wallet");
+        Check(SimWallet.Choices == weapons.Length && seats[0].Cash == 1000 && seats[0].Prize == 0, "Starting wallet");
+        var loadout = new SimRace(Runway(), new[] { 5, 2, 0, 4 });
+        void RejectGrid(int[] kits)
+        {
+            bool rejected = false;
+            try { loadout.EquipGrid(kits); } catch (InvalidOperationException) { rejected = true; }
+            Check(rejected, "Invalid grid order accepted");
+        }
+        RejectGrid(new[] { 6, 7, 8, 9 }); // No paddock yet
+        loadout.StartLeMans(null, null);
+        RejectGrid(null);
+        RejectGrid(new[] { 8, 9 });
+        RejectGrid(new[] { 8, 9, 6, 7, 0 });
+        RejectGrid(new[] { 8, 9, 6, -1 });
+        RejectGrid(new[] { 8, 9, 6, 3 * weapons.Length });
+        Check(loadout.Karts[0].Find == -1, "Partial purchase on rejected grid");
         for (int tier = 0; tier <= 2; tier++)
         for (int gun = 0; gun < weapons.Length; gun++)
         {
             int kit = tier * weapons.Length + gun, cost = prices[gun] + tier * 250;
-            Check(SimWallet.Weapon(kit) == weapons[gun] && SimWallet.Armor(kit) == tier * 50 &&
+            Check(SimWallet.Valid(kit) && SimWallet.Weapon(kit) == weapons[gun] && SimWallet.Armor(kit) == tier * 50 &&
                 SimWallet.Cost(kit) == cost && seats[0].CanBuy(kit) == (cost <= 1000), "Shop code " + kit);
+            int withoutGun = tier * weapons.Length;
+            Check(seats[0].Offer(kit, gun) == withoutGun && seats[0].Offer(withoutGun, gun) == kit,
+                "Weapon toggle changed armor " + kit);
+            int swap = (gun + 1) % weapons.Length;
+            Check(seats[0].Offer(kit, swap) == withoutGun + swap, "Weapon replacement " + kit);
+            int expected = tier == 0 || (tier == 1 && cost + 250 <= 1000) ? kit + weapons.Length : gun;
+            Check(seats[0].Offer(kit, weapons.Length) == expected, "Armor cycle " + kit);
+            loadout.EquipGrid(new[] { kit, 7, weapons.Length + 8, 9 });
+            var driver = loadout.Karts[0];
+            Check(driver.Find == weapons[gun] && driver.StoredFind == weapons[gun] && driver.Armor == tier * 50,
+                "Grid equipment " + kit);
         }
-        foreach (int kit in new[] { -1, 18, 17 })
+        Check(loadout.Karts[1].Find == SimRace.RPG && loadout.Karts[2].Find == SimRace.Cannon &&
+            loadout.Karts[2].Armor == 50 && loadout.Karts[3].Find == SimRace.Carbine &&
+            loadout.Karts[4].Find < 0 && loadout.Karts[5].Find < 0, "Order assigned by driver instead of seat");
+        loadout.Step(new int[4]);
+        RejectGrid(new[] { 0, 0, 0, 0 });
+        Check(loadout.Karts[2].Find == SimRace.Cannon, "Late purchase replaced grid equipment");
+        foreach (int kit in new[] { -1, 3 * weapons.Length, 19, 21, 37 })
         {
             bool rejected = false;
             try { seats[0].Buy(kit); } catch (ArgumentException) { rejected = true; }
@@ -1317,8 +1350,9 @@ static partial class SimulationTests
 
         // Second seat wins. Change drivers and cars for round two and spend the winner's exact balance.
         var race = new SimRace(Runway(), new[] { 5, 3 }, vehicles: new[] { 20, 21 });
-        var orders = new[] { 10, 15 };
-        race.StartLeMans(Array.ConvertAll(orders, SimWallet.Weapon), Array.ConvertAll(orders, SimWallet.Armor));
+        var orders = new[] { weapons.Length + 4, 2 * weapons.Length + 3 };
+        race.StartLeMans(null, null);
+        race.EquipGrid(orders);
         for (int i = 0; i < seats.Length; i++) seats[i].Buy(orders[i]);
         var controls = new[] { 1, 1 };
         for (int i = 0; i < 300; i++) race.Step(controls);
@@ -1328,10 +1362,11 @@ static partial class SimulationTests
         Check(race.Complete && race.Order[0] == 1, "Two-seat wallet race");
         for (int i = 0; i < seats.Length; i++) seats[i].Award(race.Karts[i]);
         Check(seats[0].Prize == 850 && seats[0].Cash == 950 && seats[1].Prize == 1000 &&
-            seats[1].Cash == 1050 && !seats[0].CanBuy(11) && seats[1].CanBuy(11), "Seat earnings");
+            seats[1].Cash == 1050 && !seats[0].CanBuy(weapons.Length + 5) && seats[1].CanBuy(weapons.Length + 5), "Seat earnings");
         var next = new SimRace(Runway(), new[] { 3, 5 }, vehicles: new[] { 21, 20 });
-        orders = new[] { 0, 11 };
-        next.StartLeMans(Array.ConvertAll(orders, SimWallet.Weapon), Array.ConvertAll(orders, SimWallet.Armor));
+        orders = new[] { 0, weapons.Length + 5 };
+        next.StartLeMans(null, null);
+        next.EquipGrid(orders);
         for (int i = 0; i < seats.Length; i++) seats[i].Buy(orders[i]);
         Check(seats[0].Cash == 950 && next.Karts[0].Find == -1 && next.Karts[0].Armor == 0 &&
             seats[1].Cash == 0 && next.Karts[1].Find == SimRace.Gatling && next.Karts[1].Armor == 50,
@@ -1612,6 +1647,7 @@ static partial class SimulationTests
         {
             DriverBags(); CrateClocks(); TwoSlots(); Swings(); StunAndRepair(); GrenadeBurst(); ChaseLeader();
             OrdnanceTests(); DamageTests(); WorldItems(); Pickups(); UnlimitedBadges(); Ballistics();
+            ToolTests();
             return;
         }
         if (Array.IndexOf(args, "--balance") >= 0 || Array.IndexOf(args, "--balance-all") >= 0)
@@ -1657,6 +1693,7 @@ static partial class SimulationTests
         Walking();
         CarSwaps();
         Ballistics();
+        ToolTests();
         Finds();
         CrowdReactions();
         SceneryContact();

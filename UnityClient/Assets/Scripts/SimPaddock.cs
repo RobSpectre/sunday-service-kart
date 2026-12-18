@@ -68,6 +68,21 @@ namespace SundayServiceKart
             }
         }
 
+        // The paddock opens after all clients have loaded. A single grid
+        // message sets every driver's gear before the first simulation tick.
+        public void EquipGrid(int[] orders)
+        {
+            if (!LeMans || Tick != 0 || orders == null || orders.Length != Humans ||
+                Array.Exists(orders, order => !SimWallet.Valid(order)))
+                throw new InvalidOperationException("Invalid paddock orders.");
+            for (int i=0; i<orders.Length; i++)
+            {
+                var k = Karts[i];
+                k.StoredFind = k.Find = SimWallet.Weapon(orders[i]);
+                k.Armor = SimWallet.Armor(orders[i]);
+            }
+        }
+
         bool ReachBay(float d,SimPose p)
         {
             var road = Sample(d);

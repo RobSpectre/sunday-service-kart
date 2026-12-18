@@ -87,7 +87,8 @@ static partial class SimulationTests
             foreach (var site in grid.Finds) site.Ready = grid.Time + 1;
             Check(grid.NearestFind(walker) == null, "No active site at grid " + id);
             Check(inside >= 15 && kinds[0]==2 && kinds[1]+kinds[2]+kinds[3]==8, "Unbalanced hideouts on " + id);
-            for(int n=SimRace.RPG;n<kinds.Length;n++)Check(kinds[n]==2,"Pickup count for "+n+" on "+id);
+            for(int n=SimRace.RPG;n<=SimRace.Gatling;n++)Check(kinds[n]==2,"Pickup count for "+n+" on "+id);
+            for(int n=SimRace.Cannon;n<kinds.Length;n++)Check(kinds[n]==0,"Shop-only weapon at hideout "+id);
         }
     }
 
@@ -168,6 +169,8 @@ static partial class SimulationTests
 
     static void Ballistics()
     {
+        ShopGuns();
+        LeverAndPlasma();
         ImpactFeedback();
         int fire = 64 << 5, aim = SimRace.PackAim(0,0);
         var sim = WalkingGrid();
@@ -256,6 +259,124 @@ static partial class SimulationTests
         return sim;
     }
 
+    static void ShopGuns()
+    {
+        const int Fire=512<<5;
+        var keys=new int[6];
+        int aim=SimRace.PackAim(0,0);
+        var grid=new SimRace(Runway(),new[]{0,1,2,3,4,5});
+        grid.StartLeMans(null,null);
+        grid.EquipGrid(new[]{8,9,0,0,0,0});
+        keys[0]=keys[1]=aim|Fire;
+        for(int i=0;i<200;i++) grid.Step(keys);
+        Check(grid.Karts[0].Find==SimRace.Cannon && grid.Karts[1].Find==SimRace.Carbine &&
+            grid.Karts[0].PulseAt<0 && grid.Karts[1].PulseAt<0 && grid.Rounds.Count==0,
+            "Shop guns not equipped or fired inside the safe grid");
+        var runner=grid.Karts[1];
+        Warp(grid,runner,40,-4,0);
+        grid.Step(keys);
+        Check(grid.Rounds.Count==1,"Carbine failed to start after leaving safe zone");
+        Warp(grid,runner,25,-4,0);
+        keys[0]=keys[1]=aim;
+        grid.Step(keys);
+        Warp(grid,runner,40,-4,0);
+        for(int i=0;i<7;i++)grid.Step(keys);
+        Check(grid.Rounds.Count==1,"Carbine resumed an interrupted burst after leaving the safe zone");
+        keys[1]=0;
+        foreach(int gun in new[]{SimRace.Cannon,SimRace.Carbine})
+        {
+            var race=ShootingLane(gun);
+            var driver=race.Karts[0];
+            var victim=race.Karts[1];
+            Warp(race,victim,80,driver.Lane,0);
+            // One tap releases a single heavy round or a timed three-shot burst.
+            for(int i=0;i<18;i++)
+            {
+                keys[0]=aim|(i==0?Fire:0);
+                race.Step(keys);
+                bool expected=i==0 || (gun==SimRace.Carbine && (i==3 || i==6));
+                Check((driver.PulseAt==race.Time)==expected,"Bad tap cadence for "+gun+" at "+i);
+            }
+            Check(victim.Damage==(gun==SimRace.Cannon?4:3),"Wrong shot strength for "+gun);
+            race=ShootingLane(gun);
+            driver=race.Karts[0];
+            Warp(race,race.Karts[1],80,driver.Lane,0);
+            race.AddSolid(driver.X,68,4,.3f,0,-1,5);
+            keys[0]=aim|Fire;
+            for(int i=0;i<50;i++)
+            {
+                race.Step(keys);
+                bool expected=gun==SimRace.Cannon ? i%42==0 : i%21<=6 && i%3==0;
+                Check((driver.PulseAt==race.Time)==expected,"Bad repeat cadence for "+gun+" at "+i);
+            }
+            Check(race.Karts[1].Damage==0 && driver.ConfirmedAt<0,"Shop gun ignored cover");
+        }
+        var swapped=ShootingLane(SimRace.Carbine);
+        keys[0]=aim|Fire;
+        swapped.Step(keys);
+        swapped.Karts[0].Find=SimRace.Cannon;
+        keys[0]=aim;
+        for(int i=0;i<8;i++)swapped.Step(keys);
+        Check(swapped.Rounds.Count==1 && swapped.Rounds[0].Kind==SimRace.Carbine,
+            "Swapping weapons continued or converted a burst");
+        Console.WriteLine("Hand cannon and burst carbine safe starts, taps, cadence, swaps, damage and cover passed.");
+    }
+
+    static void LeverAndPlasma()
+    {
+        int aim=SimRace.PackAim(0,0);
+        int[] keys=new int[6];
+        foreach(int tool in new[]{SimRace.Portal,SimRace.Spikes})
+        {
+            var lane=ShootingLane(tool);
+            var runner=lane.Karts[0];
+            Warp(lane,lane.Karts[1],runner.Distance+1.8f,runner.Lane,0);
+            keys[0]=aim|(512<<5);
+            lane.Step(keys);
+            Check(lane.BadgeTarget(runner)==null && lane.Rounds.Count==0 && lane.Pulses.Count==0 &&
+                runner.PulseType==tool, "Road tool locked a driver or triggered a vehicle item");
+        }
+        foreach(bool covered in new[]{false,true})
+        {
+            var sim=ShootingLane(SimRace.Lever);
+            var k=sim.Karts[0];
+            // Two bodies inside one sweep. Reverse the seat order so that
+            // the first hit is determined by distance within the tick.
+            Warp(sim,sim.Karts[2],72,-6,0);
+            Warp(sim,sim.Karts[1],78,-6,0);
+            Warp(sim,sim.Karts[3],86,-6,0);
+            if(covered)sim.AddSolid(-6,75,4,.1f,0,-1,5);
+            keys[0]=aim|(512<<5);
+            sim.Step(keys);
+            Check(sim.Rounds.Count==1 && sim.Rounds[0].Kind==SimRace.Lever && sim.Pulses.Count==0,
+                "Lever shot confused with kart mallet");
+            keys[0]=aim;
+            for(int i=0;i<6;i++)sim.Step(keys);
+            Check(sim.Karts[2].Damage==4 && sim.Karts[1].Damage==(covered?0:2) && sim.Karts[3].Damage==0,
+                "Lever penetration order, cover or two-target cap");
+
+            sim=ShootingLane(SimRace.Plasma);
+            k=sim.Karts[0];
+            Warp(sim,k,50,-4,0);
+            Warp(sim,sim.Karts[1],80,-4,0);
+            Warp(sim,sim.Karts[2],80,-.8f,0);
+            Warp(sim,sim.Karts[3],80,3,0);
+            if(covered)sim.AddSolid(-2.4f,79,.1f,4,0,-1,5);
+            keys[0]=aim|(512<<5);
+            sim.Step(keys);
+            Check(sim.Rounds.Count==1 && sim.Rounds[0].Kind==SimRace.Plasma && sim.Pulses.Count==0,
+                "Plasma shot confused with kart stun");
+            float vy=sim.Rounds[0].VY;
+            keys[0]=aim;
+            for(int i=0;i<16;i++)sim.Step(keys);
+            Check(sim.Rounds[0].VY==vy && k.ConfirmedAt<0,"Plasma orb dropped or hit instantly");
+            for(int i=0;i<9;i++)sim.Step(keys);
+            Check(sim.Karts[1].Damage==3 && sim.Karts[2].Damage==(covered?0:1) &&
+                sim.Karts[3].Damage==0 && k.Health==100, "Plasma splash, cover or direct damage");
+        }
+        Console.WriteLine("Lever piercing, plasma travel, direct damage, splash and solid cover passed.");
+    }
+
     static void ImpactFeedback()
     {
         var sim=ShootingLane(2);
@@ -281,8 +402,9 @@ static partial class SimulationTests
 
     static void LongShots()
     {
-        int[] weapons = { 1, 2, 3, SimRace.RPG, SimRace.Gatling, SimRace.Sniper };
-        float[] distances = { 120, 75, 245, 135, 155, 490 };
+        int[] weapons = { 1, 2, 3, SimRace.RPG, SimRace.Gatling, SimRace.Sniper, SimRace.Cannon, SimRace.Carbine,
+            SimRace.Lever, SimRace.Plasma };
+        float[] distances = { 120, 75, 245, 135, 155, 490, 225, 305, 410, 155 };
         int aim=SimRace.PackAim(0,0), fire=512<<5;
         var keys=new int[6];
         for(int i=0;i<weapons.Length;i++)

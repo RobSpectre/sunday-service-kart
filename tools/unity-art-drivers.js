@@ -2,6 +2,7 @@ import * as T from "three";
 import { vehicle, driver, group, ball, cyl, box, suitColor, racingGlove } from "../models.js";
 import { newGlenn } from "../new-glenn.js";
 import { stuntCar } from "../stunt-cars.js";
+import { frames } from "../driver-details.js";
 
 // models.js places a character, two arms and a wheel in the car. Keep the
 // steering wheel, but replace the entire occupant with a single socket.
@@ -144,8 +145,9 @@ function cockpit(root, socket, id, trimColor, seatHeight) {
 
 // Bind pose faces local +Z. The runtime folds arms at the elbow for running,
 // and hides both leg chains when the same model sits in any vehicle.
-export function character(id) {
+export function character(id, standing=false) {
   const root = driver(id);
+  const { shoulders, sleeve, leg } = frames[id];
   const top = suitColor(id);
   const pants = [0x315580, 0x18213e, 0x222234, 0x100f18, 0x224270, 0x087e91][id];
   const sneaker = [0xb65726, 0xdb2135, 0x146cef, 0x201d2c, 0xe0631c, 0xeafbf7][id];
@@ -157,26 +159,32 @@ export function character(id) {
     return node;
   };
   for (const s of [-1, 1]) {
-    const arm = joint("arm", s * 0.471, -0.56);
-    ball(arm, top, 0, 0, 0.186, 0.176, 0.171, 0.268);
-    cyl(arm, top, 0, 0, 0.292, 0.17, 0.082, "z");
-    cyl(arm, stripe, 0, 0, 0.303, 0.172, 0.028, "z");
-    const elbow = joint("elbow", s * 0.471, -0.56, 0.34);
-    ball(elbow, top, -s * 0.034, 0, 0.112, 0.149, 0.148, 0.224);
+    // Alter the shoulder span and leg spacing while preserving the joint
+    // lengths, glove pivots and sole height used for animation in Unity.
+    const x = s*(.471+.32*(shoulders-1)), stance = s*.218*leg;
+    const arm = joint("arm", x, -0.56);
+    ball(arm, top, 0, 0, 0.186, 0.176*sleeve, 0.171*sleeve, 0.268);
+    cyl(arm, top, 0, 0, 0.292, 0.17*sleeve, 0.082, "z");
+    cyl(arm, stripe, 0, 0, 0.303, 0.172*sleeve, 0.028, "z");
+    const elbow = joint("elbow", x, -0.56, 0.34);
+    ball(elbow, top, -s * 0.034, 0, 0.112, 0.149*sleeve, 0.148*sleeve, 0.224);
     const grip = group(elbow, -s * 0.078, 0.045, 0.317);
     racingGlove(grip, id, s);
 
-    const hip = joint("thigh", s * 0.218, -0.986);
+    const hip = joint("thigh", stance, -0.986);
+    hip.scale.set(leg,1,leg);
     ball(hip, pants, 0, -0.15, 0, 0.235, 0.35, 0.222);
     cyl(hip, pants, 0, -0.285, 0, 0.168, 0.254, "y", 0.213);
     cyl(hip, top, 0, -0.337, 0, 0.187, 0.048, "y", 0.202);
-    const knee = joint("shin", s * 0.218, -1.386);
+    const knee = joint("shin", stance, -1.386);
+    knee.scale.set(leg,1,leg);
     ball(knee, pants, 0, -0.037, 0, 0.167, 0.208, 0.169);
     box(knee, ink, 0,-.038,.144,.223,.16,.062,.03);
     box(knee, top, 0,-.038,.177,.176,.104,.026,.012);
     cyl(knee, glove, 0, -0.23, 0, 0.119, 0.243, "y", 0.149);
     for (const y of [-0.16, -0.212]) cyl(knee, top, 0, y, 0, 0.149, 0.027);
-    const ankle = joint("shoe", s * 0.218, -1.776);
+    const ankle = joint("shoe", stance, -1.776);
+    ankle.scale.set(leg,1,.5+.5*leg);
     box(ankle, ink, 0, -0.134, 0.082, 0.388, 0.094, 0.625, 0.046);
     box(ankle, glove, 0, -0.091, 0.082, 0.398, 0.108, 0.636, 0.052);
     ball(ankle, sneaker, 0, -0.017, 0.079, 0.195, 0.14, 0.298);
@@ -195,6 +203,12 @@ export function character(id) {
           side*.079, -.179, -.137 + j*.105,.151,.016,.055,.006).rotation.y = side*.23;
       }
     }
+    if(standing) {
+      arm.attach(elbow);
+      arm.rotation.set(1.49,s*(.22+.23*(sleeve-1)),0);
+      elbow.rotation.x=-.31;
+      ankle.rotation.y=s*.153;
+    }
   }
   return root;
 }
@@ -202,6 +216,7 @@ export function character(id) {
 let renderer;
 export async function driverPortraits(id){
   await portrait(driver(id),id,'Driver');
+  await portrait(character(id,true),id,'Build');
   await portrait(vehicle(id),id,'Car');
 }
 export async function portrait(root, id, series='Kart') {
@@ -224,6 +239,7 @@ export async function portrait(root, id, series='Kart') {
   }
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
   if(series==='Driver') camera.position.set(id===0?5.45:2.68,1.12,9.9);
+  else if(series==='Build') camera.position.set(2.1,.64,9.9);
   else if(series==='Car')camera.position.set(-6.5,4.3,9.9);
   else camera.position.set(7.7, 4.6, 8.3);
   camera.lookAt(0, 0, 0);
@@ -244,6 +260,12 @@ export async function portrait(root, id, series='Kart') {
   camera.right = center.x + radius;
   camera.bottom = center.y - radius;
   camera.top = center.y + radius;
+  if(series==='Build') {
+    // Common lens and floor. The selection card applies the live profile
+    // dimensions so a smaller driver stays smaller beside a taller one.
+    camera.left=-1.72; camera.right=1.72;
+    camera.bottom=-2.055; camera.top=1.385;
+  }
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
   const canvas = document.createElement("canvas");

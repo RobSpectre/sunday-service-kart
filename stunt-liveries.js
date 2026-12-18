@@ -4,6 +4,16 @@ import * as T from "three";
 // lettering reads forwards on both sides, with space below for the tail badge.
 const white = "#f4faff", ink = "#10192b", blue = "#1453c5", red = "#ff2733", gold = "#ffcb31";
 
+// The No. 23 nose and tail use the bottom strip of the same atlas as the doors.
+export const zDecals = {
+  model: [0, 280, "#a11128", "300ZX"],
+  make: [288, 358, "#fcfbf6", "NISSAN"],
+  tire: [654, 353, "#fcfbf6", "DUNLOP"],
+  team: [1015, 257, "#fcfbf6", "NISMO"],
+  number: [1280, 135, "#fcfbf6", "23"],
+  lamp: [1423, 113, "#ffdb59", "CIBIÉ"]
+};
+
 export function wrap(spec) {
   const {id, paint, plate} = spec;
   const bg = "#" + paint.toString(16).padStart(6, "0");
@@ -31,6 +41,16 @@ export function wrap(spec) {
     c.font = "400 " + size + "px Bungee, sans-serif";
     c.translate(x,y); c.transform(1,0,slant,1,0,0);
     c.fillText(label,0,0,width);
+    c.restore();
+  }
+  function rally(color, label, x, y, w, h, slant = -.12) {
+    c.save();
+    c.translate(x,y);
+    c.fillStyle=color;
+    c.font='900 100px "Barlow Condensed", sans-serif';
+    const m=c.measureText(label);
+    c.transform(w/m.width,0,slant*h/70,h/70,0,0);
+    c.fillText(label,-m.width/2,35);
     c.restore();
   }
   function star(color,x,y,r) {
@@ -169,14 +189,22 @@ export function wrap(spec) {
         path("#ff642a",[-672,159,118,43,692,-134,211,52,-44,120,-743,174]);
         for(let j=0;j<5;j++)star(white,175+j*63,-11-j*15,22-2*j);
         break;
-      case 19:
-        for(const [i,color] of ["#ee3623","#c81923","#69203b",ink].entries()){
-          const y=78+i*26;
-          path(color,[-770,y,73,y-38,289,y-185,770,y-218,769,207,-771,207]);
-        }
-        path(ink,[-768,-127,768,-144,768,-128,-768,-111]);
-        for(let i=0;i<4;i++)blocks(330+i*40,-84,22,52,"#ffa92c");
+      case 19: {
+        // Nissan's blue shoulders and red lower bands frame the white doors.
+        const navy="#133d89", vermilion="#e92f25";
+        path(navy,[-738,-190,-49,-190,-110,-65,-446,-59,-719,-9]);
+        path(vermilion,[-716,-9,-446,-60,-110,-66,-69,17,-443,14,-720,11]);
+        path(navy,[137,-185,760,-189,758,-63,198,-61]);
+        path(vermilion,[198,-62,759,-65,759,38,274,14,232,-9]);
+        path("#19161d44",[164,-149,165,-149,201,156,199,156]);
+        path("#19161d44",[-122,-157,-120,-157,-203,153,-205,153]);
+        path("#1d223416",[-757,18,759,18,759,23,-757,23]);
+        path("#28273122",[-268,131,263,131,263,143,-268,143]);
+        c.fillStyle=gold; c.fillRect(-259,-58,151,67);
+        c.fillStyle=navy; c.fillRect(-93,31,54,66);
+        c.fillStyle=bg; c.fillRect(272,-123,161,47);
         break;
+      }
       case 20:
         // The deep side intake tapers to a point underneath the door.
         path(ink,[-520,147,10,94,260,-105,351,-133,280,155,-520,170]);
@@ -221,18 +249,43 @@ export function wrap(spec) {
       title(ink,"quattro",-28*side,124,47,260);
     }
     if(id===18)title(white,"BRZ",-75*side,0,87,252,-.32);
-    if(id===19)number(-80*side,0,white,ink,"83");
+    if(id===19) {
+      const navy="#133d89", night="#121221";
+      rally(night,"23",33*side,4,130,186,0);
+      rally(white,"DUNLOP",-411*side,-86,182,30);
+      rally(white,"Y.NAKAHARA",-200*side,-99,116,14,0);
+      rally(white,"M.KAMIOKA",-200*side,-80,116,14,0);
+      rally(night,"CIBIÉ",-183*side,-23,133,46,0);
+      rally(navy,"NISMO",-166*side,64,124,54,0);
+      rally(white,"PIAA",-66*side,65,43,25,0);
+      rally(navy,"THE MAN",352*side,-99,144,36);
+      rally(white,"NISSAN",526*side,-96,142,33);
+      rally(white,"DUNLOP",610*side,-29,153,38);
+    }
     if(id===20) title(ink,"Z06",-146*side,-32,43,137);
     if(id===21) title(ink,"34",-62*side,-42,103,130,-.23);
-    if(id>=10){
+    if(id>=10 && id!==19){
       title(white,"SSK",(-643)*side,-19,32,91);
       title(white,"RACING",(-643)*side,10,17,96);
     }
     c.restore();
   }
-  const badge = id===7 ? white : ink;
-  c.fillStyle=badge; c.fillRect(0,904,544,120);
-  title(id===7?ink:white,plate,272,965,86,498,0);
+  if(id===19) {
+    for(const [x,w,color,label] of Object.values(zDecals)) {
+      c.fillStyle=color; c.fillRect(x,900,w,124);
+      const team=label==="NISMO";
+      if(team){
+        c.strokeStyle="#d22532"; c.lineWidth=4;
+        c.beginPath(); c.ellipse(x+w/2,962,w*.47,55,0,0,Math.PI*2); c.stroke();
+      }
+      rally(team?"#133d89":"#111423",label,x+w/2,962,w*(team?.77:.88),team?52:91,
+        label==="NISSAN"||label==="DUNLOP" ? -.15 : 0);
+    }
+  } else {
+    const badge = id===7 ? white : ink;
+    c.fillStyle=badge; c.fillRect(0,904,544,120);
+    title(id===7?ink:white,plate,272,965,86,498,0);
+  }
   const map=new T.CanvasTexture(sheet);
   map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=8;

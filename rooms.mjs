@@ -3,25 +3,32 @@ import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
 
 // These clients share garage messages but simulate different race physics.
-const cupRooms = new Set(["/race-v11", "/race-v12", "/race-v13", "/race-v14", "/race-v15", "/race-v16", "/race-v17"]);
-const paddock = "/race-v17";
+const garageShop = "/race-v17";
+const paddock = "/race-v18";
+const hasShop = protocol => protocol === garageShop || protocol === paddock;
+const cupRooms = new Set(["/race-v11", "/race-v12", "/race-v13", "/race-v14", "/race-v15", "/race-v16", garageShop, paddock]);
 // Per-device balances follow local seats. As with finishing order, the game
 // reports its local results. The relay validates prices and locks orders once.
-const prices = [0, 200, 350, 450, 650, 800];
-const cost = kit => prices[kit % 6] + Math.floor(kit / 6) * 250;
+const garagePrices = [0, 200, 350, 450, 650, 800];
+const paddockPrices = [...garagePrices, 550, 950, 400, 600, 500, 700, 850, 300];
+function cost(protocol, kit) {
+  const prices = protocol === paddock ? paddockPrices : garagePrices;
+  if (!Number.isInteger(kit) || kit < 0 || kit >= 3 * prices.length) return Infinity;
+  return prices[kit % prices.length] + Math.floor(kit / prices.length) * 250;
+}
 const purses = [1000, 850, 700, 600, 500, 400];
 const coinValue = 10;
 const cosmoVenues = desktopVenues.slice(0, 19);
 const cosmoCups = desktopCups.map(c => ({ ...c, tracks: c.tracks.filter(id => id < 19) }));
 const cosmoRoom = "/race-v16";
-const hasClasses = protocol => protocol === "/race-v15" || protocol === cosmoRoom || protocol === paddock;
-const vehicleCount = protocol => protocol === paddock ? 22 : protocol === cosmoRoom ? 20 : protocol === "/race-v15" ? 16 : protocol === "/race-v14" ? 7 : 6;
+const hasClasses = protocol => protocol === "/race-v15" || protocol === cosmoRoom || hasShop(protocol);
+const vehicleCount = protocol => hasShop(protocol) ? 22 : protocol === cosmoRoom ? 20 : protocol === "/race-v15" ? 16 : protocol === "/race-v14" ? 7 : 6;
 // Appending tracks to the catalogue must not expose new IDs to older players.
 const stuntVenues = desktopVenues.slice(0, 15);
 const stuntCups = desktopCups.slice(0, 3);
 const hasSetups = protocol => protocol === "/race-v14" || hasClasses(protocol);
 const validClass = cc => cc === 50 || cc === 100 || cc === 200;
-const tracksFor = protocol => protocol === paddock ? desktopVenues : protocol === cosmoRoom ? cosmoVenues : protocol === "/race-v15" ? stuntVenues : venues;
+const tracksFor = protocol => hasShop(protocol) ? desktopVenues : protocol === cosmoRoom ? cosmoVenues : protocol === "/race-v15" ? stuntVenues : venues;
 const fastRooms = new Set(["/race-v10", ...cupRooms]);
 const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5", "/race-v6", "/race-v7", "/race-v8", "/race-v9", ...fastRooms]);
 
@@ -108,12 +115,12 @@ function garageGrid(room) {
       rest = 4;
     }
   }
-  // A cancelled v17 load should consume neither cash nor a protected race.
-  if (room.protocol === paddock) room.pendingRest = rest;
+  // A cancelled load should consume neither cash nor a protected race.
+  if (hasShop(room.protocol)) room.pendingRest = rest;
   else room.rocketRest = rest;
   if (hasSetups(room.protocol)) {
     const setups = room.grid.map((driver) => byId.get(driver).setup ?? 0);
-    if (room.protocol === paddock) {
+    if (hasShop(room.protocol)) {
       const orders = room.grid.map(id => byId.get(id).order);
       return { vehicles, rocketSeat, setups, orders };
     }
@@ -141,6 +148,7 @@ export function attachRooms(
     joinTimeout = 15_000,
     lobbyTimeout = 30 * 60_000,
     loadingTimeout = 60_000,
+    paddockTimeout = 20_000,
   } = {},
 ) {
   const rooms = new Map();
@@ -216,25 +224,36 @@ export function attachRooms(
     }
   }
   function cupTracks(room) {
-    const roster = room.protocol === paddock ? desktopCups : room.protocol === cosmoRoom ? cosmoCups : room.protocol === "/race-v15" ? stuntCups : cups;
+    const roster = hasShop(room.protocol) ? desktopCups : room.protocol === cosmoRoom ? cosmoCups : room.protocol === "/race-v15" ? stuntCups : cups;
     return roster.find(c => c.tracks.includes(room.where)).tracks;
   }
   function anotherRound(room) {
     return room.grand && room.round + 1 < cupTracks(room).length;
   }
   function startRace(room) {
-    const { native, garage, protocol } = room;
     if (room.grand) room.where = cupTracks(room)[room.round];
-    if (protocol === paddock && room.phase !== "shop") {
-      room.phase = "shop";
-      room.until = Date.now() + 30000;
+    if (hasShop(room.protocol)) {
       for (const q of room.people) {
         q.back = q.bought = false;
         for (const seat of q.seats) seat.order = 0;
-        send(q, { type: "shop", cc: room.cc, where: room.where, grand: room.grand, round: room.round });
       }
-      return;
     }
+    // v17 shops in the garage. v18 first builds the world with empty kits.
+    if (room.protocol === garageShop) openShop(room);
+    else loadRace(room);
+  }
+  function openShop(room) {
+    room.phase = "shop";
+    room.until = Date.now() + (room.protocol === paddock ? paddockTimeout : 30_000);
+    for (const q of room.people)
+      send(q, { type: "shop", cc: room.cc, where: room.where, grand: room.grand, round: room.round });
+  }
+  function finishShop(room) {
+    if (room.protocol === garageShop) loadRace(room);
+    else launch(room);
+  }
+  function loadRace(room) {
+    const { native, garage, protocol } = room;
     room.phase = "loading";
     room.loading = performance.now();
     room.until = Date.now() + loadingTimeout;
@@ -262,25 +281,36 @@ export function attachRooms(
         }),
       });
   }
+  function launch(room) {
+    if (room.protocol === paddock && room.people.some(p => p.readyState !== 1)) return;
+    room.phase = "race";
+    if (hasShop(room.protocol)) {
+      room.rocketRest = room.pendingRest;
+      for (const seat of seats(room)) seat.cash -= cost(room.protocol, seat.order);
+      if (room.protocol === paddock) {
+        const byId = new Map(seats(room).map(s => [s.driver, s.order]));
+        const orders = room.grid.map(id => byId.get(id));
+        for (const p of room.people) send(p, { type: "grid", orders });
+      }
+    }
+    if (fastRooms.has(room.protocol)) {
+      room.started = performance.now();
+      room.lastTick = room.started;
+      room.maxGap = 0;
+      log?.("Race ready", { course: room.where, seats: room.grid.length, loadMs: room.loadMs });
+    }
+    room.until = Date.now() + 15 * 60 * 1000;
+  }
   function synchronize(room, changed = false) {
     if (!room.people.length) return;
     if (room.phase === "shop") {
-      if (room.people.every(q => q.bought)) startRace(room);
+      if (room.people.every(q => q.bought)) finishShop(room);
       return;
     }
     if (room.phase === "loading" && room.people.every((p) => p.loaded)) {
-      room.phase = "race";
-      if (room.protocol === paddock) {
-        room.rocketRest = room.pendingRest;
-        for (const seat of seats(room)) seat.cash -= cost(seat.order);
-      }
-      if (fastRooms.has(room.protocol)) {
-        room.started = performance.now();
-        room.lastTick = room.started;
-        room.maxGap = 0;
-        log?.("Race ready", { course: room.where, seats: room.grid.length, loadMs: Math.round(room.started - room.loading) });
-      }
-      room.until = Date.now() + 15 * 60 * 1000;
+      room.loadMs = Math.round(performance.now() - room.loading);
+      if (room.protocol === paddock) return openShop(room);
+      launch(room);
     }
     if (room.phase === "race" && room.people.every((p) => p.back)) {
       if (anotherRound(room)) {
@@ -384,7 +414,7 @@ export function attachRooms(
           seat.vehicle = seat.driver;
           seat.stage = 0;
         }
-        if (protocol === paddock) p.seats.forEach((seat,i) => {
+        if (hasShop(protocol)) p.seats.forEach((seat,i) => {
           const balance = m.balances?.[i];
           seat.cash = Number.isInteger(balance) && balance >= 0 && balance <= 99999 ? balance : 1000;
         });
@@ -392,13 +422,19 @@ export function attachRooms(
         lobby(room);
         return;
       }
+      if (protocol === paddock && (room.phase === "loading" || room.phase === "shop")) {
+        if (m.type === "back" || (room.phase === "loading" && now >= room.until)) return lobby(room);
+        if (room.phase === "shop" && now >= room.until) return finishShop(room);
+      }
       if (room.phase === "shop") {
         if (p.bought || m.type !== "buy" || !Array.isArray(m.orders) || m.orders.length !== p.seats.length) return;
+        if (protocol === paddock && typeof m.ready !== "boolean") return;
         p.seats.forEach((seat,i) => {
           const kit = m.orders[i];
-          seat.order = Number.isInteger(kit) && kit >= 0 && kit < 18 && cost(kit) <= seat.cash ? kit : 0;
+          // A bad revision cannot replace a previously validated choice.
+          if (cost(protocol, kit) <= seat.cash) seat.order = kit;
         });
-        p.bought = true;
+        p.bought = protocol === garageShop || m.ready;
         synchronize(room);
         return;
       }
@@ -453,7 +489,7 @@ export function attachRooms(
               maxGapMs: Math.round(room.maxGap), otherDevices: room.people.filter(q => q !== p && !q.back).length,
             });
           }
-          if (protocol === paddock && !p.back) {
+          if (hasShop(protocol) && !p.back) {
             // Each local seat can earn a purse and a separate coin payout,
             // including coins collected past the speed cap or before a DNF.
             const payouts = values => Array.isArray(values) && values.length === p.seats.length ? values : [];
@@ -483,7 +519,7 @@ export function attachRooms(
           m.inputs.length === p.seats.length &&
           m.inputs.every((n) => Number.isInteger(n) && n >= 0 && n <= maxInput)
         ) {
-          p.seats.forEach((seat, i) => record(seat, m.inputs[i], cupRooms.has(protocol), protocol === paddock));
+          p.seats.forEach((seat, i) => record(seat, m.inputs[i], cupRooms.has(protocol), hasShop(protocol)));
         } else if (
           m.type === "input" &&
           !native &&
@@ -506,7 +542,8 @@ export function attachRooms(
       if (!room) return;
       room.people = room.people.filter((q) => q !== p);
       if (!room.people.length) rooms.delete(room.code);
-      else if (room.phase === "lobby") lobby(room);
+      else if (room.phase === "lobby" ||
+        (protocol === paddock && (room.phase === "loading" || room.phase === "shop"))) lobby(room);
       else synchronize(room, true);
     });
   });
@@ -519,7 +556,7 @@ export function attachRooms(
     const now = Date.now();
     for (const room of rooms.values()) {
       if (now > room.until) {
-        if (room.phase === "shop") { startRace(room); continue; }
+        if (room.phase === "shop") { finishShop(room); continue; }
         if (room.phase === "lobby") {
           for (const p of room.people) p.close(1001, "Lobby expired");
         } else lobby(room);

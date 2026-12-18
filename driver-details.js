@@ -113,6 +113,27 @@ export function visor(parent) {
 
 const team = [0x174369, 0x20233f, 0x141a38, 0x5c467a, 0x243d71, 0x075975];
 const stripe = [0xffd74d, 0xffd05d, 0x81e8ff, 0xd5bcff, 0xffec84, 0xe9fffd];
+
+// Suit measurements in the neutral rig. The desktop game applies the
+// driver's overall height and width separately, including after a swap.
+export const frames = [
+  { shoulders:1.25, waist:.89,  depth:.98,  sleeve:1.15, leg:1.01, head:.86 }, // Traffas, broad
+  { shoulders:.91,  waist:.72,  depth:.81,  sleeve:.78,  leg:.79,  head:.88 }, // Keegan, lean
+  { shoulders:1.14, waist:1.29, depth:1.19, sleeve:1.24, leg:1.22, head:.91 }, // Rob, heavy
+  { shoulders:.98,  waist:.84,  depth:.88,  sleeve:.87,  leg:.91,  head:.95 }, // Jess, light
+  { shoulders:1.16, waist:1.12, depth:1.07, sleeve:1.12, leg:1.16, head:.95 }, // Brock, stocky
+  { shoulders:.81,  waist:.71,  depth:.77,  sleeve:.74,  leg:.75,  head:.86 }, // Curly, feather
+];
+
+function jacketWidth(id,y) {
+  const { shoulders, waist }=frames[id];
+  const t=clamp((-y-.53)/.48);
+  const cut=shoulders+(waist-shoulders)*t*t*(3-2*t);
+  if(id===2)return cut+.155*sin(t*PI); // Rounded midsection above the belt.
+  if(id===3)return cut-.095*sin(t*PI); // Tailored side panels.
+  return cut;
+}
+
 const jackets = new Map();
 const hex = color => "#" + color.toString(16).padStart(6, "0");
 
@@ -186,7 +207,7 @@ export function raceSuit(parent, id, color) {
     const a = atan2(p.x,p.z);
     const fold = sin(a*12+.5*sin(p.y*17));
     const k = Math.exp(-(((p.y+.89)/.085)**2));
-    p.x *= 1+.02*k*fold;
+    p.x *= jacketWidth(id,p.y)*(1+.02*k*fold);
     p.z *= .79+.012*k*fold;
     return (.94 + .06*k*fold) * (.62 + .38*clamp((-p.y-.46)/.17)) *
       (.76 + .24*clamp((p.y+1.04)/.1));
@@ -196,5 +217,5 @@ export function raceSuit(parent, id, color) {
     uv.setY(j,(position.getY(j)+1.146)/.813);
   jacket.material = embroidery(id,color);
   parent.add(jacket);
-  return { welt: stripe[id], panel: team[id] };
+  return { welt: stripe[id], panel: team[id], chest:jacketWidth(id,-.77) };
 }

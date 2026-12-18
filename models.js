@@ -1,6 +1,6 @@
 import { newShepard } from "./new-shepard.js";
 import { face, faceGeometry } from "./faces.js";
-import { coiffure, lock, bun, band, visor, raceSuit } from "./driver-details.js";
+import { coiffure, lock, bun, band, visor, raceSuit, frames } from "./driver-details.js";
 import { baseballCap } from "./caps.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -91,14 +91,18 @@ export function suitColor(i) {
 
 // The head pivots independently for the menu pose and racing posture.
 export function driver(i) {
-  const g = group(),
-    head = group(g, 0, 0.17, 0.03);
-  head.name = "head";
+  const root = group(), g = group(root),
+    neck = group(root, 0, i===1?.213:.17, 0.03), head=group(neck);
+  const frame = frames[i];
+  head.scale.setScalar(frame.head);
+  g.scale.z=frame.depth;
+  neck.name = "head";
   const skin = [0xffbb86, 0xf9ae7b, 0xf5ad82, 0xffc19a, 0xffc393, 0xffbf9b][i],
     hair = [0x663114, 0x482323, 0x2c1820, 0x100d19, 0x9a4316, 0x482032][i],
     col = suitColor(i),
     girl = i === 3 || i === 5;
-  const { welt, panel } = raceSuit(g, i, col);
+  const { welt, panel, chest } = raceSuit(g, i, col);
+  cyl(g,skin,0,-.308,.016,.194,.224);
   // The zipper runs over the chest curve into the belt. Keep it on the
   // body joint so it remains attached in seated, running and crawling poses.
   line(g, panel, .023, [[0,-.43,.333],[0,-.609,.431],[0,-.793,.454],[0,-.97,.41]]);
@@ -108,16 +112,17 @@ export function driver(i) {
   box(g, steel, 0,-.994,.409,.174,.099,.039,.015);
   box(g, panel, 0,-.994,.433,.118,.06,.018,.008);
   for (const side of [-1,1]) {
-    ball(g, col, side*.468,-.667,.017,.219,.26,.268);
+    const shoulder=.468*frame.shoulders, pad=.219*frame.sleeve;
+    ball(g,col,side*shoulder,-.667,.017,pad,.26*frame.sleeve,.268);
     line(g, welt, .016, Array.from({length:9}, (_,k) => {
       const a = (k-4)*Math.PI/8;
-      return [side*(.468+.219*Math.cos(a)), -.669+.02*Math.cos(a), .017+.269*Math.sin(a)];
+      return [side*(shoulder+pad*Math.cos(a)), -.669+.02*Math.cos(a), .017+.269*Math.sin(a)];
     }));
     for (const c of [panel,welt])
-      box(g,c,side*.213,-.785+(c===welt?.034:0),.416,.163,.026,.03,.009)
+      box(g,c,side*.213*chest,-.785+(c===welt?.034:0),.416,.163*chest,.026,.03,.009)
         .rotation.set(0,side*.335,side*.18,"YXZ");
-    box(g, panel, side*.245,-.987,.349,.074,.121,.048,.016).rotation.y = side*.426;
-    cyl(g, steel, side*.245,-.978,.378,.019,.01,"z");
+    box(g, panel, side*.245*frame.waist,-.987,.349,.074,.121,.048,.016).rotation.y = side*.426;
+    cyl(g, steel, side*.245*frame.waist,-.978,.378,.019,.01,"z");
   }
   const skull = part(head, skin, faceGeometry(i), 0, 0, 0);
   skull.scale.set(.75,.68,.68);
@@ -279,8 +284,10 @@ export function driver(i) {
         mark.rotation.x = side * 0.21;
         box(mark, col, 0, 0, 0, 0.274, 0.085, 0.032, 0.012);
         box(mark, col, 0, 0, 0, 0.085, 0.274, 0.032, 0.012);
+        const strap=group(g);
+        strap.scale.x=frame.waist;
         box(
-          g,
+          strap,
           white,
           side * 0.23,
           -0.65,
@@ -290,14 +297,14 @@ export function driver(i) {
           0.07,
           0.025,
         ).rotation.z = side * 0.51;
-        line(g, black, 0.025, [
+        line(strap, black, 0.025, [
           [side * 0.34, -0.51, 0.29],
           [side * 0.37, -0.68, 0.39],
           [side * 0.29, -0.82, 0.44],
         ]);
-        cyl(g, panel, side*.29, -.82, .453, .078, .037, "z");
-        cyl(g, steel, side*.29, -.82, .473, .066, .033, "z");
-        cyl(g, white, side*.29, -.82, .496, .051, .012, "z");
+        cyl(strap, panel, side*.29, -.82, .453, .078, .037, "z");
+        cyl(strap, steel, side*.29, -.82, .473, .066, .033, "z");
+        cyl(strap, white, side*.29, -.82, .496, .051, .012, "z");
       }
     }
     for (const s of [-1, 1]) {
@@ -315,12 +322,13 @@ export function driver(i) {
     }
     if (i === 3) badge(head, 0.628, 0.395, 0.56, steel);
   }
-  return g;
+  return root;
 }
 
 // A single continuous mitten surface with four padded knuckles. The wrist
 // stripe and thumb share the hand's pivot in both the browser and Unity rigs.
 export function racingGlove(grip, id, side) {
+  grip.scale.setScalar(.62+.38*frames[id].sleeve);
   const glove = id === 3 ? 0x292433 : white;
   const stripe = id === 3 ? 0xccaccf : suitColor(id);
   const geo = new T.SphereGeometry(1, 32, 32);
@@ -398,19 +406,14 @@ export function vehicle(i) {
   d.position.set(0, y, farm ? 0.42 : 0.08);
   g.add(d);
   for (let s of [-1, 1]) {
-    const arm = group(g, s * 0.471, y - 0.56, farm ? 0.44 : 0.08);
+    const {sleeve,shoulders}=frames[i];
+    const x=.471*shoulders;
+    const arm = group(g, s*x, y - 0.56, farm ? 0.44 : 0.08);
     arm.name = "arm";
-    ball(
-      arm,
-      suitColor(i),
-      0,
-      0,
-      0.33,
-      0.17,
-      0.164,
-      0.406,
-    ).rotation.x = 0.025;
-    const grip = group(arm, -s * 0.078, 0.045, farm ? 0.608 : 0.657);
+    const bend=s*(.393-x), reach=farm?.608:.657;
+    ball(arm,suitColor(i),bend*.5,0,.33,.17*sleeve,.164*sleeve,.406)
+      .rotation.set(.025,Math.atan2(bend,reach),0);
+    const grip = group(arm, bend, 0.045, reach);
     racingGlove(grip, i, s);
   }
   ring(g, black, 0, y - .558, farm ? 1.02 : 0.72, 0.384, 0.058).rotation.x = farm

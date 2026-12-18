@@ -16,13 +16,16 @@ namespace SundayServiceKart
         Burst[] bursts;
         static float Curve(float start,float end,float t)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,end,t));
         static Vector3 Hips(SimKart k)=>Position(k)+Vector3.up*1.957f;
-        internal static readonly Color[] BadgePaint={
+        internal static readonly Color[] BadgePaint=new Color[SimRace.WeaponCount] {
             new Color32(255,249,233,255),new Color32(36,199,255,255),
             new Color32(255,139,38,255),new Color32(179,104,255,255),new Color32(73,248,140,255),
             new Color32(255,113,168,255),new Color32(255,132,64,255),new Color32(87,227,255,255),
             new Color32(64,255,196,255),new Color32(255,104,146,255),
             new Color32(199,147,255,255),new Color32(255,194,60,255),
-            new Color32(66,255,208,255),new Color32(255,92,38,255)};
+            new Color32(66,255,208,255),new Color32(255,92,38,255),
+            new Color32(255,57,142,255),new Color32(209,255,54,255),
+            new Color32(255,203,96,255),new Color32(52,234,255,255),
+            new Color32(161,88,255,255),new Color32(255,114,0,255)};
 
         void Snatch(int i,SimKart k,float t)
         {
@@ -112,16 +115,33 @@ namespace SundayServiceKart
             new System.Collections.Generic.List<LineRenderer>();
         int lastRoundTick = -1;
 
+        void PlasmaFlash(Vector3 point)
+        {
+            var cyan=BadgePaint[SimRace.Plasma];
+            Fleck(glints,point,Vector3.zero,cyan,5.2f,.27f,sim.Tick);
+            Fleck(glints,point,Vector3.zero,Color.white,2.7f,.15f,sim.Tick);
+            int count=RaceGraphics.Fast?12:20;
+            for(int j=0;j<count;j++)
+            {
+                var outwards=Rotation(j*2*Mathf.PI/count)*Vector3.forward;
+                Fleck(glints,point,outwards*(SimRace.PlasmaRadius/.25f),cyan,.77f,.25f,j);
+            }
+        }
+
         void DrawRounds()
         {
             int used=0;
             foreach(var shot in sim.Rounds)
             {
                 bool rocket=shot.Kind==SimRace.RPG;
+                bool plasma=shot.Kind==SimRace.Plasma;
                 var end=Point(shot.At);
+                if(shot.PiercedSeat>=0 && shot.PierceTick>lastRoundTick)
+                    Scatter(Position(sim.Karts[shot.PiercedSeat])+Vector3.up*1.5f,BadgePaint[shot.Kind],16);
                 if(shot.Ended>lastRoundTick && shot.Ended!=0)
                 {
-                    if(rocket)
+                    if(plasma) PlasmaFlash(end);
+                    else if(rocket)
                     {
                         Explosion(end,SimRace.BlastRadius,shot.Seat);
                         Scatter(end,BadgePaint[shot.Kind],44,1.5f);
@@ -130,6 +150,11 @@ namespace SundayServiceKart
                     else if(shot.Contact) BulletImpact(shot,end);
                 }
                 if(shot.Fired==sim.Tick) continue;
+                if(plasma && shot.Ended==0 && sim.Tick!=lastRoundTick)
+                {
+                    Fleck(glints,end,Vector3.zero,BadgePaint[shot.Kind],1.65f,.089f,sim.Tick);
+                    Fleck(glints,end,Vector3.zero,Color.white,.72f,.058f,sim.Tick);
+                }
                 if(rocket && shot.Ended==0 && sim.Tick!=lastRoundTick)
                 {
                     Haze(end,Vector3.up,.63f,.51f,new Color(.48f,.46f,.53f,.71f));
@@ -147,9 +172,10 @@ namespace SundayServiceKart
                 var line=streaks[used++];
                 float strength=shot.Ended==0 ? 1 : Mathf.Clamp01(1-(sim.Tick-shot.Ended)/(float)SimRace.TrailTicks);
                 line.enabled=true;
-                float width=rocket?.39f:shot.Kind==SimRace.Sniper?.16f:shot.Kind==2?.069f:.094f;
+                float width=rocket?.39f:plasma?.47f:shot.Kind==SimRace.Sniper?.16f:
+                    shot.Kind==SimRace.Cannon||shot.Kind==SimRace.Lever?.14f:shot.Kind==2?.069f:.094f;
                 // Retain a bright core at distance. The tail fades and retracts on impact.
-                if(!rocket)width*=1+Mathf.Min(2.5f,(SimRace.Reach(shot.Kind)-shot.Remaining)*.009f);
+                if(!rocket&&!plasma)width*=1+Mathf.Min(2.5f,(SimRace.Reach(shot.Kind)-shot.Remaining)*.009f);
                 Color tail=BadgePaint[shot.Kind];tail.a=.13f*strength;
                 line.startColor=tail;
                 line.endColor=new Color(1,.96f,.71f,strength);

@@ -12,7 +12,7 @@ namespace SundayServiceKart
 
     public sealed partial class ServiceKart : MonoBehaviour
     {
-        enum Page { Title, Garage, Join, Connecting, Drivers, Karts, Ready, Courses, Loading, Race, Pause, Finish, Settings, Credits, Failure, Opening, Tour, Shop }
+        enum Page { Title, Garage, Join, Connecting, Drivers, Karts, Ready, Courses, Loading, Race, Pause, Finish, Settings, Credits, Failure, Opening, Tour, Paddock }
         enum Mode { Single, Cup, Trial, Host, Join }
         Page page, optionsFrom;
         Mode mode;
@@ -55,7 +55,7 @@ namespace SundayServiceKart
         KartSound sound;
         AudioOutput audioOutput;
         Ghost ghost;
-        internal const string RoomPath="/race-v17";
+        internal const string RoomPath="/race-v18";
         public const string PublicServer="wss://sunday-service-kart.onrender.com"+RoomPath;
         SimInputBuffer frames;
         float lastReport;
@@ -95,6 +95,11 @@ namespace SundayServiceKart
             var data=Resources.Load<TextAsset>("Ported/Catalog");
             if(!data){Fail("Missing assets. Run npm run unity:prepare from the repository.");return;}
             roster=JsonUtility.FromJson<Roster>(data.text);
+            if(Array.IndexOf(args,"--test-course-loads")>=0)
+            {
+                StartCoroutine(TestCourseLoads());
+                return;
+            }
             if(Array.IndexOf(args,"--skip-intro")>=0) ShowTitle(false);
             else BeginOpening();
         }
@@ -183,22 +188,28 @@ namespace SundayServiceKart
                 }
                 else if(m.type=="shop")
                 {
-                    engineCC=SimRace.NormalizeClass(m.cc);course=m.where;round=m.round;lobby.grand=m.grand;
-                    OpenShop();
+                    if(page==Page.Paddock) OpenPaddock();
+                }
+                else if(m.type=="grid")
+                {
+                    if(page!=Page.Paddock){Fail("Unexpected race grid.");return;}
+                    CommitGrid(m.orders);
+                    if(room==null)return;
                 }
                 else if(m.type=="start")
                 {
+                    if(m.localIds==null || m.localIds.Length!=count || m.grid==null ||
+                       Array.Exists(m.localIds,id=>Array.IndexOf(m.grid,id)<0))
+                    {Fail("Local driver missing from the starting grid.");return;}
                     engineCC=SimRace.NormalizeClass(m.cc);course=m.where;Array.Copy(m.localIds,picks,count);
                     round=m.round;
                     lobby.grand=m.grand;
                     if(round==0)Array.Clear(points,0,points.Length);
-                    Load(m.grid,unchecked((int)m.seed),m.vehicles,m.rocketSeat,m.setups,m.orders);
+                    Load(m.grid,unchecked((int)m.seed),m.vehicles,m.rocketSeat,m.setups);
                 }
                 else if(m.type=="tick"&&sim!=null&&!sim.Complete)
                 {
-                    if(!frames.Add(m.frame,m.inputs)){Fail("Room clock lost. Rejoin between races.");return;}
-                    // The first ordered frame confirms every device finished loading.
-                    if(m.frame==0)CommitGrid();
+                    if(frames==null||!frames.Add(m.frame,m.inputs)){Fail("Room clock lost. Rejoin between races.");return;}
                 }
             }
             if(frames==null || sim.Complete)return;
@@ -213,12 +224,11 @@ namespace SundayServiceKart
                 lastReport=Time.unscaledTime;lastTick=sim.Tick;renders=0;
             }
         }
-        void Load(int[] grid=null,int? raceSeed=null,int[] vehicles=null,int scheduled=-1,int[] setups=null,int[] kits=null)
+        void Load(int[] grid=null,int? raceSeed=null,int[] vehicles=null,int scheduled=-1,int[] setups=null)
         {
             DisposeWorld();
             launchGrid=grid??Selected();seed=raceSeed??Environment.TickCount;
             launchVehicles=vehicles??Selected(selectedKarts);
-            launchOrders=kits??Selected(orders);
             launchSetups=setups??new int[launchGrid.Length];
             if(room==null)for(int i=0;i<count;i++)launchSetups[i]=SavedSetup(i,launchVehicles[i]).Code;
             rocketSeat=mode==Mode.Trial?-1:room!=null?scheduled:
@@ -235,13 +245,25 @@ namespace SundayServiceKart
                 throw new InvalidDataException("Missing course collision data.");
             return track;
         }
-        void CommitGrid()
+        void CommitGrid(int[] kits)
         {
-            for(int i=0;i<count;i++)wallets[i].Buy(launchOrders[localSeats[i]]);
+            if(kits==null || kits.Length!=launchGrid.Length || Array.Exists(kits,kit=>!SimWallet.Valid(kit)))
+            {Fail("Invalid grid orders.");return;}
+            for(int i=0;i<count;i++)if(!wallets[i].CanBuy(kits[localSeats[i]]))
+            {Fail("Insufficient funds for grid order.");return;}
+            sim.EquipGrid(kits);
+            for(int i=0;i<count;i++)wallets[i].Buy(kits[localSeats[i]]);
             if(Array.IndexOf(launchVehicles,4)>=0)
             {
                 PlayerPrefs.SetInt(ProtectionKey,SimRocketChance.AfterRace(RocketRest,rocketSeat));
                 PlayerPrefs.Save();
+            }
+            race.ClosePaddock();
+            Go(Page.Race);
+            if(room!=null)
+            {
+                frames=new SimInputBuffer();
+                lastReport=Time.unscaledTime;lastTick=renders=0;
             }
         }
         void Launch()
@@ -251,12 +273,7 @@ namespace SundayServiceKart
             {
                 var track=ReadCourse(course);
                 sim=new SimRace(track,launchGrid,seed,mode==Mode.Trial,launchVehicles,rocketSeat,launchSetups,engineCC);
-                if(mode!=Mode.Trial)
-                {
-                    int[] weapons=Array.ConvertAll(launchOrders,SimWallet.Weapon);
-                    int[] armor=Array.ConvertAll(launchOrders,SimWallet.Armor);
-                    sim.StartLeMans(weapons,armor);
-                }
+                if(mode!=Mode.Trial)sim.StartLeMans(null,null);
                 Debug.Log($"Course {track.Id} • {mode} • {sim.Finds.Length} on-foot pickups");
                 packet=new int[count];locals=new SimKart[count];localSeats=new int[count];
                 rest=0;pb="";
@@ -264,8 +281,6 @@ namespace SundayServiceKart
                 {
                     int seat=Array.IndexOf(launchGrid,picks[i]);
                     locals[i]=sim.Karts[seat];localSeats[i]=seat;
-                    if(mode!=Mode.Trial&&!wallets[i].CanBuy(launchOrders[seat]))
-                        throw new InvalidDataException("Invalid grid order.");
                     input.Rear[i]=false;
                 }
                 if(mode==Mode.Trial)ghost=new Ghost(course,picks[0],locals[0].Vehicle,locals[0].Setup.Code,engineCC);
@@ -273,15 +288,9 @@ namespace SundayServiceKart
                 race.Open(sim,locals,roster.Courses[course],input,sound,ghost);
                 MapBuild(track);
                 race.Render(0);
-                if(mode!=Mode.Trial&&room==null)CommitGrid();
                 backdrop.enabled=false;
-                Go(Page.Race);
-                if(room!=null)
-                {
-                    frames=new SimInputBuffer();
-                    lastReport=Time.unscaledTime;lastTick=renders=0;
-                    room.Loaded();
-                }
+                if(mode==Mode.Trial)Go(Page.Race);
+                else BeginPaddock();
             }
             catch(Exception ex)
             {
@@ -367,7 +376,7 @@ namespace SundayServiceKart
                 round=(round+1)%Rounds;if(round==0)Array.Clear(points,0,6);
                 course=roster.Cups[Cup].Tracks[round];
             }
-            if(mode==Mode.Trial)Load();else OpenShop();
+            Load();
         }
         void Update()
         {
@@ -375,6 +384,7 @@ namespace SundayServiceKart
             if(page==Page.Tour){TourInput();return;}
             if(page==Page.Opening){AdvanceOpening();return;}
             if(room!=null)Network();
+            if(page==Page.Paddock){UpdatePaddock();return;}
             if(AllowsHelp && HandleHelp())return;
             if(page==Page.Title && ReplayPressed()){BeginOpening();return;}
             if(launchPending&&Time.frameCount>0&&Age>.1f){Launch();return;}
@@ -402,7 +412,6 @@ namespace SundayServiceKart
             if(page==Page.Connecting && connected)return;
             if(holdFrames>0){holdFrames--;return;}
             if(page==Page.Loading)return;
-            if(page==Page.Shop){ShopInput();return;}
             if(page==Page.Pause&&input.Pause){Resume();return;}
             if(Selecting){SelectionInput();return;}
             if(input.Back){Back();return;}

@@ -6,13 +6,13 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 [![Rob and Jess lead the field in Sharon](docs/grid.jpg)](https://robspectre.github.io/sunday-service-kart/)
 
-## [Desktop 0.12.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.12.0-desktop)
+## [Desktop 0.13.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.13.0-desktop)
 
-[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.12.0-desktop/Sunday-Service-Kart-Linux.tar.gz) · [Desktop player guide](UnityClient/README.md)
+[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Linux.tar.gz) · [Desktop player guide](UnityClient/README.md)
 
-Pair any of six drivers with one of **22 karts**, including the Corvette C8 Z06 and Skyline GT-R R34. Race **20 courses** across four five-race cups. Tokyo closes the [Cosmo Cup](MAPS.md#cosmo-cup) with a 60 m drift challenge. Grand Prix keeps your driver, car and setup between rounds.
+Compare all **six drivers** side by side in the garage, then pick one of **22 karts**. Try the rebuilt 1985 Fairlady Z 300ZX in its No. 23 rally colors. Race **20 courses** across four five-race cups. Tokyo closes the [Cosmo Cup](MAPS.md#cosmo-cup) with a 60 m drift challenge. Grand Prix keeps your driver, car and setup between rounds.
 
-Before each race, buy weapons and armor in the [grid shop](UnityClient/README.md#grid-shop-and-le-mans-start), then sprint to your car for a Le Mans start. Finishing prizes and coin earnings carry over until you quit. Try the [Performance graphics preset](UnityClient/README.md#hardware) on older hardware.
+Walk through the [paddock](UnityClient/README.md#paddock-and-le-mans-start) before each race. You have **20 seconds** to buy gear and armor or head straight to the gate. Sprint to your car on GO. Outside the safe zone, get out to open a two-way portal or lay a spike strip. Finishing prizes and coin earnings carry over until you quit. Try the [Performance graphics preset](UnityClient/README.md#hardware) on older hardware.
 
 **Updating?** Quit the game, then use the [Windows Start menu or desktop shortcut](UnityClient/README.md#windows-startup-updates) or run [`./sunday-service-kart` on Linux](UnityClient/README.md#linux-startup-updates). Windows players on the original 0.8.0 or earlier need to run Setup once. Update the Windows portable ZIP and macOS app manually.
 
@@ -80,7 +80,7 @@ Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday
 
 For a LAN or private room server, run `npm ci`, `npm run build` and `npm start` in order. The game and room server share port 8080. Use [localhost](http://localhost:8080/) for two browsers on one computer. For a LAN race, open the host’s network address before copying an invite. Room codes work only on the server that issued them.
 
-The server sends browser inputs at 30 Hz. [Desktop 0.12.0 rooms](HOSTING.md#unity-desktop-rooms) use a separate 120 Hz input stream and a 60 Hz simulation. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
+The server sends browser inputs at 30 Hz. [Desktop 0.13.0 rooms](HOSTING.md#unity-desktop-rooms) use a separate 120 Hz input stream and a 60 Hz simulation. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
 
 ## Racing
 

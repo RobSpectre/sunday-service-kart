@@ -14,9 +14,18 @@ namespace SundayServiceKart
         const int Gold=0xffc235, Mint=0x34f7cf, Rust=0x922938, Red=0xe84838, Ochre=0xbb6c35;
         const float Tau=2*Mathf.PI;
         static readonly int[] Both={-1,1};
-        static readonly int[] Power={Ivory,0x24c7ff,0xff8b26,0xb368ff,0x49f88c,0xff5995,0xff4733,0x22e6ff,Mint,0xff4070,0xa440fb,Amber,0x42ffd0,0xff5c26};
-        static readonly int[] Light={0xffffff,0xaaefff,0xffde74,0xf6b8ff,0xd8ffae,0xffbbec,0xffe291,0xc3fcff,Lemon,Pearl,0xff86be,Ivory,0xcfffff,0xffe18c};
-        static readonly int[] Shade={0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad,0x138150,0xae1651,0xa62720,0x234acf,Jade,Silk,0x451f98,Ash,0x04655a,0x761b39};
+        static readonly int[] Power=new int[SimRace.WeaponCount] {
+            Ivory,0x24c7ff,0xff8b26,0xb368ff,0x49f88c,0xff5995,0xff4733,0x22e6ff,
+            Mint,0xff4070,0xa440fb,Amber,0x42ffd0,0xff5c26,0xff398e,0xd1ff36,
+            0xffcb60,0x34eaff,0xa158ff,0xff7200 };
+        static readonly int[] Light=new int[SimRace.WeaponCount] {
+            0xffffff,0xaaefff,0xffde74,0xf6b8ff,0xd8ffae,0xffbbec,0xffe291,0xc3fcff,
+            Lemon,Pearl,0xff86be,Ivory,0xcfffff,0xffe18c,0xffd5eb,0xf5ffc4,
+            0xffefb1,0xc3fffa,0xeacbff,0xffcc8a };
+        static readonly int[] Shade=new int[SimRace.WeaponCount] {
+            0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad,0x138150,0xae1651,0xa62720,0x234acf,
+            Jade,Silk,0x451f98,Ash,0x04655a,0x761b39,0x9e164f,0x3e6336,
+            0x7b3425,0x273391,0x4c1286,0x9a2818 };
         readonly SimRace sim;
         readonly SimKart[] players;
         readonly Transform root;
@@ -260,6 +269,7 @@ namespace SundayServiceKart
         {
             if(kind==SimRace.Sword || kind==SimRace.Nunchucks) return MartialGrip(kind,parent);
             if(kind==SimRace.Gatling) return EquipGatling(parent);
+            if(kind==SimRace.Lever) return EquipLever(parent);
             if(!icons[kind])
             {
                 Blaster(kind,1,Vector3.zero);
@@ -300,6 +310,83 @@ namespace SundayServiceKart
             if(kind==SimRace.Gatling)
             {
                 Cannon(center,scale,true,true);
+                return;
+            }
+            if(kind==SimRace.Portal){PortalGun(center,scale);return;}
+            if(kind==SimRace.Spikes){SpikeStrip(center,scale);return;}
+            if(kind==SimRace.Lever)
+            {
+                LeverRifle(center,scale);
+                LeverLoop(center,scale);
+                return;
+            }
+            if(kind==SimRace.Plasma)
+            {
+                // A glowing cell suspended between two insulated rails.
+                Tile(Ink,-.27f,-.28f,0,.33f,.62f,.27f,-16);
+                Tube(center,scale,Shade[kind],-.92f,-.14f,.14f,0,.365f);
+                Tube(center,scale,Ink,-1.03f,-.88f,.14f,0,.32f);
+                Tube(center,scale,Power[kind],-.87f,-.78f,.14f,0,.38f);
+                Tube(center,scale,Power[kind],-.14f,.89f,.14f,0,.24f);
+                for(int n=0;n<4;n++)
+                {
+                    float x=.01f+.215f*n;
+                    Tube(center,scale,Light[kind],x,x+.08f,.14f,0,.266f);
+                }
+                foreach(int s in Both)
+                {
+                    Tile(Ivory,.31f,.14f+s*.329f,0,1.56f,.165f,.255f);
+                    Tile(Shade[kind],.37f,.14f+s*.336f,0,.83f,.091f,.265f);
+                }
+                Tube(center,scale,Shade[kind],.81f,1.10f,.14f,0,.405f);
+                Tube(center,scale,Ink,1.1f,1.24f,.14f,0,.354f);
+                Tube(center,scale,Power[kind],1.24f,1.30f,.14f,0,.262f);
+                Tube(center,scale,Light[kind],1.30f,1.34f,.14f,0,.187f);
+                return;
+            }
+            if(kind==SimRace.Cannon)
+            {
+                // Squat drum, oversized muzzle ring and a rose enamel grip.
+                Tile(Ink,-.2f,-.18f,0,.36f,.77f,.28f,-19);
+                Tile(Shade[kind],-.24f,-.29f,0,.29f,.45f,.31f,-19);
+                Tile(Gold,-.32f,-.52f,0,.39f,.105f,.33f,-19);
+                Tile(Ink,-.12f,.18f,0,.66f,.39f,.34f);
+                Tile(Gold,-.42f,.4f,0,.19f,.13f,.14f,-32);
+                Tube(center,scale,Ink,-.08f,.38f,.16f,0,.355f);
+                Tube(center,scale,Power[kind],-.04f,.34f,.16f,0,.37f);
+                for(int j=0;j<6;j++)
+                {
+                    float a=(j+.5f)*Tau/6;
+                    Tube(center,scale,Shade[kind],.01f,.29f,.16f+.345f*Mathf.Cos(a),.345f*Mathf.Sin(a),.053f);
+                }
+                Tile(Ink,.58f,.19f,0,.55f,.43f,.34f);
+                Tile(Gold,.58f,.25f,0,.54f,.083f,.36f);
+                Tile(Light[kind],.75f,.46f,0,.08f,.12f,.09f);
+                Tube(center,scale,Steel,.79f,1.01f,.19f,0,.25f);
+                Tube(center,scale,Gold,.89f,.98f,.19f,0,.269f);
+                Tube(center,scale,Ink,1.01f,1.03f,.19f,0,.177f);
+                return;
+            }
+            if(kind==SimRace.Carbine)
+            {
+                // Short stock with a swept mag and three luminous side bars.
+                Tile(Ink,-.78f,.09f,0,.75f,.39f,.31f);
+                Tile(Shade[kind],-.68f,-.22f,0,.26f,.53f,.23f,18);
+                Tile(Power[kind],-.59f,-.46f,0,.32f,.097f,.28f,18);
+                Tile(Steel,-1.14f,.04f,0,.12f,.57f,.32f);
+                Tile(Ink,-.17f,-.23f,0,.235f,.52f,.24f,-19);
+                Tile(Shade[kind],.084f,.09f,0,1.29f,.4f,.36f);
+                Tile(Power[kind],.11f,.284f,0,1.29f,.105f,.38f);
+                Tile(Ink,.55f,-.09f,0,.5f,.17f,.32f,12);
+                for(int j=0;j<3;j++)
+                    Tile(Power[kind],.11f+j*.18f,.055f,0,.097f,.212f,.41f,-21);
+                Tile(Ink,-.14f,.37f,0,.47f,.102f,.22f);
+                Tube(center,scale,Ink,-.27f,.004f,.54f,0,.15f);
+                Tube(center,scale,Light[kind],-.28f,.015f,.54f,0,.099f);
+                Tube(center,scale,Steel,.71f,1.14f,.15f,0,.106f);
+                Tube(center,scale,Ink,1.05f,1.32f,.15f,0,.151f);
+                Tube(center,scale,Power[kind],1.12f,1.18f,.15f,0,.162f);
+                Tube(center,scale,Silver,1.32f,1.34f,.15f,0,.082f);
                 return;
             }
             if(kind==SimRace.Sniper)

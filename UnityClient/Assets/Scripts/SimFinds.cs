@@ -17,10 +17,15 @@ namespace SundayServiceKart
         // A driver keeps accumulated marks when they voluntarily change cars.
         public const int EjectAt = 6, RPG = 4;
         public const float BlastRadius = 6;
-        public static readonly string[] FindNames = { "BB gun", "SMG", "Shotgun", "Assault rifle", "RPG", "Slugger", "Fair mallet", "Taser",
-            "Master Sword & Shield", "Katana", "Nunchucks", "Bo", "Sniper rifle", "Gatling gun" };
-        static readonly int[] Marks = { 0, 1, 1, 2, EjectAt };
-        static readonly int[] BeatTicks = { 9, 4, 18, 3, 60, 35, 54, 105, 52, 38, 16, 47, 90, 3 };
+        public static readonly string[] FindNames = new string[WeaponCount] {
+            "BB gun", "SMG", "Shotgun", "Assault rifle", "RPG", "Slugger", "Fair mallet", "Taser",
+            "Master Sword & Shield", "Katana", "Nunchucks", "Bo", "Sniper rifle", "Gatling gun", "Hand cannon", "Burst carbine",
+            ".30-06 Lever", "Plasma gun", "Portal gun", "Spike strip" };
+        static readonly int[] Marks = new int[WeaponCount] { 0, 1, 1, 2, EjectAt, 0, 0, 0, 0, 0, 0, 0, 5, 1, 4, 1, 4, 3, 0, 0 };
+        // The carbine recovers for 15 ticks after the third round.
+        internal const int BurstGap = 3;
+        static readonly int[] BeatTicks = new int[WeaponCount] {
+            9, 4, 18, 3, 60, 35, 54, 105, 52, 38, 16, 47, 90, 3, 42, 15, 48, 25, 90, 120 };
         static readonly int[] BadgeOrder = {
             1, Sword, RPG, Sniper, Nunchucks, 2, Bo, 3,
             Katana, 2, 0, Gatling, 2, Sword, 1, Bo,
@@ -212,7 +217,7 @@ namespace SundayServiceKart
             int axes = packet >> 23;
             k.PadAiming = axes > 0 && k.Find >= 0;
             k.MouseAim = k.PadAiming && (packet & MouseAimBit)!=0;
-            bool assist = k.PadAiming && !k.MouseAim && k.Find>0 && !Melee(k.Find) && k.Find!=Zap;
+            bool assist = k.PadAiming && !k.MouseAim && k.Find>0 && !Melee(k.Find) && k.Find!=Zap && k.Find!=Portal && k.Find!=Spikes;
             if (!assist || k.LockWeapon!=k.Find)
             {
                 k.LockSeat=-1;
@@ -251,7 +256,7 @@ namespace SundayServiceKart
             var end = new SimPose { X=k.X+Sin(k.Heading)*range, Y=k.Y+1.6f+length*Sin(k.AimPitch), Z=k.Z+Cos(k.Heading)*range };
             var origin = PulseOrigin(k);
             float t = ClearFraction(origin,end);
-            if (k.Find==RPG && k.AimPitch<0)
+            if ((k.Find==RPG || k.Find==Plasma) && k.AimPitch<0)
             {
                 for (int i=1;i<=length && i/length<=t;i++)
                 {
@@ -275,7 +280,7 @@ namespace SundayServiceKart
 
         public SimKart BadgeTarget(SimKart k)
         {
-            if (!k.Running || k.Down || k.Find < 0 || k.Finished >= 0 || InSafeZone(k)) return null;
+            if (!k.Running || k.Down || k.Find < 0 || k.Find==Portal || k.Find==Spikes || k.Finished >= 0 || InSafeZone(k)) return null;
             bool projectile=k.Find>0 && !Melee(k.Find) && k.Find!=Zap;
             if (projectile && k.PadAiming && !k.MouseAim && Tick<k.FreeAimUntil) return null;
             float fx = Sin(k.Heading), fz = Cos(k.Heading), best = float.PositiveInfinity;
@@ -335,6 +340,7 @@ namespace SundayServiceKart
         void UpdateFinds(int[] controls)
         {
             UpdateRounds();
+            UpdateTools();
             for (int i = 0; i < Humans; i++)
             {
                 SimKart k = Karts[i];
@@ -361,13 +367,26 @@ namespace SundayServiceKart
                 if (!active || k.Hit>Time || InSafeZone(k))
                 {
                     k.LockSeat=-1;
+                    k.BurstLeft=0;
                     continue;
                 }
                 int packet = Read(controls,i);
                 ReadAim(k,packet);
                 int edges = packet >> 5;
-                if (k.Find < 0 || (edges & (128|32|8)) != 0 || (edges & (512|64)) == 0 ||
-                    Tick - k.LastPulseTick < BeatTicks[k.Find]) continue;
+                // One tap starts a burst. Re-evaluate aim and cover for each
+                // shot and discard any remaining rounds on a swap or remount.
+                if (k.Find!=Carbine || (edges & (128|32|8))!=0) k.BurstLeft=0;
+                if (k.Find < 0 || (edges & (128|32|8))!=0) continue;
+                if (k.BurstLeft>0)
+                {
+                    if (Tick-k.LastPulseTick<BurstGap) continue;
+                    k.BurstLeft--;
+                }
+                else
+                {
+                    if ((edges & (512|64))==0 || Tick-k.LastPulseTick<BeatTicks[k.Find]) continue;
+                    if (k.Find==Carbine) k.BurstLeft=2;
+                }
                 k.LastPulseTick = Tick;
                 var target = BadgeTarget(k);
                 k.PulseAt = Time;
@@ -378,11 +397,13 @@ namespace SundayServiceKart
                 if (k.PulseType == 0) { Say(k, "Pfft!", .32f); continue; }
                 if (Melee(k.PulseType)) { Swing(k,false); continue; }
                 if (k.PulseType == Zap) { Shock(k,target,k.PulseEnd); continue; }
+                if (k.PulseType == Portal) { TryPortal(k); continue; }
+                if (k.PulseType == Spikes) { LayStrip(k); continue; }
                 FireRounds(k);
             }
         }
 
-        void Mark(SimKart k, SimKart target, int kind)
+        void Mark(SimKart k, SimKart target, int kind, int strength = 0)
         {
             k.ConfirmedAt = Time;
             k.PulseTarget = target.Seat;
@@ -393,7 +414,7 @@ namespace SundayServiceKart
             target.BumpedAt = Time;
             target.BumpForce = 1;
             target.TaggedAt = Time;
-            int marks = kind==Sniper ? 5 : kind==Gatling ? 1 : Marks[kind];
+            int marks = strength>0 ? strength : Marks[kind];
             int armor = target.Armor;
             Hurt(target, marks * (target.Running ? 16 : 9), marks * 7);
             k.GunHitTick = Tick;

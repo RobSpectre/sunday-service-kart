@@ -8,7 +8,7 @@ namespace SundayServiceKart
     {
         // One mesh per symbol, shared by every instance along the course.
         // Road marks are projected onto the camber of their own lane.
-        sealed class Beacon
+        sealed partial class Beacon
         {
             readonly List<Vector3> points=new List<Vector3>();
             readonly List<Color> colors=new List<Color>();

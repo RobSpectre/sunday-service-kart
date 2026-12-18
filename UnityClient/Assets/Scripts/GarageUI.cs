@@ -408,6 +408,11 @@ namespace SundayServiceKart
             if(Drawing)race?.Present();
             float unit=Screen.height/900f;
             width=Screen.width/unit;
+            if(page==Page.Paddock)
+            {
+                if(Drawing) DrawPaddock();
+                return;
+            }
             if(page==Page.Race)
             {
                 if(!Drawing)return;
@@ -429,7 +434,6 @@ namespace SundayServiceKart
             }
             switch(page)
             {
-                case Page.Shop:ShopScreen();break;
                 case Page.Title:TitleScreen();break;
                 case Page.Garage:Garage();break;
                 case Page.Join:CodeEntry();break;

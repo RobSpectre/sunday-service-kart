@@ -466,9 +466,149 @@ try {
   retry.close();
 }
 
+// The v18 paddock lives in the loaded world. Accelerate only the test clock.
+const paddockServer = createServer();
+const stopPaddock = attachRooms(paddockServer, {
+  exclusive: true, loadingTimeout: 450, paddockTimeout: 350,
+});
+paddockServer.listen(0, "127.0.0.1");
+await once(paddockServer, "listening");
+try {
+  const connect = () => open(undefined, "/race-v18", paddockServer);
+  const host = await connect();
+  send(host, "create", { drivers: [5, 0], balances: [1600, 1200], where: 7 });
+  const { code } = await message(host, "lobby");
+  let guest;
+  const both = type => Promise.all([host, guest].map(s => message(s, type)));
+  const ready = () => Promise.all([host, guest].map(s => next(s,
+    m => m.type === "lobby" && m.stages.every(stage => stage === 2))));
+  const events = [];
+  host.on("message", raw => {
+    const m = JSON.parse(raw);
+    if (m.type !== "lobby" && (m.type !== "tick" || m.frame === 0)) events.push(m.type);
+  });
+  async function join() {
+    guest = await connect();
+    send(guest, "join", { code, drivers: [3], balances: [950] });
+    await both("lobby");
+  }
+  async function select() {
+    const selected = ready();
+    for (const [socket, index] of [[host, 0], [host, 1], [guest, 0]])
+      for (const stage of [0, 1]) send(socket, "confirm", { index, stage });
+    await selected;
+  }
+  async function load() {
+    events.length = 0;
+    send(host, "start");
+    for (const m of await both("start")) {
+      assert.deepEqual(m.grid, [0, 3, 5]);
+      assert.deepEqual(m.orders, [0, 0, 0]);
+    }
+    send(host, "loaded");
+  }
+  async function shop() {
+    await load();
+    send(guest, "loaded");
+    for (const m of await both("shop")) assert.equal(m.where, 7);
+  }
+  async function grid(expected) {
+    const racing = both("tick");
+    for (const m of await both("grid")) assert.deepEqual(m.orders, expected);
+    for (const m of await racing) assert.equal(m.frame, 0);
+    assert.deepEqual(events, ["start", "shop", "grid", "tick"]);
+  }
+  async function finish(hostPurses = [], guestPurses = []) {
+    const returned = ready();
+    for (const [socket, prizes] of [[host, hostPurses], [guest, guestPurses]]) {
+      send(socket, "loaded");
+      send(socket, "back", { prizes });
+    }
+    await returned;
+  }
+
+  await join();
+  await select();
+  await load();
+  for (const m of await both("lobby")) assert.deepEqual(m.stages, [0, 0, 0]);
+  assert.deepEqual(events, ["start"]); // No shop until the slowest player has loaded.
+
+  await select();
+  await load();
+  guest.terminate();
+  assert.deepEqual((await message(host, "lobby")).stages, [0, 0]);
+  assert.deepEqual(events, ["start"]);
+
+  await join();
+  await select();
+  await shop();
+  send(host, "buy", { orders: [5, 21], ready: true });
+  send(guest, "back");
+  for (const m of await both("lobby")) assert.deepEqual(m.stages, [0, 0, 0]);
+  assert.deepEqual(events, ["start", "shop"]);
+
+  await select();
+  await shop();
+  send(host, "buy", { orders: [5, 21], ready: true });
+  guest.terminate();
+  assert.deepEqual((await message(host, "lobby")).stages, [0, 0]);
+  assert.deepEqual(events, ["start", "shop"]);
+
+  await join();
+  await select();
+  await shop();
+  const opened = performance.now();
+  send(host, "buy", { orders: [0, 0] }); // A v17 request cannot lock v18.
+  send(host, "buy", { orders: [34, 37], ready: false });
+  send(host, "buy", { orders: [5, 21], ready: false });
+  send(host, "buy", { orders: ["0", 35], ready: false }); // Invalid and too expensive.
+  send(host, "buy", { orders: [-1, 42], ready: false });
+  await grid([21, 0, 5]); // No order from the guest.
+  assert.ok(performance.now() - opened >= 300);
+  await finish();
+
+  await shop();
+  send(host, "buy", { orders: [6, 0], ready: false });
+  send(host, "buy", { orders: [5, 1], ready: true });
+  send(host, "buy", { orders: [0, 0], ready: true });
+  send(guest, "buy", { orders: [7], ready: true });
+  await grid([0, 7, 5]); // Exactly $800, $0 and $950 were left.
+  await finish();
+  await shop();
+  send(host, "buy", { orders: [1, 1], ready: true });
+  send(guest, "buy", { orders: [1], ready: true });
+  await grid([0, 0, 0]);
+  await finish([600, 400], [850]);
+  await shop();
+  send(host, "buy", { orders: [9, 8], ready: true });
+  send(guest, "buy", { orders: [20], ready: true });
+  await grid([8, 20, 9]); // Carbine, hand cannon, and armored assault rifle.
+  await finish([1000, 1000], [1000]);
+  await shop();
+  send(host, "buy", { orders: [37, 34], ready: true });
+  send(guest, "buy", { orders: [34], ready: true });
+  await grid([0, 34, 0]); // Only the guest can afford the $1050 kit.
+  await finish([], [1000]);
+  await shop();
+  send(host, "buy", { orders: [10, 11], ready: true });
+  send(guest, "buy", { orders: [12], ready: true });
+  await grid([11, 12, 10]); // Plasma, portal and lever action.
+  await finish();
+  await shop();
+  send(host, "buy", { orders: [10, 13], ready: true });
+  send(guest, "buy", { orders: [13], ready: true });
+  await grid([13, 0, 10]); // Exact $300 and $500 balances, guest is out of cash.
+  console.log("Paddock load cancellation, revisions, timeout, grid ordering and single charges passed.");
+} finally {
+  for (const p of peers) p.terminate();
+  stopPaddock();
+  paddockServer.close();
+}
+
 // All cup protocols keep each computer's seat order while the race grid is sorted by driver.
-for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/race-v11"], ["/race-v13","/race-v12"], ["/race-v14","/race-v13"], ["/race-v15","/race-v14"], ["/race-v16","/race-v15"], ["/race-v17","/race-v16"]]) {
-  const shop = protocol === "/race-v17";
+for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/race-v11"], ["/race-v13","/race-v12"], ["/race-v14","/race-v13"], ["/race-v15","/race-v14"], ["/race-v16","/race-v15"], ["/race-v17","/race-v16"], ["/race-v18","/race-v17"]]) {
+  const paddock = protocol === "/race-v18";
+  const shop = protocol === "/race-v17" || paddock;
   const cosmo = shop || protocol === "/race-v16";
   const stunt = cosmo || protocol === "/race-v15";
   const cupServer = createServer();
@@ -512,19 +652,22 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
     assert.ok(choice.every(c => c.grand && c.where === (cosmo?15:2) && c.cc === (stunt?200:undefined)));
     send(host, "start");
     const legs = shop ? [15,16,17,18,19] : cosmo ? [15,16,17,18] : stunt ? [2,6,7,8,13] : [2,6,7,8];
+    async function purchase(round, where) {
+      assert.ok((await both("shop")).every(m => m.where===where && m.round===round));
+      const lock = paddock ? {ready:true} : {};
+      send(host,"buy",{orders:[0], ...lock}); // Wrong seat count must not lock the device.
+      send(host,"buy",{orders:[0,paddock?21:17,99,round===0?10:0], ...lock});
+      send(host,"buy",{orders:[0,0,0,0], ...lock}); // Already locked.
+      send(guest,"buy",{orders:[0,round===0?5:round===1?4:0], ...lock});
+    }
     for (const [round, where] of legs.entries()) {
-      if(shop) {
-        assert.ok((await both("shop")).every(m => m.where===where && m.round===round));
-        send(host,"buy",{orders:[0]}); // Wrong seat count must not lock the device.
-        send(host,"buy",{orders:[0,17,99,round===0?10:0]});
-        send(host,"buy",{orders:[0,0,0,0]}); // Already locked.
-        send(guest,"buy",{orders:[0,round===0?5:round===1?4:0]});
-      }
+      if(shop && !paddock) await purchase(round, where);
+      const expected = [round===0?10:0,round===0?5:round===1?4:0,0,0,0,0];
       const starts = await both("start");
       for (const [i,m] of starts.entries()) {
         assert.deepEqual(m.localIds, groups[i]);
         assert.equal(m.round,round);
-        if(shop) assert.deepEqual(m.orders,[round===0?10:0,round===0?5:round===1?4:0,0,0,0,0]);
+        if(shop) assert.deepEqual(m.orders,paddock ? [0,0,0,0,0,0] : expected);
         assert.equal(m.where,where);
         assert.equal(m.grand,true);
         assert.equal(m.seed,starts[0].seed);
@@ -543,6 +686,10 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
       for (const [i,s] of [host,guest].entries()) {
         send(s, "input", {inputs:groups[i].map(id=>id===0 ? 1 | (512<<5) : id+1)});
         send(s, "loaded");
+      }
+      if (paddock) {
+        await purchase(round, where);
+        for (const m of await both("grid")) assert.deepEqual(m.orders, expected);
       }
       await Promise.all(done);
       assert.deepEqual(samples[0],samples[1]);
@@ -573,9 +720,15 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
     send(host,"course",{id:stunt ? 14 : 11, grand:false, cc:250});
     await both("lobby");
     send(host,"start");
-    if(shop){await both("shop");send(host,"buy",{orders:[0,0,0,0]});send(guest,"buy",{orders:[0,0]});}
+    if(shop && !paddock){await both("shop");send(host,"buy",{orders:[0,0,0,0]});send(guest,"buy",{orders:[0,0]});}
     assert.ok((await both("start")).every(m=>!m.grand && m.round===0 && m.where===(stunt ? 14 : 11) && m.cc===(stunt ? 200 : undefined)));
     send(host,"loaded");send(guest,"loaded");
+    if(paddock){
+      await both("shop");
+      send(host,"buy",{orders:[0,0,0,0], ready:true});
+      send(guest,"buy",{orders:[0,0], ready:true});
+      for(const m of await both("grid"))assert.deepEqual(m.orders,[0,0,0,0,0,0]);
+    }
     await both("tick");
     send(guest,"back");
     await message(guest,"lobby");

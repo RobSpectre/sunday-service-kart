@@ -27,7 +27,7 @@ namespace SundayServiceKart
             public string type, code;
             public int[] drivers, inputs, balances, orders, prizes, coinWinnings;
             public int cc, where, index, id, stage, dir, setup, vehicle;
-            public bool protectedRocket, grand;
+            public bool protectedRocket, grand, ready;
         }
 
         readonly ConcurrentQueue<Message> incoming = new ConcurrentQueue<Message>();
@@ -83,7 +83,7 @@ namespace SundayServiceKart
             Send(new Request { type = action, index = seat, stage = step, dir = direction, protectedRocket = safe, vehicle = vehicle, setup = setup });
         public void StartRace() => Send(new Request { type = "start" });
         public void Loaded() => Send(new Request { type = "loaded" });
-        public void Buy(int[] orders) => Send(new Request { type = "buy", orders = orders });
+        public void Buy(int[] orders, bool ready) => Send(new Request { type = "buy", orders = orders, ready = ready });
         public void Back(bool safe, int[] prizes, int[] coinWinnings) =>
             Send(new Request { type = "back", protectedRocket = safe, prizes = prizes, coinWinnings = coinWinnings });
         public void Dispose() => Stop(null);
@@ -202,7 +202,7 @@ namespace SundayServiceKart
                     Stop(packet.message ?? "Unable to join the room.");
                     return;
                 }
-                if (packet.type == "lobby" || packet.type == "shop") racers = 0;
+                if (packet.type == "lobby") racers = 0;
                 else if (packet.type == "start")
                 {
                     racers = packet.grid.Length;
@@ -216,7 +216,7 @@ namespace SundayServiceKart
                         return;
                     }
                 }
-                else return;
+                else if (packet.type != "shop" && packet.type != "grid") return;
 
                 // Preserve even a whole suspended race (15 minutes at 120 Hz).
                 if (incoming.Count >= 131072)

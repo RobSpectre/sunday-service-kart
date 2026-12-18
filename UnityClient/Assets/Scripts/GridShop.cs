@@ -4,118 +4,219 @@ using UnityEngine.InputSystem;
 
 namespace SundayServiceKart
 {
+    // The two rows run from the back of each starting bay towards the grid.
+    // Local movement stops at the exit. All drivers start the sprint together.
+    sealed class PaddockBay
+    {
+        public const float Pitch = 1.06f, Gate = 3.9f, WalkSpeed = 4.6f;
+        public const int Row = SimWallet.Choices/2, Middle = Row/2;
+        public static readonly int[] Stands = new int[SimWallet.Choices] {
+            1, 10, 8, 2, 6, 11, 7,
+            SimWallet.Choices, 13, 3, 9, 4, 12, 5
+        };
+        public Vector2 Position;
+        public float Travel, Facing, DeclinedUntil;
+        public int Order;
+        public bool Ready;
+        public int Nearby => Mathf.Abs(Position.x)<.4f ? -1 :
+            (Position.x<0?0:Row)+Mathf.Clamp(Middle+Mathf.RoundToInt(Position.y/Pitch),0,Row-1);
+
+        public bool Buy(SimWallet wallet)
+        {
+            if(Ready||Nearby<0)return false;
+            int next=wallet.Offer(Order,Stands[Nearby]);
+            if(!wallet.CanBuy(next))return false;
+            Order=next;
+            return true;
+        }
+
+        public void Walk(Vector2 stick,float dt)
+        {
+            Vector2 previous=Position;
+            Position+=Vector2.ClampMagnitude(stick,1)*(dt*WalkSpeed);
+            Position.x=Mathf.Clamp(Position.x,-1.16f,1.16f);
+            Position.y=Mathf.Clamp(Position.y,-Middle*Pitch,Mathf.Abs(Position.x)<.4f?Gate:Middle*Pitch);
+            Vector2 delta=Position-previous;
+            Travel+=delta.magnitude;
+            if(delta.sqrMagnitude>.00001f)
+                Facing=Mathf.Atan2(delta.x,delta.y)*Mathf.Rad2Deg;
+        }
+    }
+
     public sealed partial class ServiceKart
     {
+        const float BuyTime=20;
         readonly SimWallet[] wallets = { new SimWallet(), new SimWallet(), new SimWallet(), new SimWallet() };
-        readonly int[] orders = new int[4], shopRow = new int[4];
-        readonly bool[] readyToRun = new bool[4];
+        readonly PaddockBay[] bays = new PaddockBay[4];
+        float buyUntil;
         bool submitted;
-        int[] launchOrders;
-        const int ReadyRow = SimWallet.Choices + 2;
-        static readonly string[] Products = { "No weapon", "Taser", "SMG", "Shotgun", "Sniper rifle", "Gatling gun",
-            "Armor   +50", "Armor   +100" };
-        static readonly string[] Descriptions = { "Save your cash. Pick up a weapon on foot.", "Stun one runner at a time.",
-            "160 m   /   Rapid bursts.", "90 m   /   Three pellets per shot.", "550 m   /   Zoom with L3 or V.",
-            "210 m   /   Sustained automatic fire.", "Absorbs up to 50 damage this race.", "Absorbs up to 100 damage this race." };
         int[] Balances() => Selected(Array.ConvertAll(wallets,w=>w.Cash));
         int[] Winnings() => Selected(Array.ConvertAll(wallets,w=>w.Prize-w.CoinCash));
         int[] CoinWinnings() => Selected(Array.ConvertAll(wallets,w=>w.CoinCash));
 
-        void OpenShop()
+        void BeginPaddock()
         {
-            DisposeWorld();
+            Go(Page.Paddock);
             submitted=false;
-            Array.Clear(orders,0,orders.Length);
-            Array.Clear(readyToRun,0,readyToRun.Length);
-            Array.Clear(shopRow,0,shopRow.Length);
-            Go(Page.Shop);
+            buyUntil=0;
+            for(int i=0;i<count;i++)bays[i]=new PaddockBay();
+            race.BuildPaddock();
+            race.ShowPaddock(bays);
+            if(room==null)OpenPaddock();
+            else room.Loaded();
         }
 
-        // A new gun replaces the previous selection. Armor is independent.
-        static int TogglePurchase(int kit,int row)
+        void OpenPaddock()
         {
-            if(row<SimWallet.Choices)
-                return kit-kit%SimWallet.Choices+(kit%SimWallet.Choices==row?0:row);
-            int tier=row-SimWallet.Choices+1;
-            return kit%SimWallet.Choices+(kit/SimWallet.Choices==tier?0:tier*SimWallet.Choices);
+            // Loading the course can take most of a frame on a slow machine.
+            buyUntil=Time.realtimeSinceStartup+BuyTime;
+            sound.Tone(4);
         }
 
-        void ShopInput()
+        void SendOrders(bool ready)
         {
-            if(Keyboard.current?.escapeKey.wasPressedThisFrame==true){Leave(Page.Garage);return;}
-            if(submitted)return;
-            int click=pendingChoice;pendingChoice=-1;
+            var orders=new int[count];
+            for(int i=0;i<count;i++)orders[i]=bays[i].Order;
+            submitted=ready;
+            if(room!=null)room.Buy(orders,ready);
+            else if(ready)CommitGrid(orders);
+        }
+
+        void UpdatePaddock()
+        {
+            if(Keyboard.current?.escapeKey.wasPressedThisFrame==true)
+            {
+                Leave(Page.Garage);
+                return;
+            }
+            if(buyUntil>0 && !submitted)
+            {
+                if(Time.realtimeSinceStartup>=buyUntil){SendOrders(true);return;}
+                bool allReady=true, changed=false;
+                for(int i=0;i<count;i++)
+                {
+                    var bay=bays[i];
+                    if(bay.Ready)continue;
+                    Vector2 walk=PaddockInput(i,out bool buy,out bool ready);
+                    bay.Walk(walk,Mathf.Min(.1f,Time.unscaledDeltaTime));
+                    if(ready||bay.Position.y>=PaddockBay.Gate)
+                    {
+                        bay.Ready=true;
+                        sound.Tone(5);
+                        continue;
+                    }
+                    allReady=false;
+                    if(!buy || bay.Nearby<0)continue;
+                    if(bay.Buy(wallets[i]))
+                    {
+                        bay.DeclinedUntil=0;
+                        changed=true;
+                        sound.Tone(4);
+                    }
+                    else
+                    {
+                        bay.DeclinedUntil=Time.unscaledTime+.8f;
+                        sound.Tone(0);
+                    }
+                }
+                if(allReady){SendOrders(true);return;}
+                if(changed&&room!=null)SendOrders(false);
+            }
+            race.ShowPaddock(bays);
+        }
+
+        Vector2 PaddockInput(int i,out bool buy,out bool ready)
+        {
+            int device=input.Devices[i];
+            Vector2 walk=Vector2.zero;
+            buy=ready=false;
+            foreach(var pad in Gamepad.all)
+            {
+                if(count>1 && pad.deviceId!=device)continue;
+                var axis=pad.dpad.ReadValue();
+                if(axis.sqrMagnitude<.1f)axis=pad.leftStick.ReadValue();
+                if(axis.sqrMagnitude>.04f)walk=axis;
+                buy|=pad.buttonEast.wasPressedThisFrame;
+                ready|=pad.buttonNorth.wasPressedThisFrame;
+            }
+            var k=Keyboard.current;
+            if(k==null)return walk;
+            bool shared=count==1||input.SharedKeyboard(i);
+            if(shared||device==Controls.Wasd)
+            {
+                walk+=new Vector2(k.dKey.ReadValue()-k.aKey.ReadValue(),k.wKey.ReadValue()-k.sKey.ReadValue());
+                buy|=k.spaceKey.wasPressedThisFrame;
+                ready|=k.rKey.wasPressedThisFrame;
+            }
+            if(shared||device==Controls.Arrows)
+            {
+                walk+=new Vector2(k.rightArrowKey.ReadValue()-k.leftArrowKey.ReadValue(),k.upArrowKey.ReadValue()-k.downArrowKey.ReadValue());
+                buy|=k.enterKey.wasPressedThisFrame;
+                ready|=k.rightShiftKey.wasPressedThisFrame;
+            }
+            return walk;
+        }
+
+        void DrawPaddock()
+        {
             for(int i=0;i<count;i++)
             {
-                SeatInput(i,out int dir,out bool press,out bool cancel);
-                if(count==1 && Keyboard.current?.backspaceKey.wasPressedThisFrame==true)cancel=true;
-                if(cancel)
+                var panel=race.PaddockPanel(i);
+                float h=count>2?560:760, unit=Screen.height*panel.height/h;
+                float w=Screen.width*panel.width/unit;
+                GUI.matrix=Matrix4x4.TRS(new Vector3(Screen.width*panel.x,Screen.height*panel.y,0),
+                    Quaternion.identity,new Vector3(unit,unit,1));
+                GUI.BeginGroup(new Rect(0,0,w,h));
+                var bay=bays[i];
+                int order=bay.Order, weapon=SimWallet.Weapon(order);
+                bool ready=submitted||bay.Ready;
+                int seconds=Mathf.Max(0,Mathf.CeilToInt(buyUntil-Time.realtimeSinceStartup));
+                Box(new Rect(0,0,w,49),Panel);
+                Text("P"+(i+1)+"   PADDOCK",new Rect(15,0,w*.34f,48),23,Sun,block,TextAnchor.MiddleLeft);
+                Text(buyUntil==0?"Loading grid":seconds+"s",new Rect(w*.36f,0,w*.28f,48),34,seconds<=5?Sun:Foam);
+                Text("$"+(wallets[i].Cash-SimWallet.Cost(order)),new Rect(w*.64f,0,w*.36f-15,48),31,Teal,display,TextAnchor.MiddleRight);
+                for(int j=0;j<PaddockBay.Stands.Length;j++)
                 {
-                    if(readyToRun[i])readyToRun[i]=false;
-                    else if(orders[i]!=0)orders[i]=0;
-                    else shopRow[i]=ReadyRow;
-                    sound.Tone(1);continue;
+                    int slot=PaddockBay.Stands[j];
+                    bool armor=slot==SimWallet.Choices;
+                    bool bought=armor?SimWallet.Armor(order)>0:order%SimWallet.Choices==slot;
+                    bool hot=!ready&&bay.Nearby==j;
+                    string label=armor?"Armor":SimRace.FindNames[SimWallet.Weapon(slot)];
+                    string cost=bought?"SET":"$"+SimWallet.Cost(slot);
+                    Vector3 p=race.PricePoint(i,j);
+                    float tw=Mathf.Min(w*.227f,h*.245f);
+                    float gap=Mathf.Abs(p.x-.5f)*w*.39f;
+                    float x=j<PaddockBay.Row?p.x*w-tw-gap:(p.x*w+gap);
+                    var tag=new Rect(Mathf.Clamp(x,6,w-tw-6),(1-p.y)*h-14,tw,28);
+                    Box(tag,hot?Sun:bought?Teal:Panel,7);
+                    Text(label+"   "+cost,new Rect(tag.x+6,tag.y,tw-12,28),21,hot||bought?Ink:Foam,body);
                 }
-                if(readyToRun[i])continue;
-                if(dir!=0){shopRow[i]=Mod(shopRow[i]+Math.Sign(dir),ReadyRow+1);sound.Tone(1);}
-                if(click>=0 && click/10==i){shopRow[i]=click%10;press=true;}
-                if(!press)continue;
-                if(shopRow[i]==ReadyRow)readyToRun[i]=true;
-                else
+                int near=bay.Nearby;
+                string selected=(weapon<0?"Unarmed":SimRace.FindNames[weapon])+"   /   "+SimWallet.Armor(order)+" armor";
+                string action="Walk to a stand to buy";
+                bool arrows=input.Devices[i]==Controls.Arrows;
+                string use=count==1?"B / Enter":arrows?"Enter":input.Devices[i]>0?"B":"Space";
+                if(near>=0)
                 {
-                    int order=TogglePurchase(orders[i],shopRow[i]);
-                    if(!wallets[i].CanBuy(order)){sound.Tone(0);continue;}
-                    orders[i]=order;
+                    int slot=PaddockBay.Stands[near], next=wallets[i].Offer(order,slot);
+                    bool refund=SimWallet.Cost(next)<SimWallet.Cost(order) && (slot==SimWallet.Choices || SimWallet.Weapon(next)<0);
+                    int gear=SimWallet.Weapon(slot);
+                    action=refund?"Return":slot==SimWallet.Choices?"Armor to "+SimWallet.Armor(next)+"  $250":
+                        gear==SimRace.Spikes?"Buy spike strip   /   Deploy on foot":
+                        gear==SimRace.Portal?"Buy portal gun   /   Link two points":
+                        "Buy "+SimRace.FindNames[gear]+"  "+SimRace.Reach(gear)+" m";
+                    if(!wallets[i].CanBuy(next))action="Need $"+(SimWallet.Cost(next)-wallets[i].Cash);
+                    else action=use+"   "+action;
                 }
-                sound.Tone(4);
+                string go=count==1?"Y / R":arrows?"R Shift":input.Devices[i]>0?"Y":"R";
+                if(ready)action="Ready   /   Waiting for drivers";
+                else if(buyUntil==0)action="Waiting for drivers to load";
+                else action+="      "+go+"   Ready";
+                Box(new Rect(0,h-78,w,78),Panel);
+                Text(selected,new Rect(12,h-77,w-24,40),26,Teal);
+                Text(action,new Rect(12,h-41,w-24,36),23,Time.unscaledTime<bay.DeclinedUntil?Sun:Foam,body);
+                GUI.EndGroup();
             }
-            for(int i=0;i<count;i++)if(!readyToRun[i] && (room==null || Age<25))return;
-            submitted=true;
-            if(room!=null)room.Buy(Selected(orders));
-            else Load();
-        }
-
-        void ShopScreen()
-        {
-            Banner("Grid shop",roster.Courses[course].Name+(GrandPrix?"   /   "+(round+1)+" of "+Rounds:""));
-            float span=Mathf.Min(1360,count*633), w=span/count-12;
-            for(int i=0;i<count;i++)
-            {
-                float x=(width-span)/2+i*(w+12)+6;
-                int order=orders[i],cash=wallets[i].Cash;
-                bool done=readyToRun[i]||submitted;
-                Color accent=done?Teal:Sun;
-                Box(new Rect(x,145,w,615),Panel,18);
-                Picture(portraits[picks[i]],x+52,194,76);
-                Text("P"+(i+1)+"   "+nicknames[picks[i]],new Rect(x+100,155,w-116,42),32,Foam,display,TextAnchor.MiddleLeft);
-                Text("$"+cash+"   /   $"+(cash-SimWallet.Cost(order))+" left",new Rect(x+100,196,w-116,35),26,Teal,body,TextAnchor.MiddleLeft);
-                for(int row=0;row<ReadyRow;row++)
-                {
-                    bool armor=row>=SimWallet.Choices;
-                    bool selected=armor?order/SimWallet.Choices==row-SimWallet.Choices+1:order%SimWallet.Choices==row;
-                    bool active=!done&&shopRow[i]==row;
-                    bool affordable=wallets[i].CanBuy(TogglePurchase(order,row));
-                    var rect=new Rect(x+14,244+row*47+(armor?11:0),w-28,42);
-                    if(!done)Hit(i*10+row,rect);
-                    Box(rect,active?Sun:selected?Paint(0x116055):Tile,7);
-                    Color fg=active?Ink:selected?Teal:affordable?Foam:Frost;
-                    Text(Products[row],new Rect(rect.x+12,rect.y,rect.width-110,42),27,fg,body,TextAnchor.MiddleLeft);
-                    int price=armor?(row-SimWallet.Choices+1)*250:SimWallet.Cost(row);
-                    Text(selected?"SET":"$"+price,new Rect(rect.xMax-92,rect.y,78,42),21,fg,block,TextAnchor.MiddleRight);
-                }
-                string hint=shopRow[i]==ReadyRow?"One weapon and one armor tier per race":Descriptions[shopRow[i]];
-                Text(hint,new Rect(x+10,637,w-20,40),23,Frost,body);
-                var ready=new Rect(x+14,682,w-28,60);
-                bool hot=done||shopRow[i]==ReadyRow;
-                Box(ready,hot?accent:Paint(0x126df0),10);
-                Text(done?"Ready":"Ready   /   $"+SimWallet.Cost(order),ready,32,hot?Ink:Foam);
-                if(!done)Hit(i*10+ReadyRow,ready);
-            }
-            string clock=room==null?"":submitted?"   /   Waiting for drivers":"   /   "+Mathf.Max(0,Mathf.CeilToInt(25-Age))+"s";
-            Text("Le Mans start    •    Run forward to your car in the safe zone"+clock,new Rect(left+36,773,1328,47),29,Teal,body);
-            Box(new Rect(0,836,width,64),Panel);
-            Text("BACKSPACE / A   Clear or unready",new Rect(left+44,836,544,64),26,Teal,body,TextAnchor.MiddleLeft);
-            Text("ENTER / B   SELECT      ESC   LEAVE",new Rect(left+810,836,544,64),22,Foam,block,TextAnchor.MiddleRight);
         }
     }
 }
