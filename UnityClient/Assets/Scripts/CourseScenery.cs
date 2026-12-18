@@ -30,7 +30,7 @@ namespace SundayServiceKart
         Vector3 origin;
         Quaternion bearing;
         bool Prairie=>id==0||id==1||id==4||id==5||id==12;
-        bool AfterDark=>id==3||id==7||id==10;
+        bool AfterDark=>id==3||id==7||id==10||id==18;
         float R(float low,float high)=>low+(float)rand.NextDouble()*(high-low);
         static Vector3 V(float x,float y,float z)=>new Vector3(x,y,z);
         static Color32 Tint(int c)=>new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);
@@ -104,12 +104,16 @@ namespace SundayServiceKart
         }
 
         bool Greenbelt(float d)=>id==13&&d>960&&d<2370 ||
-            id==14&&(d>1820&&d<2480||d>4750&&d<5650);
+            id==14&&(d>1820&&d<2480||d>4750&&d<5650)||
+            id==15&&(d>1606&&d<1934||d>2939&&d<3196)||
+            id==16&&(d>1561&&d<2337||d>3356&&d<3626)||
+            id==17&&(d>2997&&d<3630||d>4718&&d<5025)||
+            id==18&&d>958&&d<2273;
 
-        // Keep the bridge approaches and views across the East River open.
-        // Both spans cross the same water strip in local Z.
+        // The paired bridges cross a common water strip in local Z.
         bool BridgeView(float d,float z,float radius)=>id==14&&
-            (Mathf.Abs(z)<310+radius||d>150&&d<1070||d>3120&&d<4125);
+            (Mathf.Abs(z)<310+radius||d>150&&d<1070||d>3120&&d<4125)||
+            id>=15&&id<=17&&Mathf.Abs(z)<158+radius;
 
         bool LandmarkView(float d,int side)
         {
@@ -117,6 +121,13 @@ namespace SundayServiceKart
             if(id==12)return side==1?Near(194)||Near(3016):Near(1320)||Near(2473)||Near(4123);
             if(id==13)return side==1?Near(1504)||Near(2627)||Near(3845):Near(368)||Near(2157)||d>780&&d<983;
             if(id==14)return Near(4104)||(side==1?Near(2603)||Near(4944):Near(2031)||Near(5518)||d>2170&&d<2330);
+            if(sim.Track.Landmarks!=null)
+                foreach(var m in sim.Track.Landmarks)
+                {
+                    if(m.Side!=0&&m.Side!=side)continue;
+                    float gap=Mathf.Abs(m.D-d);
+                    if(Mathf.Min(gap,sim.Length-gap)<65)return true;
+                }
             return false;
         }
 
@@ -263,7 +274,51 @@ namespace SundayServiceKart
             origin=pos;bearing=q;
         }
 
-        public CourseScenery(Transform parent,SimRace simulation)
+        // The exporter stores a pivot plus a world-space axle (thousandths)
+        // for each moving landmark. Only the decorative part moves. Support
+        // columns and other grounded structures remain on their solid hulls.
+        void AnimateLandmarks(Transform course)
+        {
+            Transform wheel=null;
+            var axle=Vector3.forward;
+            var cabins=new List<(Transform cabin, Vector3 home)>();
+            foreach(Transform part in course)
+            {
+                if(!part.name.StartsWith("Scenic ",StringComparison.Ordinal))continue;
+                var tag=part.name.Split(' ');
+                var axis=V(int.Parse(tag[2]),int.Parse(tag[3]),int.Parse(tag[4])).normalized;
+                var home=part.localPosition;
+                float phase=home.x*.27f+home.z;
+                switch(tag[1])
+                {
+                    case "wheel": wheel=part;axle=axis;break;
+                    case "pod": cabins.Add((part,home));break;
+                    case "pendulum":
+                        animators.Add(t=>part.localRotation=Quaternion.AngleAxis(36*Mathf.Sin(t*1.7f),axis));
+                        break;
+                    case "kite":
+                        animators.Add(t=>part.localRotation=Quaternion.AngleAxis(
+                            11*Mathf.Sin(phase+t*1.9f)+4*Mathf.Sin(t*4),axis));
+                        break;
+                    case "sail":
+                        animators.Add(t=>{
+                            part.localPosition=home+axis*(18*Mathf.Sin(phase+t*.11f))+
+                                Vector3.up*(.23f*Mathf.Sin(phase+t*1.73f));
+                            part.localRotation=Quaternion.AngleAxis(3*Mathf.Sin(phase+t*1.3f),axis);
+                        });
+                        break;
+                }
+            }
+            if(wheel)animators.Add(t=>{
+                var rotation=Quaternion.AngleAxis(1.5f*t,axle);
+                wheel.localRotation=rotation;
+                // Orbit the spindle while the floors stay level.
+                var center=wheel.localPosition;
+                foreach(var pod in cabins)pod.cabin.localPosition=center+rotation*(pod.home-center);
+            });
+        }
+
+        public CourseScenery(Transform parent,SimRace simulation,Transform course=null)
         {
             sim=simulation;id=simulation.Track.Id;
             rand=new System.Random(1009+id*101);
@@ -277,6 +332,7 @@ namespace SundayServiceKart
             foliage.EnableKeyword("KART_FOLIAGE");
             gardenRandom=new System.Random(id*739+27);
             Reserve();
+            if(id>=15&&course)AnimateLandmarks(course);
             // A single island at a fixed station, independent of the length
             // and number of waterfront districts.
             if(id==9&&Frame(452,1,82,20,true))
@@ -290,7 +346,7 @@ namespace SundayServiceKart
             for(int i=0;i<count;i++)
             {
                 float d=i*step;
-                if((id==2 || id==3) && i%3==0) Garlands(d+52);
+                if((id==2 || id==3 || id==18) && i%3==0) Garlands(d+52);
                 foreach(int side in Both)
                 {
                     int index=i+(side==1?19:0);
@@ -397,7 +453,7 @@ namespace SundayServiceKart
                     Box(Mint,0,5.18f,.089f,.42f,.77f,.16f,45);
                 }
             }
-            else if(id==10 || (id==3 && i%2==0))
+            else if(id==10 || id==18&&!Greenbelt(d) || (id==3 && i%2==0))
             {
                 // Blade signs, lamps and a three-color chase down Broadway.
                 int c=id==3?0xff8059:i%3==0?Aqua:i%3==1?Pink:Gold;
@@ -762,6 +818,8 @@ namespace SundayServiceKart
                         for(int n=-2;n<=2;n++)Oval(Pine,n*1.811f,0,5,1.763f,R(.9f,1.7f),1.67f);
                 }
             }
+            // The international circuits import their own layered skylines.
+            if(id>=15)return;
             if(id==7){Arcade(d,side,i);return;}
             if(!park && Frame(d-18,side,54,17))
             {

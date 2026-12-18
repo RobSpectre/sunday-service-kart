@@ -8,15 +8,15 @@ namespace SundayServiceKart
 {
     // All dimensions are in metres. +Z is the open side facing the road.
     // SimRace.AddShelters owns collision and the room owns the pickup clock.
-    sealed class HideoutView : IDisposable
+    sealed partial class HideoutView : IDisposable
     {
         const int Ink=0x182039, Navy=0x293657, Steel=0x70869d, Silver=0xbcd4d9, Ivory=0xfff9e9;
         const int Gold=0xffc235, Mint=0x34f7cf, Rust=0x922938, Red=0xe84838, Ochre=0xbb6c35;
         const float Tau=2*Mathf.PI;
         static readonly int[] Both={-1,1};
-        static readonly int[] Power={Ivory,0x24c7ff,0xff8b26,0xb368ff,0x49f88c,0xff5995,0xff4733,0x22e6ff};
-        static readonly int[] Light={0xffffff,0xaaefff,0xffde74,0xf6b8ff,0xd8ffae,0xffbbec,0xffe291,0xc3fcff};
-        static readonly int[] Shade={0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad,0x138150,0xae1651,0xa62720,0x234acf};
+        static readonly int[] Power={Ivory,0x24c7ff,0xff8b26,0xb368ff,0x49f88c,0xff5995,0xff4733,0x22e6ff,Mint,0xff4070,0xa440fb,Amber};
+        static readonly int[] Light={0xffffff,0xaaefff,0xffde74,0xf6b8ff,0xd8ffae,0xffbbec,0xffe291,0xc3fcff,Lemon,Pearl,0xff86be,Ivory};
+        static readonly int[] Shade={0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad,0x138150,0xae1651,0xa62720,0x234acf,Jade,Silk,0x451f98,Ash};
         readonly SimRace sim;
         readonly SimKart[] players;
         readonly Transform root;
@@ -258,6 +258,7 @@ namespace SundayServiceKart
 
         public Transform Equip(int kind,Transform parent)
         {
+            if(kind==SimRace.Sword || kind==SimRace.Nunchucks) return MartialGrip(kind,parent);
             return Part(parent,icons[kind],jewel);
         }
 
@@ -289,6 +290,11 @@ namespace SundayServiceKart
             {
                 var at=center+V(x,y,z)*scale;
                 Box(color,at.x,at.y,at.z,w*scale,h*scale,d*scale,angle);
+            }
+            if(kind>=SimRace.Sword)
+            {
+                MartialIcon(kind,scale,center);
+                return;
             }
             if(kind>=SimRace.Slugger)
             {

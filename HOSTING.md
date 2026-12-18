@@ -4,13 +4,13 @@ One public Node service can host the entire group. It serves the browser game at
 
 ## Unity desktop rooms
 
-[Desktop 0.10.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.10.0-desktop) connects to `wss://sunday-service-kart.onrender.com/race-v15` by default. Choose **Online** on the title screen to [host or join a room](UnityClient/README.md#get-on-the-grid). Everyone in a room needs the same desktop release. Browser players use separate rooms at `/race`.
+[Desktop 0.11.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.11.0-desktop) connects to `wss://sunday-service-kart.onrender.com/race-v16` by default. Choose **Online** on the title screen to [host or join a room](UnityClient/README.md#get-on-the-grid). Everyone in a room needs the same desktop release. Browser players use separate rooms at `/race`.
 
-One connection carries one to four local drivers. Once all two to six players are ready, the host can start a single race or a five-race cup. The host picks 50cc, 100cc or 200cc for the whole field. The server sends the engine class in each lobby and start message, including rematches and later rounds. It sends the same vehicle order, kart setups and New Shepard draw to everyone.
+Desktop 0.11.0 supports 19 tracks and 20 vehicles. The Cosmo Cup lasts four rounds. The first three cups each last five. One connection carries one to four local drivers. Once all two to six players are ready, the host can start a single race or a full cup. The host picks 50cc, 100cc or 200cc for the whole field. The server sends the engine class in each lobby and start message, including rematches and later rounds. It sends the same vehicle order, kart setups and New Shepard draw to everyone.
 
-The server relays 120 ordered samples per second on routes v11 through v15. Each pair supplies one 60 Hz simulation step with the most recent held inputs and taps from either sample. The player buffers a few steps and interpolates kart and camera poses. Rooms stay open while a device remains connected. Drivers and karts stay locked across cup rounds. The server selects the next course from `catalog.js` after every device advances. Each client calculates points by driver ID. Returning groups can unlock their karts after a single race or the final round.
+The server relays 120 ordered samples per second on routes v11 through v16. Each pair supplies one 60 Hz simulation step with the most recent held inputs and taps from either sample. The player buffers a few steps and interpolates kart and camera poses. Rooms stay open while a device remains connected. Drivers and karts stay locked across cup rounds. The server selects the next course from `catalog.js` after every device advances. Each client calculates points by driver ID. Returning groups can unlock their karts after a single race or the final round.
 
-The same server keeps older clients in separate rooms. Desktop 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`. Desktop 0.8.0 keeps its 60 Hz relay at `/race-v10`. Earlier releases retain six-character rooms and 30 Hz packets at `/race-v9` (0.7.0), `/race-v8` (0.6.0), `/race-v7` (0.5.1), `/race-v6` (0.5.0), `/race-v5` (0.4), `/race-v4` (0.3), `/race-v3` (0.2) and `/race-v2` (0.1).
+The same server keeps older clients in separate rooms. Desktop 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`. Desktop 0.8.0 keeps its 60 Hz relay at `/race-v10`. Earlier releases retain six-character rooms and 30 Hz packets at `/race-v9` (0.7.0), `/race-v8` (0.6.0), `/race-v7` (0.5.1), `/race-v6` (0.5.0), `/race-v5` (0.4), `/race-v4` (0.3), `/race-v3` (0.2) and `/race-v2` (0.1).
 
 To use a [local server](#local-or-self-hosted) on the same computer, launch the player with `--server ws://127.0.0.1:8080`. For a custom deployment set `SSK_SERVER` to the server's HTTPS origin or pass the origin via `--server`. The client sets the WebSocket path automatically. The server needs no Unity installation, graphics card or second port. Race start and return logs include loading time, tick rate and the longest server tick gap. They omit room codes and inputs.
 
@@ -48,7 +48,7 @@ docker build -t sunday-service-kart .
 docker run --rm -p 8080:8080 sunday-service-kart
 ```
 
-Open [localhost](http://localhost:8080/) for local testing. For a shared service, route an HTTPS hostname to one instance. Forward the original Host header and allow WebSocket upgrades on `/race` for browsers, `/race-v15` for desktop 0.10.0 and any older desktop paths you support. Keep the proxy's idle timeout above the 15-second heartbeat. Use a single process and replica because separate instances have independent room lists.
+Open [localhost](http://localhost:8080/) for local testing. For a shared service, route an HTTPS hostname to one instance. Forward the original Host header and allow WebSocket upgrades on `/race` for browsers, `/race-v16` for 0.11.0, `/race-v15` for desktop 0.10.0 and any older desktop paths you support. Keep the proxy's idle timeout above the 15-second heartbeat. Use a single process and replica because separate instances have independent room lists.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |

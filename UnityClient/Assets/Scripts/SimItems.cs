@@ -9,6 +9,7 @@ namespace SundayServiceKart
         public int Type, Owner, Cut, Target = -1;
         public float X, Y, Z, Yaw, Life, Distance, Lane, Age;
         internal int Struck;
+        internal bool Impact, Ignited;
         internal float VX, VY, VZ;
         internal float StartX, StartY, StartZ, EndX, EndY, EndZ, Flight;
     }
@@ -16,7 +17,7 @@ namespace SundayServiceKart
     public sealed class SimCoin
     {
         public float X, Y, Z, Distance, Lane;
-        public int Cut;
+        public int Cut, PulledBy = -1;
         public bool Active = true;
         internal float Return;
     }
@@ -27,7 +28,7 @@ namespace SundayServiceKart
             "Idiot Cube", "Mud pail", "Tumbleweed", "Hot cider", "Rooster", "Lucky shoe",
             "Cowbell", "Corn volley", "Twister", "Fire peppers", "Farm magnet",
             "Prickly Pear", "Pumpkin Bounce", "Beer can", "Temperance token", "Wrench",
-            "Fair mallet", "Taser", "Stun grenade", "Storm Chaser", "Pit kit"
+            "Fair mallet", "Taser", "Stun grenade", "Storm Chaser", "Pit kit", "Boom barrel", "Land mine"
         };
         public readonly List<SimItem> Items = new List<SimItem>();
         public SimCoin[] Coins { get; private set; }
@@ -81,6 +82,7 @@ namespace SundayServiceKart
                 float gap = Wrap(coin.Distance - old);
                 if (gap <= 0 || gap > moved) continue;
                 coin.Active = false;
+                coin.PulledBy = r.Magnet > Time ? r.Seat : -1;
                 coin.Return = Time + 4;
                 r.Coins = Math.Min(SimKart.CoinLimit, r.Coins + 1);
                 if (r.Magnet > Time) Boost(r, 44, 0.39f);
@@ -111,6 +113,19 @@ namespace SundayServiceKart
             }
         }
 
+        // Mix the full seed before shuffling. One LCG step by itself gives
+        // the same opening prize for hundreds of consecutive race seeds.
+        uint PrizeKey(SimKart k, int draw)
+        {
+            unchecked
+            {
+                uint x = seed ^ ((uint)(k.Id+1)*0x9e3779b9u) ^ ((uint)draw*0xb5297a4du);
+                x = (x^(x>>16))*0x85ebca6bu;
+                x = (x^(x>>13))*0xc2b2ae35u;
+                return x^(x>>16);
+            }
+        }
+
         // Per-driver bags guarantee a fair mix, independent of the order in
         // which rivals pick up crates or enter and leave an online game.
         internal void RollItem(SimKart r)
@@ -118,7 +133,7 @@ namespace SundayServiceKart
             int[] bag = r.Bag;
             if (r.BagLeft == 0)
             {
-                uint state = unchecked(seed + (uint)(r.Id + 1) * 1664525u + (uint)(r.DrawCount + 1) * 1013904223u);
+                uint state = PrizeKey(r,r.DrawCount);
                 for (int i = 0; i < bag.Length; i++) bag[i] = Deck[i];
                 for (int i = bag.Length - 1; i > 0; i--)
                 {
@@ -134,10 +149,46 @@ namespace SundayServiceKart
                 }
             }
             r.DrawCount++;
-            r.Last = r.Item = bag[--r.BagLeft];
+            r.Last = r.Item = DrawStorm(r) ? Chaser : bag[--r.BagLeft];
             r.Ready = Time + 1.05f;
-            r.UseAt = Time + 1.8f + r.Seat * 0.54f;
+            // A driver's reaction time should not depend on the grid slot.
+            r.UseAt = r.Ready + .24f + .013f*(PrizeKey(r,r.DrawCount)%49);
             r.Peppers = r.Item == 9 ? 3 : 0;
+        }
+
+        bool AutoUse(SimKart k)
+        {
+            int type = k.Item;
+            if (type < 0 || k.Running || Time < k.UseAt || k.StunnedUntil > Time) return false;
+            if (type == Chaser) return k.Place > 1;
+            if (type == Taser) return true; // The shared Use path requires a lock.
+            if (k.Air > 0 || k.Hit > Time || k.Rail) return false;
+            if (type == 3 || type == 9 || type == Kit || type == 10)
+                return k.Boost <= Time + .12f;
+            if (type == 5 || type == 1 || type == Mine) return true;
+
+            // Wait briefly for a useful firing angle. The driver can still
+            // take a speculative shot before reaching the next set of boxes.
+            if (Time > k.Ready + (type == Mallet || type == 6 ? 4.2f : 2.7f)) return true;
+            if (type == 6)
+                foreach (var item in Items)
+                    if (item.Owner != k.Seat && Nearby(k,item.X,item.Y,item.Z,22)) return true;
+            bool rear = type == 11 || type == 12;
+            foreach (var other in Karts)
+            {
+                if (!CanTag(k,other)) continue;
+                float x = other.X - k.X, z = other.Z - k.Z;
+                float ahead = (Sin(k.Heading)*x + Cos(k.Heading)*z)*(rear ? -1 : 1);
+                if (type == 6 || type == Mallet)
+                {
+                    if (!Nearby(other,k.X,k.Y,k.Z,type == 6 ? 22 : 7.6f)) continue;
+                }
+                else if (ahead < (type == Barrel ? BarrelRadius : 0) || ahead > 62 ||
+                    Math.Abs(Cos(k.Heading)*x - Sin(k.Heading)*z) > 1.4f + ahead*(type == 4 || type == 7 ? .14f : .05f))
+                    continue;
+                if (Reachable(k,other.X,other.Y,other.Z)) return true;
+            }
+            return false;
         }
 
         void Use(SimKart r)
@@ -145,48 +196,61 @@ namespace SundayServiceKart
             if (r.Down || r.StunnedUntil > Time || (r.Running && (r.Find >= 0 || r.PulseAt == Time))) return;
             if (r.Item < 0 || Time < r.Ready || r.Finished >= 0) return;
             int type = r.Item;
+            // Protect against duplicate activation independently of distribution.
+            if (type == Chaser && StormsFired >= StormLimit) type = Kit;
+            SimKart lockOn = type == Taser ? ArcTarget(r) : null;
+            if (type == Taser && lockOn == null)
+            {
+                // A driver can line up a single victim without wasting the charge.
+                // Retire a CPU's unused charge after a long empty straight.
+                if (r.CPU && Time > r.Ready + 9) r.Item = -1;
+                else if (!r.CPU) Say(r,"Aim at one rival",.72f);
+                return;
+            }
+            r.UsedItem = type;
+            r.UsedAt = Time;
             if ((!Trial && type != 9) || --r.Peppers <= 0) r.Item = -1;
             Say(r, ItemNames[type] + "!");
-            if (type >= Mallet) { Special(r,type); return; }
+            if (type >= Mallet) { Special(r,type,lockOn); return; }
             switch (type)
             {
-                case 3: Boost(r, 53, 2.45f); return;
-                case 5: r.Shield = Time + 5; r.Hit = 0; Boost(r, 57, 5); return;
+                case 1: Drop(r,false); return;
+                case 3: Boost(r, 53, 2.45f, Trial ? 0 : 4); return;
+                // Lucky shoe protects for longer than it boosts. Cider wins
+                // the straight and peppers let the driver time three exits.
+                case 5:
+                    r.Shield = Time + 3.6f;
+                    r.Hit = 0;
+                    Boost(r, 56, 1.55f);
+                    return;
                 case 6:
+                    Signal(r,6,PulseOrigin(r),23);
                     for (int i = Items.Count - 1; i >= 0; i--)
                     {
                         SimItem o = Items[i];
                         if (Nearby(r,o.X,o.Y,o.Z,23)) Items.RemoveAt(i);
                     }
                     foreach (SimKart other in Karts)
-                        if (other != r && Nearby(r,other.X,other.Y,other.Z,23))
-                            if (Hit(other, "Cowbell!", 0.74f, 0.57f, true)) Hurt(other, 15, 14);
+                        if (other != r && Nearby(r,other.X,other.Y,other.Z,23) && Reachable(r,other.X,other.Y,other.Z))
+                            if (Hit(other, "Cowbell!", 0.56f, 0.63f, true)) Hurt(other, 15, 14);
                     return;
-                case 9: Boost(r, 50, 0.96f); r.UseAt = Time + 1.13f; return;
-                case 10: r.Magnet = Time + 7; return;
+                case 9: Boost(r, 50, 0.96f, 5); r.UseAt = Time + 1.13f; return;
+                case 10: r.Magnet = Time + 8; Boost(r, 45, 1.15f); return;
             }
             int count = type == 7 ? 1 : 0;
             for (int side = -count; side <= count; side++)
             {
-                bool rear = type == 1 || type == 11 || type == 12;
+                bool rear = type == 11 || type == 12;
                 float yaw = r.Heading + (rear ? Pi : 0) + side * .11f;
                 float speed = PaceScale * (type == 0 ? 101 : type == 4 ? 114 : type == 7 ? 117 :
                     type == 8 ? 108 : type == 11 ? 47 : type == 12 ? 36 : 94);
+                // Every forward shot must clear even a boosted 200cc chassis.
+                if (!rear) speed = Math.Max(speed,r.GroundSpeed + (type == 7 ? 32 : type == 8 ? 14 : 23));
                 var item = new SimItem {
                     Owner = r.Seat, Type = type, X = r.X, Y = r.Y + .8f, Z = r.Z, Yaw = yaw,
-                    Life = type == 1 ? 23 : type == 7 ? 3.5f : 5,
+                    Life = type == 7 ? 2.6f : type == 4 ? 3.2f : 4.5f,
                     VX = Sin(yaw)*speed, VZ = Cos(yaw)*speed, VY = type == 12 ? 8 : 0
                 };
-                if (type == 1)
-                {
-                    // Drop mud behind the actual kart, stopping short of walls.
-                    var start = new SimPose { X=item.X,Y=item.Y,Z=item.Z };
-                    var end = new SimPose { X=item.X+3*Sin(yaw),Y=item.Y,Z=item.Z+3*Cos(yaw) };
-                    float reach = 3*ClearFraction(start,end,.2f);
-                    item.X += reach*Sin(yaw); item.Z += reach*Cos(yaw);
-                    item.Y = TerrainPose(item.X,item.Z,yaw).Y+.04f;
-                    item.VX = item.VZ = 0;
-                }
                 Items.Add(item);
             }
         }
@@ -197,15 +261,16 @@ namespace SundayServiceKart
             return dx*dx+dy*dy+dz*dz < radius*radius;
         }
 
-        // Match the visible two-metre wall panels without interfering with
-        // kart wall rides or adding collision to ordinary roadside curbs.
+        // Native wall panels sit at 9.5 m after the road is widened.
+        // Use both faces for bodies, sight lines and projectiles alike.
         void BuildItemWalls()
         {
             foreach (var wall in Track.Walls)
                 for (float d=wall.Start;d<wall.End;d+=2)
                 {
-                    var p=Sample(d+1,wall.Side*8.36f);
-                    AddSolid(p.X,p.Z,.17f,1.225f,p.Yaw,p.Y,p.Y+4.96f,ItemWall);
+                    var p=Sample(d+1,wall.Side*9.5f);
+                    AddSolid(p.X,p.Z,.17f,1.225f,p.Yaw,p.Y,p.Y+4.96f,ItemWall,
+                        d>wall.Start,d+2<wall.End);
                     itemWallCount++;
                 }
         }
@@ -223,11 +288,14 @@ namespace SundayServiceKart
             {
                 var a = new SimPose { X=item.X,Y=item.Y,Z=item.Z };
                 var b = new SimPose { X=a.X+left*item.VX,Y=a.Y+left*item.VY,Z=a.Z+left*item.VZ };
-                float t = Trace(a,b,size,size,size,0,0,false,out float nx,out float nz,true);
+                float t = Trace(a,left*item.VX,left*item.VY,left*item.VZ,
+                    size,size,size,0,0,false,out float nx,out float nz,out _);
+                t = CliffContact(a,b,size,0,0,t,ref nx,ref nz);
                 item.X += item.VX*left*t;
                 item.Z += item.VZ*left*t;
                 item.Y += item.VY*left*t;
                 if (t>=1) break;
+                if (item.Type == Barrel) { item.Impact=true; return; }
                 left *= 1-t;
                 if (nx==0 && nz==0)
                 {
@@ -252,6 +320,31 @@ namespace SundayServiceKart
             float fall = Math.Max(0,slope-item.VY);
             item.Y = ground.Y+size;
             item.VY = slope + (fall>3 ? fall*(item.Type==12?.9f:.33f) : 0);
+        }
+
+        // The rooster banks toward an exposed kart in its forward cone.
+        // Limit the turn per tick so a hard dodge or a corner breaks pursuit.
+        void SteerRooster(SimItem item)
+        {
+            SimKart target = null;
+            float nearest = 48*48;
+            var from = new SimPose { X=item.X, Y=item.Y, Z=item.Z };
+            foreach (var r in Karts)
+            {
+                float x = r.X-item.X, z = r.Z-item.Z;
+                float dot = Sin(item.Yaw)*x + Cos(item.Yaw)*z;
+                float d = x*x+z*z;
+                if (dot<0 || dot*dot<.82f*d || d>=nearest || Math.Abs(r.Y+.8f-item.Y)>3 ||
+                    !CanTag(Karts[item.Owner],r) || ClearFraction(from,PulseOrigin(r))<1) continue;
+                nearest = d;
+                target = r;
+            }
+            if (target == null) return;
+            float err = Angle(Bearing(target.X-item.X,target.Z-item.Z)-item.Yaw);
+            float yaw = item.Yaw + Clamp(err,-2.4f*Dt,2.4f*Dt);
+            float speed = (float)Math.Sqrt(item.VX*item.VX+item.VZ*item.VZ);
+            item.VX = speed*Sin(yaw);
+            item.VZ = speed*Cos(yaw);
         }
 
         bool Hit(SimKart r, string text, float seconds, float loss, bool worldContact=false)
@@ -282,6 +375,7 @@ namespace SundayServiceKart
                     if (!k.Exploring || k.Magnet<=Time || k.Running || k.Finished>=0 ||
                         !Nearby(k,c.X,c.Y,c.Z,18) || !Reachable(k,c.X,c.Y-1,c.Z)) continue;
                     c.Active=false;
+                    c.PulledBy=k.Seat;
                     c.Return=Time+4;
                     k.Coins=Math.Min(SimKart.CoinLimit,k.Coins+1);
                     Boost(k,44,.39f);
@@ -300,6 +394,13 @@ namespace SundayServiceKart
                     if (o.Life <= 0) Items.RemoveAt(i);
                     continue;
                 }
+                if (o.Type == Barrel || o.Type == Mine)
+                {
+                    UpdateExplosive(o);
+                    if (o.Life <= 0) Items.RemoveAt(i);
+                    continue;
+                }
+                if (o.Type == 4) SteerRooster(o);
                 if (o.Type >= 13) TossPose(o);
                 else FlyItem(o);
                 if (o.Life <= 0) { Items.RemoveAt(i); continue; }
@@ -312,9 +413,24 @@ namespace SundayServiceKart
                     float dx=r.X-o.X, dz=r.Z-o.Z;
                     if (dx*dx+dz*dz > radius*radius || Math.Abs(r.Y+.8f-o.Y)>1.1f) continue;
                     if (!Reachable(r,o.X,o.Y-.2f,o.Z)) continue;
-                    float duration = mud ? 1.7f : o.Type >= 13 ? 0.66f : 1.18f;
-                    if (!Hit(r, ItemNames[o.Type] + "!", duration, o.Type >= 13 ? 0.62f : 0.32f, true)) continue;
-                    Hurt(r, mud ? 7 : o.Type >= 13 ? 10 : o.Type == 7 ? 14 : 22, mud ? 0 : o.Type >= 13 ? 8 : 18);
+                    // Shorter interrupts on easy multi-hits. Harder single
+                    // shots trade lock-on or spread for a heavier hull hit.
+                    int type = o.Type;
+                    float duration = mud ? .81f : type==7 ? .52f : type==8 ? .73f :
+                        type==4 ? .62f : type>=13 ? .66f : .91f;
+                    if (!Hit(r,ItemNames[type]+"!",duration,type>=13?.62f:mud?.27f:.45f,true)) continue;
+                    if (type==8 || type==2)
+                    {
+                        r.Shove = (r.Lane<0 ? -1 : 1)*(type==8 ? 24 : 16);
+                        r.BumpedAt=Time;
+                        r.BumpForce=.71f;
+                    }
+                    int hp = mud ? 7 : type>=13 ? 10 : type==7 ? 14 : type==4 ? 17 :
+                        type==0 ? 30 : type==11 ? 27 : type==8 ? 16 : 22;
+                    int hull = mud ? 0 : type>=13 ? 8 : type==7 ? 13 : type==4 ? 15 :
+                        type==0 ? 38 : type==12 ? 28 : type==8 ? 14 : 18;
+                    Hurt(r,hp,hull);
+                    if (o.Owner>=0) Signal(Karts[o.Owner],type,new SimPose { X=o.X,Y=o.Y,Z=o.Z },radius);
                     o.Struck |= 1 << r.Seat;
                     if (o.Type != 8) { o.Life = 0; break; }
                 }

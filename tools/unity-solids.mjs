@@ -10,28 +10,54 @@ import assert from "node:assert/strict";
 const assets = new URL("../UnityClient/Assets/StreamingAssets/KartArt/", import.meta.url);
 const file = (name) => new URL(name, assets);
 
-function* instances(archive) {
+function* instances(archive, out, joints, bluffs) {
   const raw = gunzipSync(archive);
   let at = 0;
   const u32 = () => raw.readUInt32LE((at += 4) - 4);
   assert.equal(u32(), 0x314b5353, "Expected SSK1 art");
-  // Joint labels with origins, then material labels, flags and seven floats.
-  for (const bytes of [12, 32]) {
-    for (let n = u32(); n--; ) {
-      const length = u32();
-      at += length + bytes;
+  // A destructible part owns one labelled joint and one oriented hull.
+  // Store the render joint alongside its hull so a broken railcar never
+  // needs a floating point lookup, even where neighbouring cars touch.
+  for (let id = 0, n = u32(); id < n; id++) {
+    const length = u32();
+    const [, type, angle, width, height, depth] = raw.toString("utf8", at, at + length).split(" ");
+    at += length;
+    const train = type === "boxcar" || type === "wagon";
+    if (train || type === "stall" || type === "shop") {
+      const x = raw.readFloatLE(at), y = raw.readFloatLE(at + 4), z = raw.readFloatLE(at + 8);
+      const tag = train ? 2 : type === "shop" ? 1 : 3;
+      // Match the chassis, leaving the thin rails and projecting trim out.
+      const w = type === "boxcar" ? 2.16 : type === "stall" ? 1.3 : width / 1000;
+      const d = type === "stall" ? 2.3 : depth / 1000;
+      const box = [x, z, w, d, angle / 1000, y - height / 1000 - .2, y + height / 1000, tag];
+      out.push(box);
+      joints.set(box, id);
     }
+    at += 12;
+  }
+  // Material labels, flags and seven floats.
+  for (let n = u32(); n--; ) {
+    const length = u32();
+    at += length + 32;
   }
   const shape = [];
   for (let n = u32(); n--; ) {
     const vertices = u32(),
       indices = u32();
-    // Only static boxes and vertical, 24-segment cylinders have a solid
-    // body. Ignore the ground chunks, ribbons, decals and tree canopies.
-    shape.push(
+    // Gyp Hills' eroded mesas use custom lofts. Keep each prototype
+    // once and pair it with the transforms below, just like the art.
+    const sides = vertices === 48 * 23 ? 48 : vertices === 16 * 12 ? 16 : 0;
+    if (sides && indices === (vertices - sides) * 6) {
+      const mesh = { sides, xyz: [], matrices: [] };
+      for (let i = 0; i < vertices; i++)
+        for (let j = 0; j < 3; j++)
+          mesh.xyz.push(+raw.readFloatLE(at + i * 36 + j * 4).toFixed(5));
+      shape.push(mesh);
+      bluffs.push(mesh);
+    } else shape.push(
       vertices === 24 && indices === 36
         ? "box"
-        : vertices === 148 && indices === 288
+        : vertices >= 52 && (vertices - 4) * 2 === indices
           ? "round"
           : null,
     );
@@ -50,6 +76,10 @@ function* instances(archive) {
     for (let i = 0; i < count; i++, at += 56) {
       const kind = shape[raw.readUInt32LE(at)];
       if (!kind) continue;
+      if (kind.matrices) {
+        for (let j = 0; j < 12; j++) kind.matrices.push(+raw.readFloatLE(at + 8 + 4 * j).toFixed(5));
+        continue;
+      }
       const h = Math.abs(raw.readFloatLE(at + 28));
       if (h < 0.9) continue;
       const a = Array.from({ length: 12 }, (_, j) => raw.readFloatLE(at + 8 + 4 * j));
@@ -57,7 +87,7 @@ function* instances(archive) {
       if (Math.hypot(a[1], a[9]) > 0.01) continue;
       const w = Math.hypot(a[0], a[8]),
         d = Math.hypot(a[2], a[10]);
-      if (Math.min(w, d) < 0.6) continue;
+      if (Math.min(w, d) < 0.24) continue;
       yield {
         kind,
         color: raw.readUInt32LE(at + 4),
@@ -76,9 +106,9 @@ function* instances(archive) {
 }
 
 const near = (x, value) => Math.abs(x - value) < 0.015;
-function collect(id, archive) {
+function collect(id, archive, joints, bluffs) {
   const out = [];
-  for (const { kind, color, x, y, z, w, h, d, yaw, rise } of instances(archive)) {
+  for (const { kind, color, x, y, z, w, h, d, yaw, rise } of instances(archive, out, joints, bluffs)) {
     const low = y - h / 2 - rise,
       high = y + h / 2 + rise;
     const add = (tag, rx = w / 2, rz = d / 2, bottom = low, top = high) =>
@@ -88,21 +118,15 @@ function collect(id, archive) {
       // Grain elevators, storage tanks, cliffs and observation towers.
       // One trunk for each stack of six concentric Sun City rock layers.
       const hill = id === 5 && near(w, 16);
-      if (!hill && !(h >= 7 && w >= 1.3)) continue;
+      if (!hill && !(h >= 2.6 && w >= .52)) continue;
       const top = hill ? y + 4 * h : high;
       const floor = low - rise;
-      const tag = hill ? 3 : 1;
+      const tag = hill || w < 1.3 || h < 7 ? 3 : 1;
       add(tag, 0.92 * w, 0.54 * d, floor, top);
       add(tag, 0.54 * w, 0.92 * d, floor, top);
       continue;
     }
 
-    // The Kiowa siding uses a raised car body. Include the lower chassis
-    // and wheelsets, but never turn the bare tracks into a full-length wall.
-    if (id === 4 && near(w, 4.09) && near(h, 4.2) && near(d, 15.7)) {
-      add(2, 2.16, 7.95, low - 1.66, high + 0.2);
-      continue;
-    }
     if (id === 2) {
       // Old Town's freight deck is banked. Its piers remain separate.
       if (color === 0x394c59 && near(h, 0.93) && near(d, 4.18)) {
@@ -124,14 +148,14 @@ function collect(id, archive) {
     // Sharon's open construction bays. Divider panels and hay were skipped
     // with the non-root joints above.
     if (id === 0 && color === 0xeebd25) continue;
-    if (near(w, 2.6) && near(d, 4.6) && near(h, 1.6)) {
-      add(3); // market stall
-    } else if (near(w, 2.3) && near(d, 5.2) && near(h, 0.96)) {
+    if (near(w, 2.3) && near(d, 5.2) && near(h, 0.96)) {
       add(3, w / 2, d / 2, low - 0.36, high + 0.8); // parked cab
     } else if (h >= 2 && Math.min(w, d) >= 1.8 && w * d >= 9) {
       add(h >= 3.75 && w * d >= 30 ? 1 : 3);
     } else if (
-      (h >= 4 && Math.max(w, d) <= 6 && Math.min(w, d) > 0.85) ||
+      // Independent metal siding, brick walls and support columns.
+      (h >= 1.2 && Math.max(w,d) >= 2.6 && Math.min(w,d) >= .35 && Math.min(w,d) < 1.4) ||
+      (h >= 3 && Math.min(w,d) >= .46) ||
       (id === 1 && color === 0x874125) ||
       (id === 0 && (color === 0x924839 || (near(d, 0.76) && near(h, 10.9))))
     ) {
@@ -169,7 +193,8 @@ function clearRoads(route, [x, z, rx, rz, theta, bottom, top]) {
 
 export function writeSolids(id, archive, check = false) {
   const route = JSON.parse(readFileSync(file("../Routes/" + id + ".json"), "utf8"));
-  const data = collect(id, archive).filter((box) => {
+  const joints = new Map(), bluffs = [];
+  const data = collect(id, archive, joints, bluffs).filter((box) => {
     if (clearRoads(route, box)) return true;
     // Allow the widest kart to skim a corner. Inset at most half a metre
     // to keep every building, freight car, and structural wall represented.
@@ -180,7 +205,7 @@ export function writeSolids(id, archive, check = false) {
     }
     // A decorative post beside the Riverwalk shortcut overlaps the fork.
     // A full building or train on the road is a course error.
-    assert.equal(box[7], 3, "Road blocked on course " + id + " by " + box);
+    assert(box[7] === 3 && !joints.has(box), "Road blocked on course " + id + " by " + box);
     return false;
   });
   assert(
@@ -192,7 +217,12 @@ export function writeSolids(id, archive, check = false) {
   for (const s of data) assert(s.every(Number.isFinite) && s[2] > 0 && s[3] > 0 && s[5] < s[6]);
   const name = "solids" + id + ".json";
   const boxes = data.flat().map((n) => Math.round(n * 10000) / 10000);
-  const text = JSON.stringify({ boxes });
+  const parts = [];
+  data.forEach((box, i) => {
+    if (joints.has(box)) parts.push(i, joints.get(box));
+  });
+  if (id === 12) assert(bluffs.length && bluffs.every(b => b.matrices.length), "No Gyp Hills relief");
+  const text = JSON.stringify({ boxes, parts, bluffs });
   if (check) assert.equal(readFileSync(file(name), "utf8"), text, "Stale " + name);
   else {
     writeFileSync(file(name), text);
@@ -217,7 +247,7 @@ DefaultImporter:
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (let id = 0; id < 15; id++) {
+  for (let id = 0; id < 19; id++) {
     const count = writeSolids(
       id,
       readFileSync(file("course" + id + ".kart")),

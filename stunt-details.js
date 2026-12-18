@@ -193,6 +193,157 @@ export function detail(root,spec,mesh,tube) {
     }
   }
 
+  // The international cars share serviceable lamp pods, pinned bonnets
+  // and removable gravel flaps. Each car has its own face and rear deck.
+  if(id>=16){
+    function spot(g,x,y,z,r,shade=ink) {
+      const socket=group(g,x,y,z);
+      socket.rotation.y=x*.19;
+      cyl(socket,shade,0,0,0,r,.141,"z");
+      ring(socket,steel,0,0,.075,r*.9,.014);
+      const bulb=cyl(socket,white,0,0,.078,r*.817,.026,"z");
+      bulb.material=led;
+      for(let n=-2;n<=2;n++)
+        box(socket,0xc1dbea,n*r*.25,0,.093,.007,r*(n%2?1.29:1.16),.008);
+      box(socket,shade,0,-r,.005,.052,r,.084,.012);
+    }
+    for(const s of sides) {
+      const pin=group(root,s*.491,deckY(.491,nose-.187)+.017,nose-.187);
+      cyl(pin,ink,0,0,0,.047,.024);
+      cyl(pin,steel,0,.011,0,.03,.014);
+      box(pin,accent,0,.024,0,.027,.012,.084,.004).rotation.y=-s*.66;
+      if(id!==18){
+        const [back,frontAxle,track,r]=spec.axles;
+        for(const axle of [back,frontAxle]){
+          const flap=group(root,s*track,r-.16,axle-r-.066);
+          flap.rotation.x=-.185;
+          box(flap,id===16?ink:red,0,0,0,.323,.337,.034,.012);
+          box(flap,carbon,0,.129,0,.326,.064,.049,.008);
+          for(let n=-1;n<=1;n++)cyl(flap,steel,n*.119,.13,-.027,.012,.014,"z");
+          for(let n=0;n<3;n++)
+            box(flap,white,(n-1)*.054,-.078,-.019,.021,.084,.009).rotation.z=.26;
+        }
+      }
+    }
+    if(id===16){
+      // Cossie: twin hood vents, auxiliary rally lights and two-storey whale tail.
+      stripe(white,-.163,-.303,.29,.29);
+      stripe(accent,.074,-.066,.113,.113);
+      intake(front,0,.444,.026,1.025,.298);
+      box(front,ink,0,.704,.037,.804,.127,.057,.021);
+      ball(front,steel,0,.705,.073,.131,.059,.024);
+      ball(front,0x06489e,0,.705,.088,.118,.051,.021);
+      box(front,white,0,.707,.109,.118,.008,.005).rotation.z=.19;
+      for(const s of sides) {
+        daytime(s,.667,.601,.448);
+        box(front,amber,s*.788,.67,.121,.079,.115,.043,.019);
+        spot(front,s*.687,.425,.098,.112);
+        spot(front,s*.909,.419,.059,.096);
+        louvers(s*.484,1.144,.294,4);
+        box(tail,ink,s*.625,.75,.018,.479,.204,.065,.036);
+        for(let i=0;i<3;i++)lens(tail,brake,s*(.483+i*.124),.773,.061,.109,.109);
+        box(tail,amber,s*.581,.69,.059,.278,.029,.036,.01);
+        bar(root,paint,[s*.758,.986,-1.661],[s*.788,1.54,-1.779],.118,.154);
+        bar(root,accent,[s*.807,1.096,-1.662],[s*.799,1.419,-1.858],.029,.042);
+        tube(root,white,.033,[[s*.621,1.043,-1.534],[s*.421,1.127,-1.759],[0,1.142,-1.811]]);
+      }
+      box(root,paint,0,1.528,-1.77,1.702,.123,.413,.055).rotation.x=.142;
+      box(root,accent,0,1.568,-1.967,1.702,.046,.049,.017);
+      box(root,carbon,0,1.038,-1.782,1.726,.066,.271,.032);
+      bar(root,carbon,[0,.998,-1.706],[0,1.539,-1.779],.064,.128);
+      exhaust(tail,-.573,.321,.082,.1);
+      return;
+    }
+    if(id===17){
+      // Group B short wheelbase, large ducts beside square lights,
+      // deep chin splitter and a boxed, slatted twin-plane rear wing.
+      for(const [i,col] of [ink,0x8a5337,red].entries())
+        stripe(col,-.306+.094*i,.018+.094*i,.088,.088);
+      intake(front,0,.768,.018,.919,.233);
+      rings(front,.785,.114,.068);
+      intake(front,0,.416,.089,1.03,.273,accent);
+      box(front,accent,0,.267,.154,2.247,.071,.457,.034);
+      scoop(.989,1.352,.478,.323,white);
+      for(const s of sides) {
+        box(front,ink,s*.689,.757,.055,.459,.224,.14,.019);
+        for(const nx of [.586,.787])lens(front,led,s*nx,.757,.134,.18,.173);
+        intake(front,s*.784,.477,.117,.478,.325,white);
+        winglet(s,.569,.453,.244,accent);
+        for(let n=0;n<3;n++)
+          box(root,ink,s*1.106,.828,-.728-n*.083,.055,.248,.053,.008).rotation.x=-.31;
+        box(tail,ink,s*.676,.819,.028,.576,.208,.064,.011);
+        lens(tail,brake,s*.61,.845,.062,.386,.105);
+        box(tail,amber,s*.877,.823,.065,.109,.15,.039,.009);
+        intake(tail,s*.682,.557,.032,.541,.213);
+        bar(root,white,[s*.899,1.006,-1.688],[s*.942,1.465,-1.857],.157,.298);
+      }
+      spoiler(1.495,-1.881,2.135,.481,1.014,accent,true);
+      box(root,white,0,1.212,-1.975,1.97,.058,.272,.017);
+      box(root,ink,0,1.257,-2.086,1.947,.056,.062,.016);
+      for(let n=-3;n<=3;n++)
+        box(root,carbon,n*.188,1.338,-1.896,.031,.244,.195,.012).rotation.x=-.122;
+      exhaust(tail,.646,.297,.122,.09);
+      return;
+    }
+    if(id===18){
+      // BRZ: bare sweeping blue bonnet, low trapezoid grille,
+      // opposed boomerang lights, ducktail and twin exhausts.
+      plate(front,ink,.051,[[-.48,.23],[-.518,.312],[-.422,.605],[.422,.605],[.518,.312],[.48,.23]],.078);
+      vanes(front,0,.421,.114,.882,.302,6);
+      oval(front,.636,.061);
+      for(const s of sides) {
+        const wrap=group(front,s*.606,.61,-.063);
+        wrap.rotation.y=.474*s;
+        box(wrap,carbon,0,0,.046,.436,.151,.105,.061).rotation.z=s*.237;
+        lens(wrap,led,0,.033,.098,.386,.028,.023).rotation.z=s*.233;
+        lens(wrap,led,s*.135,-.013,.099,.072,.073);
+        intake(front,s*.648,.361,.018,.197,.216);
+        box(root,ink,s*.953,.614,.654,.051,.363,.152,.023).rotation.x=.211;
+        box(root,accent,s*.981,.475,.618,.016,.029,.168,.006);
+        box(tail,ink,s*.59,.749,.017,.502,.163,.055,.04);
+        lens(tail,brake,s*.592,.79,.051,.449,.04);
+        lens(tail,brake,s*.774,.734,.056,.072,.126);
+        lens(tail,brake,s*.672,.685,.051,.254,.035).rotation.z=s*.16;
+        exhaust(tail,s*.643,.304,.125,.107,1.213);
+      }
+      box(tail,carbon,0,.789,.035,.803,.057,.032,.013);
+      oval(tail,.781,.066);
+      box(root,paint,0,.972,-1.798,1.63,.087,.223,.04).rotation.x=.276;
+      box(root,ink,0,1.003,-1.899,1.566,.038,.054,.018);
+      return;
+    }
+    // Z31 rally trim: rising lamps, warm spotlights on an external bar,
+    // red belly stripe, flared arches, rear louvers and brushed skid plate.
+    stripe(red,0,0,.169,.169);
+    intake(front,0,.448,.022,1.26,.226);
+    box(front,steel,0,.239,.08,1.323,.104,.292,.027).rotation.x=-.157;
+    for(let j=-3;j<=3;j++)box(front,ink,j*.153,.263,.226,.056,.029,.021,.006);
+    for(const s of sides) {
+      stripe(ink,s*.124,s*.124,.028,.028);
+      const pod=group(root,s*.596,deckY(.596,1.843)+.051,1.843);
+      box(pod,carbon,0,0,0,.393,.197,.301,.027).rotation.x=-.104;
+      box(pod,paint,0,.103,-.029,.401,.041,.305,.018).rotation.x=-.143;
+      lens(pod,led,0,.004,.162,.324,.112);
+      box(front,amber,s*.691,.562,.036,.213,.064,.052,.017);
+      bar(front,carbon,[s*.585,.283,.168],[s*.585,.722,.18],.056);
+      spot(front,s*.143,.774,.176,.144,ink);
+      spot(front,s*.428,.746,.176,.127,red);
+      lens(tail,brake,s*.531,.753,.062,.551,.123);
+      box(tail,amber,s*.737,.744,.079,.118,.105,.019,.007);
+      for(let j=0;j<3;j++)box(tail,ink,s*.553,.708+j*.042,.089,.534,.012,.012);
+      for(const z of spec.axles.slice(0,2)){
+        const arc=Array.from({length:16},(_,i)=>[s*1.018,.417+.49*Math.sin(Math.PI*i/15),z+.485*Math.cos(Math.PI*i/15)]);
+        tube(root,ink,.043,arc);
+        for(let j=1;j<16;j+=3)cyl(root,steel,...arc[j],.017,.103,"x");
+      }
+    }
+    bar(front,ink,[-.586,.613,.184],[.586,.613,.184],.059);
+    box(tail,carbon,0,.749,.02,1.662,.189,.052,.016);
+    box(root,ink,0,1.057,-1.842,1.667,.079,.222,.022).rotation.x=.225;
+    for(let i=0;i<2;i++)exhaust(tail,-.556-i*.157,.312,.09,.069);
+    return;
+  }
+
   if(id===7) {
     // Broad shield grille, twin push uprights and end-capped light bar.
     plate(front,iron,.028,[[-.53,.912],[.53,.912],[.424,.568],[-.424,.568]],.055);

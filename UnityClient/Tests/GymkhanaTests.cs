@@ -130,33 +130,30 @@ static partial class SimulationTests
 
     static void FastEntries()
     {
-        // A hard flick at the top of fifth gear should still be recoverable
-        // by letting go, without perfect opposite lock from a keyboard.
-        foreach (int aid in new[] { 0, 1, 2 })
+        foreach (int display in new[] { 0, 1, 2 })
         foreach (int side in new[] { 4, 8 })
         {
-            var setup = new SimSetup().Part(3, aid);
+            var setup = new SimSetup().Part(3, display);
             var sim = new SimRace(Runway(), new[] { 1 }, 35, true, new[] { 10 }, setups: new[] { setup.Code }, engineCC: 200);
             Step(sim, 0, 180);
             var k = sim.Karts[0];
             Warp(sim, k, 40, 0, k.TopSpeed);
-            Step(sim, BrakeDrift | side, aid == 1 ? 42 : 30);
+            Step(sim, BrakeDrift | side, 30);
             Check(k.EntryAngle > 138 && Math.Cos(k.Heading) < -.5, "High speed entry lost its angle");
-            if (aid == 2) Check(Math.Abs(k.Motion) > .27f, "Manual entry got steering assistance");
+            Check(Math.Abs(k.Motion) > .27f, "Manual entry got steering assistance");
             Step(sim, 1, 22);
             Check(!k.ReverseEntry && k.Boost > sim.Time, "Lost catch at speed");
             Step(sim, 1, 45);
-            if (aid != 2) Check(k.OnRoad && Math.Abs(k.Lane) < (aid == 1 ? 2 : 8),
-                $"Assisted exit left pavement with aid {aid}, lane {k.Lane:F2}, heading {k.Heading:F2}");
+            Check(Math.Abs(k.Heading) > .27f, "Reverse entry exit was pulled toward the course");
         }
     }
 
     static void LaunchAim()
     {
-        foreach (int aid in new[] { 0, 1, 2 })
+        foreach (int display in new[] { 0, 1, 2 })
         foreach (int side in new[] { 4, 8 })
         {
-            var setup = new SimSetup().Part(3, aid);
+            var setup = new SimSetup().Part(3, display);
             var sim = new SimRace(Runway(), new[] { 0 }, 19, true, new[] { 10 }, setups: new[] { setup.Code }, engineCC: 200);
             Step(sim, 0, 180);
             var k = sim.Karts[0];
@@ -165,21 +162,14 @@ static partial class SimulationTests
             Step(sim, Pedals | side, 23);
             float nose = k.Heading, arrow = sim.LaunchYaw(k);
             Check(k.DonutCount == 1 && Math.Abs(nose) > .55f, "Expected a full circle and a late launch");
-            Check(sim.LaunchAligned(k) == (aid != 2), "Launch meter did not match the predicted exit path");
+            Check(!sim.LaunchAligned(k), "Launch meter did not match the predicted exit path");
             Step(sim, 1);
             Check(Math.Abs(arrow - k.Heading) < .015f, "Arrow and actual launch disagree");
-            if (aid == 2)
-                Check(!sim.LaunchAligned(k) && arrow == nose, "Manual donut launch received steering correction");
-            else
-            {
-                Check(Math.Abs(arrow) < .1f && Math.Abs(k.Yaw - nose) < .38f, "Launch missed the road or snapped the chassis");
-                Step(sim, 1, 80);
-                Check(k.OnRoad && Math.Abs(k.Lane) < 1, "Assisted launch drifted off course");
-            }
+            Check(arrow == nose, "Donut launch received steering correction");
             Step(sim, RecoverCar);
             Step(sim, Pedals | side, 50);
             Check(Math.Cos(k.Heading) < -.7f && Math.Abs(k.Heading - sim.LaunchYaw(k)) < .01f,
-                "Launch aid reversed an intentional U-turn");
+                "Launch reversed an intentional U-turn");
         }
     }
 

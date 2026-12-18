@@ -33,13 +33,20 @@ export const venues = [
   "Times Square",
   "Williamsburg Waterfront",
 ];
-// Desktop adds a fifth round to each cup. Preserve the browser's menu,
-// championship lengths, saved times and protocol range.
-export const desktopVenues = [...venues, "Gyp Hills", "Hutchinson", "Two Bridges"];
-export const desktopCups = cups.map((c, index) => ({
-  ...c,
-  tracks: [...c.tracks, venues.length + index],
-}));
+// Desktop has three five-round US cups and one four-round international cup.
+// The original browser menu, championship lengths and saved times stay intact.
+export const desktopVenues = [
+  ...venues, "Gyp Hills", "Hutchinson", "Two Bridges",
+  "London", "St. Petersburg", "Prague", "Shenzhen",
+];
+export const desktopCups = [
+  ...cups.map((c, index) => ({
+    ...c,
+    tracks: [...c.tracks, venues.length + index],
+  })),
+  { name: "Cosmo", state: "International", color: "#8aff94", tracks: [15, 16, 17, 18] },
+];
+const places = { 13: "Hutchinson, KS", 15: "England", 16: "Russia", 17: "Czechia", 18: "China" };
 function listCircuits(names, groups) {
   return names.map((name, id) => {
     const cup = groups.findIndex((c) => c.tracks.includes(id));
@@ -47,7 +54,7 @@ function listCircuits(names, groups) {
       id,
       name,
       cup,
-      place: id === 13 ? "Hutchinson, KS" : groups[cup].state,
+      place: places[id] ?? groups[cup].state,
       round: groups[cup].tracks.indexOf(id),
     };
   });
@@ -64,7 +71,9 @@ export function padLength(d, rail, cuts, course, street) {
   // Give the driver time to land and turn after Old Town's first
   // shortcut and before the second Williamsburg shortcut entrance.
   const tight = (course === 2 && street === 2) || (course === 11 && street === 7 && d > 3000)
-    || (course === 13 && street === 5);
+    || (course === 13 && street === 5)
+    || (course === 18 && d > 4600 && (d < 4800 || d > 5300))
+    || (course === 7 && d > 1400 && d < 1500) || (course === 2 && d > 800 && d < 900);
   const size = rail ? (blocked(69) || tight ? 37 : 69) : 7;
   return blocked(size) ? 0 : size;
 }

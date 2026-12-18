@@ -5,7 +5,7 @@ namespace SundayServiceKart
 {
     sealed partial class RaceWorld
     {
-        // Each guided player sees their own markers. Sample the surface in
+        // Each player sees their own markers. Sample the surface in
         // world space so banking, slopes and overhead crossings occlude them.
         sealed class LineGuide
         {
@@ -73,9 +73,9 @@ namespace SundayServiceKart
 
             public void Draw(SimRace sim,SimKart k,bool rear,Vector3 position,float view)
             {
-                bool guided=k.Setup.Assist==1 && !k.Running && !k.Exploring && k.Cut<0 && !k.Reversing &&
+                bool showLine=k.Setup.Line!=0 && !k.Running && !k.Exploring && k.Cut<0 && !k.Reversing &&
                     k.Finished<0 && !k.MissedGate && !k.Rail && k.Wall==0;
-                bool visible=!rear && (k.Burnout||guided);
+                bool visible=!rear && (k.Burnout||showLine);
                 if(visible!=root.activeSelf)root.SetActive(visible);
                 if(!visible)return;
                 if(k.Burnout)Launch(sim,k,position,view);
@@ -99,6 +99,7 @@ namespace SundayServiceKart
                     paint=Color.Lerp(paint,new Color(1,.15f,.05f),Mathf.InverseLerp(1.33f,1.76f,demand));
                     float distance=d-k.Distance;
                     paint.a=Mathf.Min(Mathf.InverseLerp(6,15,distance),Mathf.InverseLerp(76,48,distance))*.68f;
+                    if(k.Setup.Line==2)paint.a*=Mathf.InverseLerp(.77f,1.09f,demand);
                     var center=Point(p)+Vector3.up*.124f;
                     var front=new Vector3(p.DX,p.Grade,p.DZ);
                     var right=new Vector3(p.DZ,Mathf.Tan(p.Roll),-p.DX);

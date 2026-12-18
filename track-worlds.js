@@ -5,6 +5,7 @@ import { beam } from "./landmark-parts.js";
 import { keeper, keeperBridge } from "./keeper.js";
 import { eastRiverBridges, bridgeParks } from "./two-bridges.js";
 import { gypHills, mesa } from "./red-hills.js";
+import { cosmo } from "./cosmo.js";
 import { hutchinson } from "./hutchinson.js";
 import { ribbon } from "./terrain.js";
 import * as T from "three";
@@ -77,8 +78,11 @@ function archedTruss(a, color, w, h) {
 function tanker(a, i) {
   // Rail siding beside Kiowa's elevators.
   const body = i % 2 ? 0xb13628 : 0x235d60;
+  for (const x of [-1.22, 1.22]) box(a, 0xbcb5a1, x, 0.18, 0, 0.2, 0.25, 16.5);
+  // The rails stay in the ground when a boxcar breaks up.
+  a = group(a);
+  a.userData.breakable = "boxcar";
   for (const x of [-1.22, 1.22]) {
-    box(a, 0xbcb5a1, x, 0.18, 0, 0.2, 0.25, 16.5);
     for (const z of [-5, -3, 3, 5]) cyl(a, night, x, 0.82, z, 0.72, 0.55, "x");
   }
   box(a, 0x34344a, 0, 1.43, 0, 4.16, 0.58, 15.9);
@@ -1080,6 +1084,11 @@ export function landscapeTrack({ route, id, at, world, sign, block }) {
     const p = frame(d, x).pos;
     p.y = 0; // Building clearance is measured on the plan.
     return !samples.some((q) => p.distanceToSquared(q) < (r + 8.3) ** 2);
+  }
+  if (id >= 15) {
+    cosmo({ world, route, id, at, sign, sailboat, streetlight, fountain, clear, block });
+    plantBypass(route, id, at);
+    return;
   }
   const closeToMark = (d, s, spacing) =>
     landmarks.some((mark) => {

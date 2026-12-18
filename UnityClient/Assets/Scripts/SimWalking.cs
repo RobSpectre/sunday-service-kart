@@ -189,7 +189,7 @@ namespace SundayServiceKart
             // Keep the driver's CPU pace relative to the tuned car. BaseSpeed
             // may currently be walking speed on either side of the exchange.
             k.Pace *= setup.TopSpeed(vehicle) / k.Setup.TopSpeed(k.Vehicle);
-            k.Setup = setup.Part(3, k.Setup.Assist);
+            k.Setup = setup.Part(3, k.Setup.Line);
             k.Chassis = chassis;
             k.Vehicle = vehicle;
         }
@@ -198,7 +198,7 @@ namespace SundayServiceKart
         {
             SimParked parked = other.Parked, replacement = k.Parked;
             int chassis = k.Chassis;
-            // The hardware stays with the car, the steering aid stays with its driver.
+            // The hardware stays with the car, the racing line display stays with its driver.
             SimSetup previous = k.Setup;
             int hull = k.Hull, next = k.NextCrash;
             k.Hull = other.Hull; k.NextCrash = other.NextCrash;
@@ -262,7 +262,7 @@ namespace SundayServiceKart
             float move = (float)Math.Sqrt(speed*speed + k.Strafe*k.Strafe);
             float scale = PaceScale * Dt * Math.Min(1,Math.Max(RunSpeed,k.Speed)/Math.Max(.001f,move));
             float startX = k.X, startZ = k.Z;
-            float travel = MoveBody(k,(Sin(k.Heading)*speed + Cos(k.Heading)*k.Strafe)*scale,
+            float travel = MoveWithBlast(k,(Sin(k.Heading)*speed + Cos(k.Heading)*k.Strafe)*scale,
                 (Cos(k.Heading)*speed - Sin(k.Heading)*k.Strafe)*scale);
             k.Travel += travel;
 

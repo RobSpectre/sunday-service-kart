@@ -28,7 +28,25 @@ function hoop(parent, color, x, y, z, radius, width) {
 
 export function prize(id) {
   const root=group();
-  if (id===16) {
+  if (id===0) {
+    // A tied bale with distinct cut ends, straw courses and twine clasps.
+    box(root,0xb25412,0,0,0,2.05,1.1,1.08,.17);
+    for (let j=-3;j<=3;j++) {
+      const w=1.96+.12*Math.cos(j*1.9);
+      box(root,j%2 ? gold : 0xff9213,0,j*.155,0,w,.177,1.13,.067);
+      for (const side of [-1,1]) {
+        box(root,j%3?lemon:0xf37212,0,j*.155,side*.567,w*.93,.049,.027).rotation.z=.017*j;
+        for(let k=-2;k<=2;k++)
+          box(root,(j+k)%3?lemon:coral,side*w*.5,j*.155,k*.19,.066,.06,.14).rotation.x=.4*j;
+      }
+    }
+    for(const side of [-1,1]) {
+      box(root,ink,side*.58,0,0,.17,1.19,1.23,.075);
+      box(root,red,side*.58,0,0,.095,1.207,1.246,.043);
+      box(root,ink,0,0,side*.588,.65,.65,.12,.056).rotation.z=Math.PI/4;
+      emblem(root,cream,0,0,side*.673,.302,true);
+    }
+  } else if (id===16) {
     const club=group(root);
     club.rotation.z=.49;
     cyl(club,gold,-.32,0,0,.104,1.64,"x");
@@ -90,13 +108,16 @@ export function prize(id) {
     for(const side of [-1,1]){
       const wing=group(root,side*.42,.25,0);
       wing.rotation.z=side*.49;
+      wing.name=side>0?"wingR":"wingL";
       for(let i=0;i<3;i++) {
         const len=.69-i*.115;
         ball(wing,i===0?gold:i===1?cream:aqua,side*len,-i*.19,0,len,.126,.164);
       }
     }
+    const rotor=group(root);
+    rotor.name="rotor";
     for(let i=0;i<5;i++){
-      const funnel=group(root,Math.sin(i*1.15)*.112,-.23-.153*i,0);
+      const funnel=group(rotor,Math.sin(i*1.15)*.112,-.23-.153*i,0);
       funnel.rotation.z=.16;
       ball(funnel,i%2?blue:ink,0,0,0,.58-i*.102,.166,.55-i*.093);
       hoop(funnel,aqua,0,0,0,.545-i*.099,.039).rotation.x=Math.PI/2;
@@ -126,6 +147,63 @@ export function prize(id) {
       cyl(root,ink,0,-.033,s*.438,.391,.08,"z");
       for(let i=0;i<2;i++) box(root,cream,0,-.032,s*.51,i?.181:.584,i?.58:.178,.077,.028);
     }
+  } else if (id===21) {
+    // Red enamel powder keg with hazard bands, brass lugs and a live spark.
+    const drum=group(root);
+    cyl(drum,red,0,0,0,.711,1.42);
+    for(const side of [-1,1]) {
+      cyl(drum,ink,0,side*.531,0,.75,.26);
+      cyl(drum,gold,0,side*.534,0,.765,.158);
+      cyl(drum,ink,0,side*.721,0,.672,.088);
+      cyl(drum,coral,0,side*.771,0,.56,.042);
+      for(let i=0;i<14;i++){
+        const lug=group(drum);
+        lug.rotation.y=i*Math.PI/7;
+        box(lug,ink,0,side*.534,.765,.112,.184,.023).rotation.z=-.51;
+        ball(lug,cream,0,side*.702,.676,.041);
+      }
+      const cap=group(drum,0,0,side*.699);
+      cap.rotation.y=side>0?0:Math.PI;
+      box(cap,gold,0,0,0,.591,.591,.07,.064).rotation.z=.785;
+      box(cap,ink,0,0,.047,.514,.514,.063,.051).rotation.z=.785;
+      emblem(cap,cream,0,0,.103,.264,true);
+    }
+    cyl(drum,ink,0,.84,0,.21,.11);
+    cyl(drum,gold,0,.912,0,.13,.045);
+    const fuse=new T.CatmullRomCurve3([new T.Vector3(0,.91,0),new T.Vector3(.072,1.16,0),new T.Vector3(.43,1.22,0)]);
+    drum.add(new T.Mesh(new T.TubeGeometry(fuse,12,.069,10),new T.MeshStandardMaterial({color:ink})));
+    const spark=group(drum,.43,1.22,0);
+    spark.name="spark";
+    ball(spark,cream,0,0,0,.118);
+    for(let i=0;i<7;i++){
+      const ray=group(spark);
+      ray.rotation.z=i*Math.PI*2/7;
+      ball(ray,i%2?gold:lemon,0,.174,0,.053,.165,.062);
+    }
+    drum.rotation.z=.28;
+  } else if (id===22) {
+    // A low steel pressure plate, distinct from the tumbling barrel.
+    cyl(root,ink,0,-.091,0,.983,.29,"y",.881);
+    cyl(root,coral,0,-.093,0,.964,.108,"y",.923);
+    cyl(root,ink,0,.087,0,.883,.133);
+    cyl(root,gold,0,.166,0,.786,.111);
+    for(let i=0;i<12;i++) {
+      const foot=group(root);
+      foot.rotation.y=i*Math.PI/6;
+      if(i%2===0) {
+        box(foot,ink,0,-.176,.95,.335,.16,.41,.056);
+        box(foot,gold,0,-.093,1.02,.212,.045,.155,.019);
+      }
+      ball(foot,cream,0,.109,.816,.048,.061,.048);
+      box(foot,ink,0,.212,.699,.151,.04,.192,.015).rotation.y=.49;
+    }
+    const iris=group(root,0,.228,0);
+    iris.name="iris";
+    cyl(iris,ink,0,.01,0,.582,.14);
+    cyl(iris,red,0,.084,0,.477,.094);
+    hoop(iris,lemon,0,.135,0,.355,.038).rotation.x=Math.PI/2;
+    ball(iris,0xff243b,0,.132,0,.283,.133,.283);
+    ball(iris,cream,.099,.249,.026,.114,.022,.054);
   } else throw new Error("Unknown kart prize " + id);
   return root;
 }

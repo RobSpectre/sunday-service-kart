@@ -9,7 +9,7 @@ namespace SundayServiceKart
         // lobby membership, the pause state and each menu's focus intact.
         bool helpOpen;
         int helpPage;
-        static readonly string[] GuideTabs={"Racing","Tricks","On foot","Survival","Setup","Menus","Gymkhana","Free inputs"};
+        static readonly string[] GuideTabs={"Racing","Tricks","On foot","Survival","Setup","Menus","Gymkhana","Weapons","Free inputs"};
         static readonly string[] RearKey={"Y / D-pad up","X / D-pad up","X / D-pad up"};
         static readonly string[] CameraKey={"L3","L3","Y / L3"};
         static readonly string[] RaceActions={"Accelerate","Brake / reverse","Steer","Jump / drift / trick","Use item","Look back","Exit / get in","Camera","Recover","Pause","Music"};
@@ -131,6 +131,18 @@ namespace SundayServiceKart
             Tip(6,"Repairs","Use a pit kit or drive through a green service gate.",Teal);
             Tip(7,"Stunt gates","Thread the gold rings in the air. Chain blue gates for a turbo.",Sun);
         }
+        void WeaponGuide()
+        {
+            Tip(0,"Taser","Face one rival in clear view. No lock? You keep the charge.",Teal);
+            Tip(1,"Master Sword & Shield","Pick it up on foot. Your shield guards you as you swing.",Sun);
+            Tip(2,"Katana","Line up a precise strike for heavy damage.",Teal);
+            Tip(3,"Nunchucks","Get close and tap repeatedly for quick hits.",Sun);
+            Tip(4,"Bo","Sweep a wide arc to reach rivals nearly seven metres away.",Teal);
+            Tip(5,"Boom barrel","Fire ahead. Impacts throw everyone within 14 m, including you.",Sun);
+            Tip(6,"Land mine","Drop behind you. It arms in 0.6 s. Jump it or stay 9 m clear.",Teal);
+            Tip(7,"Cover","A wall blocks a blast. A weak shop or freight car may break.",Sun);
+            Tip(8,"Storm Chaser","Two per race at most. Only racers in fourth or lower can draw one.",Teal);
+        }
         void SetupGuide()
         {
             Tip(0,"Optional setup","On the kart screen press T, Right Shift or Xbox X. Press again to save.",Sun);
@@ -138,8 +150,8 @@ namespace SundayServiceKart
             Tip(2,"Tires","Try slicks for asphalt or rally tires if you like cutting across grass.",Teal);
             Tip(3,"Rear wing","More downforce helps in fast turns and costs straight-line speed.",Teal);
             Tip(4,"Suspension","Firm reacts quickly. Soft rides higher and cushions hard hits.",Teal);
-            Tip(5,"Steering aid","Light settles the kart. Guided helps steer and shows a line just for you.",Sun);
-            Tip(6,"Racing line","In Guided, lift for amber arrows and brake for red.",Sun);
+            Tip(5,"Manual steering","You control every turn. Release the stick to hold your heading.",Sun);
+            Tip(6,"Racing line","Optional arrows only. Lift for amber and brake for red.",Sun);
             Tip(7,"Gearing","Short pulls harder. Long adds top speed. Edit ratios to tune each shift.",Teal);
         }
         void GymkhanaGuide()
@@ -148,7 +160,7 @@ namespace SundayServiceKart
             Tip(0,"Burnout","At a stop, hold both pedals. On auto gas, press the throttle too.",Sun);
             Tip(1,"Both pedals","W + S     /     Up + Down     /     Xbox  ("+Gas[p]+") + "+Brake[p],Teal);
             Tip(2,"Donuts","Steer during a burnout. Use the stick to vary the circle.",Sun);
-            Tip(3,"Launch","Keep gas on. Release brake on green arrows for a clean exit.",Teal);
+            Tip(3,"Launch","Point the nose at your exit. Hold gas and release the brake.",Teal);
             Tip(4,"Reverse entry","At 60 MPH or more, turn and hold brake + drift together.",Sun);
             Tip(5,"Brake + drift","S + Space     /     Down + Right Shift     /     Xbox  "+Brake[p]+" + ("+Drift[p]+")",Teal);
             Tip(6,"Catch the slide","At 95 degrees, release brake or countersteer for a boost.",Sun);
@@ -173,17 +185,18 @@ namespace SundayServiceKart
             Banner("Controls",room!=null&&sim!=null?"RACE STILL LIVE":"XBOX   /   "+Pads[input.Layout].ToUpperInvariant());
             for(int i=0;i<GuideTabs.Length;i++)
             {
-                var tab=new Rect(left+45+i*164,142,156,60);
+                var tab=new Rect(left+45+i*146,142,138,60);
                 if(ClickHelp(tab)){helpPage=i;sound.Tone(1);return;}
                 Box(tab,i==helpPage?Sun:Tile,13);
-                Text(GuideTabs[i],tab,29,i==helpPage?Ink:Foam);
+                Text(GuideTabs[i],tab,26,i==helpPage?Ink:Foam);
             }
             if(helpPage==1)TrickGuide();
             else if(helpPage==2)FootGuide();
             else if(helpPage==3)SurvivalGuide();
             else if(helpPage==4)SetupGuide();
             else if(helpPage==6)GymkhanaGuide();
-            else if(helpPage==7)Unused();
+            else if(helpPage==7)WeaponGuide();
+            else if(helpPage==8)Unused();
             else
             {
                 float x=left+58;

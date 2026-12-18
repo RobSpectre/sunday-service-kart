@@ -15,7 +15,7 @@ namespace SundayServiceKart
         KartSound audio;
         Ghost ghost;
         Transform scene, props;
-        GameObject[] vehicles, chassis, runners, coins, shadow, carried;
+        GameObject[] vehicles, chassis, runners, coins, shadow;
         GameObject[] parked;
         int[] displayed;
         SimParked[] leftBehind;
@@ -41,7 +41,7 @@ namespace SundayServiceKart
         TrailRenderer[][] trails;
         ParticleSystem[] sparks;
         ParticleSystem victory;
-        readonly Dictionary<SimItem,GameObject> projectiles=new Dictionary<SimItem,GameObject>();
+        readonly Dictionary<SimItem,PrizeFigure> projectiles=new Dictionary<SimItem,PrizeFigure>();
         readonly List<SimItem> expired=new List<SimItem>();
         readonly List<(Transform t, Vector3 start, int pad, int column)> crates=new List<(Transform,Vector3,int,int)>();
         readonly string[] temperance={"arrests","booze","cup","cyclone","draft","dry","hooch","juice","root"};
@@ -74,7 +74,7 @@ namespace SundayServiceKart
             props=Parent(new GameObject("Pickups"),world.transform);
             sky=new KartSky(world.transform,id,info.Sky,info.Zenith,info.Sun,info.Night);
             hideouts=new HideoutView(props,sim,local);
-            scenery=new CourseScenery(world.transform,sim);
+            scenery=new CourseScenery(world.transform,sim,scene);
             crossings=new CrossingView(props,sim,id);
             hecklers=new HecklerView(props,sim,audio);
             ghost?.Attach(props);
@@ -85,7 +85,7 @@ namespace SundayServiceKart
             BuildSigns();
             prints=new TirePrints(props,glow);
             PrepareSmoke();
-            vehicles=new GameObject[k];shadow=new GameObject[k];carried=new GameObject[k];heldId=new int[k];
+            vehicles=new GameObject[k];shadow=new GameObject[k];heldId=new int[k];
             bodies=new KartArtInstance[k];chassis=new GameObject[k];runners=new GameObject[k];onFoot=new bool[k];onDirt=new bool[k];
             parked=new GameObject[k];displayed=new int[k];leftBehind=new SimParked[k];
             dismount=new float[k];exitPoint=new Vector3[k];
@@ -126,7 +126,7 @@ namespace SundayServiceKart
             {
                 cameras[i]=Parent(new GameObject("P"+(i+1)+" • Chase"),world.transform).gameObject.AddComponent<Camera>();
                 cameraReach[i]=1;
-                cameras[i].nearClipPlane=.12f;cameras[i].farClipPlane=280;cameras[i].depth=i;
+                cameras[i].nearClipPlane=.12f;cameras[i].farClipPlane=id>=15?390:280;cameras[i].depth=i;
                 cameras[i].clearFlags=CameraClearFlags.Skybox;
                 const int layers=15<<27;
                 cameras[i].cullingMask=(cameras[i].cullingMask&~layers)|(1<<(27+i));
@@ -173,7 +173,7 @@ namespace SundayServiceKart
             var main=p.main;main.simulationSpace=ParticleSystemSimulationSpace.World;
             main.startLifetime=confetti?2.4f:.21f;main.startSpeed=confetti?1.2f:4;
             main.startSize=confetti?.175f:.095f;main.gravityModifier=confetti?.34f:1.35f;
-            main.maxParticles=confetti?440:86;
+            main.maxParticles=confetti?440:148;
             var shape=p.shape;shape.shapeType=ParticleSystemShapeType.Box;
             shape.scale=confetti?new Vector3(20,3,25):new Vector3(1.9f,.09f,.2f);
             var emission=p.emission;emission.enabled=confetti;emission.rateOverTime=145;
@@ -387,25 +387,9 @@ namespace SundayServiceKart
                     var start=sparks[i].main;start.startColor=tint;
                     if(dt>0)sparks[i].Emit(Mathf.Clamp(Mathf.RoundToInt(dt*(60+20*k.Level+(k.Rail?115*k.Grind:0))),1,6));
                 }
-                int id=!k.Running && k.Item>=0 && t>=k.Ready?k.Item:-1;
-                if(heldId[i]!=id)
-                {
-                    if(carried[i])Object.Destroy(carried[i]);
-                    carried[i]=null;heldId[i]=id;
-                    if(id>=0)
-                    {
-                        carried[i]=KartArt.Item(id);Parent(carried[i],props).localScale=Vector3.one*(id==0?.99f:.55f);
-                    }
-                }
-                if(carried[i])carried[i].transform.SetPositionAndRotation(
-                    pos+Rotation(k.Heading)*new Vector3(-1.85f,1.42f+.14f*Mathf.Sin(t*4),-.75f),Rotation(k.Heading+Mathf.PI));
+                CarryPrize(k,i,pos);
             }
-            for(int i=0;i<coins.Length;i++)
-            {
-                var c=sim.Coins[i];
-                if(coins[i].activeSelf!=c.Active)coins[i].SetActive(c.Active);
-                if(c.Active)coins[i].transform.localRotation=Rotation(t*3+i*.13f);
-            }
+            for(int i=0;i<coins.Length;i++)DrawCoin(i,t);
             foreach(var p in crates)
             {
                 bool active=sim.CrateAvailable(p.pad,p.column);
@@ -433,6 +417,7 @@ namespace SundayServiceKart
             DrawWaves();
             DrawStunts();
             DrawItems();
+            DrawPrizeEffects();
             breakables.Draw();
             scenery.Draw(local,t);
             crossings.Draw(sim,local);hecklers.Draw(sim,local);ghost?.Draw(t);
@@ -508,30 +493,19 @@ namespace SundayServiceKart
         {
             expired.Clear();
             foreach(var pair in projectiles)if(!sim.Items.Contains(pair.Key))
-            {Object.Destroy(pair.Value);expired.Add(pair.Key);}
+            {Object.Destroy(pair.Value.root.gameObject);expired.Add(pair.Key);}
             foreach(var item in expired)projectiles.Remove(item);
             foreach(var item in sim.Items)
             {
                 if(!projectiles.TryGetValue(item,out var body))
                 {
-                    body=item.Type==SimItem.Wrench?crossings.Wrench(props).gameObject:
+                    var model=item.Type==SimItem.Wrench?crossings.Wrench(props).gameObject:
                         item.Type==13?hecklers.Beer(props):KartArt.Item(item.Type==1?14:item.Type==14?6:item.Type);
-                    Parent(body,props);projectiles.Add(item,body);
-                    if(item.Type==0)body.transform.localScale=Vector3.one*2.05f;
-                    if(item.Type==SimRace.Chaser)body.transform.localScale=Vector3.one*1.45f;
-                    if(item.Type==13)body.transform.localScale=Vector3.one*1.55f;
+                    model.transform.position=new Vector3(item.X,item.Y,item.Z);
+                    body=new PrizeFigure(this,model,item.Type,false);
+                    projectiles.Add(item,body);
                 }
-                float a=item.Age*520;
-                if(item.Type==SimItem.Wrench)
-                {
-                    // Spin broadside in flight and skim flat after the first bounce.
-                    float settle=Mathf.Clamp01((item.Age-item.Flight)*5);
-                    body.transform.SetPositionAndRotation(new Vector3(item.X,item.Y,item.Z),
-                        Quaternion.Euler(88*settle,item.Yaw*Rad+Mathf.Sin(a*.017f)*20,a*1.4f));
-                    continue;
-                }
-                body.transform.SetPositionAndRotation(new Vector3(item.X,item.Y,item.Z),
-                    Quaternion.Euler(item.Type==0||item.Type==13||item.Type==SimRace.Stun?a:0,item.Yaw*Rad+(item.Type==8?a:0),item.Type==13?a*.38f:0));
+                body.Fly(this,item);
             }
         }
 
@@ -607,7 +581,8 @@ namespace SundayServiceKart
                 -right*(k.Turn*.55f+k.Wall*1.8f);
             camera.transform.position+=Vector3.up*(3.25f*spinView[i]);
             float look=6-5*spinView[i];
-            camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+slope*sign*look)-right*(k.Walking||k.Exploring?0:k.Lane*.13f));
+            float skyline=sim.Track.Id>=15 && !k.Running && sign>0 ? .84f*(1-spinView[i]) : 0;
+            camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Walking||k.Exploring?0:k.Lane*.13f));
             camera.transform.Rotate(0,0,-k.Turn*.95f-k.DriftYaw*3.4f);
             float impact=Mathf.Clamp01(1-(sim.Time-k.ExplodedAt)*1.65f);
             float bump=k.BumpForce*Mathf.Clamp01(1-(sim.Time-k.BumpedAt)*4.1f);
@@ -658,11 +633,13 @@ namespace SundayServiceKart
         }
         public void Dispose()
         {
+            breakables?.Dispose();
             hideouts?.Dispose();scenery?.Dispose();crossings?.Dispose();hecklers?.Dispose();ghost?.Dispose();sky?.Dispose();
             // Unity can destroy the world before the game controller on application exit.
             if(world){world.SetActive(false);Object.Destroy(world);}
             foreach(var line in guides)line?.Dispose();
             prints?.Dispose();
+            if(prizeMesh)Object.Destroy(prizeMesh);
             if(smokePaint)Object.Destroy(smokePaint);
             if(signs!=null)foreach(var sign in signs)Object.Destroy(sign);
             if(guidePaint)Object.Destroy(guidePaint);

@@ -12,10 +12,10 @@ namespace SundayServiceKart
         readonly SimSetup[] draft=new SimSetup[4], beforeRatios=new SimSetup[4];
         readonly SimSetup[,] setups=new SimSetup[4,SimRace.VehicleCount];
         readonly bool[,] readSetup=new bool[4,SimRace.VehicleCount];
-        static readonly string[] Components={"Tires","Rear wing","Suspension","Steering aid","Gearing"};
+        static readonly string[] Components={"Tires","Rear wing","Suspension","Racing line","Gearing"};
         static readonly string[][] Choices={
             new[]{"All-round","Slicks","Rally"},new[]{"Stock","Sport","High downforce"},
-            new[]{"Standard","Firm","Soft"},new[]{"Light","Guided","Off"},
+            new[]{"Standard","Firm","Soft"},new[]{"Off","Full","Braking"},
             new[]{"Balanced","Short","Long","Custom"}
         };
         static readonly string[] Adjustments={"1st gear","2nd gear","3rd gear","4th gear","5th gear","Final drive"};
@@ -23,16 +23,18 @@ namespace SundayServiceKart
             new[]{"Versatile on pavement and grass.","Turn harder on asphalt. Watch the grass.","Keep speed on dirt. Less grip on asphalt."},
             new[]{"Maximum straight-line speed.","More grip at speed with a little drag.","Tighter fast turns. More drag on straights."},
             new[]{"Balanced response and ride height.","Low and quick to turn. Harder impacts.","Raised for rough ground. Softer impacts."},
-            new[]{"Steadies your line as you let go.","Follow the arrows. Eases off for tight turns.","Complete control of your heading."},
+            new[]{"Clear road. You steer in every mode.","Show the line. Brake on red arrows.","Show arrows only where you need to slow."},
             new[]{"Even pull through all five gears.","Quicker launch. Lower top speed.","Longer straights. Slower launch.","Your own mix of five ratios and final drive."}
         };
 
-        string SetupKey(int seat,int vehicle)=> "setup-v1-"+seat+"-"+vehicle;
+        string SetupKey(int seat,int vehicle)=> "setup-v2-"+seat+"-"+vehicle;
         SimSetup SavedSetup(int seat,int vehicle)
         {
             if(!readSetup[seat,vehicle])
             {
-                setups[seat,vehicle]=new SimSetup(PlayerPrefs.GetInt(SetupKey(seat,vehicle),0));
+                var previous=new SimSetup(PlayerPrefs.GetInt("setup-v1-"+seat+"-"+vehicle,0));
+                var migrated=previous.Part(3,previous.Line==1?1:0);
+                setups[seat,vehicle]=new SimSetup(PlayerPrefs.GetInt(SetupKey(seat,vehicle),migrated.Code));
                 readSetup[seat,vehicle]=true;
             }
             return setups[seat,vehicle];
@@ -120,7 +122,7 @@ namespace SundayServiceKart
                 case 0:return setup.Tires;
                 case 1:return setup.Wing;
                 case 2:return setup.Suspension;
-                case 3:return setup.Assist;
+                case 3:return setup.Line;
                 default:return setup.Gears;
             }
         }
@@ -169,11 +171,12 @@ namespace SundayServiceKart
         }
 
         int Rated(int kart,SimSetup kit)=>Mathf.RoundToInt(SimRace.Mph[kart]*kit.TopFactor*SimRace.ClassSpeed(engineCC));
-        void Ratings(int kart,SimSetup kit,float x,float y,float w,float gap)
+        void Ratings(int driver,int kart,SimSetup kit,float x,float y,float w,float gap)
         {
-            Meter("TOP SPEED",(SimRace.Mph[kart]*kit.TopFactor-128)/88f,x,y,w,Sun);
-            Meter("LAUNCH",SimRace.Accel[kart]*kit.Pull(0)/32.3f,x,y+gap,w,Teal);
-            Meter("HANDLING",SimRace.Steering[kart]*kit.Corner(1,0)/19.5f,x,y+gap*2,w,Paint(0x57baff));
+            Meter("TOP SPEED",(SimRace.Mph[kart]*kit.TopFactor-157)/36f,x,y,w,Sun);
+            Meter("LAUNCH",SimRace.Accel[kart]*SimDriver.For(driver).Launch*kit.Pull(0)/32.3f,x,y+gap,w,Teal);
+            if(count==1 && page==Page.Karts && gap>36)Meter("BRAKING",SimRace.Brakes[kart]*SimDriver.For(driver).Brake/52f,x,y+gap*3,w,Paint(0xff956a));
+            Meter("HANDLING",SimRace.Steering[kart]*SimDriver.For(driver).Turn*kit.Corner(1,0)/19.5f,x,y+gap*2,w,Paint(0x57baff));
         }
 
         // Factory-speed shift points, before coin and boost bonuses. The last
@@ -227,7 +230,7 @@ namespace SundayServiceKart
                 Preview(i,mid,445,383);
                 Text(Rated(kart,kit)+" MPH",new Rect(mid-226,616,452,57),46,Foam);
                 if(ratios)ShiftChart(i,mid);
-                else Ratings(kart,kit,mid-224,682,448,32);
+                else Ratings(picks[i],kart,kit,mid-224,682,448,32);
             }
             else
             {

@@ -11,8 +11,8 @@ namespace SundayServiceKart
         sealed class Shockwave
         {
             public SimPulse pulse;
-            public LineRenderer line;
-            public Transform mallet;
+            public LineRenderer line, echo, bolt;
+            public Transform prop;
         }
         readonly List<Shockwave> waves=new List<Shockwave>();
         readonly float[] nextSmoke=new float[SimRace.DriverCount];
@@ -101,28 +101,97 @@ namespace SundayServiceKart
                 },1);
         }
 
+        // Expanding hot lobes sit under a bright core, followed by a wider
+        // ground-hugging dust ring and a slower rising column of soot.
+        void Explosion(SimPulse pulse)
+        {
+            var center=Point(pulse.At);
+            float radius=Mathf.Min(pulse.Radius,20);
+            for(int n=0;n<60;n++)
+            {
+                var heading=Rotation(n*2.39996f)*Vector3.forward;
+                bool dust=n>=39, smoke=n>=20 && !dust;
+                float spread=dust?.29f:smoke?.08f:.044f;
+                float launch=(dust?1.43f:smoke?.28f:.61f)*(1+.44f*Mathf.Sin(n*2));
+                var velocity=heading*launch*radius+Vector3.up*(dust?.32f:smoke?3.5f+n%5:2+n%7);
+                Color hue=dust?new Color(.74f,.53f,.32f,.42f):smoke?new Color(.17f,.13f,.21f,.69f):
+                    n%3==0?new Color(1,.95f,.44f,1):new Color(1,.21f,.012f,.97f);
+                tireSmoke.Emit(new ParticleSystem.EmitParams{
+                    position=center+heading*radius*spread,velocity=velocity,
+                    startSize=radius*(dust?.15f:smoke?.26f:.32f),rotation=97*n,
+                    angularVelocity=n%2==0?88:-93,startColor=hue,
+                    startLifetime=dust?.47f:smoke?1.04f+.1f*(n%5):.33f+.041f*(n%4)
+                },1);
+            }
+            for(int j=0;j<36;j++)
+            {
+                float speed=.74f+.45f*Mathf.Cos(j*1.19f);
+                var ray=Rotation(j*2.39996f)*new Vector3(0,j%4==0?.9f:.28f,1);
+                sparks[pulse.Seat].Emit(new ParticleSystem.EmitParams{
+                    position=center,velocity=ray*(radius*speed*2.5f),
+                    startSize=.15f+.041f*(j%5),startLifetime=.41f+(j%5)*.075f,
+                    startColor=j%3==0?Color.white:charges[j%2==0?2:4]
+                },1);
+            }
+        }
+
+        static bool Explosive(int type)=>type==SimRace.Barrel || type==SimRace.Mine || type<0;
+        static Color WavePaint(SimPulse pulse)=>pulse.Type<0?charges[2]:
+            pulse.Weapon>=0?BadgePaint[pulse.Weapon]:PrizePaint(pulse.Type);
+
         void StartWave(SimPulse pulse)
         {
-            bool electric=pulse.Type==SimRace.Taser;
-            var node=Parent(new GameObject("Impact"),props);
-            var line=node.gameObject.AddComponent<LineRenderer>();
-            line.useWorldSpace=true; line.sharedMaterial=glow;
-            line.numCapVertices=3; line.positionCount=electric?19:65;
+            int type=pulse.Type;
+            bool electric=type==SimRace.Taser, blast=Explosive(type);
+            var line=Ribbon(props,"Impact",electric?19:65);
+            var node=line.transform;
             var wave=new Shockwave{line=line,pulse=pulse};
-            if(pulse.Type==SimRace.Mallet && !sim.Karts[pulse.Seat].Running)
-                wave.mallet=Parent(KartArt.Item(SimRace.Mallet),node);
+            if(type==6 || type==SimRace.Mallet && pulse.Weapon<0)
+                wave.prop=Parent(KartArt.Item(type),node);
+            if(type==SimRace.Chaser)wave.bolt=Ribbon(node,"Cloud strike",23);
+            if(blast || type==6 || type==SimRace.Stun || type==SimRace.Chaser || electric)
+                wave.echo=Ribbon(node,electric?"Arc core":"Wave front",line.positionCount);
+            if(type==SimRace.Mallet && pulse.Weapon>=0)
+            {
+                line.startWidth=.08f;
+                line.endWidth=1;
+            }
             waves.Add(wave);
             var origin=Point(pulse.At);
-            Rosette(pulse.Seat,origin,electric?Aqua:pulse.Type==SimRace.Stun?charges[3]:charges[4],46);
+            Rosette(pulse.Seat,origin,WavePaint(pulse),type<13?22:39);
+            if(blast)
+            {
+                if(type>=0)Pop(origin-Vector3.up*1.65f);
+                Explosion(pulse);
+            }
             foreach(var player in local)
             {
                 if((Position(player)-origin).sqrMagnitude>55*55)continue;
-                if(pulse.Type<0)
+                if(blast)
                 {
-                    if(player!=sim.Karts[pulse.Seat])audio.Impact(true);
+                    if(type>=0 || player!=sim.Karts[pulse.Seat])audio.Impact(true);
                 }
-                else audio.Prize(pulse.Type);
+                else if(type==SimRace.Mallet && pulse.Weapon>=SimRace.Sword)audio.Clang();
+                else audio.Prize(type);
                 break;
+            }
+        }
+
+        void Lightning(LineRenderer line,LineRenderer core,Vector3 from,Vector3 to,float width,float wobble)
+        {
+            line.widthMultiplier=width;
+            if(core)
+            {
+                core.widthMultiplier=.39f*width;
+                core.startColor=core.endColor=Color.white;
+            }
+            for(int j=0;j<line.positionCount;j++)
+            {
+                float t=(float)j/(line.positionCount-1), phase=j*27.8f+(sim.Tick/3)*1.6f;
+                var jitter=new Vector3(Mathf.Sin(phase),Mathf.Cos(phase*1.7f),Mathf.Cos(phase));
+                var at=Vector3.Lerp(from,to,t)+jitter*(wobble*Mathf.Sin(t*Mathf.PI));
+                line.SetPosition(j,at);
+                if(core)core.SetPosition(j,at);
             }
         }
 
@@ -141,8 +210,10 @@ namespace SundayServiceKart
             {
                 var w=waves[i];var p=w.pulse;
                 bool bolt=p.Type==SimRace.Taser;
+                bool melee=p.Weapon>=0;
                 float age=(sim.Tick-p.Tick)*SimRace.Dt;
-                float u=age/(bolt?.30f:p.Type==SimRace.Mallet?.41f:p.Type<0?.78f:.56f);
+                float u=age/(bolt?.26f:melee?Mathf.Min(.37f,SimRace.Beat(p.Weapon)*SimRace.Dt):
+                    p.Type==SimRace.Mallet?.41f:Explosive(p.Type)?.78f:p.Radius<4?.26f:.56f);
                 if(u>=1)
                 {
                     Object.Destroy(w.line.gameObject);
@@ -150,38 +221,57 @@ namespace SundayServiceKart
                     continue;
                 }
                 var center=Point(p.At);
-                var tint=bolt?Aqua:p.Type==SimRace.Stun?charges[3]:p.Type==SimRace.Chaser?charges[1]:
-                    p.Type==SimRace.Mallet?charges[4]:charges[2];
-                Color color=Color.Lerp(Color.white,tint,Mathf.Clamp01(u*3));
+                var tint=WavePaint(p);
+                Color color=Color.Lerp(Color.white,tint,Mathf.Clamp01(u*4));
                 color.a=1-u*u;
                 w.line.startColor=w.line.endColor=color;
-                w.line.widthMultiplier=(bolt?.23f:p.Radius>15?1.63f:.58f)*(1-.94f*u);
+                float width=(p.Radius>15?1.06f:melee?.54f:p.Radius<4?.28f:.58f)*(1-.94f*u);
+                w.line.widthMultiplier=width;
                 if(bolt)
                 {
-                    var start=Point(p.From);
-                    for(int j=0;j<19;j++)
-                    {
-                        float phase=j*27.8f+sim.Tick*1.6f;
-                        Vector3 wobble=new Vector3(Mathf.Sin(phase),Mathf.Cos(phase*1.7f),Mathf.Cos(phase))*.32f;
-                        w.line.SetPosition(j,Vector3.Lerp(start,center,j/18f)+(j==0||j==18?Vector3.zero:wobble));
-                    }
+                    Lightning(w.line,w.echo,Point(p.From),center,.27f*(1-u),.45f);
+                    continue;
                 }
-                else
+                if(w.bolt)
                 {
-                    float reach=p.Radius*(1-(1-u)*(1-u));
-                    for(int j=0;j<=64;j++)
-                    {
-                        float angle=j*Mathf.PI/32;
-                        var v=new Vector3(Mathf.Cos(angle)*reach,.12f*Mathf.Sin(4*angle+u*12),Mathf.Sin(angle)*reach);
-                        w.line.SetPosition(j,center+v);
-                    }
-                    if(w.mallet)
-                    {
-                        var rot=Rotation(p.Yaw+u*Mathf.PI*2);
-                        w.mallet.SetPositionAndRotation(shown[p.Seat]+rot*new Vector3(3,.98f+Mathf.Sin(u*3.14f),0),
-                            rot*Quaternion.Euler(0,0,-27));
-                        w.mallet.localScale=Vector3.one*(.55f+.83f*Mathf.Sin(u*Mathf.PI));
-                    }
+                    w.bolt.startColor=charges[1];
+                    w.bolt.endColor=Color.white;
+                    Lightning(w.bolt,null,center+Vector3.up*27,center,1.31f*Mathf.Max(0,1-1.63f*u),1.35f);
+                }
+                float reach=p.Radius*(1-(1-u)*(1-u));
+                if(melee)reach=p.Radius*(.41f+.59f*Curve(0,.75f,u));
+                if(w.echo)
+                {
+                    w.echo.widthMultiplier=width*.51f;
+                    w.echo.startColor=w.echo.endColor=new Color(1,.95f,.84f,(1-u)*.8f);
+                }
+                // On-foot trails stop at the actual cone. A katana cuts on
+                // the diagonal, a bo sweeps flat, the kart mallet goes around.
+                float arc=melee?Mathf.Acos(SimRace.SwingCone(p.Weapon)):Mathf.PI;
+                float sweep=melee?Curve(.02f,.59f,u):1;
+                float tail=melee?Curve(.44f,1,u):0;
+                for(int j=0;j<=64;j++)
+                {
+                    float angle=p.Yaw+arc*(1-2*Mathf.Lerp(tail,sweep,j/64f));
+                    float h=melee?(p.Weapon==SimRace.Katana?1.27f:.27f)*Mathf.Sin(angle-p.Yaw):
+                        .12f*Mathf.Sin(4*angle+u*12);
+                    var v=new Vector3(Mathf.Sin(angle)*reach,h,Mathf.Cos(angle)*reach);
+                    w.line.SetPosition(j,center+v);
+                    if(w.echo)w.echo.SetPosition(j,center+v*(.92f-.25f*u)+Vector3.up*(.12f+u*.52f));
+                }
+                if(w.prop && p.Type==6)
+                {
+                    float lift=Mathf.Sin(u*Mathf.PI);
+                    w.prop.SetPositionAndRotation(shown[p.Seat]+Vector3.up*(2.39f+.77f*lift),
+                        Rotation(p.Yaw)*Quaternion.Euler(0,180,36*Mathf.Sin(u*19)));
+                    w.prop.localScale=Vector3.one*(.54f+.68f*lift)*(1-Curve(.67f,1,u));
+                }
+                else if(w.prop)
+                {
+                    var rot=Rotation(p.Yaw+u*Mathf.PI*2);
+                    w.prop.SetPositionAndRotation(shown[p.Seat]+rot*new Vector3(3,.98f+Mathf.Sin(u*3.14f),0),
+                        rot*Quaternion.Euler(0,0,-27));
+                    w.prop.localScale=Vector3.one*(.55f+.83f*Mathf.Sin(u*Mathf.PI));
                 }
             }
         }

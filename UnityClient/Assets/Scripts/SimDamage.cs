@@ -63,6 +63,7 @@ namespace SundayServiceKart
             k.OnRamp = k.Hopping = k.Rail = k.FromWall = k.PadAiming = false;
             k.Chain = k.Wall = k.JumpTicks = k.JumpLevel = k.Slide = k.Level = 0;
             k.Trick = "";
+            k.BlastX = k.BlastZ = 0;
             k.Speed = k.Strafe = k.AimPitch = k.Shove = k.Turn = k.DriftYaw = 0;
             k.TossedAt = k.SeizedAt = -100;
             k.Reversing = false;
@@ -84,7 +85,8 @@ namespace SundayServiceKart
         void Detonate(SimKart owner, bool heavy)
         {
             float radius = heavy ? GlennRadius : WreckRadius;
-            Signal(owner, -1, new SimPose{X=owner.X,Y=owner.Y+1,Z=owner.Z}, radius);
+            var center = new SimPose{X=owner.X,Y=owner.Y+1,Z=owner.Z};
+            Signal(owner, -1, center, radius);
             foreach (var other in Karts)
             {
                 if (other == owner || other.Down || !Nearby(other, owner.X, owner.Y, owner.Z, radius)
@@ -92,9 +94,12 @@ namespace SundayServiceKart
                 float dx = other.X - owner.X, dy = other.Y - owner.Y, dz = other.Z - owner.Z;
                 float falloff = 1 - (float)Math.Sqrt(dx*dx+dy*dy+dz*dz) / radius;
                 if (!Hit(other, heavy ? "New Glenn!" : "Blast!", heavy ? 1.25f : .62f, .36f, true)) continue;
+                other.BumpedAt = Time;
+                Blowback(other,center,9 + (heavy ? 30 : 15)*falloff);
                 Hurt(other, (int)((heavy ? 28 : 8) + (heavy ? 78 : 24)*falloff),
                     (int)((heavy ? 46 : 11) + (heavy ? 112 : 25)*falloff));
             }
+            BlastArea(center, radius, heavy ? 120 : 33);
         }
 
         void Revive(SimKart k)

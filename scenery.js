@@ -139,6 +139,8 @@ export function cattle(a, i) {
   }
 }
 export function market(a, s, i, night) {
+  a = group(a);
+  a.userData.breakable = "stall";
   const tint = [red, aqua, gold, 0xb565ff][i % 4];
   box(a, tint, 0, 0.81, 0, 2.6, 1.6, 4.6);
   box(a, cream, 0, 1.61, 0, 2.8, 0.18, 4.9);

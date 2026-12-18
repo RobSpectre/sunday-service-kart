@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import struct
 import tarfile
 import tempfile
 import time
@@ -15,9 +16,9 @@ import zipfile
 
 
 PROJECT = Path(__file__).resolve().parents[1] / "UnityClient"
-VEHICLES = 16
-COURSES = 15
-ITEM_MODELS = 21  # 18 box items plus the beer can, Temperance token and wrench.
+VEHICLES = 20
+COURSES = 19
+ITEM_MODELS = 23  # 20 box items plus the beer can, Temperance token and wrench.
 ARCHIVES = {
     "linux": "Linux.tar.gz",
     "windows": "Windows.zip",
@@ -36,6 +37,43 @@ def require(path):
         raise ValueError(f"Missing or empty release input: {path}")
 
 
+def check_bindings(course, path, scenery):
+    boxes = scenery["boxes"]
+    parts = scenery.get("parts")
+    if (not isinstance(parts, list) or len(parts) % 2 or not all(type(i) is int for i in parts)
+            or len(set(parts[::2])) != len(parts) // 2 or len(set(parts[1::2])) != len(parts) // 2
+            or any(i < 0 or i >= len(boxes) // 8 for i in parts[::2])):
+        raise ValueError(f"Invalid destructible parts in {path}")
+    # Replacing a .kart without replacing its sidecar could silently detach
+    # the wrong mesh. Read only the SSK1 joint table to check the pairing.
+    attached = {joint: boxes[8 * box:8 * box + 8] for box, joint in zip(parts[::2], parts[1::2])}
+    tags = {"shop": 1, "boxcar": 2, "wagon": 2, "stall": 3}
+    with gzip.open(path.parent / f"course{course}.kart", "rb") as src:
+        header, count = struct.unpack("<4sI", src.read(8))
+        if header != b"SSK1":
+            raise ValueError(f"Invalid course mesh for {path}")
+        for joint in range(count):
+            size, = struct.unpack("<I", src.read(4))
+            fields = src.read(size).decode().split()
+            x, _, z = struct.unpack("<fff", src.read(12))
+            if len(fields) < 2 or fields[0] != "Break" or fields[1] not in tags:
+                continue
+            box = attached.pop(joint, None)
+            if not box or box[7] != tags[fields[1]] or math.hypot(x - box[0], z - box[1]) > .001:
+                raise ValueError(f"Mesh / collision mismatch at joint {joint} in {path}")
+    trains = sum(boxes[8 * box + 7] == 2 for box in parts[::2])
+    if attached or trains != {2: 2, 4: 79}.get(course, 0):
+        raise ValueError(f"Missing wagon or structure joints in {path}")
+    bluffs = scenery.get("bluffs")
+    if not isinstance(bluffs, list) or (course == 12 and not bluffs):
+        raise ValueError(f"Missing terrain contacts in {path}")
+    for mesh in bluffs:
+        if (mesh.get("sides") not in (16, 48) or not mesh.get("xyz") or not mesh.get("matrices")
+                or len(mesh["xyz"]) % (3 * mesh["sides"]) or len(mesh["matrices"]) % 12
+                or not all(math.isfinite(v) for v in mesh["xyz"] + mesh["matrices"])):
+            raise ValueError(f"Invalid terrain contacts in {path}")
+
+
 def check_streaming(streaming):
     # A stale player built before the kart/driver split would otherwise look
     # complete. Also require edge elevations on the main road and both forks.
@@ -50,7 +88,8 @@ def check_streaming(streaming):
             raise ValueError(f"Missing animated crowd: {audience}")
         solids = streaming / "KartArt" / f"solids{i}.json"
         require(solids)
-        boxes = json.loads(solids.read_bytes()).get("boxes")
+        scenery = json.loads(solids.read_bytes())
+        boxes = scenery.get("boxes")
         if (not isinstance(boxes, list) or not boxes or len(boxes) % 8
                 or not all(isinstance(x, (float, int)) and math.isfinite(x) for x in boxes)):
             raise ValueError(f"Invalid scenery data: {solids}")
@@ -60,12 +99,20 @@ def check_streaming(streaming):
                 raise ValueError(f"Invalid scenery volume {j // 8}: {solids}")
         if 1 not in boxes[7::8] or (i in (2, 4) and 2 not in boxes[7::8]):
             raise ValueError(f"Missing buildings or trains: {solids}")
+        check_bindings(i, solids, scenery)
         path = streaming / "Routes" / f"{i}.json"
         require(path)
         route = json.loads(path.read_bytes())
+        if i >= 15:
+            sights = route.get("Landmarks", [])
+            if len(sights) != (14 if i == 18 else 13) or any(
+                not m.get("Name") or not 0 <= m["D"] < route["Length"] or m["Side"] not in (-1, 0, 1)
+                for m in sights
+            ):
+                raise ValueError(f"Missing or invalid city tour: {path}")
         if (route.get("Id") != i or not route.get("CrossSlope") or len(route.get("Cuts", [])) != 2
                 or len(route.get("Path", [])) < 100 or not route.get("Surfaces")
-                or not route.get("Terrain")
+                or not route.get("Terrain") or route.get("GroundStep") != 4
                 or len(route["Terrain"]) != route["GroundColumns"] * route["GroundRows"]):
             raise ValueError(f"Missing or stale road data: {path}")
         for segment in [route, *route["Cuts"]]:
@@ -102,6 +149,7 @@ def check_source(project):
         require(resources / "Ported" / name)
     require(resources / "UI/Logo.png")
     require(resources / "UI/Finales.png")
+    require(resources / "UI/Cosmo.png")
 
 
 def excluded(name):

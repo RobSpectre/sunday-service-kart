@@ -1,6 +1,6 @@
 import { bridges } from "./elevation.js";
 import { riverChannel, riverCrossing } from "./river.js";
-import { eastRiver, riverSurface } from "./east-river.js";
+import { channels, riverSurface } from "./east-river.js";
 import { airWorks } from "./air-works.js";
 import { makeTerrain, ribbon, fitRoadside, alignAnchors } from "./terrain.js";
 import { sharonRoad } from "./sharon-road.js";
@@ -53,7 +53,7 @@ export function circuit(scene, id, trial = false) {
     pads = [];
   const furniture = group();
   const bridge = bridges[id];
-  const river = id === 14 ? eastRiver : bridge && riverChannel(route, bridge);
+  const river = channels[id] ?? (bridge && riverChannel(route, bridge));
   const onBridge = (d) =>
     bridge && Math.abs(route.wrap(d) - bridge.center) < bridge.half;
   let parent = world,
@@ -88,7 +88,7 @@ export function circuit(scene, id, trial = false) {
     new T.MeshLambertMaterial({ color: ground, map: surface("grass") }),
     river,
   );
-  if (id === 14) riverSurface(world);
+  if (channels[id]) riverSurface(world, river);
   const signs = new Map();
   function sign(a, text, x, y, z, w, h, color = "#126046", angle = 0, paint) {
     const key = text + color;
@@ -150,6 +150,12 @@ export function circuit(scene, id, trial = false) {
       );
   }
   function block(a, s, j, h, label) {
+    // Only small, unnamed storefronts can collapse. The district's
+    // landmarks, taller builds and surrounding scenery stay anchored.
+    if (!label && h <= 12) {
+      a = group(a);
+      a.userData.breakable = "shop";
+    }
     const wall = [0xad5441, 0x813c39, 0xce865d, 0x715b70][j % 4];
     box(a, wall, 0, h / 2, 0, 14, h, 18).userData.surface = "brick";
     for (const z of [-8.7, 8.7])

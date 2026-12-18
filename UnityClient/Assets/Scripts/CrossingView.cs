@@ -229,6 +229,8 @@ namespace SundayServiceKart
         // batches so the lane-change warning precedes the actual turn.
         string Fleet(int type, int i)
         {
+            if (course >= 15 && (type == 10 || type == 12))
+                return type == 10 || i % 4 == 0 ? "Transit" : "Taxi";
             if (type == 2) return "Night rider";
             if (type == 8) return "Tug";
             if (type == 10) return "Taxi";
@@ -268,6 +270,7 @@ namespace SundayServiceKart
                     Tube(Gold, s * 1.3f, .48f, j * 1.39f, .24f, .04f, 90);
                 }
             }
+            if (fleet == "Transit") { CityTransit(c); return; }
             if (fleet == "Freight")
             {
                 for (int k = -1; k <= 1; k++)
@@ -327,12 +330,67 @@ namespace SundayServiceKart
             }
         }
 
+        // Match the crossing footprint exactly. The cab, windows, lettering
+        // and city-specific roof equipment all bake into the same mesh.
+        void CityTransit(int color)
+        {
+            bool decker = course == 15, tram = course == 17;
+            float roof = decker ? 4.19f : 3.05f;
+            int trim = tram ? 0xffe8ae : decker ? color : Milk;
+            Box(trim, 0, (roof + 1.42f) / 2, 0, 2.21f, roof - 1.42f, 4.49f);
+            Box(trim, 0, roof, 0, 2.27f, .13f, 4.53f);
+            for (int row = 0; row < (decker ? 2 : 1); row++)
+            {
+                float y = 1.96f + 1.52f * row;
+                foreach (int side in Sides)
+                {
+                    Box(Ink, 0, y, side * 2.25f, 2.02f, .95f, .05f);
+                    for (int pane = -1; pane <= 1; pane += 2)
+                        Box(Glass, pane * .48f, y, side * 2.29f, .89f, .81f, .042f);
+                    for (int i = -2; i <= 2; i++)
+                    {
+                        float z = i * .85f;
+                        Box(Ink, side * 1.11f, y, z, .045f, .94f, .79f);
+                        Box(i % 2 == 0 ? Glass : 0x40709a, side * 1.14f, y, z, .03f, .81f, .69f);
+                        Box(0x99ddee, side * 1.16f, y + .29f, z, .025f, .04f, .65f);
+                    }
+                }
+            }
+            Box(Ink, 0, 2.72f, 0, 1.96f, .47f, 4.56f);
+            PlacardText(decker ? "CITY" : tram ? "PRAHA" : course == 16 ? "NEVA" : "BAY",
+                course == 18 ? 0x76ffee : Gold, 2.72f, 2.30f, 1.46f, .28f);
+            foreach (int side in Sides)
+            {
+                Box(Milk, side * 1.12f, 2.72f, 0, .05f, .32f, 4.4f);
+                Box(color, side * 1.15f, 2.72f, 0, .04f, .14f, 3.85f);
+                Box(Gold, side * .99f, roof - .08f, 2.25f, .12f, .10f, .05f);
+                if (tram)
+                {
+                    // Two hinged arms meet the contact shoe above the tram.
+                    Box(Ink, side * .26f, roof + .33f, .33f, .07f, .07f, 1.05f, 0, -34);
+                    Box(Ink, side * .26f, roof + .89f, .33f, .07f, .07f, 1.05f, 0, 34);
+                }
+                if (course == 16)
+                    Box(Ink, side * .44f, roof + .55f, -.60f, .075f, .075f, 3.5f, 0, 17);
+            }
+            if (tram) Box(Chrome, 0, roof + 1.17f, -.11f, 1.72f, .10f, .21f);
+            if (course == 18)
+            {
+                Box(Chrome, 0, roof + .15f, -.22f, 1.81f, .31f, 2.65f);
+                for (int i = -3; i <= 3; i++)
+                    Box(Teal, 0, roof + .32f, -.22f + i * .32f, 1.62f, .05f, .08f);
+            }
+        }
+
         Action<SimActor> Vehicle(Transform node, int type, int i)
         {
             string fleet = Fleet(type, i);
             int c = fleet == "Taxi" ? Gold : fleet == "Pickup" ? Red : fleet == "Courier" ? 0x8653e4 :
                 fleet == "Parks" ? 0x26ad61 : fleet == "Scrubber" ? Teal : fleet == "Tug" ? Milk :
                 fleet == "Night rider" ? 0x522f73 : 0xf47426;
+            if (fleet == "Transit") c = course == 16 ? Blue : course == 18 ? Teal : Red;
+            if (fleet == "Taxi" && course >= 15)
+                c = course == 15 ? 0x282839 : course == 16 ? Milk : course == 17 ? Gold : 0x36acdf;
             var body = Part(node, fleet, () => Chassis(fleet, c));
             if (type == 13 || fleet == "Parks") node.localScale = Vector3.one * .8f;
             var brakes = Part(node, "Brake lamps", () =>

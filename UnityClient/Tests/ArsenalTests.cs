@@ -43,8 +43,8 @@ static partial class SimulationTests
                 // Items 13–15 belong to roadside actors and cannot be drawn.
                 const int original = (1 << 13) - 1;
                 const int added = (1 << SimRace.Mallet) | (1 << SimRace.Taser) |
-                    (1 << SimRace.Stun) | (1 << SimRace.Chaser) | (1 << SimRace.Kit);
-                Check(seen == (original | added), "Bag must include all 13 original and five new items");
+                    (1 << SimRace.Stun) | (1 << SimRace.Kit) | (1 << SimRace.Barrel) | (1 << SimRace.Mine);
+                Check(seen == (original | added), "Bag must contain all 19 regular prizes without a Storm Chaser");
             }
         }
         // Interleave all six drivers in the opposite seating order.
@@ -197,7 +197,7 @@ static partial class SimulationTests
             }
             for (int i = 0; i < 20; i++) sim.Step(idle);
             Check(sim.Items.Count == 0 && k[5].Health == 100, "Storm persisted or struck previous leader");
-            if (defend) Check(k[2].Health == 100 && sim.Pulses.Count == 0, "Cowbell failed to stop the storm");
+            if (defend) Check(k[2].Health == 100 && sim.Pulses.Count == 1 && sim.Pulses[0].Type==6, "Cowbell failed to stop the storm");
             else Check(k[2].Health == 58 && k[3].Hull == 174 && k[4].Health == 100 &&
                 sim.Pulses.Count == 1 && sim.Pulses[0].Radius == SimRace.StormRadius, "Storm impact radius or damage");
         }

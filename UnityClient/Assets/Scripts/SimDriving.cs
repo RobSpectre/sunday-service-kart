@@ -133,6 +133,7 @@ namespace SundayServiceKart
             r.RoadRoll = p.Roll;
             r.Pitch = p.Pitch;
             r.Speed = Math.Min(8, r.Speed);
+            r.BlastX = r.BlastZ = 0;
             r.Air = r.Height = r.VerticalSpeed = r.SteerRate = r.Shove = r.Turn = r.Bank = r.DriftYaw = 0;
             r.Grind = r.ChristPose = 0;
             r.Hopping = r.Rail = r.OnRamp = r.FromWall = r.Offroad = r.Braking = false;
@@ -146,29 +147,6 @@ namespace SundayServiceKart
             r.PreloadExpiry = -1;
             r.Boost = r.Turbo = r.Charge = r.WallPower = r.ResetTimer = r.BeyondShoulder = r.Draft = 0;
             Say(r, "Back on track");
-        }
-
-        float SteeringHelp(SimKart r, SimPose road, float steer, bool boosting, ref float cap)
-        {
-            // Light catches a wandering heading after release without pulling
-            // the kart to the middle of a lane. Guided also anticipates bends.
-            bool guided = r.Setup.Assist == 1;
-            float free = 1 - Math.Max(Math.Abs(steer), Math.Abs(r.Turn));
-            if (!guided && (free <= 0 || Math.Abs(r.Lane) > Pavement - 1)) return 0;
-            float look = 7 + r.GroundSpeed * .29f;
-            float curve = Angle(Sample(r.Distance + look).Yaw - road.Yaw);
-            float target = road.Yaw + curve * (guided ? .79f : EngineCC == 200 ? .63f : .56f);
-            if (guided)
-            {
-                target -= Clamp(r.Lane / look, -.29f, .29f);
-                float bend = Math.Abs(Angle(Sample(r.Distance + look * 2).Yaw - road.Yaw));
-                if (!boosting && bend > .42f && free > .25f)
-                    cap = Math.Min(cap, Math.Max(34, look * 2 * 1.45f / bend));
-            }
-            float error = Angle(target - r.Heading);
-            float gain = guided ? 6.2f : 4.1f;
-            float limit = guided ? 1.1f : EngineCC == 200 ? .72f : .56f;
-            return Clamp(error * gain, -limit, limit) * free * Smooth((r.Speed - 14) / 22);
         }
 
         void Drive(SimKart r, int input)
@@ -192,8 +170,7 @@ namespace SundayServiceKart
             {
                 r.Reversing = false;
                 AutoDrive(r, road, out gas, out brake, out steer);
-                if (!r.Running && r.Item >= 0 && Time >= r.UseAt && (r.Item != Chaser || r.Place > 1))
-                    Use(r);
+                if (AutoUse(r)) Use(r);
                 if (r.Air > 0 && Time - r.JumpTime > 0.1f + 0.205f * r.Chain && r.Chain < 1 + r.Id % 3)
                     Trick(r, 1 + r.Id % 3);
             }
@@ -218,7 +195,7 @@ namespace SundayServiceKart
                 Walk(r, gas, brake, steer, edges, held);
                 return;
             }
-            bool stunt = StuntDrive(r, road, input, gas, brake, held, steer);
+            bool stunt = StuntDrive(r, input, gas, brake, held, steer);
             if (!stunt) HandleJump(r, road, edges, held, steer);
             // An on-foot action can be delivered with or just after a
             // remount. Do not treat a held trigger as the kart's item key.
@@ -258,7 +235,7 @@ namespace SundayServiceKart
                 }
                 float distance = r.Reversing ? -travel : travel;
                 float startX = r.X, startZ = r.Z;
-                travel = MoveBody(r,Sin(r.Motion) * distance + road.DZ * shift,
+                travel = MoveWithBlast(r,Sin(r.Motion) * distance + road.DZ * shift,
                     Cos(r.Motion) * distance - road.DX * shift);
                 road = r.CPU ? Locate(r, old) : FollowGround(r, old, travel, startX, startZ);
                 if (!r.Exploring) WallContact(r, road);
@@ -350,21 +327,36 @@ namespace SundayServiceKart
             // barely costs speed, even on the least forgiving chassis.
             if (rough)
             {
-                float baseLoss = r.Vehicle == 0 ? .07f : r.Vehicle == 15 ? .08f : r.Vehicle == 13 || r.Vehicle == 14 ? .10f : r.Vehicle == 7 ? .12f : .15f;
-                float loss = baseLoss * r.Setup.DirtLoss;
+                float loss = DirtPenalty[r.Vehicle] * r.Setup.DirtLoss;
                 cap = Math.Min(cap, r.TopSpeed * (1 - loss * severity) +
                     (boosting ? Math.Max(0,r.BoostSpeed-r.TopSpeed) : 0));
             }
-            bool guide = steering && r.OnRoad && r.Setup.Assist != 2 && r.Slide == 0 && r.Speed > 14 &&
-                r.Hit <= Time && !r.Reversing && r.Cut < 0 && !r.OnRamp && !r.MissedGate &&
-                Math.Abs(Angle(road.Yaw - r.Heading)) < .73f;
-            float nudge = guide ? SteeringHelp(r, road, steer, boosting, ref cap) : 0;
+            float surface = 1;
+            if (!rough && !r.Running && r.Air <= 0 && r.OnRoad && r.Cut < 0 && Track.Surfaces != null)
+            {
+                float station = Wrap(r.Distance);
+                foreach (var patch in Track.Surfaces)
+                    if (station >= patch.Start && station < patch.End) { surface = patch.Grip; break; }
+            }
+            if (!r.Running && r.Air <= 0 && !boosting && !rough)
+            {
+                // Rolling resistance on uneven pavement favours all-terrain
+                // chassis. Scrub comes from actual steering lock, never from
+                // the shape of the road or an anticipated corner.
+                float rolling = (1-surface) * (DirtPenalty[r.Vehicle]-.05f) * 4f
+                    * (r.Setup.Tires == 2 ? .73f : r.Setup.Tires == 1 ? 1.19f : 1);
+                float loaded = Math.Min(1, Math.Abs(r.SteerRate) / r.ClassScale);
+                float scrub = loaded * (.026f + (EngineCC == 50 ? .019f : .014f)*(17-Steering[r.Vehicle]));
+                if (r.Slide!=0) scrub *= .28f;
+                float loss = (rolling + scrub) * (1 - (r.Driver.Grip-1)*(EngineCC == 50 ? .23f : .95f));
+                cap = Math.Min(cap, r.TopSpeed * (1-loss) + 1.4f*r.Level);
+            }
             if (r.Hit > Time) cap = 11;
             if (r.Wall != 0 || r.Rail) cap = Math.Max(cap, r.TopSpeed + 3 + 10*r.Grind);
-            float pull = (r.Running ? 20 : Accel[r.Vehicle]) * (1 + 0.005f * r.Coins) + (r.Slide == 0 ? 0 : 2.5f + 1.5f * r.Level);
+            float pull = (r.Running ? 20 : Accel[r.Vehicle] * r.Driver.Launch) * (1 + .0015f * r.Coins) + (r.Slide == 0 ? 0 : 2.5f + 1.5f * r.Level);
             if (!r.Running) pull *= ClassLaunch(EngineCC) * (r.Setup.Gears == 0 ? 1 : r.Setup.Pull(r.Gear));
             if (boosting) pull = Math.Max(pull, 30 + 1.35f * (r.BoostSpeed - r.TopSpeed));
-            float acceleration = brake ? -(r.Running ? 55 : Brakes[r.Vehicle] * (EngineCC == 200 ? 1.16f : 1)) : gas || boosting ? pull : -4 - r.Speed * 0.091f;
+            float acceleration = brake ? -(r.Running ? 55 : Brakes[r.Vehicle] * r.Driver.Brake * (EngineCC == 200 ? 1.16f : 1)) : gas || boosting ? pull : -4 - r.Speed * 0.091f;
             if (r.Rail && !brake) acceleration = Math.Max(35, acceleration);
             acceleration -= 9.81f * road.Grade;
             // Brake to a stop on any surface, then keep holding it to back
@@ -382,7 +374,7 @@ namespace SundayServiceKart
                 r.Speed = Math.Max(0, r.Speed - 48*Dt);
                 if (r.Speed==0 || !canBack) { r.Speed=0; r.Reversing=false; }
             }
-            else if (r.Air <= 0 || r.Hopping || r.JumpLevel > 0)
+            else if (r.Air <= 0 || r.Hopping || r.JumpLevel > 0 || (!r.CPU && brake))
                 r.Speed = Clamp(r.Speed + acceleration * Dt, 0, Math.Max(cap, r.Speed - (rough ? 6 + 9 * severity : 29) * Dt));
 
             if (r.Wall != 0 || r.Rail) return;
@@ -391,10 +383,15 @@ namespace SundayServiceKart
             // A rail launch can carry a kart well into the next bend.
             // Give drivers more control of the landing as speed increases.
             bool inFlight = !r.Running && (!r.CPU || EngineCC == 200) && r.Air > 0 && !r.Hopping;
-            float airGrip = EngineCC == 200 ? 10.3f : 8.5f;
+            float airGrip = r.CPU ? 10.3f : EngineCC == 200 ? 16 : 13;
             float grip = inFlight ? airGrip : r.Air > 0 ? 3.8f : r.Running ? 17 : steering ? 22 - 5 * severity : 12;
             float rate = (r.Running ? 2.22f : 0.92f + Steering[r.Vehicle] * 0.029f) *
                 Math.Min(1, r.Speed / 7) * (brake ? 1.24f : 1);
+            if (!r.Running)
+            {
+                rate *= r.Driver.Turn;
+                grip *= r.Driver.Grip;
+            }
             // Rivals at 200cc use the same extra steering lock on pavement.
             if (r.CPU && !r.Running && EngineCC == 200 && !inFlight) rate *= 1 + .18f * pace;
             if (steering)
@@ -404,18 +401,12 @@ namespace SundayServiceKart
                 float corner = r.Setup.Corner(pace, severity);
                 rate *= (1.21f - .22f * pace) * corner;
                 if (EngineCC == 200) rate *= 1 + .18f * pace;
-                // Help a committed turn reach the apex if the kart is
-                // already running wide. Avoid changing straight-line
-                // steering, the inside line, or a driver's countersteer.
-                if (guide && steer != 0)
-                {
-                    float direction = Math.Sign(steer);
-                    float bend = direction * Angle(Sample(r.Distance + 8 + .32f * r.GroundSpeed).Yaw - road.Yaw);
-                    float wide = direction * Angle(road.Yaw - r.Heading) - direction * r.Lane * .032f;
-                    rate *= 1 + (EngineCC == 200 ? 1.16f : .8f) * Smooth((bend - .16f) / .55f) * Smooth((wide + .02f) / .28f);
-                }
                 grip *= corner;
             }
+            // A deliberate brake-and-turn loads the front tires, even on
+            // landing. Extra lock scales with the input, never with the road.
+            if (!r.CPU && !r.Running && brake && !r.Reversing && r.Slide == 0)
+                rate *= 1 + .17f * pace;
             float wheel = r.Reversing ? -r.Turn : r.Turn;
             if (r.Slide != 0)
             {
@@ -425,31 +416,17 @@ namespace SundayServiceKart
                 float arc = into < 0 ? Math.Max(0, .255f + into * .64f)
                                      : .255f + into * (1.15f - .08f * into);
                 wheel = r.Slide * arc * .80f;
-                grip = into < 0 ? 11 : 6.9f;
+                grip = (into < 0 ? 11 : 6.9f) * r.Driver.Grip;
             }
             else if (!r.Running && r.Air <= 0)
-                wheel *= 1.12f * (steering ? .69f + .31f * Math.Abs(wheel) : 1);
-            if (!rough && !r.Running && r.Air <= 0 && Track.Surfaces != null &&
-                r.OnRoad && r.Cut < 0)
-            {
-                float station = Wrap(r.Distance);
-                foreach (var patch in Track.Surfaces)
-                    if (station >= patch.Start && station < patch.End) { grip *= patch.Grip; break; }
-            }
+                wheel *= 1.12f * (steering ? .81f + .19f * Math.Abs(wheel) : 1);
+            grip *= surface;
             if (r.Air > 0 && !r.Hopping)
             {
-                wheel *= inFlight ? (EngineCC == 200 ? .98f : .8f) : .42f;
-                if (inFlight && r.Setup.Assist != 2 && r.OnRoad && r.Cut < 0 &&
-                    r.Hit <= Time && Math.Abs(Angle(road.Yaw-r.Heading)) < .83f)
-                {
-                    float bend = Angle(Sample(r.Distance + 8 + r.GroundSpeed*.22f).Yaw - road.Yaw);
-                    float target = road.Yaw + .56f*bend - Clamp(r.Lane/42f, -.15f, .15f);
-                    float correction = Clamp(Angle(target - r.Heading)*3.4f, -.63f, .63f);
-                    nudge = correction * (1 - .8f*Math.Abs(steer)) * (EngineCC == 200 ? 1.76f : 1.44f);
-                }
+                wheel *= !inFlight ? .42f : r.CPU ? .98f : EngineCC == 200 ? 1.30f : 1.06f;
             }
             r.SteerRate = Ease(r.SteerRate, rate * wheel, r.Slide != 0 ? 10 : r.Running ? 17 : unwind ? 68 : steering ? 42 : 24);
-            r.Heading = Angle(r.Heading + (r.SteerRate + nudge) * Dt);
+            r.Heading = Angle(r.Heading + r.SteerRate * Dt);
             r.Motion = Angle(r.Motion + Angle(r.Heading - r.Motion) * (1 - (float)Math.Exp(-grip * Dt)));
         }
 
@@ -466,7 +443,7 @@ namespace SundayServiceKart
             // Only a visible rideable wall blocks sideways travel. All other
             // road edges lead to unrestrained, lower-grip ground.
             float offset = Math.Abs(r.Lane);
-            if (r.Cut >= 0 || offset < WallLane - 1.35f || offset > WallLane + 2.4f) return;
+            if (r.Cut >= 0 || offset < WallLane - 1.35f || offset > 9.5f) return;
             int side = Math.Sign(r.Lane);
             float local = Wrap(r.Distance);
             foreach (SimWall wall in Track.Walls)
@@ -486,18 +463,8 @@ namespace SundayServiceKart
                     Say(r, "Wall ride!");
                     return;
                 }
-                if (offset <= WallLane) return;
-                r.Lane = WallLane * side;
-                Place(r, road);
-                float blow = Sin(r.Motion - road.Yaw) * side;
-                if (blow > 0)
-                {
-                    Impact(r, r.GroundSpeed * blow);
-                    r.Speed *= 1 - Math.Min(0.37f, blow * 0.47f);
-                    r.Motion = road.Yaw;
-                    if (Sin(r.Heading - road.Yaw) * side > 0) r.Heading = r.Motion;
-                    r.SteerRate = r.Shove = 0;
-                }
+                // Ordinary impacts are already swept by MoveBody. Don't snap
+                // a driver approaching from the grass to the inside edge.
                 return;
             }
         }

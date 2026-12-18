@@ -7,26 +7,27 @@ namespace SundayServiceKart
     // Their lifetimes depend only on ticks, even when a display skips a frame.
     public sealed class SimPulse
     {
-        public int Type, Tick, Seat;
+        public int Type, Tick, Seat, Weapon = -1;
         public float Radius, Yaw;
         public SimPose From, At;
     }
 
     public sealed partial class SimRace
     {
-        public const int Slugger = 5, Hammer = 6, Zap = 7;
+        public const int Slugger = 5, Hammer = 6, Zap = 7, Sword = 8, Katana = 9, Nunchucks = 10, Bo = 11;
+        public static bool Melee(int kind) => kind >= Slugger && kind != Zap;
         public const int Mallet = 16, Taser = 17, Stun = 18, Chaser = 19, Kit = 20;
         public const float StunRadius = 12, StormRadius = 10;
         public static readonly int[] Deck = {
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, Mallet, Taser, Stun, Chaser, Kit
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, Mallet, Taser, Stun, Kit, Barrel, Mine
         };
         public readonly List<SimPulse> Pulses = new List<SimPulse>();
 
-        void Signal(SimKart k, int type, SimPose point, float radius)
+        void Signal(SimKart k, int type, SimPose point, float radius, int weapon = -1)
         {
             Pulses.Add(new SimPulse {
                 Seat = k.Seat, Type = type, Tick = Tick, At = point, From = PulseOrigin(k),
-                Yaw = k.Heading, Radius = radius
+                Yaw = k.Heading, Radius = radius, Weapon = weapon
             });
         }
 
@@ -38,7 +39,21 @@ namespace SundayServiceKart
             return rival.Running ? rival.Air <= 0 : InVehicle(rival);
         }
 
-        static float Reach(int kind) => kind == Slugger ? 5.6f : kind == Hammer ? 4.7f : kind == Zap ? 19 : 48;
+        static float Reach(int kind) => kind == Slugger ? 5.6f : kind == Hammer ? 4.7f :
+            kind == Sword ? 5.2f : kind == Katana ? 6.2f : kind == Nunchucks ? 3.8f :
+            kind == Bo ? 6.9f : kind == Zap ? 19 : 48;
+
+        // Cosine of each weapon's half-arc, shared by the reticle and the hit test.
+        public static float SwingCone(int kind) => kind == Slugger ? .49f : kind == Katana ? .83f :
+            kind == Sword ? .31f : kind == Nunchucks ? .21f : 0;
+        bool InSwing(SimKart k, SimKart r)
+        {
+            float x = r.X - k.X, z = r.Z - k.Z;
+            float dot = Sin(k.Heading)*x + Cos(k.Heading)*z;
+            float cone = SwingCone(k.Find);
+            return dot >= 0 && dot*dot >= cone*cone*(x*x+z*z) &&
+                Nearby(r,k.X,k.Y,k.Z,Reach(k.Find)) && Reachable(k,r.X,r.Y,r.Z);
+        }
 
         public SimKart ArcTarget(SimKart k)
         {
@@ -48,7 +63,7 @@ namespace SundayServiceKart
             {
                 float dx = r.X - k.X, dz = r.Z - k.Z, ahead = Sin(k.Heading)*dx + Cos(k.Heading)*dz;
                 float d = dx*dx + dz*dz;
-                if (d >= best || ahead < 0 || ahead*ahead < .52f*d || Math.Abs(k.Y-r.Y) > 3.5f ||
+                if (d >= best || ahead < 0 || ahead*ahead < .79f*d || Math.Abs(k.Y-r.Y) > 3.5f ||
                     !CanTag(k,r) || !Reachable(k,r.X,r.Y,r.Z)) continue;
                 target = r;
                 best = d;
@@ -66,55 +81,64 @@ namespace SundayServiceKart
 
         void Swing(SimKart k, bool kart)
         {
-            bool big = kart || k.Find == Hammer;
-            float radius = kart ? 7.6f : Reach(k.Find);
+            int kind = kart ? -1 : k.Find;
+            float radius = kart ? 7.6f : Reach(kind);
             var at = PulseOrigin(k);
             at.Y -= .58f;
-            Signal(k, Mallet, at, radius);
+            Signal(k, Mallet, at, radius, kind);
             k.PulseTarget = -1;
+            if (kind == Sword) k.Shield = Math.Max(k.Shield, Time + .37f);
+            // Quick nunchuck taps leave a window to escape. A katana trades
+            // width for damage. The bo clears a lane with a two-handed shove.
+            int hp = 38, hull = 34;
+            float stun = .79f, push = 24;
+            string text = "Hammered!";
+            switch (kind)
+            {
+                case Slugger: hp=25; hull=17; stun=.45f; push=18; text="Home run!"; break;
+                case Sword: hp=29; hull=21; stun=.48f; push=14; text="Sword strike!"; break;
+                case Katana: hp=35; hull=27; stun=.4f; push=10; text="Katana!"; break;
+                case Nunchucks: hp=13; hull=10; stun=.13f; push=5; text="Nunchucks!"; break;
+                case Bo: hp=19; hull=15; stun=.41f; push=31; text="Bo sweep!"; break;
+            }
             foreach (var r in Karts)
             {
-                if (!CanTag(k,r) || !Nearby(r,k.X,k.Y,k.Z,radius) || !Reachable(k,r.X,r.Y,r.Z)) continue;
-                float dx = r.X - k.X, dz = r.Z - k.Z;
-                // The kart swings a full circle. On foot the bat has more reach,
-                // while the mallet sweeps a wider arc and hits harder.
-                float front = Sin(k.Heading)*dx + Cos(k.Heading)*dz;
-                if (!kart && (front < 0 || (!big && front*front < .24f*(dx*dx+dz*dz)))) continue;
-                if (!Hit(r,big ? "Hammered!" : "Home run!",big ? .86f : .49f,.35f,true)) continue;
+                if (!CanTag(k,r)) continue;
+                if (kart ? !Nearby(r,k.X,k.Y,k.Z,radius) || !Reachable(k,r.X,r.Y,r.Z) : !InSwing(k,r)) continue;
+                if (!Hit(r,text,stun,.43f,true)) continue;
                 k.PulseTarget = r.Seat;
-                r.Shove = (dx*Cos(r.Heading)-dz*Sin(r.Heading) < 0 ? -1 : 1)*(big ? 28 : 18);
-                Hurt(r, big ? 38 : 25, big ? 34 : 17);
+                r.BumpedAt = Time;
+                Blowback(r,at,push);
+                Hurt(r,hp,hull);
             }
         }
 
-        void Special(SimKart k, int type)
+        void Special(SimKart k, int type, SimKart lockOn)
         {
             switch (type)
             {
                 case Mallet: Swing(k,true); break;
                 case Taser:
-                    var rival = ArcTarget(k);
-                    var end = AimPoint(k,rival);
-                    if (rival == null)
-                    {
-                        var start = PulseOrigin(k);
-                        end.X = start.X + (end.X - start.X)*.5f;
-                        end.Z = start.Z + (end.Z - start.Z)*.5f;
-                    }
-                    Shock(k,rival,end);
+                    Shock(k,lockOn,AimPoint(k,lockOn));
+                    break;
+                case Mine:
+                    Drop(k,true);
                     break;
                 case Kit:
                     Service(k,45,90);
                     Boost(k,46,1.35f);
                     break;
+                case Barrel:
                 case Stun:
-                    float speed = k.GroundSpeed + 19;
+                    float speed = k.GroundSpeed + (type == Barrel ? 25 : 19);
                     Items.Add(new SimItem {
-                        Type = Stun, Owner = k.Seat, Life = .92f, X = k.X, Y = k.Y + 1.25f, Z = k.Z,
+                        Type = type, Owner = k.Seat, Life = type == Barrel ? 1.04f : .92f, X = k.X, Y = k.Y + 1.25f, Z = k.Z,
                         VX = Sin(k.Heading)*speed, VZ = Cos(k.Heading)*speed, VY = 6.1f
                     });
                     break;
                 case Chaser:
+                    StormsFired++;
+                    nextStorm = Tick + 45*60;
                     Items.Add(new SimItem {
                         Type = Chaser, Owner = k.Seat, Life = 2.85f, StartX = k.X, StartY = k.Y + 2,
                         StartZ = k.Z, X = k.X, Y = k.Y + 2, Z = k.Z
@@ -133,10 +157,12 @@ namespace SundayServiceKart
             {
                 if ((stun && k.Seat == o.Owner) || !Nearby(k,o.X,o.Y,o.Z,radius) ||
                     ClearFraction(at,PulseOrigin(k)) < 1) continue;
-                if (!Hit(k,stun ? "Stunned!" : "Storm strike!",stun ? 1.22f : 1.7f,stun ? .25f : .1f,true)) continue;
+                if (!Hit(k,stun ? "Stunned!" : "Storm strike!",stun ? .92f : 1.28f,stun ? .32f : .16f,true)) continue;
                 if (stun) k.StunnedUntil = k.Hit;
+                if (!stun) Blowback(k,at,16);
                 Hurt(k,stun ? 14 : 42,stun ? 6 : 46);
             }
+            if (!stun) BlastArea(at,radius,42);
         }
 
         void Grenade(SimItem o)

@@ -351,6 +351,12 @@ namespace SundayServiceKart
             GUI.DrawTextureWithTexCoords(crop,sprite,new Rect(0,1-bottom,1,bottom-top));
         }
 
+        static readonly string[] ReelNames=Array.ConvertAll(SimRace.ItemNames,n=>n.ToUpperInvariant());
+        static readonly string[] ReelAction={
+            "RAM", "REAR", "ROLL", "GO", "SEEK", "GUARD", "CLEAR", "FAN", "SWEEP", "GO",
+            "PULL", "REAR", "REAR", "", "", "", "SPIN", "AIM", "LOB", "1ST", "HEAL", "LOB", "REAR"
+        };
+
         void Reel(SimKart k, float time, float x, float y, float s)
         {
             int id = k.Item;
@@ -365,14 +371,17 @@ namespace SundayServiceKart
             float t = time - k.Ready;
             bool rolling = k.Item >= 0 && time >= 0 && t < 0;
             float pop = k.Ready > 0 && t >= 0 && t < .27f ? .15f*Mathf.Sin(t*11.6f) : 0;
+            if(!rolling && time>=k.UsedAt && time<k.UsedAt+.21f && k.UsedItem==id)
+                pop=.115f*Mathf.Sin((time-k.UsedAt)*15);
             float radius = (60 + 60*pop)*s;
             float cx = x + 60*s, cy = y + 60*s;
             float rim = 6*s;
-            Color edge = expires > 0 ? Mint : rolling ? Color.Lerp(White,Gold,.5f+.5f*Mathf.Sin(38*time)) : Gold;
+            Color edge = expires > 0 ? Mint : rolling ? Color.Lerp(White,Gold,.5f+.5f*Mathf.Sin(38*time))
+                : Color.Lerp(RaceWorld.PrizePaint(id),White,.21f+.135f*Mathf.Sin(t*4));
             Box(cx-radius-rim,cy-radius-rim,2*(radius+rim),2*(radius+rim),Ink,radius*.59f);
             Box(cx-radius,cy-radius,2*radius,2*radius,edge,radius*.5f);
             float inside = radius*.86f;
-            Color tint = id >= 11 ? RGB(0xaa1259) : RGB(0x1356b8);
+            Color tint = Color.Lerp(Navy,edge,.13f);
             Box(cx-inside,cy-inside,2*inside,2*inside,rolling ? RGB(0x6232b8) : tint,inside*.46f);
             Rect bounds = new Rect(cx-inside,cy-inside,2*inside,2*inside);
             if (rolling)
@@ -380,26 +389,48 @@ namespace SundayServiceKart
                 // The last slot is always the actual award. A player joining
                 // mid-roll sees the same reel as a local seat on this tick.
                 int n = SimRace.Deck.Length;
-                int pick = Array.IndexOf(SimRace.Deck, id);
+                // Storm Chaser is a limited race-wide award outside the bag.
+                int pick = Mathf.Max(0,Array.IndexOf(SimRace.Deck,id));
                 float sequence = n * (1 - Mathf.Pow(Mathf.Clamp01(-t / 1.05f), 2.35f));
                 int stage = Mathf.Min(n - 1, (int)sequence);
                 float scroll = sequence - stage;
                 Symbol(loot[stage == 0 ? 13 : SimRace.Deck[(pick + 5 * stage) % n]],bounds,-scroll);
-                Symbol(loot[SimRace.Deck[(pick + 5 * (stage + 1)) % n]],bounds,1-scroll);
+                Symbol(loot[stage==n-1?id:SimRace.Deck[(pick+5*(stage+1))%n]],bounds,1-scroll);
+                // Advance to the unlock tick even as the wheel slows down.
+                float progress=Mathf.Clamp01(1+t/1.05f);
+                for(int i=0;i<6;i++)
+                {
+                    float px=cx+(i-3)*23*s;
+                    Tag(px,cy+57*s,25*s,16*s,Ink);
+                    Tag(px+3*s,cy+60*s,19*s*Mathf.Clamp01(6*progress-i),10*s,i==5?White:edge);
+                }
             }
             else
             {
+                var old=GUI.matrix;
+                Rotate(4.2f*Mathf.Sin(t*3)+pop*43,new Vector2(cx,cy));
+                var shadow=bounds;
+                shadow.y+=5*s;
+                GUI.DrawTexture(shadow,loot[id],ScaleMode.ScaleToFit,true,0,new Color(.03f,.065f,.156f,.63f),0,0);
                 Symbol(loot[id],bounds,0);
-                string count = expires > 0 ? Mathf.CeilToInt(expires - time) + "s"
-                    : k.Peppers > 0 ? "x" + k.Peppers : id == 11 || id == 12 ? "REAR" : "";
-                if (id >= SimRace.Mallet)
+                GUI.matrix=old;
+                if(pop>0)
                 {
-                    Tag(cx-91*s,cy+55*s,182*s,38*s,Ink);
-                    Label(condensed,SimRace.ItemNames[id].ToUpperInvariant(),cx,cy+73*s,26*s,White);
+                    // A six-point glint trails the reel stop, then clears.
+                    for(int i=0;i<6;i++)
+                    {
+                        float a=i*Mathf.PI/3+t, r=(66+64*t)*s;
+                        float px=cx+Mathf.Cos(a)*r, py=cy+Mathf.Sin(a)*r;
+                        float size=pop*91*s;
+                        Box(px-size*.5f,py-size*.13f,size,.26f*size,White);
+                        Box(px-size*.13f,py-size*.5f,.26f*size,size,edge);
+                    }
                 }
-                if (count.Length == 0) return;
-                Tag(cx + 4*s,cy + 29*s,83*s,39*s,Ink);
-                Label(block,count,cx + 45*s,cy + 49*s,21*s,id >= 11 ? White : edge);
+                string count=expires>0?Mathf.CeilToInt(expires-time)+"s":k.Peppers>0?"x"+k.Peppers:ReelAction[id];
+                Tag(cx-91*s,cy+55*s,182*s,38*s,Ink);
+                Label(condensed,ReelNames[id],cx,cy+73*s,26*s,White);
+                Tag(cx+5*s,cy+22*s,82*s,35*s,Ink);
+                Label(block,count,cx+46*s,cy+39*s,(count.Length>4?16:19)*s,edge);
             }
         }
 
@@ -615,14 +646,26 @@ namespace SundayServiceKart
             var color=RaceWorld.BadgePaint[k.Find];
             Tag(x,y,301*s,64*s,Ink);
             Tag(x+4*s,y+4*s,8*s,56*s,color);
-            Label(condensed,SimRace.FindNames[k.Find].ToUpperInvariant(),x+121*s,y+30*s,34*s,color);
+            Label(condensed,SimRace.FindNames[k.Find].ToUpperInvariant(),x+121*s,y+30*s,
+                (k.Find==SimRace.Sword?21:34)*s,color);
             GUI.DrawTexture(new Rect(x+226*s,y+4*s,54*s,54*s),endless);
             Tag(x,y+65*s,146*s,37*s,color);
             Label(block,"HOLD "+use,x+72*s,y+83*s,19*s,Ink);
-            if(device>0)
+            if(k.Find==SimRace.Sword && k.Shield>sim.Time)
+            {
+                Tag(x+146*s,y+65*s,155*s,37*s,Navy);
+                Label(block,"GUARD",x+223*s,y+83*s,19*s,Mint);
+            }
+            else if(device>0)
             {
                 Tag(x+146*s,y+65*s,155*s,37*s,Ink);
                 Label(block,"RS  AIM",x+223*s,y+83*s,19*s,White);
+            }
+            float reload=Mathf.Clamp01((float)(sim.Tick-k.LastPulseTick)/SimRace.Beat(k.Find));
+            if(reload<1)
+            {
+                Tag(x,y+104*s,301*s,7*s,Ink);
+                Tag(x,y+104*s,301*s*reload,7*s,color);
             }
             var target=sim.BadgeTarget(k);
             if(target==null)return;
@@ -845,7 +888,7 @@ namespace SundayServiceKart
             Label(block,k.Coins.ToString("00"),coin+76*s,top+29*s,33*s,Gold,3*s);
 
             if(!k.Running && k.Coins>0)
-                Label(condensed,"+"+k.Coins+"%",coin+164*s,top+29*s,35*s,Gold,3*s);
+                Label(condensed,"+"+(100*SimKart.CoinBonus(k.Coins)).ToString("0.##")+"%",coin+164*s,top+29*s,31*s,Gold,3*s);
             if (seats != 3)
             {
                 float size = s * 275;
@@ -860,7 +903,7 @@ namespace SundayServiceKart
             {
                 Color place = k.Place == 1 ? Gold : White;
                 Label(race,k.Place.ToString(),x + 48*s,bottom - 68*s,163*s,place,7*s);
-                Label(race,Ordinal[k.Place],x + 121*s,bottom - 100*s,58*s,place,4*s);
+                Label(race,Ordinal[k.Place],x + 140*s,bottom - 121*s,49*s,place,4*s);
             }
             float lap = x + (sim.Trial ? 85 : 173)*s;
             Tag(lap-86*s,bottom-56*s,172*s,56*s,Ink);
@@ -892,6 +935,8 @@ namespace SundayServiceKart
             Tag(right-225*s,bottom-9*s,223*s*Mathf.Clamp01(k.Speed/k.TopSpeed),7*s,boost ? Spark[1] : color);
 
             if(!waiting && k.Running && !k.Down && k.Find<0 && k.Finished<0)PickupMarker(sim,k,index,pane,s);
+            if(!waiting && !rear && !k.Running && k.Item==SimRace.Taser && k.Ready<=sim.Time && k.Finished<0)
+                TaserLock(sim,k,index,pane,s);
             if(!waiting && !rear && k.Running && !k.Down && k.Find>=0 && k.Finished<0 && !sim.Complete)
                 Reticle(sim,k,index,pane,s);
             if(!waiting && k.Down)CrawlStatus(sim,k,pane.center.x,bottom,s);

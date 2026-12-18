@@ -19,7 +19,9 @@ namespace SundayServiceKart
         internal static readonly Color[] BadgePaint={
             new Color32(255,249,233,255),new Color32(36,199,255,255),
             new Color32(255,139,38,255),new Color32(179,104,255,255),new Color32(73,248,140,255),
-            new Color32(255,113,168,255),new Color32(255,132,64,255),new Color32(87,227,255,255)};
+            new Color32(255,113,168,255),new Color32(255,132,64,255),new Color32(87,227,255,255),
+            new Color32(64,255,196,255),new Color32(255,104,146,255),
+            new Color32(199,147,255,255),new Color32(255,194,60,255)};
 
         void Snatch(int i,SimKart k,float t)
         {
@@ -179,7 +181,12 @@ namespace SundayServiceKart
                         b.Prop.localScale=Vector3.one*(equipped>=SimRace.Slugger?.95f:.73f);
                     }
                 }
-                if(equipped==SimRace.Slugger||equipped==SimRace.Hammer)
+                if(equipped>=SimRace.Sword)
+                {
+                    float phase=k.PulseType==equipped?Mathf.Clamp01((t-k.PulseAt)/(SimRace.Beat(equipped)*SimRace.Dt)):1;
+                    runners[i].GetComponent<KartArtInstance>().MartialPose(b.Prop,equipped,phase,k.Shield>t);
+                }
+                else if(equipped==SimRace.Slugger||equipped==SimRace.Hammer)
                 {
                     bool heavy=equipped==SimRace.Hammer;
                     float phase=k.PulseType==equipped?Mathf.Clamp01((t-k.PulseAt)/(heavy?.75f:.48f)):1;

@@ -10,9 +10,10 @@ export function prepareBreakables(parent) {
     if (tagged && o.userData.shape) {
       const { shape, paint } = o.userData;
       if (!shapes.has(shape)) {
-        if (shape !== "box" && !shape.startsWith("ring"))
+        if (shape !== "box" && shape !== "ball" && !shape.startsWith("ring"))
           throw new Error("Unknown breakable shape " + shape);
         const geometry = shape === "box" ? new T.BoxGeometry() :
+          shape === "ball" ? new T.SphereGeometry(1, 16, 11) :
           new T.CylinderGeometry(+shape.slice(4), 1, 1, 16);
         geometry.computeBoundingBox();
         shapes.set(shape, geometry);
@@ -38,7 +39,9 @@ export function fixtureJoint(o) {
   const bounds = new T.Box3();
   function include(c) {
     if (c !== o && c.userData.breakable) return;
-    if (c.isMesh) {
+    // Measure a shop by its brick core. Awnings and projecting signs
+    // should not keep a driver two metres away from the shopfront.
+    if (c.isMesh && (o.userData.breakable !== "shop" || c.parent.userData.surface === "brick")) {
       const matrix = new T.Matrix4().multiplyMatrices(local, c.matrixWorld);
       bounds.union(c.geometry.boundingBox.clone().applyMatrix4(matrix));
     }

@@ -86,7 +86,7 @@ static partial class SimulationTests
                     "Sharon starting grid points to wrong barn");
             foreach (var site in grid.Finds) site.Ready = grid.Time + 1;
             Check(grid.NearestFind(walker) == null, "No active site at grid " + id);
-            Check(inside >= 15 && string.Join(",",kinds)=="4,6,6,6,2,2,2,2", "Unbalanced hideouts on " + id);
+            Check(inside >= 15 && string.Join(",",kinds)=="2,4,4,4,2,2,2,2,2,2,2,2", "Unbalanced hideouts on " + id);
         }
     }
 
@@ -268,7 +268,7 @@ static partial class SimulationTests
                     sim.Step(packet);
                     if(player.PulseAt==sim.Time) count++;
                 }
-                Check(count>=new[]{134,302,67,403,20,34,22,11}[kind] && player.Find==kind && player.PulseTarget<0 &&
+                Check(count>=new[]{134,302,67,403,20,34,22,11,23,31,75,25}[kind] && player.Find==kind && player.PulseTarget<0 &&
                     sim.Time-player.PulseAt<(kind == SimRace.Zap ? 1.75f : 1f),"Sustained use expired for badge " + kind);
             }
         }
@@ -305,6 +305,6 @@ static partial class SimulationTests
         KeepRival();
         StickAim();
         for (int i = 0; i <= SimRace.RPG; i++) BadgeReplay(i);
-        Console.WriteLine("450 accessible pickups, respawn, swapping, unlimited badges, ejection and reboarding passed.");
+        Console.WriteLine($"{30*SimRace.CourseCount} accessible pickups, respawn, swapping, unlimited badges, ejection and reboarding passed.");
     }
 }

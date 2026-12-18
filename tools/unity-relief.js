@@ -1,3 +1,5 @@
+import { channels } from "../east-river.js";
+
 // Shaped in world coordinates so the main road, cut-throughs and the scenery
 // around them always sample the same ground. The map stays in the XZ plane.
 // Entries are [station in metres, lift, radius, lateral offset]. Off-centre
@@ -18,6 +20,10 @@ const contours = [
   [[680, 2, 142, -66], [1540, -3, 150, 59], [2710, 2.5, 128, 65], [3650, -2.8, 139, -54]],
   [[310, 3.4, 134, -20], [1220, -4, 171, 22], [2330, 5, 162, -48], [3140, -3, 146, 36]],
   [[1410, 2.8, 135, 34], [1840, 2, 150, 19], [2790, -2, 145, -12], [4430, 3, 138, 46]],
+  [[1130, 3, 124, -48], [1640, 2, 126, 32], [3200, -4, 124, 23], [3870, 3, 153, -56], [4730, 5, 147, -41]],
+  [[760, 2, 124, -43], [1490, 4, 132, 25], [2200, -3, 119, -34], [3520, 3, 144, -44], [4540, 4, 143, 26]],
+  [[690, 3, 131, -10], [1070, -4, 133, 37], [1860, 4, 129, -14], [3740, 5, 145, 40], [4600, -5, 140, 33]],
+  [[470, 4, 160, -27], [1140, 5, 126, -33], [1700, -3, 151, 42], [2740, -6, 147, -12], [3670, 7, 171, 16], [4240, -4, 158, 35], [5040, 4, 161, -15]],
 ];
 
 export function relief(route, id) {
@@ -27,10 +33,11 @@ export function relief(route, id) {
     const { x, z } = sample(d, lane).pos;
     return { x, z, lift, inv: 1 / (radius * radius) };
   });
-  if (id === 14)
-    for (const i of [0, 8]) {
+  const channel = channels[id];
+  if (channel)
+    for (const [bank, i] of channel.crossings.entries()) {
       const { x } = route.streets[i].p;
-      shapes.push({ x, z: 0, lift: i ? 27 : 30, inv: 1 / (460 * 460) });
+      shapes.push({ x, z: 0, lift: channel.crest[bank], inv: 1 / (channel.radius ** 2) });
     }
   let zero = 0;
   function height(x, z, frame) {
@@ -99,5 +106,17 @@ export function roadSections(id, r) {
     case 14: return [[120, st[0].end - 145, ...deck], [st[3].start, st[4].end, ...brick],
       [st[5].start, st[5].end, ...deck], [st[8].start + 119, st[8].end - 129, ...slab],
       [st[10].start, st[12].end, ...stone]];
+    case 15: return [[st[2].start, st[2].end, ...brick], [st[3].start, st[4].end, ...stone],
+      [st[5].start, st[5].end, ...slab], [st[8].start, st[8].end, ...stone],
+      [st[12].start, st[13].end, ...asphalt]];
+    case 16: return [[140, 440, ...slab], [st[1].start, st[2].end, ...stone],
+      [st[4].start, st[5].end, ...brick], [st[7].start, st[7].end, ...slab],
+      [st[8].start, st[8].end, ...gravel], [st[12].start, st[13].end, ...stone]];
+    case 17: return [[0, st[2].end, ...stone], [st[3].start, st[3].end, ...brick],
+      [st[7].start, st[7].end, ...slab], [st[8].start, st[9].end, ...gravel],
+      [st[10].start, st[10].end, ...stone], [st[11].start, st[12].end, ...brick]];
+    case 18: return [[110, st[0].end, ...glow], [st[2].start, st[4].end, ...gravel],
+      [st[5].start, st[6].end, ...slab], [st[8].start, st[9].end, ...glow],
+      [st[11].start, st[12].end, ...asphalt], [st[13].start, st[14].end, ...glow]];
   }
 }

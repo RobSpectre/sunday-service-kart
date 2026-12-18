@@ -1,12 +1,20 @@
 # Sunday Service Kart · Agent handoff
 
-**December 16, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
+**December 17, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
+
+## Desktop 0.11.0
+
+The [player guide](UnityClient/README.md) covers the 19 courses, 20 karts, variable driver builds, manual steering, combat and the four-round Cosmo Cup. The first three cups each retain five races. The city tour is available from the offline course picker with T or Xbox LB. [MAPS.md](MAPS.md#cosmo-cup) lists the geography and references. The browser game retains its twelve courses.
+
+Desktop 0.11.0 uses `/race-v16` on the [shared Render service](HOSTING.md#unity-desktop-rooms). Keep `/race-v15` for 0.10.0. For local tests, run the matching server and launch with `--server ws://127.0.0.1:8080`. Keep the preview archives in `UnityClient/Builds/Preview-0.11.0`. The `--output-dir` option on both packaging scripts keeps the release directory separate.
+
+After changing the routes, geometry, collision volumes or portraits, run `npm run unity:prepare` and `node tools/unity-solids.mjs --check` before building. The route and scenery files are used together. Avoid testing an earlier export with newer scripts. Check the full simulation plus `--classes` (3,420 laps), `--balance-all` (6,840 stock laps), `--rivals` (912 CPU finishes), `--combat`, `--scenery` and `--garage`. See the desktop guide for the commands. Check rooms separately with `npm run test:rooms`.
 
 ## Published desktop 0.10.0 · December 16, 2026
 
 The Unity project adds nine vehicles (IDs 7–15), three cup finales (IDs 12–14), 50cc / 100cc / 200cc, burnouts, donuts, reverse entries and tire smoke. Keep the 12 browser courses and the previous desktop IDs stable. `desktopCups` and `desktopCircuits` in `catalog.js` append Gyp Hills, Hutchinson and Two Bridges. Their music uses the Sun City, Old Town and Battery Park arrangements. The [course notes](MAPS.md) and [portrait prompt](docs/course-portrait-prompt.md) cover the new visuals.
 
-The published desktop player uses `/race-v15` on the [shared Render service](HOSTING.md#unity-desktop-rooms). The host controls the engine class. v8 records and ghosts include the class and course ID. Saved vehicle setups keep their v1 keys. Both pedals set a held bit in a kart, shared with the on-foot trigger. Keep it separate from taps and auto acceleration.
+The 0.10.0 desktop player uses `/race-v15` on the [shared Render service](HOSTING.md#unity-desktop-rooms). The host controls the engine class. v8 records and ghosts include the class and course ID. Saved vehicle setups keep their v1 keys. Both pedals set a held bit in a kart, shared with the on-foot trigger. Keep it separate from taps and auto acceleration.
 
 Portable players, the prepared Unity project, matching server, gameplay video, checksums and game captures are in `UnityClient/Builds/Preview-0.10.0`. Keep this folder separate from published artifacts. Use `--output-dir UnityClient/Builds/Preview-0.10.0` with both packaging scripts. Test handling with `npm run test:unity -- --classes` for all 2,160 one-lap combinations. The [desktop guide](UnityClient/README.md#gymkhana) covers the inputs.
 
@@ -27,7 +35,7 @@ Plain hops and charged jumps grant no automatic speed bonus. Manual jump tricks 
 - `AudioOutput.cs` routes the listener mix. Test a device switch, disconnect and fallback on each OS. Linux uses OpenAL, Windows uses waveOut and Mac uses the system OpenAL framework.
 - Rebuild Sharon and Riverwalk from `sharon-road.js`, `tools/unity-relief.js` and `track-worlds.js`. The course 6 collision export changed with the Keeper model.
 
-## Where things stand
+## 0.10.0 release checks
 
 - [Desktop 0.10.0 downloads](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.10.0-desktop) · [Public repository](https://github.com/RobSpectre/sunday-service-kart) · [Browser game](https://robspectre.github.io/sunday-service-kart/) · [Render health](https://sunday-service-kart.onrender.com/healthz)
 - The desktop release and Render service share [`864f761`](https://github.com/RobSpectre/sunday-service-kart/commit/864f761a9aaa23008ba37ff15fe4d58e3d7f6321). All nine GitHub assets matched `UnityClient/Builds/Release`. Use the published Mac ZIP with its repaired ad hoc signature. The older 0.8.4 assets are in `UnityClient/Builds/Release-0.8.4`.
@@ -90,7 +98,7 @@ Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local mult
 
 ## Keep multiplayer compatible
 
-The Node service relays inputs. Desktop 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+The Node service relays inputs. Desktop 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
 
 If identical inputs would now produce different results, give the new client a separate route. Update both C# endpoint definitions, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). The owner allows existing rooms to close during deployments. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
 

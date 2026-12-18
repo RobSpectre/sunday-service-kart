@@ -12,8 +12,16 @@ export const eastRiver = {
   },
 };
 
-export function riverSurface(world) {
-  const { bank, end } = eastRiver;
+// Local Z runs across each river. Rendering, relief and off-road recovery
+// share one width and the same pair of street indices for each channel.
+export const channels = {
+  14: { ...eastRiver, crossings: [0, 8], crest: [30, 27], radius: 460, tint: 0x348eb0 },
+  15: { ...eastRiver, bank: 122, crossings: [0, 5], crest: [8, 6], radius: 214, tint: 0x2c8d9b },
+  16: { ...eastRiver, bank: 122, crossings: [0, 7], crest: [7, 14], radius: 232, tint: 0x5965aa },
+  17: { ...eastRiver, bank: 122, crossings: [0, 7], crest: [5, 8], radius: 205, tint: 0x2b8e97 },
+};
+
+export function riverSurface(world, { bank, end, tint }) {
   const sheet = new T.PlaneGeometry(2 * end, 2 * bank, 192, 56);
   sheet.rotateX(-Math.PI / 2);
   const { position, uv } = sheet.attributes;
@@ -21,7 +29,7 @@ export function riverSurface(world) {
   const water = new T.Mesh(
     sheet,
     new T.MeshBasicMaterial({
-      color: 0x348eb0,
+      color: tint,
       map: surface("water"),
       side: T.DoubleSide,
     }),

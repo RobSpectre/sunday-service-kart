@@ -22,7 +22,8 @@ function Assert-KartInstallation([string]$ExpectedVersion) {
         if (!(Test-Path (Join-Path $base $name))) { throw "Missing $name" }
     }
     $expanded = [version]$ExpectedVersion -ge [version]'0.10.0'
-    $lastCourse = if ($expanded) { 14 } else { 11 }
+    $cosmo = [version]$ExpectedVersion -ge [version]'0.11.0'
+    $lastCourse = if ($cosmo) { 18 } elseif ($expanded) { 14 } else { 11 }
     foreach ($course in 0..$lastCourse) {
         if (!(Test-Path "$data\KartArt\solids$course.json") -or !(Test-Path "$data\Routes\$course.json")) {
             throw "Missing course $course"
@@ -30,8 +31,14 @@ function Assert-KartInstallation([string]$ExpectedVersion) {
         if ($expanded -and !(Test-Path "$data\KartArt\course$course.kart")) { throw "Missing scenery for course $course" }
     }
     if ($expanded) {
-        foreach ($vehicle in 0..15) {
+        $lastVehicle = if ($cosmo) { 19 } else { 15 }
+        foreach ($vehicle in 0..$lastVehicle) {
             if (!(Test-Path "$data\KartArt\vehicle$vehicle.kart")) { throw "Missing vehicle $vehicle" }
+        }
+    }
+    if ($cosmo) {
+        foreach ($item in 0..22) {
+            if (!(Test-Path "$data\KartArt\item$item.kart")) { throw "Missing item $item" }
         }
     }
     if (!(Test-Path $shortcut)) { throw 'No Start menu shortcut' }

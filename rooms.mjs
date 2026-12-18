@@ -3,11 +3,16 @@ import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
 
 // These clients share garage messages but simulate different race physics.
-const cupRooms = new Set(["/race-v11", "/race-v12", "/race-v13", "/race-v14", "/race-v15"]);
-const stuntRoom = "/race-v15";
-const hasSetups = protocol => protocol === "/race-v14" || protocol === stuntRoom;
+const cupRooms = new Set(["/race-v11", "/race-v12", "/race-v13", "/race-v14", "/race-v15", "/race-v16"]);
+const cosmoRoom = "/race-v16";
+const hasClasses = protocol => protocol === "/race-v15" || protocol === cosmoRoom;
+const vehicleCount = protocol => protocol === cosmoRoom ? 20 : protocol === "/race-v15" ? 16 : protocol === "/race-v14" ? 7 : 6;
+// Appending tracks to the catalogue must not expose new IDs to older players.
+const stuntVenues = desktopVenues.slice(0, 15);
+const stuntCups = desktopCups.slice(0, 3);
+const hasSetups = protocol => protocol === "/race-v14" || hasClasses(protocol);
 const validClass = cc => cc === 50 || cc === 100 || cc === 200;
-const tracksFor = protocol => protocol === stuntRoom ? desktopVenues : venues;
+const tracksFor = protocol => protocol === cosmoRoom ? desktopVenues : protocol === "/race-v15" ? stuntVenues : venues;
 const fastRooms = new Set(["/race-v10", ...cupRooms]);
 const garageRoutes = new Set(["/race-v3", "/race-v4", "/race-v5", "/race-v6", "/race-v7", "/race-v8", "/race-v9", ...fastRooms]);
 
@@ -47,7 +52,7 @@ function choose(room, seat, msg) {
     if (seat.stage === 1) {
       // Refuse a Ready pressed before the new kart reached the turntable.
       // The lobby echo lets the player confirm the correct saved setup.
-      if (room.protocol === stuntRoom && msg.vehicle !== undefined && msg.vehicle !== seat.vehicle) return;
+      if (hasClasses(room.protocol) && msg.vehicle !== undefined && msg.vehicle !== seat.vehicle) return;
       seat.protected = msg.protectedRocket === true;
       // Match SimSetup.Limit. Four three-way parts, six five-way ratios.
       if (hasSetups(room.protocol))
@@ -56,8 +61,8 @@ function choose(room, seat, msg) {
     seat.stage++;
     return;
   }
-  if (room.protocol === stuntRoom && seat.stage === 1 && msg.type === "kart") {
-    if (Number.isInteger(msg.dir) && msg.dir >= 0 && msg.dir < 16) seat.vehicle = msg.dir;
+  if (hasClasses(room.protocol) && seat.stage === 1 && msg.type === "kart") {
+    if (Number.isInteger(msg.dir) && msg.dir >= 0 && msg.dir < vehicleCount(room.protocol)) seat.vehicle = msg.dir;
     return;
   }
   const portrait = msg.type === "portrait" && seat.stage === 0;
@@ -65,7 +70,7 @@ function choose(room, seat, msg) {
     if (!Number.isInteger(msg.dir) || msg.dir < 0 || msg.dir > 5) return;
   } else if (msg.type !== "cycle" || ![-1, 1].includes(msg.dir)) return;
   if (seat.stage === 1) {
-    const count = room.protocol === stuntRoom ? 16 : room.protocol === "/race-v14" ? 7 : 6;
+    const count = vehicleCount(room.protocol);
     seat.vehicle = (seat.vehicle + msg.dir + count) % count;
   } else {
     const field = seats(room);
@@ -181,7 +186,7 @@ export function attachRooms(
           stages: seats(room).map((s) => s.stage),
         }),
         where: room.where,
-        ...(room.protocol === stuntRoom && { cc: room.cc }),
+        ...(hasClasses(room.protocol) && { cc: room.cc }),
         ...(cupRooms.has(room.protocol) && { grand: room.grand }),
         ...(room.native
           ? {
@@ -193,7 +198,7 @@ export function attachRooms(
     }
   }
   function cupTracks(room) {
-    const roster = room.protocol === stuntRoom ? desktopCups : cups;
+    const roster = room.protocol === cosmoRoom ? desktopCups : room.protocol === "/race-v15" ? stuntCups : cups;
     return roster.find(c => c.tracks.includes(room.where)).tracks;
   }
   function anotherRound(room) {
@@ -219,7 +224,7 @@ export function attachRooms(
       send(q, {
         type: "start",
         grid: room.grid,
-        ...(room.protocol === stuntRoom && { cc: room.cc }),
+        ...(hasClasses(room.protocol) && { cc: room.cc }),
         ...(cupRooms.has(room.protocol) && { grand: room.grand, round: room.round }),
         ...choices,
         seed,
@@ -354,7 +359,7 @@ export function attachRooms(
       if (returned && anotherRound(room)) return;
       if (room.phase === "lobby" || returned) {
         const index = native ? m.index : 0;
-        if (garage && (["cycle", "confirm", "unlock", "portrait"].includes(m.type) || (protocol === stuntRoom && m.type === "kart"))) {
+        if (garage && (["cycle", "confirm", "unlock", "portrait"].includes(m.type) || (hasClasses(protocol) && m.type === "kart"))) {
           if (Number.isInteger(index)) choose(room, p.seats[index], m);
           lobby(room, returned);
           return;
@@ -379,7 +384,7 @@ export function attachRooms(
           m.id < tracksFor(protocol).length
         ) {
           room.where = m.id;
-          if (protocol === stuntRoom && validClass(m.cc)) room.cc = m.cc;
+          if (hasClasses(protocol) && validClass(m.cc)) room.cc = m.cc;
           if (cupRooms.has(protocol) && typeof m.grand === "boolean") room.grand = m.grand;
           if (room.grand) room.where = cupTracks(room)[0];
         } else if (host && m.type === "start" && seats(room).length >= 2) {

@@ -17,10 +17,16 @@ namespace SundayServiceKart
         // A driver keeps accumulated marks when they voluntarily change cars.
         public const int EjectAt = 6, RPG = 4;
         public const float BlastRadius = 6;
-        public static readonly string[] FindNames = { "BB gun", "SMG", "Shotgun", "Assault rifle", "RPG", "Slugger", "Fair mallet", "Taser" };
+        public static readonly string[] FindNames = { "BB gun", "SMG", "Shotgun", "Assault rifle", "RPG", "Slugger", "Fair mallet", "Taser",
+            "Master Sword & Shield", "Katana", "Nunchucks", "Bo" };
         static readonly int[] Marks = { 0, 1, 3, 2, EjectAt };
-        static readonly int[] BeatTicks = { 9, 4, 18, 3, 60, 35, 54, 105 };
-        static readonly int[] BadgeOrder = { 1, 2, 0, 3, 2, 0, 1, 3 };
+        static readonly int[] BeatTicks = { 9, 4, 18, 3, 60, 35, 54, 105, 52, 38, 16, 47 };
+        static readonly int[] BadgeOrder = {
+            1, Sword, RPG, 3, Nunchucks, 2, Bo, 3,
+            Katana, 2, 0, 1, 2, Sword, 1, Bo,
+            3, 0, Nunchucks, 2, 1, RPG, 3, Katana
+        };
+        public static int Beat(int kind) => BeatTicks[kind];
         public SimFind[] Finds { get; private set; } = Array.Empty<SimFind>();
 
         // Each pair is a station and signed offset measured against the
@@ -41,6 +47,10 @@ namespace SundayServiceKart
             new float[] { 82, -22, 626, 22, 1288, -24, 1930, 21, 2260, -22, 2991, 24, 3433, -22, 4197, 22 },
             new float[] { 65, 22, 540, -22, 1004, 21, 1506, 22, 2038, -22, 2611, -22, 3500, 22, 4093, -22 },
             new float[] { 1126, -22, 1692, 22, 2176, -22, 2949, -22, 4190, 22, 4860, 21, 5320, -22, 5730, 22 },
+            new float[] { 61, -22, 805, 22, 1410, 22, 1870, -22, 2814, 22, 3464, -22, 4089, 22, 4637, -22 },
+            new float[] { 65, 22, 719, 22, 1388, -22, 2097, 22, 2543, -22, 3501, 22, 4163, 22, 4825, -22 },
+            new float[] { 69, 22, 657, -22, 1230, -22, 1607, 22, 2233, -22, 3138, -22, 3904, -22, 4786, 22 },
+            new float[] { 78, 22, 631, -22, 1367, -22, 2156, 22, 2742, 22, 3295, -22, 4040, 22, 4814, -22 },
         };
 
         void BuildFinds()
@@ -68,16 +78,22 @@ namespace SundayServiceKart
                     if (f == null) continue;
                     // Two different useful choices by the grid. Rotate the
                     // colors by course without moving the white prank here.
-                    int kind = BadgeOrder[(i + group*2) % BadgeOrder.Length];
-                    // Replace two prank stops away from the starting grid.
-                    f.Kind = kind == 0 ? (group == 0 ? RPG : 0) : 1 + (kind - 1 + Track.Id) % 3;
+                    int kind = BadgeOrder[group*8+i];
+                    f.Kind = kind >= Sword ? Sword + (kind-Sword+Track.Id)%4 :
+                        kind>=1 && kind<=3 ? 1 + (kind-1+Track.Id)%3 : kind;
                     sites.Add(f);
                 }
-            // Six extra open-air stands. Reserve the first 24 authored
-            // stops before searching for gaps along the opposite shoulder.
+            // Reserve the first 24 stops before searching the opposite
+            // shoulder. Replace shelters lost to obstructions further up.
+            int missing = 16;
+            foreach (var site in sites) if (site.Indoor) missing--;
             for (int i=0; i<6; i++)
             {
-                var f = FindSite(sites,Length*(i+.55f)/6,i%2==0 ? -17 : 17,false);
+                float d = Length*(i+.55f)/6;
+                int side = i%2==0 ? -1 : 1;
+                var f = missing > 0 ? FindSite(sites,d,side*22,true) : null;
+                if (f != null) missing--;
+                else f = FindSite(sites,d,side*17,false);
                 if (f == null) continue;
                 f.Kind = Slugger + (i + Track.Id)%3;
                 sites.Add(f);
@@ -241,6 +257,12 @@ namespace SundayServiceKart
                 float ahead = fx*dx + fz*dz;
                 float reach = Reach(k.Find);
                 if (d2 > reach*reach || ahead < 0) continue;
+                if (Melee(k.Find))
+                {
+                    if (d2<best && InSwing(k,rival)) { target=rival; best=d2; }
+                    continue;
+                }
+                if (k.Find==Zap && ahead*ahead < .79f*d2) continue;
                 if (k.PadAiming)
                 {
                     // Prefer the kart closest to the reticle. The margin
@@ -309,7 +331,7 @@ namespace SundayServiceKart
                 k.PulseX = k.X; k.PulseY = k.Y; k.PulseZ = k.Z;
                 k.PulseEnd = AimPoint(k,target);
                 if (k.PulseType == 0) { Say(k, "Pfft!", .32f); continue; }
-                if (k.PulseType == Slugger || k.PulseType == Hammer) { Swing(k,false); continue; }
+                if (Melee(k.PulseType)) { Swing(k,false); continue; }
                 if (k.PulseType == Zap) { Shock(k,target,k.PulseEnd); continue; }
                 if (k.PulseType != RPG)
                 {
@@ -335,6 +357,7 @@ namespace SundayServiceKart
                     if (k.PulseTarget<0) k.PulseTarget=rival.Seat;
                     Mark(k,rival);
                 }
+                BlastArea(center,BlastRadius,75);
             }
         }
 

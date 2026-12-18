@@ -20,6 +20,19 @@ namespace SundayServiceKart
             Label(race,value.ToString(),x+233*s,y+16*s,29*s,White);
         }
 
+        void TaserLock(SimRace sim,SimKart k,int index,Rect pane,float s)
+        {
+            var target=sim.ArcTarget(k);
+            if(target==null)return;
+            var screen=world.View(index).WorldToViewportPoint(new Vector3(target.X,target.Y+1.61f,target.Z));
+            if(screen.z<=0 || screen.x<.085f || screen.x>.915f || screen.y<.11f || screen.y>.78f)return;
+            float x=pane.x+screen.x*pane.width,y=pane.yMax-screen.y*pane.height;
+            float half=s*(52+4*Mathf.Sin(8*sim.Time));
+            GUI.DrawTexture(new Rect(x-half,y-half,half*2,half*2),lockSight);
+            Tag(x-67*s,y-half-29*s,134*s,31*s,Ink);
+            Label(block,"LOCK",x,y-half-14*s,19*s,Spark[1]);
+        }
+
         void Condition(SimRace sim,SimKart k,int index,Rect pane,float right,float bottom,float s)
         {
             float time = sim.Time;
@@ -34,8 +47,21 @@ namespace SundayServiceKart
                 string warning = null;
                 if(k.StunnedUntil>time) warning = "STUNNED";
                 foreach(var o in sim.Items)
+                {
                     if (o.Type==SimRace.Chaser && o.Target==k.Seat)
+                    {
                         warning = "STORM CHASER   " + o.Life.ToString("0.0");
+                        break;
+                    }
+                    if(warning!=null || o.Type!=SimRace.Mine || o.Age<SimRace.MineArming || k.Running)continue;
+                    float x=o.X-k.X,z=o.Z-k.Z;
+                    if(x*x+z*z>41*41 || Mathf.Abs(o.Y-k.Y)>3 || x*Mathf.Sin(k.Motion)+z*Mathf.Cos(k.Motion)<0)continue;
+                    float side=x*Mathf.Cos(k.Motion)-z*Mathf.Sin(k.Motion);
+                    if(Mathf.Abs(side)>4.8f)continue;
+                    if(sim.ClearFraction(new SimPose{X=k.X,Y=k.Y+1,Z=k.Z},
+                        new SimPose{X=o.X,Y=o.Y,Z=o.Z})<1)continue;
+                    warning=side<-1.6f?"MINE LEFT":side>1.6f?"MINE RIGHT":"MINE AHEAD";
+                }
                 if(warning!=null)
                 {
                     float y=pane.y+pane.height*.13f;

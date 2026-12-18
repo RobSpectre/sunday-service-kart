@@ -145,7 +145,7 @@ namespace SundayServiceKart
             if(input.Y!=0)code[cursor]=Hex[Mod(Hex.IndexOf(code[cursor])-input.Y,16)];
         }
 
-        Texture2D skyPicture,logo,atlas,finales;
+        Texture2D skyPicture,logo,atlas,finales,cosmo;
         readonly Texture2D[] cars=new Texture2D[6], portraits=new Texture2D[6];
         GUIStyle display,body,block;
         readonly GUIContent content=new GUIContent();
@@ -161,6 +161,7 @@ namespace SundayServiceKart
             LoadSelectionArt();
             logo=Resources.Load<Texture2D>("UI/Logo");
             atlas=Resources.Load<Texture2D>("UI/Atlas");
+            cosmo=Resources.Load<Texture2D>("UI/Cosmo");
             finales=Resources.Load<Texture2D>("UI/Finales");
             for(int i=0;i<6;i++)
             {
@@ -262,6 +263,14 @@ namespace SundayServiceKart
         void CourseArt(Rect r,int id)
         {
             if(!Drawing)return;
+            if(id>=15)
+            {
+                int cell=id-15;
+                float height=.492f*Mathf.Min(1,1.5f*r.height/r.width);
+                float w=.492f*Mathf.Min(1,r.width/(1.5f*r.height));
+                GUI.DrawTextureWithTexCoords(r,cosmo,new Rect(.25f+.5f*(cell%2)-w/2,.75f-.5f*(cell/2)-height/2,w,height));
+                return;
+            }
             if(id>=12)
             {
                 // The three new paintings share one atlas, stacked from top to bottom.
@@ -400,6 +409,7 @@ namespace SundayServiceKart
             left=(width-1400)/2;
             GUI.matrix=Matrix4x4.TRS(new Vector3(0,(Screen.height-900*unit)/2,0),Quaternion.identity,new Vector3(unit,unit,1));
             Rect full=new Rect(0,(900-Screen.height/unit)/2,width,Screen.height/unit);
+            if(page==Page.Tour){TourOverlay();return;}
             if(page==Page.Opening){OpeningScreen(full);return;}
             if(helpOpen){HelpScreen(full);return;}
             if(page!=Page.Finish)

@@ -8,7 +8,7 @@ namespace SundayServiceKart
     {
         public const int Limit = 81 * 15625;
         const int OneStep = 1 + 5 + 25 + 125 + 625 + 3125;
-        public readonly int Code, Tires, Wing, Suspension, Assist;
+        public readonly int Code, Tires, Wing, Suspension, Line;
         static readonly int[] Place = { 81, 405, 2025, 10125, 50625, 253125 };
         static readonly float[] Stock = { 3.10f, 2.05f, 1.48f, 1.14f, .86f, 3.70f };
 
@@ -18,7 +18,7 @@ namespace SundayServiceKart
             Tires = Code % 3;
             Wing = Code / 3 % 3;
             Suspension = Code / 9 % 3;
-            Assist = Code / 27 % 3;
+            Line = Code / 27 % 3;
         }
 
         public SimSetup Part(int row, int choice)
@@ -54,7 +54,14 @@ namespace SundayServiceKart
         float Multiplier(int index) => 1 + Step(index) * .04f;
         public float Ratio(int index) => Stock[index] * Multiplier(index);
         float Leverage(int gear) => Multiplier(gear) * Multiplier(5);
-        public float LimitFraction(int gear) => Stock[4] / (Ratio(gear) * Multiplier(5));
+        // Allow overrun in top gear, where the engine is power limited.
+        // The lower four shift points still use the actual gear ratios.
+        float FifthLimit => 1 - (Leverage(4) - 1) * .04f;
+        public float LimitFraction(int gear)
+        {
+            float limit = Stock[4] / (Ratio(gear) * Multiplier(5));
+            return gear == 4 ? Math.Max(limit, FifthLimit) : limit;
+        }
 
         public int Gear(float speedFraction)
         {
@@ -63,12 +70,14 @@ namespace SundayServiceKart
             return i;
         }
 
-        // A short fifth reaches the rev limiter. A long fifth is power
-        // limited. Drag takes a little speed off either configuration.
-        public float TopFactor => Math.Min(LimitFraction(4), 1 - (Leverage(4) - 1) * .55f) *
-                                  (Wing == 2 ? .959f : Wing == 1 ? .983f : 1);
+        public float TopFactor => FifthLimit * (Wing == 2 ? .9962f : Wing == 1 ? .9984f : 1);
         public float TopSpeed(int vehicle) => SimRace.Mph[vehicle] * SimRace.MpsPerMph * TopFactor;
-        public float Pull(int gear) => 1 + (Leverage(gear) - 1) * 1.45f;
+        public float Pull(int gear)
+        {
+            // A large jump between gears drops the engine below its power band.
+            float gap = gear == 0 ? 0 : Math.Max(0, Multiplier(gear-1) - Multiplier(gear));
+            return 1 + (Leverage(gear) - 1) * 1.45f - gap * 2.25f;
+        }
 
         internal float DirtLoss => (Tires == 1 ? 1.52f : Tires == 2 ? .43f : 1) *
                                     (Suspension == 1 ? 1.14f : Suspension == 2 ? .78f : 1);

@@ -49,7 +49,7 @@ namespace SundayServiceKart
         // Stunts supply ground velocity and body heading to the same collision,
         // projection, gate and pickup pass as a normal drive. The rear can lead
         // without changing gear or reversing the direction of travel.
-        bool StuntDrive(SimKart k, SimPose road, int input, bool gas, bool brake, bool held, float steer)
+        bool StuntDrive(SimKart k, int input, bool gas, bool brake, bool held, float steer)
         {
             bool both = gas && brake && (input & BothPedals) != 0;
             if (!brake || !held) k.EntryLocked = false;
@@ -71,14 +71,6 @@ namespace SundayServiceKart
             {
                 float charge = k.BurnCharge;
                 bool donut = k.DonutCount > 0;
-                if (gas && !brake && charge >= .25f)
-                {
-                    float exit = LaunchYaw(k);
-                    // The tires hook up first. Let the body settle like a
-                    // drift release instead of snapping its nose to the road.
-                    k.DriftYaw = Angle(k.Heading - exit);
-                    k.Heading = exit;
-                }
                 k.Motion = k.Heading;
                 EndSpin(k);
                 if (gas && !brake && charge >= .25f && SpinReward(k))
@@ -113,26 +105,12 @@ namespace SundayServiceKart
             }
             k.Turn = Ease(k.Turn, steer, 18);
             if (k.Burnout) SpinTires(k, steer);
-            else BackItIn(k, road, brake, held, steer);
+            else BackItIn(k, brake, held, steer);
             return true;
         }
 
-        // Shared with the launch arrows. A manual driver can aim anywhere.
-        // On a spinning car a brief forward-facing window helps catch the
-        // road. Fade out at the edge so a deliberate U-turn still works.
-        public float LaunchYaw(SimKart k)
-        {
-            if (k.Setup.Assist == 2 || !k.OnRoad || k.MissedGate || k.Cut >= 0 ||
-                (k.DonutCount == 0 && Math.Abs(k.SteerRate) < .45f)) return k.Heading;
-            bool guided = k.Setup.Assist == 1;
-            var ahead = Sample(k.Distance + 18);
-            float angle = (float)Math.Atan2(ahead.X - k.X, ahead.Z - k.Z);
-            float road = k.RoadYaw + Clamp(Angle(angle - k.RoadYaw), -.32f, .32f);
-            float error = Angle(road - k.Heading);
-            float window = guided ? 1.35f : .98f;
-            float catchAmount = Smooth((window + .45f - Math.Abs(error)) / .45f);
-            return Angle(k.Heading + error * catchAmount);
-        }
+        // The launch indicator predicts the driver's aim without changing it.
+        public float LaunchYaw(SimKart k) => k.Heading;
 
         public bool LaunchAligned(SimKart k) => k.Burnout && k.OnRoad && k.BurnCharge >= 1 &&
             Tick >= k.NextSpinReward && Math.Abs(Angle(LaunchYaw(k) - k.RoadYaw)) < .33f;
@@ -166,7 +144,7 @@ namespace SundayServiceKart
                 Say(k, "Launch ready!");
         }
 
-        void BackItIn(SimKart k, SimPose road, bool brake, bool held, float steer)
+        void BackItIn(SimKart k, bool brake, bool held, float steer)
         {
             int age = Tick - k.TurnTick;
             bool counter = steer * k.EntrySide < -.18f;
@@ -179,30 +157,9 @@ namespace SundayServiceKart
                 k.CleanCatch = !timedOut && k.EntryAngle >= 95;
                 if (timedOut) Say(k, "Too deep!");
             }
-            // Keep the path steerable with the rear axle leading. On bends
-            // bias full lock toward the apex. Countersteer opens up the exit.
-            float bend = k.Exploring ? 0 : Angle(Sample(k.Distance + 14, 0, k.Cut).Yaw - road.Yaw);
-            float curve = Clamp(bend * k.EntrySide * 2.5f, 0, 1);
+            // The tires follow the player's lock even if the road bends away.
             float turn = k.Catching ? (counter ? steer * .88f : steer * .42f)
-                : k.EntrySide * (.18f + .52f * Math.Abs(steer) + .94f * curve);
-            // Keep slip independent of correction. At 200cc the kart can
-            // cross an entire lane in the time it takes to catch the tail.
-            // Steer its path along the bend without taking away body rotation.
-            if (k.Setup.Assist != 2 && k.OnRoad && k.Cut < 0 && !k.MissedGate &&
-                Math.Abs(Angle(road.Yaw - k.Motion)) < .85f)
-            {
-                bool guided = k.Setup.Assist == 1;
-                float look = 10 + k.GroundSpeed * .24f;
-                float curveAhead = Angle(Sample(k.Distance + look).Yaw - road.Yaw);
-                float center = Clamp(k.Lane / look, -.27f, .27f);
-                float target = road.Yaw + .75f * curveAhead - center * (guided ? 1 : .27f);
-                float correction = Clamp(Angle(target - k.Motion) * 6, -1.5f, 1.5f);
-                float fast = Smooth((k.Speed - 32) / 50);
-                float blend = guided ? (k.Catching ? .84f : .40f + .12f * fast)
-                                     : (k.Catching ? .39f + .18f * fast : .10f + .19f * fast);
-                if (counter) blend *= .48f;
-                turn += (correction - turn) * blend;
-            }
+                : k.EntrySide * (.18f + .52f * Math.Abs(steer));
             k.SteerRate = Ease(k.SteerRate, turn, k.Catching ? 17 : 10);
             k.Motion = Angle(k.Motion + k.SteerRate * Dt);
             k.Speed = Math.Max(0, k.Speed - (k.Catching && !brake ? 3 : 13 + 6 * Math.Abs(steer)) * Dt);

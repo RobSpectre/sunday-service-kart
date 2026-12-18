@@ -12,7 +12,7 @@ namespace SundayServiceKart
         readonly AudioClip[] engines=new AudioClip[(int)Engine.Count];
         readonly AudioClip blast, theft, chime, clang, crack;
         float roughness, stride;
-        readonly AudioClip[] prizes=new AudioClip[4];
+        readonly AudioClip[] prizes=new AudioClip[16];
         readonly AudioClip[] notes = new AudioClip[8];
         readonly AudioClip[] spring = new AudioClip[4];
         float nextVoice=-10;
@@ -114,7 +114,8 @@ namespace SundayServiceKart
         static AudioClip PrizeSound(int kind)
         {
             const int rate=32000;
-            float span=kind==3?.73f:kind==2?.49f:.31f;
+            float span=kind==3?.73f:kind==2?.49f:kind==4?.87f:kind==5?.55f:kind==6?.33f:
+                kind==10?.47f:kind==12?.66f:kind==13?.52f:kind==14?.8f:.31f;
             var samples=new float[(int)(rate*span)];
             float phase=0,noise=0;
             var rand=new System.Random(180+kind);
@@ -123,19 +124,55 @@ namespace SundayServiceKart
                 float t=(float)i/rate,u=t/span;
                 float hz=kind==0?68+140*Mathf.Exp(-30*t):kind==1?420+155*Mathf.Sin(86*t):
                     kind==2?1130-855*u:481+275*Mathf.Sin(19*t);
+                if(kind==10)hz=440+274*Mathf.Sin(12*t)+130*u;
+                if(kind==12)hz=287+160*Mathf.Sin(19*t);
+                if(kind==13)hz=114+637*u;
                 phase+=2*Mathf.PI*hz/rate;
                 noise+=((float)rand.NextDouble()*2-1-noise)*.29f;
                 float tone=kind==0?.72f*Mathf.Sin(phase)+noise:
                     kind==1?Mathf.Sign(Mathf.Sin(phase))*.25f+noise*.72f:
                     kind==2?.37f*Mathf.Sin(phase)+noise*.86f:
                     .31f*Mathf.Sin(phase)+.18f*Mathf.Sin(phase*1.5f);
+                if(kind==4)
+                {
+                    // Resonant bell partials with a brief metal impact.
+                    float baseNote = 2*Mathf.PI*518*t;
+                    tone=.48f*Mathf.Sin(baseNote)+.3f*Mathf.Sin(baseNote*1.48f)+
+                        .19f*Mathf.Sin(baseNote*2.61f)+noise*Mathf.Exp(-t*75);
+                }
+                if(kind==5) tone= (.19f*Mathf.Sin(t*2200)+.26f*Mathf.Sin(t*3300)+noise*.47f)*
+                    (.25f+.75f*Mathf.Abs(Mathf.Sin(21*t)));
+                if(kind==6) tone= (.43f*Mathf.Sin(t*(3400+4700*t))+noise*.19f)*(.45f+.55f*Mathf.Sin(t*48));
+                if(kind==7) tone= noise*.83f*Mathf.Sin(Mathf.PI*u)+.31f*Mathf.Sin(t*(820+1550*u));
+                // Straw crackle, liquid drops and a pair of rooster syllables.
+                if(kind==8)tone=noise*(.54f+.71f*Mathf.Abs(Mathf.Sin(213*t)))+.3f*Mathf.Sin(530*t);
+                if(kind==9)tone=noise*.75f+.37f*Mathf.Sin(t*(540+350*u)+Mathf.Sin(91*t)*4);
+                if(kind==10)tone=(.31f*Mathf.Sin(phase)+.13f*Mathf.Sin(phase*2.01f)+noise*.2f)*
+                    Mathf.Abs(Mathf.Sin(22*t));
+                if(kind==11)
+                {
+                    // Three distinct kernels leave the cannon.
+                    float bite=Mathf.Repeat(t,.062f);
+                    tone=(.69f*Mathf.Sin(bite*2450)+noise*.81f)*Mathf.Exp(-bite*93);
+                }
+                if(kind==12)tone=noise*.61f+.2f*Mathf.Sin(phase)*Mathf.Sin(23*t);
+                if(kind==13)tone=noise*.72f+.31f*Mathf.Sin(phase)+.19f*Mathf.Sin(phase*2);
+                if(kind==14)tone=.3f*Mathf.Sin(4918*t)+.22f*Mathf.Sin(7377*t)+.17f*Mathf.Sin(9836*t);
+                if(kind==15)tone=.59f*Mathf.Sin(915*t-123*u*u)+.32f*noise;
                 samples[i]=Mathf.Clamp(tone,-1,1)*Mathf.Min(1,t*390)*(1-u)*(1-u);
             }
             var clip=AudioClip.Create("Prize "+kind,samples.Length,1,rate,false);
             clip.SetData(samples,0);
             return clip;
         }
-        public void Prize(int type)=>fx.PlayOneShot(prizes[type-SimRace.Mallet],.78f);
+        public void Prize(int type)
+        {
+            int clip = type==6 ? 4 : type==10 ? 5 : type==SimRace.Mine ? 6 :
+                type>=SimRace.Mallet && type<=SimRace.Chaser ? type-SimRace.Mallet :
+                type==0 || type==2 ? 8 : type==1 ? 9 : type==4 ? 10 : type==7 ? 11 :
+                type==8 ? 12 : type==3 || type==9 ? 13 : type==5 ? 14 : type==11 || type==12 ? 15 : 7;
+            fx.PlayOneShot(prizes[clip],clip>=5 ? .55f : .78f);
+        }
         public void Impact(bool rocket){fx.PlayOneShot(rocket?blast:theft,.98f);}
         public void Encore(){fx.PlayOneShot(chime);}
         static readonly string[] Protests = {"Plant/Wells","Plant/Whose","Plant/Farms","Plant/Water"};
@@ -158,7 +195,7 @@ namespace SundayServiceKart
             switch(vehicle)
             {
                 case 0: return Engine.Diesel;
-                case 1: case 11: case 13: case 14: case 15: return Engine.Boxer;
+                case 1: case 11: case 13: case 14: case 15: case 18: return Engine.Boxer;
                 case 2: case 10: return Engine.V8;
                 case 4: case 6: return Engine.Rocket;
                 case 8: return Engine.Electric;

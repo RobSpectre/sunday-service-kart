@@ -26,7 +26,13 @@ namespace SundayServiceKart
             var seat = kart.transform.Find("seat");
             if (!seat)
                 throw new InvalidDataException("Missing seat. Re-export vehicles with tools/unity-art.mjs.");
-            rig.Attach(Load("driver" + driver), seat, false, vehicle == 0);
+            var profile = SimDriver.For(driver);
+            // Raise the neck together with the torso but keep hips on the seat.
+            float scale = vehicle == 0 ? .84f : 1;
+            seat.localPosition += Vector3.up * ((profile.Height - 1) * .88f * scale);
+            var actor = Load("driver" + driver);
+            rig.Attach(actor, seat, false, vehicle == 0);
+            actor.transform.localScale = scale * new Vector3(profile.Width, profile.Height, profile.Depth);
             return kart;
         }
 
@@ -35,12 +41,16 @@ namespace SundayServiceKart
             var actor = Load("driver" + driver);
             var root = new GameObject("Runner");
             var rig = root.AddComponent<KartArtInstance>();
-            rig.Attach(actor, root.transform, true, false);
+            var shape = new GameObject("Build").transform;
+            shape.SetParent(root.transform, false);
+            var profile = SimDriver.For(driver);
+            shape.localScale = new Vector3(profile.Width,profile.Height,profile.Depth);
+            rig.Attach(actor, shape, true, false);
             rig.Pose(0, 0, 0, 0);
             return root;
         }
 
-        // 0..12 regular pickups, 13 enamel crate, 14 mud on road, 15 coin.
+        // 0..12 and 16..22 are reel items. 13 is the crate, 14 the puddle, 15 a coin.
         public static GameObject Item(int id) => Load("item" + id);
         public static GameObject Crate() => Item(13);
 
@@ -276,6 +286,7 @@ namespace SundayServiceKart
                 bool course = key.StartsWith("course", StringComparison.Ordinal);
                 if (course) mat.SetFloat("_Scenic", 1);
                 if(key=="item13" || key=="item15") mat.EnableKeyword("KART_PICKUP");
+                else if(key!="item14" && key.StartsWith("item",StringComparison.Ordinal)) mat.EnableKeyword("KART_PRIZE");
                 mat.mainTextureScale = new Vector2(r.ReadSingle(), r.ReadSingle());
                 mat.SetFloat("_Gloss", r.ReadSingle());
                 if(key.StartsWith("vehicle", StringComparison.Ordinal))
@@ -295,10 +306,11 @@ namespace SundayServiceKart
                 if (course && (flags & 12) != 0)
                 {
                     bool neon = (flags & 3) == 2 && mat.mainTextureScale.x == 1 &&
-                        (key == "course10" || key == "course3" || key == "course7");
+                        (key == "course10" || key == "course3" || key == "course7" || key == "course18");
                     mat.EnableKeyword(neon ? "KART_NEON" : "KART_WORLD");
                     mat.SetTexture("_Grain", TerrainGrain());
                     if (neon) mat.SetVector("_Neon", key == "course10" ? new Vector4(1,.025f,.43f,.14f) :
+                        key == "course18" ? new Vector4(.04f,.9f,1,.14f) :
                         key == "course3" ? new Vector4(1,.22f,.09f,.057f) : new Vector4(.51f,.1f,1,.049f));
                     // Native shoulders are double-sided grass strips. The
                     // exported turf map repeats 250 times on the ground.

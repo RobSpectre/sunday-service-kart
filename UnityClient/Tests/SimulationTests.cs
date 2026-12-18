@@ -42,9 +42,9 @@ static partial class SimulationTests
         for (int i = 0; i < times; i++) race.Step(inputs);
     }
 
-    static SimRace Trial(SimTrack track, int id = 3, int vehicle = -1)
+    static SimRace Trial(SimTrack track, int id = 3, int vehicle = -1, int engineCC = 100)
     {
-        var sim = new SimRace(track, new[] { id }, 23, true, vehicle < 0 ? null : new[] { vehicle });
+        var sim = new SimRace(track, new[] { id }, 23, true, vehicle < 0 ? null : new[] { vehicle }, engineCC:engineCC);
         Step(sim, 0, 180);
         Check(sim.Time == 0 && sim.Karts.Length == 1 && sim.Hecklers.Length == 0, "Trial grid");
         foreach (var a in sim.Actors) Check(a.Type >= 14, "Contact hazards in time trial");
@@ -167,7 +167,7 @@ static partial class SimulationTests
         car.Item = 5; car.Peppers = 1;
         Step(sim, 1 | (64 << 5));
         float cap = car.BoostSpeed;
-        Step(sim, 1, 270);
+        Step(sim, 1, 63);
         car.Item = 3; car.Peppers = 1;
         Step(sim, 1 | (64 << 5));
         Check(car.BoostSpeed == cap, "Shortened the stronger boost");
@@ -396,7 +396,7 @@ static partial class SimulationTests
             Check(b.Id == driver && b.Vehicle == vehicle && a.TopSpeed == b.TopSpeed, "Driver and vehicle were coupled");
             Step(standard, 1, 90); Step(custom, 1, 90);
             Step(standard, 2 | 4, 12); Step(custom, 2 | 4, 12);
-            Check(a.Speed == b.Speed && a.Heading == b.Heading && a.X == b.X, "Handling used driver stats");
+            Check(a.Speed != b.Speed && a.Heading != b.Heading && a.X != b.X, "Handling ignored driver build");
             Step(custom, 128 << 5);
             Warp(custom, b, 15, 0, b.TopSpeed);
             Step(custom, 1, 60);
@@ -421,7 +421,8 @@ static partial class SimulationTests
 
         Warp(sim, r, 110, -11, 20);
         Step(sim, 1, 90);
-        Check(r.Offroad && r.Lane < -10 && r.Speed > 38 && r.Speed < 44, "Shoulder limited acceleration too much");
+        float expected = 20 + SimRace.Accel[r.Vehicle] * r.Driver.Launch * 1.5f;
+        Check(r.Offroad && r.Lane < -10 && Math.Abs(r.Speed - expected) < .02f, "Shoulder changed low-speed acceleration at half depth");
         Step(sim, 128 << 5);
         Check(!r.Offroad && r.Lane == 0 && r.Speed <= 8, "Manual roadside rescue");
         Warp(sim, r, 170, SimRace.Shoulder+1, 17);
@@ -855,7 +856,7 @@ static partial class SimulationTests
             sim.Step(packet);
             Check(!k[0].Running && k[0].Parked == null && k[0].Vehicle == 1 && k[0].Chassis == 1 &&
                 k[0].Id == 0 && k[0].Seat == 0 && k[0].Item == 2 && k[0].Distance < 203 && k[0].Lap == 1 &&
-                Math.Abs(k[0].TopSpeed / SimRace.MpsPerMph - 176) < .01f, "Grab transferred lap, identity or wrong car");
+                Math.Abs(k[0].TopSpeed / SimRace.MpsPerMph - SimRace.Mph[1]) < .01f, "Grab transferred lap, identity or wrong car");
             Check(k[1].Walking && k[1].Vehicle == 0 && k[1].Chassis == 0 && k[1].Parked == abandoned &&
                 k[1].ReturnAt > sim.Time && k[1].HijackedAt == sim.Time && sim.HijackTarget(k[1]) == null,
                 "Victim did not inherit the parked replacement");
@@ -866,7 +867,7 @@ static partial class SimulationTests
             packet[1] = 0;
             for (int i = 0; i < 305; i++) sim.Step(packet);
             Check(!k[1].Running && k[1].Parked == null && k[1].Vehicle == 0 && k[1].Distance > sim.Length &&
-                k[1].ReturnAt < 0 && Math.Abs(k[1].TopSpeed / SimRace.MpsPerMph - 168) < .01f,
+                k[1].ReturnAt < 0 && Math.Abs(k[1].TopSpeed / SimRace.MpsPerMph - SimRace.Mph[0]) < .01f,
                 "Replacement lost progress or handling");
         }
         var race = WalkingGrid(4);
@@ -1061,12 +1062,13 @@ static partial class SimulationTests
         mask[0] = 0;
         for(int i=0;i<6;i++)sim.Step(mask);
         Check(pumpkin.VZ>0 && pumpkin.Z>148 && pumpkin.Y>1,"Bounce off a thin wall");
+        Warp(sim,c,154,3,0); // Open side of the pumpkin test wall.
         a.Item = 6; mask[0] = 64 << 5;
         sim.Step(mask);
         Check(b.Hit == 0 && c.Hit > sim.Time && sim.Items.Count == 0, "Cowbell");
         a.Item = 5;
         sim.Step(mask);
-        Check(a.Shield > sim.Time + 4.9f && a.Boost > sim.Time, "Lucky shoe");
+        Check(a.Shield > sim.Time + 3.5f && a.Shield > a.Boost && a.Boost > sim.Time, "Lucky shoe");
         mask[0] = 0;
         Warp(sim, a, 107.8f, 4);
         a.Magnet = sim.Time + 6;
@@ -1389,6 +1391,29 @@ static partial class SimulationTests
 
     static void Main(string[] args)
     {
+        if (Array.IndexOf(args, "--scenery") >= 0)
+        {
+            UpdateTests(); DestructionTests(); SceneryContact();
+            return;
+        }
+        if (Array.IndexOf(args, "--combat") >= 0)
+        {
+            DriverBags(); CrateClocks(); Swings(); StunAndRepair(); GrenadeBurst(); ChaseLeader();
+            OrdnanceTests(); DamageTests(); WorldItems(); Pickups(); UnlimitedBadges();
+            return;
+        }
+        if (Array.IndexOf(args, "--balance") >= 0 || Array.IndexOf(args, "--balance-all") >= 0)
+        {
+            BalanceTests();
+            foreach(int cc in Array.IndexOf(args,"--balance-all") >= 0 ? new[] { 200, 50, 100 } : new[] { 100 })
+                BalanceBenchmark(SimRace.CourseCount,cc);
+            return;
+        }
+        if (Array.IndexOf(args, "--garage") >= 0)
+        {
+            BalanceTests(); SetupTests(); GymkhanaTests(); EngineTests(); VehicleChoice(); Drive();
+            return;
+        }
         if (Array.IndexOf(args, "--handling") >= 0) { HandlingBenchmark(false); return; }
         if (Array.IndexOf(args, "--classes") >= 0) { HandlingBenchmark(true); return; }
         if (Array.IndexOf(args, "--rivals") >= 0)
@@ -1404,7 +1429,9 @@ static partial class SimulationTests
         UpdateTests();
         DamageTests();
         ArsenalTests();
+        OrdnanceTests();
         SetupTests();
+        BalanceTests();
         GymkhanaTests();
         EngineTests();
         RecoveryTests();
@@ -1420,6 +1447,7 @@ static partial class SimulationTests
         Finds();
         CrowdReactions();
         SceneryContact();
+        DestructionTests();
         Drive();
         RewardLimits();
         DriftControl();

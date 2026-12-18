@@ -14,7 +14,10 @@ namespace SundayServiceKart
         public SimPad[] Pads;
         public SimWall[] Walls;
         public SimSurface[] Surfaces;
+        public SimLandmark[] Landmarks;
         public int GroundX, GroundZ, GroundColumns, GroundRows;
+        public int GroundStep;
+        public int GridSpacing => GroundStep > 0 ? GroundStep : 12;
         public float[] Terrain;
         // The exported terrain mesh is irregular. Each pair is a 128 m
         // tile in Unity coordinates. Water stores XZ quads (ABC and ACD).
@@ -27,17 +30,19 @@ namespace SundayServiceKart
         public float Ground(float x, float z)
         {
             if (Terrain == null || GroundColumns < 2 || GroundRows < 2) return 0;
-            float u = Math.Max(0, Math.Min(GroundColumns - 1, (x - GroundX) / 12f));
-            float v = Math.Max(0, Math.Min(GroundRows - 1, (z - GroundZ) / 12f));
+            float u = Math.Max(0, Math.Min(GroundColumns - 1, (x - GroundX) / GridSpacing));
+            float v = Math.Max(0, Math.Min(GroundRows - 1, (z - GroundZ) / GridSpacing));
             int col = Math.Min(GroundColumns - 2, (int)u), row = Math.Min(GroundRows - 2, (int)v);
             int a = row * GroundColumns + col, b = a + GroundColumns;
-            float top = Terrain[a] + (u - col) * (Terrain[a+1] - Terrain[a]);
-            float below = Terrain[b] + (u - col) * (Terrain[b+1] - Terrain[b]);
-            return top + (v - row) * (below - top);
+            // PlaneGeometry split, reflected in Z on the way to Unity.
+            u -= col; v -= row;
+            return v >= u ? Terrain[a] + v*(Terrain[b]-Terrain[a]) + u*(Terrain[b+1]-Terrain[b])
+                : Terrain[a] + u*(Terrain[a+1]-Terrain[a]) + v*(Terrain[b+1]-Terrain[a+1]);
         }
     }
 
     [Serializable] public struct SimSurface { public float Start, End, Grip; }
+    [Serializable] public struct SimLandmark { public string Name; public float D; public int Side; }
     [Serializable] public struct SimPoint { public float X, Y, Z, LeftY, RightY; }
     [Serializable] public sealed class SimCut
     {

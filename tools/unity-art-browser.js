@@ -36,7 +36,7 @@ export async function prepare() {
 
 let pickupArt;
 function item(id) {
-  if (id >= 16) return prize(id);
+  if (id === 0 || id >= 16) return prize(id);
   if (id === 13 || id === 15) {
     // The production crate and coin factories construct one instanced batch.
     // Extract the original prototype before any animation is applied.
@@ -53,7 +53,11 @@ function item(id) {
     return new T.Mesh(geometry, material);
   }
   pickupArt ??= itemModels(false);
-  return pickupArt.model(id === 14 ? "puddle" : id);
+  const prop = pickupArt.model(id === 14 ? "puddle" : id);
+  if (id === 4)
+    for (const wing of prop.children)
+      wing.name = wing.userData.side > 0 ? "wingR" : "wingL";
+  return prop;
 }
 
 const maps = new WeakMap();
@@ -193,7 +197,14 @@ export async function convert(kind, id) {
       joint = origins.length;
       origins.push(fixtureJoint(o));
     }
-    if (posed && joints.has(o.name)) {
+    if (world && o.userData.motion) {
+      joint = origins.length;
+      const p = new T.Vector3().setFromMatrixPosition(o.matrixWorld).applyMatrix4(basis);
+      const axis = new T.Vector3(0, 0, 1).transformDirection(o.matrixWorld).transformDirection(basis);
+      const name = ["Scenic", o.userData.motion, ...axis.toArray().map(v => Math.round(v * 1000))].join(" ");
+      origins.push({ name, p });
+    }
+    if ((posed && joints.has(o.name)) || (kind === "item" && o.name && o !== root)) {
       joint = origins.length;
       const p = new T.Vector3()
         .setFromMatrixPosition(o.matrixWorld)
@@ -307,8 +318,11 @@ export async function convert(kind, id) {
   for (let i = 0; i < raw.length; i += 1048576)
     await window.sendArtBytes(base64(raw.subarray(i, i + 1048576)));
   if (car) await portrait(root, id);
-  if (kind === "item" && id >= 16) {
-    root.rotation.y = .5;
+  if (kind === "item" && (id < 13 || id >= 16)) {
+    // The original sculptures face the chase camera in Three (-Z), whereas
+    // the export reflects Z for Unity and the portrait camera sees +Z.
+    root.rotation.y = id > 0 && id < 13 && id !== 4 ? Math.PI + .43 : .43;
+    if (id === 22) root.rotation.x = .34;
     await portrait(root, id, "Loot");
   }
   if (driver) await driverPortraits(id);

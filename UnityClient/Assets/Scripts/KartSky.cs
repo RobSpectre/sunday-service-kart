@@ -52,18 +52,18 @@ namespace SundayServiceKart
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = RGB(sky);
-            RenderSettings.fogStartDistance = course == 7 ? 30 : night ? 60 : 68;
-            RenderSettings.fogEndDistance = course == 7 ? 138 : night ? 208 : 234;
+            RenderSettings.fogStartDistance = course >= 15 ? (night ? 90 : 118) : course == 7 ? 30 : night ? 60 : 68;
+            RenderSettings.fogEndDistance = course >= 15 ? (night ? 290 : 344) : course == 7 ? 138 : night ? 208 : 234;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = RGB(course == 7 ? 0xcbd9ff : night ? 0xd1d9ff : 0xfffaff);
             RenderSettings.ambientEquatorColor = Color.Lerp(RGB(sky), RGB(0xfffaff), .42f);
-            RenderSettings.ambientGroundColor = RGB(course == 10 ? 0xec95ff : 0xb5aeb3);
+            RenderSettings.ambientGroundColor = RGB(course == 10 || course == 18 ? 0xec95ff : 0xb5aeb3);
 
             key = new GameObject("Course sunlight");
             key.transform.SetParent(root, false);
             // A lower key stretches the shadows of trees and towers across
             // the course on the sunset runs. Keep the grid lit at night.
-            bool sunset = mesa || course == 6 || course == 11;
+            bool sunset = mesa || course == 6 || course == 11 || course == 16 || course == 17;
             key.transform.rotation = Quaternion.LookRotation(-direction - Vector3.up * (sunset ? .2f : .4f));
             var light = key.AddComponent<Light>();
             light.type = LightType.Directional;
@@ -76,9 +76,9 @@ namespace SundayServiceKart
             light.shadowResolution = LightShadowResolution.High;
             RenderSettings.sun = light;
 
-            bool confetti = course == 10, spirits = course == 7;
+            bool confetti = course == 10 || course == 18, spirits = course == 7;
             bool leaves = course == 4 || course == 5 || course == 6 || course == 9 || course == 11 ||
-                course == 13 || course == 14;
+                course >= 13 && course <= 17;
             int count = confetti ? 550 : spirits ? 190 : leaves ? 104 : 60;
             var swatches = confetti ? new[] { 0xff2694, 0x26fcff, 0xffdf47, 0xf2eaff }
                 : spirits ? new[] { 0x7fffe6, 0x8ad4ff, 0xeb8cff }
@@ -116,9 +116,10 @@ namespace SundayServiceKart
         // The skyline is stationary, separate from the drifting clouds.
         static Texture2D Panorama(System.Random rand, int family, int course)
         {
+            if (course >= 15 && course <= 17) return RiverCities(rand, course);
             var pixels = new Color32[Width * Height];
-            bool coast = (course >= 9 && course <= 11) || course == 14;
-            bool dusk = course == 6 || course == 11, night = family == 3;
+            bool coast = (course >= 9 && course <= 11) || course >= 14;
+            bool dusk = course == 6 || course == 11 || course == 16 || course == 17, night = family == 3;
             int[] colors = family == 0 ? new[] { 0x98cfc6, 0x68b799, 0x488c64 }
                 : family == 1 ? new[] { 0xd68669, 0xc45c45, 0x8d4038 }
                 : dusk ? new[] { 0xb88c8b, 0x856c85, 0x48476e }
@@ -188,6 +189,146 @@ namespace SundayServiceKart
                 }
             }
             return Band("Horizon", pixels);
+        }
+
+        // The European courses share the same angular scale as the rest of
+        // the skybox. Row 69 is eye level. Leave air above the roofline for
+        // the nearby landmarks and use the taller silhouettes sparingly.
+        static Texture2D RiverCities(System.Random rand, int course)
+        {
+            bool london = course == 15, neva = course == 16;
+            var pixels = new Color32[Width * Height];
+            Color32 haze = RGB(london ? 0xbcd8e8 : neva ? 0xf6b990 : 0xffd5a3);
+            Color32 slate = RGB(london ? 0x435778 : neva ? 0x464766 : 0x3b405d);
+            Color32 copper = RGB(london ? 0x548490 : 0x487774);
+            Color32 stone = RGB(london ? 0x827789 : neva ? 0xbc8886 : 0xb67a63);
+            Color32 gilding = RGB(neva ? 0xffc763 : 0xffdba3);
+            Color32 Blend(Color32 c, float depth) => Color.Lerp(c, haze, depth);
+            void Fill(int x, int y, int w, int h, Color32 color)
+            {
+                for (int j = y; j < Math.Min(Height, y + h); j++)
+                    for (int i = x; i < x + w; i++) pixels[j * Width + (i & (Width - 1))] = color;
+            }
+            void Spire(int x, int y, int r, int h, Color32 color)
+            {
+                for (int j = 0; j < h; j++)
+                {
+                    int half = r * (h - j) / h;
+                    Fill(x - half, y + j, 2 * half + 1, 1, color);
+                }
+                Fill(x - 1, y + h, 3, 3, gilding);
+            }
+            void Dome(int x, int y, int r, Color32 color, bool bulb)
+            {
+                Fill(x - r * 3 / 4, 0, r * 3 / 2, y, Blend(slate, .38f));
+                for (int u = -r / 2; u <= r / 2; u += 5)
+                    Fill(x + u, y - 13, 2, 12, Blend(gilding, .4f));
+                int height = bulb ? r * 2 : r;
+                for (int j = 0; j < height; j++)
+                {
+                    float t = (float)j / height;
+                    int half = (int)(r * (bulb ? Mathf.Sin((.24f + .76f * t) * Mathf.PI) : Mathf.Sqrt(1 - t * t)));
+                    Fill(x - half, y + j, 2 * half + 1, 1, color);
+                    Fill(x - half * 3 / 4, y + j, half / 3, 1, Blend(color, .32f));
+                }
+                Fill(x - 2, y + height, 5, 6, color);
+                Fill(x, y + height + 6, 1, 11, gilding);
+                Fill(x - 3, y + height + 12, 7, 1, gilding);
+            }
+            // London looks east along +X. Group the glass towers there and
+            // in the City to the northeast, leaving the west low and brick.
+            if (london)
+            {
+                foreach (int district in new[] { 1460, 2075 })
+                    for (int j = -4; j <= 4; j++)
+                    {
+                        int x = district + j * 37 + rand.Next(11);
+                        int roof = rand.Next(154, 191) - Math.Abs(j) * 12;
+                        int width = rand.Next(31, 52);
+                        Color32 glass = Blend(slate, rand.Next(39, 64) * .01f);
+                        for (int u = 0; u < width; u++)
+                        {
+                            int top = roof - (j % 3 == 0 ? u : Math.Abs(u - width / 2) / 3);
+                            Fill(x + u, 0, 1, top, u < width * 2 / 3 ? Blend(glass, .23f) : glass);
+                            if (u % 7 == 0) Fill(x + u, 0, 1, top, Blend(glass, .55f));
+                        }
+                        for (int v = 90; v < roof - width; v += 6)
+                            Fill(x, v, width, 1, glass);
+                    }
+                for (int i = 0; i < 4; i++)
+                {
+                    int x = 3610 + i * 32;
+                    Fill(x, 70, 8, 75, Blend(stone, .46f));
+                    Fill(x - 1, 142, 10, 4, Blend(slate, .5f));
+                }
+            }
+            // Letná and the castle district rise above the west bank.
+            int Hill(int x) => london || neva ? 0 : Mathf.RoundToInt(
+                18 * Mathf.Sin(x * 2 * Mathf.PI / Width) + 7 * Mathf.Sin(x * 18 * Mathf.PI / Width));
+            for (int layer = 0; layer < 3; layer++)
+            {
+                float mist = .61f - .2f * layer;
+                Color32 shade = Blend(slate, mist);
+                Color32 metal = Blend(copper, mist);
+                for (int x = 0; x < Width;)
+                {
+                    int w = neva ? rand.Next(61, 125) : rand.Next(19, 46);
+                    int y = 83 - layer * 16 + Hill(x) + rand.Next(neva ? 10 : 19);
+                    int pitch = neva ? 6 : london ? rand.Next(6, 13) : rand.Next(12, 24);
+                    Color32 face = Blend(rand.Next(4) == 0 ? slate : stone, mist + rand.Next(13) * .01f);
+                    Color32 tile = london ? shade : neva ? metal : Blend(RGB(0xa04543), mist);
+                    Fill(x, 0, w, y, face);
+                    Fill(x, 0, w / 5, y, shade);
+                    Fill(x, y - 2, w, 2, Blend(face, .25f));
+                    for (int u = 3; u < w - 3; u += 6)
+                        for (int v = y - 8; v > 8; v -= 8)
+                            Fill(x + u, v, 2, 4, rand.Next(7) == 0 ? Blend(gilding, .65f) : shade);
+                    for (int j = 0; j < pitch; j++)
+                    {
+                        int inset = j * (neva ? 13 : w / 2 - 2) / pitch;
+                        Fill(x + inset, y + j, w - 2 * inset, 1, tile);
+                    }
+                    if (london)
+                    {
+                        Fill(x + 3, y, 6, pitch + 4, shade);
+                        for (int j = 0; j < 3; j++) Fill(x + 2 + 3 * j, y + pitch + 4, 2, 4, shade);
+                    }
+                    if (neva) Fill(x + 2, y - 21, w - 4, 1, Blend(face, .25f));
+                    x += w;
+                }
+                if (layer == 2) break;
+                for (int x = 125 + layer * 210; x < Width; x += rand.Next(337, 575))
+                {
+                    int y = 109 + rand.Next(16) - layer * 16 + Hill(x);
+                    if (neva && rand.Next(3) != 0)
+                    {
+                        // Groups of smaller onion domes flanking the main drum.
+                        Dome(x - 32, y - 13, 11, metal, true);
+                        Dome(x + 32, y - 13, 11, metal, true);
+                        Dome(x, y, 23, rand.Next(2) == 0 ? Blend(gilding, mist) : metal, rand.Next(2) == 0);
+                    }
+                    else if (!neva && rand.Next(4) == 0) Dome(x, y, 24, metal, false);
+                    else
+                    {
+                        int twins = !neva && !london && rand.Next(2) == 0 ? 2 : 1;
+                        for (int i = 0; i < twins; i++)
+                        {
+                            int center = x + i * 36;
+                            Fill(center - 10, 0, 21, y, shade);
+                            Fill(center - 13, y - 3, 27, 4, shade);
+                            for (int col = -6; col <= 6; col += 6)
+                                Fill(center + col - 1, y - 16, 3, 10, Blend(gilding, mist));
+                            Spire(center, y, neva ? 6 : 12, neva ? 70 : 39, neva ? Blend(gilding, .21f) : shade);
+                            if (!neva && !london)
+                            {
+                                Spire(center - 10, y, 4, 16, shade);
+                                Spire(center + 10, y, 4, 16, shade);
+                            }
+                        }
+                    }
+                }
+            }
+            return Band("River skyline", pixels);
         }
 
         // Build a seamless band of overlapping cumulus lobes once per course.

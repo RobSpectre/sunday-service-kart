@@ -5,14 +5,14 @@ using UnityEngine.InputSystem;
 
 namespace SundayServiceKart
 {
-    [Serializable] public class PilotInfo { public string Name, Car, Trait; public int Color,Mph; }
+    [Serializable] public class PilotInfo { public string Name, Car, Trait; public int Color; }
     [Serializable] public class TrackInfo { public string Name; public int Cup,Sky,Zenith,Sun; public bool Night; }
     [Serializable] public class CupInfo { public string Name; public int[] Tracks; }
     [Serializable] public class Roster { public PilotInfo[] Drivers; public TrackInfo[] Courses; public CupInfo[] Cups; }
 
     public sealed partial class ServiceKart : MonoBehaviour
     {
-        enum Page { Title, Garage, Join, Connecting, Drivers, Karts, Ready, Courses, Loading, Race, Pause, Finish, Settings, Credits, Failure, Opening }
+        enum Page { Title, Garage, Join, Connecting, Drivers, Karts, Ready, Courses, Loading, Race, Pause, Finish, Settings, Credits, Failure, Opening, Tour }
         enum Mode { Single, Cup, Trial, Host, Join }
         Page page, optionsFrom;
         Mode mode;
@@ -28,7 +28,8 @@ namespace SundayServiceKart
             PlayerPrefs.Save();
         }
         int CycleClass(int direction) => Classes[Mod(Array.IndexOf(Classes,engineCC)+direction,Classes.Length)];
-        int MusicTrack => course==12 ? 5 : course==13 ? 2 : course==14 ? 9 : course;
+        int MusicTrack => course==12 ? 5 : course==13 ? 2 : course==14 ? 9 :
+            course==15 ? 8 : course==16 ? 7 : course==17 ? 6 : course==18 ? 10 : course;
         readonly int[] picks={0,2,3,5};
         readonly int[] points=new int[6];
         readonly int[] ranks={0,1,2,3,4,5};
@@ -54,7 +55,7 @@ namespace SundayServiceKart
         KartSound sound;
         AudioOutput audioOutput;
         Ghost ghost;
-        internal const string RoomPath="/race-v15";
+        internal const string RoomPath="/race-v16";
         public const string PublicServer="wss://sunday-service-kart.onrender.com"+RoomPath;
         SimInputBuffer frames;
         float lastReport;
@@ -120,7 +121,7 @@ namespace SundayServiceKart
             Debug.LogWarning("Session ended: "+why);
             error=why;Leave(Page.Failure);
         }
-        void OnDestroy(){CloseGarage();openingRide?.Dispose();room?.Dispose();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
+        void OnDestroy(){CloseTour();CloseGarage();openingRide?.Dispose();room?.Dispose();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
         void OnApplicationFocus(bool focused)
         {
             if(!focused&&page==Page.Race)Pause();
@@ -215,17 +216,22 @@ namespace SundayServiceKart
                 SimRocketChance.Pick(launchVehicles,RocketRest,new System.Random(seed));
             networkStarted=false;launchPending=true;Go(Page.Loading);
         }
+        static SimTrack ReadCourse(int id)
+        {
+            var path=Path.Combine(Application.streamingAssetsPath,"Routes",id+".json");
+            var track=JsonUtility.FromJson<SimTrack>(File.ReadAllText(path));
+            var solids=Path.Combine(Application.streamingAssetsPath,"KartArt","solids"+id+".json");
+            track.Scenery=JsonUtility.FromJson<SimScenery>(File.ReadAllText(solids));
+            if(track.Scenery?.boxes==null || track.Scenery.boxes.Length==0)
+                throw new InvalidDataException("Missing course collision data.");
+            return track;
+        }
         void Launch()
         {
             launchPending=false;
             try
             {
-                var path=Path.Combine(Application.streamingAssetsPath,"Routes",course+".json");
-                var track=JsonUtility.FromJson<SimTrack>(File.ReadAllText(path));
-                var solids=Path.Combine(Application.streamingAssetsPath,"KartArt","solids"+course+".json");
-                track.Scenery=JsonUtility.FromJson<SimScenery>(File.ReadAllText(solids));
-                if(track.Scenery?.boxes==null || track.Scenery.boxes.Length==0)
-                    throw new InvalidDataException("Missing course collision data.");
+                var track=ReadCourse(course);
                 sim=new SimRace(track,launchGrid,seed,mode==Mode.Trial,launchVehicles,rocketSeat,launchSetups,engineCC);
                 Debug.Log($"Course {track.Id} • {mode} • {sim.Finds.Length} on-foot pickups");
                 packet=new int[count];locals=new SimKart[count];localSeats=new int[count];
@@ -344,6 +350,7 @@ namespace SundayServiceKart
         void Update()
         {
             input.ReadMenu();
+            if(page==Page.Tour){TourInput();return;}
             if(page==Page.Opening){AdvanceOpening();return;}
             if(room!=null)Network();
             if(AllowsHelp && HandleHelp())return;

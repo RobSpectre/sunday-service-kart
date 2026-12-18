@@ -68,7 +68,7 @@ namespace SundayServiceKart
             int[] pairs = Track.GroundTiles;
             if (pairs == null || pairs.Length < 2)
                 return Track.Terrain == null || (x >= Track.GroundX && z >= Track.GroundZ &&
-                    x <= Track.GroundX + 12 * (Track.GroundColumns - 1) && z <= Track.GroundZ + 12 * (Track.GroundRows - 1));
+                    x <= Track.GroundX + Track.GridSpacing * (Track.GroundColumns - 1) && z <= Track.GroundZ + Track.GridSpacing * (Track.GroundRows - 1));
             if (tiles == null)
             {
                 tiles = new HashSet<long>();

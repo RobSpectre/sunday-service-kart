@@ -46,6 +46,6 @@ static partial class SimulationTests
                 Check(!k.Running && k.TopSpeed==top,"Lost engine class at remount");
             }
         }
-        Console.WriteLine("Engine acceleration, shift points, limits, remounts and CPU pace passed on all 16 karts in all three classes.");
+        Console.WriteLine("Engine acceleration, shift points, limits, remounts and CPU pace passed on all 20 karts in all three classes.");
     }
 }

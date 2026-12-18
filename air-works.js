@@ -39,6 +39,8 @@ function freight(a, sign) {
   }
   for (const car of [-1, 0, 1]) {
     const b = group(a, car * 9, 0, 0);
+    // Protect the locomotive, bridge deck and brick piers.
+    if (car) b.userData.breakable = "wagon";
     box(b, ink, 0, 9.12, 0, 8.84, 0.41, 3.19);
     for (const x of [-3.37, -2.32, 2.32, 3.37]) {
       cyl(b, ink, x, 8.69, 0, 0.53, 2.88, "z");

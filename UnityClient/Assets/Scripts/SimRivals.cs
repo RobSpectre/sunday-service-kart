@@ -89,7 +89,7 @@ namespace SundayServiceKart
 
             // Read the next bend while there is still room to shed speed.
             float targetSpeed = r.Running ? RunSpeed : r.Pace * r.SpeedFactor;
-            float braking = r.Running ? 55 : Brakes[r.Vehicle] * (EngineCC == 200 ? 1.16f : 1);
+            float braking = r.Running ? 55 : Brakes[r.Vehicle] * r.Driver.Brake * (EngineCC == 200 ? 1.16f : 1);
             float far = 20 + speed * speed * PaceScale / (2 * braking);
             for (int j = 0; j < 4; j++)
             {
@@ -105,8 +105,13 @@ namespace SundayServiceKart
             if (Math.Abs(error) > 0.62f) targetSpeed = Math.Min(targetSpeed, 20);
             brake = speed > targetSpeed + 2 && r.Boost <= Time;
             gas = !brake;
-            if (speed < 4 || Math.Abs(Angle(road.Yaw - r.Heading)) > 1.45f) r.ResetTimer += Dt;
-            else r.ResetTimer = 0;
+            // A rival can spin its wheels against the outside of a wall
+            // with a healthy speedometer. Measure forward progress along
+            // the ribbon so oscillation at a joint cannot defeat recovery.
+            if (r.ResetTimer == 0) r.RivalStation = r.Distance;
+            r.ResetTimer += Dt;
+            if (r.Distance >= r.RivalStation + 3 && speed >= 4 &&
+                Math.Abs(Angle(road.Yaw - r.Heading)) <= 1.45f) r.ResetTimer = 0;
             if (r.ResetTimer > 1.25f && r.Hit <= Time) Reset(r);
         }
     }

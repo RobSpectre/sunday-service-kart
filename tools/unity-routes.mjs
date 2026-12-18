@@ -7,11 +7,11 @@ import { ribbon } from './unity-art-roads.js';
 import { terrainTiles } from '../terrain.js';
 import { bridges } from '../elevation.js';
 import { riverChannel } from '../river.js';
-import { eastRiver } from '../east-river.js';
+import { channels } from '../east-river.js';
 import { bankGeometry } from '../track-worlds.js';
 import { desktopVenues as venues, desktopCircuits as circuits, desktopCups as cups,
   padLength, padLane } from '../catalog.js';
-import { names, cars, handling, colors, MPS_PER_MPH } from '../models.js';
+import { names, cars, handling, colors } from '../models.js';
 import { palettes } from '../lighting-presets.js';
 import assert from 'node:assert/strict';
 process.chdir(fileURLToPath(new URL('../',import.meta.url)));
@@ -26,8 +26,8 @@ function round(n) {assert(Number.isFinite(n));return +n.toFixed(4)}
 // waterfront mesh edges, including strips that wrap across the start line.
 function waterQuads(route,id) {
   const quads=[];
-  if (id === 14) {
-    const {bank, end} = eastRiver;
+  if (channels[id]) {
+    const {bank, end} = channels[id];
     // SimExploration.RoadEdge keeps the bridge decks dry above this quad.
     return [-end, -bank, end, -bank, end, bank, -end, bank];
   }
@@ -114,12 +114,16 @@ for(const [id,name] of venues.entries()){
     return {Start:round(start),End:round(end),Grip};
   });
   const xs=Path.map(p=>p.X), zs=Path.map(p=>p.Z);
-  const GroundX=Math.floor(Math.min(...xs))-410, GroundZ=Math.floor(Math.min(...zs))-410;
-  const GroundColumns=1+Math.ceil((Math.max(...xs)+410-GroundX)/12);
-  const GroundRows=1+Math.ceil((Math.max(...zs)+410-GroundZ)/12);
+  // Share terrain.js's 32 × 32 triangles per 128 m tile. An offset
+  // 12 m sample grid let karts cut through sharp crests on steep courses.
+  const GroundStep=4;
+  const first=values=>Math.floor((Math.min(...values)-410)/GroundStep)*GroundStep;
+  const GroundX=first(xs), GroundZ=first(zs);
+  const GroundColumns=1+Math.ceil((Math.max(...xs)+410-GroundX)/GroundStep);
+  const GroundRows=1+Math.ceil((Math.max(...zs)+410-GroundZ)/GroundStep);
   const Terrain=[];
   for(let row=0;row<GroundRows;row++)
-    for(let x=0;x<GroundColumns;x++) Terrain.push(+r.height(GroundX+12*x,-GroundZ-12*row).toFixed(3));
+    for(let x=0;x<GroundColumns;x++) Terrain.push(+r.height(GroundX+GroundStep*x,-GroundZ-GroundStep*row).toFixed(3));
   const GroundTiles=[],Water=waterQuads(r,id);
   terrainTiles(r,(x,z,size)=>{
     assert.equal(size,128);
@@ -127,14 +131,20 @@ for(const [id,name] of venues.entries()){
     GroundTiles.push(x,-z-1);
   });
   assert(GroundTiles.length>0);
-  assert.equal(Water.length>0,id===14||!!bridges[id]||r.streets.some(st=>st.water));
+  assert.equal(Water.length>0,!!channels[id]||!!bridges[id]||r.streets.some(st=>st.water));
   const result={Id:id,Length:round(r.length),CrossSlope:true,Path,Cuts,Walls,Pads,Surfaces,
-    GroundX,GroundZ,GroundColumns,GroundRows,Terrain,GroundTiles,Water};
+    GroundX,GroundZ,GroundStep,GroundColumns,GroundRows,Terrain,GroundTiles,Water};
+  if (id >= 15) {
+    // Reserve sightlines for the artwork on either side of the racing lane.
+    result.Landmarks = r.landmarks.map(({ d, name, side }) => ({
+      Name: name, D: round(d), Side: ["Civic Center", "Gangxia North", "Powder Gate", "Old Town Bridge Tower"].includes(name) ? 0 : side,
+    }));
+  }
   writeFileSync(routeDir+id+'.json',JSON.stringify(result));
   console.log(name,Math.round(r.length)+' m',Cuts.length+' shortcuts',Pads.length+' pads');
 }
 const Menu={
-  Drivers:names.map((Name,i)=>({Name,Car:cars[i],Color:colors[i],Mph:Math.round(handling[i][0]/MPS_PER_MPH),Trait:handling[i][5]})),
+  Drivers:names.map((Name,i)=>({Name,Car:cars[i],Color:colors[i],Trait:handling[i][5]})),
   Courses:circuits.map(({id,name,cup})=>({Name:name,Cup:cup,Sky:palettes[id].sky,Zenith:palettes[id].zenith,Sun:palettes[id].sun,Night:palettes[id].night})),
   Cups:cups.map(c=>({Name:c.name,Tracks:c.tracks})),
 };

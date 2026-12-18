@@ -102,7 +102,7 @@ namespace SundayServiceKart
                     people.Add(sheriff);
                 }
                 int events = id == 4 ? 2 : id == 0 || id == 7 ? 3 : Math.Max(3, (int)(Length / 850));
-                bool ny = id == 3 || id >= 9;
+                bool ny = id == 3 || (id >= 9 && id <= 11);
                 if (ny) events = Math.Max(events, 4);
                 for (int i = 0; i < events; i++)
                 {
@@ -116,7 +116,10 @@ namespace SundayServiceKart
                     // crossing slots, leaving space for the course's own event.
                     if (Track.Id == 14)
                         d = ClearSpot(ParkStops[i % ParkStops.Length]);
-                    int kind = ny && i > 0 && i <= 3 ? SimActor.March + (id + i - 1) % 3 : id;
+                    // Course IDs past 14 overlap the special actor IDs. Use
+                    // the city crossing model family, independent of the map ID.
+                    int kind = id >= 15 ? (i%3==1 ? SimActor.Busker : 10) :
+                        ny && i > 0 && i <= 3 ? SimActor.March + (id + i - 1) % 3 : id;
                     var a = new SimActor {
                         Type = kind, Distance = d, Home = d, Side = i % 2 == 0 ? -1 : 1,
                         Lane = -Pavement, Smoke = id == 2 && i % 2 == 1

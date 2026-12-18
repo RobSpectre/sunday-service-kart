@@ -6,15 +6,17 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 [![Rob and Jess lead the field in Sharon](docs/grid.jpg)](https://robspectre.github.io/sunday-service-kart/)
 
-## [Desktop 0.10.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.10.0-desktop)
+## [Desktop 0.11.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.11.0-desktop)
 
-[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.10.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.10.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.10.0-desktop/Sunday-Service-Kart-Linux.tar.gz) · [Desktop player guide](UnityClient/README.md)
+[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.11.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.11.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.11.0-desktop/Sunday-Service-Kart-Linux.tar.gz) · [Desktop player guide](UnityClient/README.md)
 
-Pair any of six drivers with one of **16 karts**. Race all **15 courses** solo, share a screen with up to four players or take your group online. Each Grand Prix now ends with a [fifth race](MAPS.md#desktop-fifth-rounds). Climb the red ridges of **Gyp Hills**, pass the Cosmosphere in **Hutchinson** or cross the East River twice on **Two Bridges**.
+Pair any of six drivers with one of **20 karts**. Race all **19 courses** solo, share a screen with up to four players or take your group online. The new [Cosmo Cup](MAPS.md#cosmo-cup) takes you through London, St. Petersburg, Prague and Shenzhen. Choose **City tour** on the offline course picker to explore each city's landmarks.
+
+Steering is fully manual. Try the new driver builds, tune your kart and experiment with melee weapons, explosive barrels and mines.
 
 **Updating?** Quit the game, then use the [Windows Start menu or desktop shortcut](UnityClient/README.md#windows-startup-updates) or run [`./sunday-service-kart` on Linux](UnityClient/README.md#linux-startup-updates). Windows players on the original 0.8.0 or earlier need to run Setup once. Update the Windows portable ZIP and macOS app manually.
 
-**Online** connects to the public room server. Up to six drivers can race together on the same desktop version. Choose **Host online** and press **C** to copy the four-character code. Friends choose **Join online** and enter the code. The host picks the [engine class](UnityClient/README.md#speed-classes) and a single race or five-race cup. Browser players have separate rooms.
+**Online** connects to the public room server. Up to six drivers can race together on the same desktop version. Choose **Host online** and press **C** to copy the four-character code. Friends choose **Join online** and enter the code. The host picks the [engine class](UnityClient/README.md#speed-classes) and a single race or a four- or five-race cup. Browser players have separate rooms.
 
 - **In the garage**, press **T** or Xbox **X** at kart selection to [tune your ride](UnityClient/README.md#kart-setup). Press **G** or Xbox **Y** on Courses to switch between 50cc, 100cc and 200cc. Records and ghosts are separate for each class.
 - **On the track**, launch out of a [donut](UnityClient/README.md#gymkhana), chain slalom gates or jump through gold rings for boosts. At a service lane, choose repairs or speed.
@@ -78,7 +80,7 @@ Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday
 
 For a LAN or private room server, run `npm ci`, `npm run build` and `npm start` in order. The game and room server share port 8080. Use [localhost](http://localhost:8080/) for two browsers on one computer. For a LAN race, open the host’s network address before copying an invite. Room codes work only on the server that issued them.
 
-The server sends browser inputs at 30 Hz. [Desktop 0.10.0 rooms](HOSTING.md#unity-desktop-rooms) use a separate 120 Hz input stream and a 60 Hz simulation. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
+The server sends browser inputs at 30 Hz. [Desktop 0.11.0 rooms](HOSTING.md#unity-desktop-rooms) use a separate 120 Hz input stream and a 60 Hz simulation. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
 
 ## Racing
 

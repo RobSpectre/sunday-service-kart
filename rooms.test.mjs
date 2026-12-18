@@ -394,8 +394,9 @@ try {
 }
 
 // All cup protocols keep each computer's seat order while the race grid is sorted by driver.
-for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/race-v11"], ["/race-v13","/race-v12"], ["/race-v14","/race-v13"], ["/race-v15","/race-v14"]]) {
-  const stunt = protocol === "/race-v15";
+for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/race-v11"], ["/race-v13","/race-v12"], ["/race-v14","/race-v13"], ["/race-v15","/race-v14"], ["/race-v16","/race-v15"]]) {
+  const cosmo = protocol === "/race-v16";
+  const stunt = cosmo || protocol === "/race-v15";
   const cupServer = createServer();
   const stopCup = attachRooms(cupServer, { exclusive: true });
   cupServer.listen(0, "127.0.0.1");
@@ -406,10 +407,10 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
     const old = await open(undefined, previous, cupServer);
     const groups = [[4, 2, 5, 0], [3, 1]];
     const both = type => Promise.all([host, guest].map(s => message(s, type)));
-    send(host, "create", { drivers: groups[0], cc:50, where:12 });
+    send(host, "create", { drivers: groups[0], cc:50, where:cosmo?18:12 });
     const {code, cc, where:initial} = await message(host, "lobby");
     assert.equal(cc,stunt ? 50 : undefined);
-    assert.equal(initial,stunt ? 12 : 0);
+    assert.equal(initial,cosmo ? 18 : stunt ? 12 : 0);
     assert.match(code, /^[A-F0-9]{4}$/);
     send(old, "join", {code, drivers:[0]});
     assert.match((await message(old, "error")).message, /not found/);
@@ -422,21 +423,21 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
           if (stage === 1 && groups[i][index] === 0)
             send(s, "cycle", {index, stage, dir:-1});
           if (stunt && stage === 1 && groups[i][index] === 3) {
-            send(s, "kart", {index, stage, dir:11});
-            send(s, "kart", {index, stage, dir:16});
+            send(s, "kart", {index, stage, dir:cosmo?17:11});
+            send(s, "kart", {index, stage, dir:cosmo?20:16});
             send(s, "confirm", {index, stage, vehicle:3, setup:72});
           }
           const setup = [1265624, -1, "22", 1265625, 224, 693][groups[i][index]];
-          const vehicle = [15,1,2,11,4,5][groups[i][index]];
+          const vehicle = [cosmo?19:15,1,2,cosmo?17:11,4,5][groups[i][index]];
           send(s, "confirm", {index, stage, setup, vehicle});
         }
     await ready;
     send(guest, "course", {id:9, grand:true, cc:100});
-    send(host, "course", {id:stunt?13:7, grand:true, cc:200});
+    send(host, "course", {id:cosmo?18:stunt?13:7, grand:true, cc:200});
     const choice = await both("lobby");
-    assert.ok(choice.every(c => c.grand && c.where === 2 && c.cc === (stunt?200:undefined)));
+    assert.ok(choice.every(c => c.grand && c.where === (cosmo?15:2) && c.cc === (stunt?200:undefined)));
     send(host, "start");
-    const legs = stunt ? [2,6,7,8,13] : [2,6,7,8];
+    const legs = cosmo ? [15,16,17,18] : stunt ? [2,6,7,8,13] : [2,6,7,8];
     for (const [round, where] of legs.entries()) {
       const starts = await both("start");
       for (const [i,m] of starts.entries()) {
@@ -446,7 +447,7 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
         assert.equal(m.grand,true);
         assert.equal(m.seed,starts[0].seed);
         assert.equal(m.cc,stunt ? 200 : undefined);
-        assert.deepEqual(m.vehicles,[stunt ? 15 : protocol === "/race-v14" ? 6 : 5,1,2,stunt ? 11 : 3,4,5]);
+        assert.deepEqual(m.vehicles,[cosmo ? 19 : stunt ? 15 : protocol === "/race-v14" ? 6 : 5,1,2,cosmo ? 17 : stunt ? 11 : 3,4,5]);
         assert.deepEqual(m.setups,stunt || protocol === "/race-v14" ? [1265624,0,0,0,224,693] : undefined);
       }
       const times = [];

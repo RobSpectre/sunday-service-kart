@@ -141,6 +141,42 @@ export function wrap(spec) {
           path(white,[x,111,x+12,110,x+360,-109,x+338,-109]);
         }
         break;
+      case 16:
+        // Layer chevrons and alternating turquoise blocks over indigo.
+        for(let j=-6;j<=5;j++){
+          const x=j*139, y=-84-(j%3)*21;
+          path(j%2?"#217091":"#125477",[x-105,128,x+19,y,x+69,y-23,x-41,96]);
+          path("#08ebce",[x-41,96,x+69,y-23,x+96,y-32,x+36,78]);
+          path(white,[x+2,-111,x+32,-140,x+84,-144,x+33,-101]);
+        }
+        path(ink,[-690,71,476,5,775,40,770,210,-690,202]);
+        for(let j=0;j<6;j++)blocks(178+j*33,31,16,95,"#ff6641");
+        break;
+      case 17:
+        path("#ffcb14",[-768,18,768,-68,768,221,-768,221]);
+        for(const [i,color] of [ink,"#815135","#ed262d"].entries()) {
+          const x=i*76;
+          path(color,[-617+x,156,-388+x,-171,-308+x,-171,-536+x,156]);
+          path(color,[68+x,161,278+x,-177,359+x,-177,149+x,161]);
+        }
+        path(white,[-196,-125,95,-125,95,101,-196,101]);
+        break;
+      case 18:
+        for(const [i,color] of ["#163ab2","#2286ed","#27c7ef",ink].entries()){
+          const y=62+31*i;
+          path(color,[-740,y,126,y-49,484,y-174,768,y-152,768,194,-740,194]);
+        }
+        path("#ff642a",[-672,159,118,43,692,-134,211,52,-44,120,-743,174]);
+        for(let j=0;j<5;j++)star(white,175+j*63,-11-j*15,22-2*j);
+        break;
+      case 19:
+        for(const [i,color] of ["#ee3623","#c81923","#69203b",ink].entries()){
+          const y=78+i*26;
+          path(color,[-770,y,73,y-38,289,y-185,770,y-218,769,207,-771,207]);
+        }
+        path(ink,[-768,-127,768,-144,768,-128,-768,-111]);
+        for(let i=0;i<4;i++)blocks(330+i*40,-84,22,52,"#ffa92c");
+        break;
       case 15:
         for(const [i,color] of [gold,"#ff8624","#ef2827","#941832",ink].entries()){
           const y=-98+i*55;
@@ -166,6 +202,13 @@ export function wrap(spec) {
       number(-100*side,1,ink,white,"199");
       title(white,"4WD",115*side,79,51,123);
     }
+    if(id===16)number(-74*side,5,white,ink,"43");
+    if(id===17){
+      title(ink,"5",-52*side,-2,162,173,0);
+      title(ink,"quattro",-28*side,124,47,260);
+    }
+    if(id===18)title(white,"BRZ",-75*side,0,87,252,-.32);
+    if(id===19)number(-80*side,0,white,ink,"83");
     if(id>=10){
       title(white,"SSK",(-643)*side,-19,32,91);
       title(white,"RACING",(-643)*side,10,17,96);

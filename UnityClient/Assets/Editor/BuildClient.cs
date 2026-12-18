@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Text;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -53,6 +56,52 @@ namespace SundayServiceKart
             }
         }
 
+        static SimScenery CheckScenery(string art, int course)
+        {
+            string path = Path.Combine(art, "solids" + course + ".json");
+            RequireFile(path);
+            var data = JsonUtility.FromJson<SimScenery>(File.ReadAllText(path));
+            if (data?.boxes == null || data.boxes.Length == 0 || data.boxes.Length % 8 != 0 ||
+                data.parts == null || data.parts.Length % 2 != 0 || data.bluffs == null ||
+                (course == 12 && data.bluffs.Length == 0))
+                throw new BuildFailedException("Missing or stale collision export " + path);
+            var kinds = new Dictionary<int,int>();
+            int cars = 0;
+            for (int i = 0; i < data.parts.Length; i += 2)
+            {
+                int box = data.parts[i], joint = data.parts[i+1];
+                if (box < 0 || box >= data.boxes.Length/8 || joint < 1 || kinds.ContainsKey(joint))
+                    throw new BuildFailedException("Invalid structure binding in " + path);
+                int kind = (int)data.boxes[box*8+7];
+                kinds.Add(joint,kind);
+                if (kind == 2) cars++;
+            }
+            if ((course == 4 && cars != 79) || (course == 2 && cars != 2))
+                throw new BuildFailedException("Missing destructible freight in " + path);
+            // Read just the joint table before running a player build.
+            using (var file = File.OpenRead(Path.Combine(art, "course" + course + ".kart")))
+            using (var stream = new GZipStream(file, CompressionMode.Decompress))
+            using (var reader = new BinaryReader(stream))
+            {
+                if (reader.ReadUInt32() != 0x314b5353) throw new BuildFailedException("Expected SSK1 art");
+                int count = reader.ReadInt32();
+                for (int id = 0; id < count; id++)
+                {
+                    var name = Encoding.UTF8.GetString(reader.ReadBytes(reader.ReadInt32()));
+                    reader.ReadSingle(); reader.ReadSingle(); reader.ReadSingle();
+                    int expected = name.StartsWith("Break shop ",StringComparison.Ordinal) ? 1 :
+                        name.StartsWith("Break boxcar ",StringComparison.Ordinal) ||
+                        name.StartsWith("Break wagon ",StringComparison.Ordinal) ? 2 :
+                        name.StartsWith("Break stall ",StringComparison.Ordinal) ? 3 : 0;
+                    kinds.TryGetValue(id,out int actual);
+                    if (actual != expected) throw new BuildFailedException("Structure joint mismatch " + path);
+                    kinds.Remove(id);
+                }
+                if (kinds.Count != 0) throw new BuildFailedException("Missing structure joint in " + path);
+            }
+            return data;
+        }
+
         [MenuItem("Sunday Service Kart/Validate content")]
         public static void Validate()
         {
@@ -64,6 +113,7 @@ namespace SundayServiceKart
             foreach (int course in new [] { 2, 6, 7, 8 })
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "Encores", course + ".mp3"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Finales.png"));
+            RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Cosmo.png"));
             string art = Path.Combine(assets, "KartArt");
             for (int i = 0; i < SimRace.DriverCount; ++i)
                 RequireFile(Path.Combine(art, "driver" + i + ".kart"));
@@ -86,14 +136,19 @@ namespace SundayServiceKart
                 if (track == null || track.Id != i || track.Cuts?.Length != 2 || !track.CrossSlope ||
                     !json.Contains("\"LeftY\"") || !json.Contains("\"RightY\""))
                     throw new BuildFailedException("Invalid route " + i + ". Run npm run unity:prepare to refresh edge heights.");
+                if (i >= 15 && (track.Landmarks?.Length != (i == 18 ? 14 : 13) ||
+                    Array.Exists(track.Landmarks, m => string.IsNullOrWhiteSpace(m.Name) ||
+                        !(m.D >= 0 && m.D < track.Length) || m.Side < -1 || m.Side > 1)))
+                    throw new BuildFailedException("Missing or invalid city tour on course " + i);
                 CheckLine(track.Path, i, 100);
-                if (track.GroundColumns < 2 || track.GroundRows < 2 ||
+                if (track.GroundStep != 4 || track.GroundColumns < 2 || track.GroundRows < 2 ||
                     track.Terrain?.Length != track.GroundColumns * track.GroundRows ||
                     track.Surfaces == null || track.Surfaces.Length == 0)
                     throw new BuildFailedException("Missing terrain or surfaces on course " + i);
                 foreach (var cut in track.Cuts) CheckLine(cut?.Path, i, 2);
                 RequireFile(Path.Combine(art, "course" + i + ".kart"));
                 RequireFile(Path.Combine(art, "audience" + i + ".json"));
+                track.Scenery = CheckScenery(art, i);
                 var sim = new SimRace(track, new [] { 0, 1, 2, 3 });
                 var controls = new [] {1,1,1,1};
                 for(int t=0;t<360;t++) sim.Step(controls);

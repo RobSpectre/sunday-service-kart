@@ -85,7 +85,7 @@ static partial class SimulationTests
         driver.Heading=driver.Motion=(float)Math.PI/2;
         driver.Item=0;
         Step(trial,64<<5);
-        Step(trial,0,8);
+        Step(trial,0,10);
         Check(trial.Items[0].VX<0 && trial.Items[0].X<8,"Failed to rebound from rideable wall");
         race=WalkingGrid();
         keys[0]=ToggleCar;
@@ -187,18 +187,22 @@ static partial class SimulationTests
         Warp(sim,k,42,16,24);
         sim.AddSolid(16,46,5,5,0,-1,12);
         Step(sim,1,65);
-        Check(k.Z > 52, "Exit through far building wall");
+        Check(k.Z < 42.1f, "Embedded driver crossed the building");
         Step(sim,3,170);
-        Check(k.Z > 51, "Re-entered solid building");
+        Check(k.Z < 40, "Could not back out through nearest face");
         sim = Trial(Runway());
         k = sim.Karts[0];
         Warp(sim,k,42,12,24);
         k.Heading=k.Motion=(float)Math.PI/2;
-        sim.AddSolid(15.38f,42,.22f,3.06f,0,-1,4,4,1);
+        sim.AddSolid(15.38f,42,.22f,3.06f,0,-1,4,4);
         Step(sim,1,31);
-        Check(k.X > 17, "Could not exit barn");
+        Check(k.X < 15, "Exited barn through siding");
+        Warp(sim,k,42,20,24);
+        k.Heading=k.Motion=-(float)Math.PI/2;
+        Step(sim,1,31);
+        Check(k.X > 15.6f, "Entered barn through siding");
         Step(sim,3,150);
-        Check(k.X > 15.6f, "Re-entered barn through siding");
+        Check(k.X > 18, "Unable to reverse away from barn");
 
         sim = WalkingGrid(withCrate:true);
         k = sim.Karts[0];
@@ -225,7 +229,7 @@ static partial class SimulationTests
             coin.Active=true; coin.Distance=50.1f; coin.Lane=0;
             Step(sim,1);
             int expected=Math.Min(n,20);
-            Check(k.Coins==expected && Math.Abs(k.TopSpeed-baseline*(1+.01f*expected))<.001f, "Coin "+n);
+            Check(k.Coins==expected && Math.Abs(k.TopSpeed-baseline*(1+.0018f*(expected+Math.Min(10,expected))))<.001f, "Coin "+n);
         }
 
         Combo("360 Flip", 256|2);
@@ -260,6 +264,6 @@ static partial class SimulationTests
         for(int tick=0;tick<51;tick++)sim.Step(keys);
         Check(sheriff.Throws==1 && sim.Karts[0].Hit>sim.Time && sim.Karts[1].Hit<=sim.Time &&
             sim.Karts[2].Hit<=sim.Time, "Sheriff timing, lane dodge or shield");
-        Console.WriteLine("Relay pacing, reverse, exit walls, shared boxes, coin caps, grinds and sheriff passed.");
+        Console.WriteLine("Relay pacing, reverse, solid walls, shared boxes, coin caps, grinds and sheriff passed.");
     }
 }

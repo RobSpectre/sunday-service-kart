@@ -9,7 +9,9 @@ namespace SundayServiceKart
         public float X, Y, Z, Yaw, Pitch, Roll, Speed, Turn, Height, Distance, Lane, Air, Charge, WallPower, Draft;
         public float RoadYaw, Heading, VerticalSpeed, Travel, Landed = -10;
         public const int CoinLimit = 20;
-        public float SpeedFactor => Running ? 1 : ClassScale * (1 + .01f * Coins);
+        public float SpeedFactor => Running ? 1 : ClassScale * (1 + CoinBonus(Coins));
+        // The first ten coins are worth twice as much as the last ten.
+        public static float CoinBonus(int n) => .0018f * (Math.Min(n, 10) + Math.Min(n, CoinLimit));
         public float ClassScale { get; internal set; } = 1;
         public float TopSpeed => BaseSpeed * SpeedFactor;
         internal float BaseSpeed;
@@ -61,7 +63,7 @@ namespace SundayServiceKart
         internal bool JumpReward, JumpFromDirt;
         internal float LaunchFloor, Slope, JumpTime, Kick, Lift, PreloadExpiry = -1, LastTrick;
         internal float RampStart, RampLane, RailEnd, WallEnd, Bank, LastHit;
-        internal float ResetTimer, BeyondShoulder, RoadRoll;
+        internal float ResetTimer, RivalStation, BeyondShoulder, RoadRoll;
         internal bool OnRamp, GrabRail, FromWall, GasDown, CPU;
         internal readonly int[] Tricks = new int[3];
         internal float TrickProgress;
@@ -88,17 +90,19 @@ namespace SundayServiceKart
 
         // Grid order is stable from countdown to podium. Ranking is a separate
         // list of seat indices, never a permutation of the network input slots.
-        public const int DriverCount = 6, NewGlenn = 6, VehicleCount = 16, CourseCount = 15;
+        public const int DriverCount = 6, NewGlenn = 6, VehicleCount = 20, CourseCount = 19;
         public readonly int EngineCC;
         public static int NormalizeClass(int cc) => cc == 50 || cc == 200 ? cc : 100;
         public static float ClassSpeed(int cc) => cc == 50 ? .68f : cc == 200 ? 1.20f : 1;
         public static float ClassLaunch(int cc) => cc == 50 ? .75f : cc == 200 ? 1.14f : 1;
-        // After New Glenn: Interceptor, Model 3, R8, Hoonicorn, Hoonipig,
-        // Hoonitron, Airslayer, Family Huckster and BRATAROO. Arcade ratings.
-        internal static readonly int[] Mph = { 168, 176, 186, 172, 180, 174, 184, 173, 182, 194, 196, 190, 188, 181, 178, 180 };
-        internal static readonly int[] Accel = { 18, 21, 15, 23, 26, 20, 24, 21, 29, 21, 25, 23, 28, 22, 22, 24 };
-        internal static readonly int[] Steering = { 10, 14, 11, 16, 12, 13, 9, 12, 13, 15, 12, 16, 14, 17, 16, 15 };
-        static readonly int[] Brakes = { 36, 42, 40, 48, 36, 43, 37, 46, 44, 46, 40, 47, 45, 48, 45, 44 };
+        // Arcade ratings. Faster cars trade launch or corner speed for their
+        // advantage on straights. Preserve vehicle IDs in saves and ghosts.
+        // 16..19 are Cossie, Sport quattro S1, BRZ and Fairlady Z.
+        internal static readonly int[] Mph = { 181,181,186,180,184,182,185,181,182,183,186,181,182,180,180,182,181,184,180,182 };
+        internal static readonly int[] Accel = { 22,22,19,24,23,23,22,22,26,21,21,21,25,21,22,23,23,22,23,22 };
+        internal static readonly int[] Steering = { 13,15,12,16,12,14,11,14,13,14,11,16,13,16,15,13,14,12,17,13 };
+        internal static readonly int[] Brakes = { 46,44,41,45,41,46,40,48,41,44,40,43,40,42,45,44,43,42,45,46 };
+        static readonly float[] DirtPenalty = { .063f,.102f,.15f,.14f,.15f,.117f,.144f,.088f,.139f,.15f,.147f,.142f,.138f,.096f,.088f,.072f,.087f,.096f,.148f,.088f };
         readonly uint seed;
         readonly int rocketSeat;
         readonly float rocketDistance;
@@ -152,7 +156,7 @@ namespace SundayServiceKart
                 // Rotate two guest chassis through actual grids without consuming
                 // the race RNG or changing the driver and seat assignments.
                 if (!trial && i >= Humans && i >= 4 && track.CrossSlope)
-                    vehicle = 6 + (int)((this.seed % 10 + (uint)(track.Id*3 + (i-4)*7)) % 10);
+                    vehicle = 6 + (int)((this.seed % (VehicleCount-6) + (uint)(track.Id*3 + (i-4)*5)) % (VehicleCount-6));
                 if (vehicle < 0 || vehicle >= Mph.Length) throw new ArgumentException("Invalid vehicle ID.");
                 var setup = new SimSetup(i < Humans && setups != null && i < setups.Length ? setups[i] : 0);
                 var r = new SimKart {
@@ -178,9 +182,9 @@ namespace SundayServiceKart
             crateReady = new int[track.Pads.Length * 3];
             BuildActors();
             LoadSolids();
+            BuildItemWalls();
             BuildFinds();
             AddShelters();
-            BuildItemWalls();
         }
 
         static uint Next(uint x) { return unchecked(1664525u * x + 1013904223u); }
@@ -394,8 +398,8 @@ namespace SundayServiceKart
             }
             int sign = side == 0 ? a.Id < b.Id ? -1 : 1 : Math.Sign(side);
             float impulse = sign * Math.Min(2.8f, 1.9f * overlap + Math.Max(0, sign * (b.Shove - a.Shove)) * 0.38f);
-            a.Shove += impulse;
-            b.Shove -= impulse;
+            a.Shove += impulse / a.Driver.Inertia;
+            b.Shove -= impulse / b.Driver.Inertia;
             if (Math.Abs(gap) < 1.2f) return;
             if (a.Reversing || b.Reversing) return;
             float exchange = Math.Sign(gap) * Math.Min(1.6f, Math.Max(0, (b.Speed - a.Speed) * Math.Sign(gap)) * 0.15f);

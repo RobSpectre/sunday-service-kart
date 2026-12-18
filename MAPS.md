@@ -52,10 +52,37 @@ The outbound deck passes under the pointed stone arches of the [Brooklyn Bridge]
 
 [Both spans](two-bridges.js) cross a single [East River channel](east-river.js). The riverbed drops under the road while the deck, rails and cable anchors follow the same height samples as the karts. Regional landmarks move along the banks to leave space for the shortcut entrances and exits.
 
+## Cosmo Cup
+
+This four-race desktop cup starts on London’s Tower Bridge and finishes under the lights in Futian. [The city layouts](cup-routes.js) compress the distances between districts. Pedestrian streets, bridge decks and plazas are widened for racing. Each city has its own lighting, street furniture and skyline. Elevation gains below follow the centre of the main road.
+
+| Round | Course | Lap | Climb per lap | Shortcuts |
+| --- | --- | ---: | ---: | --- |
+| 1 | 15 · London | 5,276 m | 65 m | Abbey cloisters, Mint passage |
+| 2 | 16 · St. Petersburg | 5,550 m | 63 m | Bourse steps, Nevsky arcade |
+| 3 | 17 · Prague | 5,422 m | 118 m | Market alley, Castle gardens |
+| 4 | 18 · Shenzhen | 5,535 m | 139 m | Kite trail, Expo tunnel |
+
+### London
+
+Start beside the Tower of London and race under the two high walkways on Tower Bridge. Pass the Shard, Borough Market, the Globe and Tate Modern on the south bank of the Thames. The [London Eye’s 32 pods](https://www.londoneye.com/plan-your-visit/information-and-support/faqs/) stay upright as the wheel turns. Cross Westminster Bridge to Big Ben, then pass the Abbey, Trafalgar Square, St Paul’s and the Gherkin on the run back east. [Visit London’s architecture guide](https://www.visitlondon.com/things-to-do/sightseeing/london-attraction/architecture) informed [the facades, towers and bridge](cosmo-london.js).
+
+### St. Petersburg
+
+The [White Nights festival](https://visit-petersburg.ru/en/event/prazdnik-vypusknikov-peterburgskikh-shkol-alye-parusa-2026/) inspired the scarlet sails on the Neva. Cross Palace Bridge to the [Rostral Columns](https://visit-petersburg.ru/en/leisure/places/rostralnye-kolonny/) and the Old Stock Exchange. The gold spire at Peter and Paul Fortress leads toward the mosque and Trinity Bridge. The Summer Garden opens onto a run past the [mosaic domes](https://visit-petersburg.ru/en/leisure/places/muzey-pamyatnik-spas-na-krovi/), Kazan Cathedral and [the central squares](https://visit-petersburg.ru/en/route/tp-48-ansambl-tsentralnykh-ploshchadey/). [The models](cosmo-petersburg.js) bring St Isaac’s gilded dome, the Admiralty, Alexander Column and the [Winter Palace](https://visit-petersburg.ru/en/leisure/places/zimniy-dvorets-gosudarstvennyy-ermitazh/) close to the racing lane.
+
+### Prague
+
+Positive local Z points to the east bank of the Vltava. Start between two rows of statues on Charles Bridge. Race through the Old Town Bridge Tower to the Clementinum, the astronomical clock, Týn Church and Powder Gate. Return via Josefov and Čech Bridge. The swinging [Letná Metronome](https://prague.eu/en/objevujte/metronome/) marks the climb to the castle. Yellow plaster, copper domes and terracotta rooftops distinguish [the hilltop district](cosmo-prague.js), Golden Lane, Petřín and Malá Strana. [Prague City Tourism’s walking itinerary](https://prague.eu/en/home/discover/one-day-in-prague-you-wont-want-to-leave) helped place the landmarks.
+
+### Shenzhen
+
+The grid faces the sweeping blue roof of the [Civic Center](https://pnr.sz.gov.cn/attachment/1/1285/1285348/10537364.pdf#page=198). The course passes between the round yellow tower and the square red tower before climbing past Book City, the Children’s Palace and the [kite lawn at Lianhuashan](https://www.sz.gov.cn/en_szgov/news/infocus/SZCitywalk/Explore/Attractions/content/post_11857046.html). Descend past the concert hall and library into the [Futian business district](https://www.sz.gov.cn/en_szgov/news/infocus/SZCitywalk/Explore/CitywalkRoutes/GMC/content/post_11893508.html). [The illuminated skyline](cosmo-shenzhen.js) includes the tapering Ping An Finance Center, COCO Park, Futian Station and the Convention Center. The route brings [Gangxia North’s Eye of Shenzhen](https://www.sz.gov.cn/en_szgov/aboutsz/videos/content/post_13042975.html) above ground for a final pass beneath the radial roof.
+
 ## Updating a course
 
 Each sector contains its east and south coordinates, an internal label and an optional water side. A positive side is on the driver's right. Each shape entry is a pair of the fraction along the straight between two anchors and a signed lateral offset in metres. [routes.js](routes.js) rounds the junctions, measures the resulting splines and joins cuts at matching tangents. Landmark distances are fractions of the rounded sectors. The legacy courses still use [roads.json](roads.json) and the Sharon control points.
 
 The `streetscapes` table in [track-worlds.js](track-worlds.js) adds sites without shifting the wall rides attached to route landmarks. Each entry gives the sector index, fraction along the sector, side, distance from the centreline in metres and model builder. Unity widens the verge at export.
 
-Run `node tools/check-routes.mjs` to check the grids, turn radii, alternate paths, shortcut distances and wall placements on courses 4–14. After `npm run unity:prepare`, run `node tools/unity-solids.mjs --check` to verify the collision data against the exported models.
+Run `node tools/check-routes.mjs` to check the grids, turn radii, alternate paths, shortcut distances and wall placements on courses 4–18. The [river widths and span indices](east-river.js) feed the terrain, water, bridge and dry-land checks. After `npm run unity:prepare`, run `node tools/unity-solids.mjs --check` to verify the collision data against the exported models.

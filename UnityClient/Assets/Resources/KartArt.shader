@@ -43,7 +43,7 @@ Shader "Sunday Service Kart/Kart Art"
             CGPROGRAM
             #pragma target 3.0
             #pragma vertex vert
-            #pragma multi_compile_local __ KART_FINISH KART_FOLIAGE KART_WORLD KART_PICKUP KART_NEON
+            #pragma multi_compile_local __ KART_FINISH KART_FOLIAGE KART_WORLD KART_PICKUP KART_NEON KART_PRIZE
             #pragma fragment frag
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_fog
@@ -139,6 +139,16 @@ Shader "Sunday Service Kart/Kart Art"
                 half shine = pow(saturate(dot(n, halfDir)), 8 + 80 * _Gloss);
                 half3 specular = shine * _Gloss * (.17 + .46 * _Metal) * key;
                 half3 lit = albedo * lambert + specular + map * _Glow;
+                #ifdef KART_PRIZE
+                    // A cold sky contour and a warm enamel stripe lift the
+                    // silhouette off the road in either daylight or neon.
+                    half3 view = normalize(i.eye);
+                    half edge = 1 - saturate(dot(n,view));
+                    half band = 1-smoothstep(.012,.109,abs(reflect(-view,n).y-.42));
+                    lit += albedo * .37 + (.13*band + .54*edge*edge*edge)
+                        * (.37 + albedo) * half3(.74,.91,1.17);
+                    lit += .18 * pow(saturate(dot(n,halfDir)),86);
+                #endif
                 #ifdef KART_FINISH
                     // Red and blue inserts crossfade gently in opposite phases.
                     if (abs(_Beacon) > .5)

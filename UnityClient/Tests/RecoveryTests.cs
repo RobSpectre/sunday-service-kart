@@ -53,11 +53,12 @@ static partial class SimulationTests
         keys[0] = 0;
         var storm = sim.Items.Find(o => o.Type == SimRace.Chaser);
         Check(storm != null && storm.Target == leader.Seat, "Storm did not acquire the leader");
-        // From rest this kart covers 0.177 m in eight ticks, 0.221 in nine.
-        // Let the pass happen through throttle input on the impact tick.
-        for (int i = 0; i < 180 && storm.Life > 9 * SimRace.Dt; i++) sim.Step(keys);
+        // Cover the 20 cm gap in two ticks from a rolling start. A launch
+        // from rest would make the pass depend on this driver's exact tune.
+        for (int i = 0; i < 180 && storm.Life > 2 * SimRace.Dt; i++) sim.Step(keys);
+        challenger.Speed = 11;
         keys[challenger.Seat] = 1;
-        for (int i = 0; i < 8; i++) sim.Step(keys);
+        sim.Step(keys);
         Check(leader.Place == 1 && challenger.Distance < leader.Distance &&
             storm.Target == leader.Seat && storm.Life > 0 && storm.Life <= SimRace.Dt,
             "Overtake must start on the very last tick of the dive");

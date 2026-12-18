@@ -8,9 +8,9 @@ static partial class SimulationTests
         SetupCodes();
         Gearbox();
         HandlingParts();
-        SteeringAids();
+        ManualSteering();
         SetupTransfers();
-        Console.WriteLine("Garage setup codes, gearing, acceleration, grip, steering aids and chassis swaps passed.");
+        Console.WriteLine("Garage setup codes, gearing, acceleration, grip, manual steering and chassis swaps passed.");
     }
 
     static void SetupCodes()
@@ -26,7 +26,7 @@ static partial class SimulationTests
             var rebuilt = stock.Part(0, code % 3).Part(1, code / 3 % 3)
                 .Part(2, code / 9 % 3).Part(3, code / 27);
             Check(rebuilt.Code == code && s.Tires == code % 3 && s.Wing == code / 3 % 3 &&
-                s.Suspension == code / 9 % 3 && s.Assist == code / 27 && s.Gears == 0,
+                s.Suspension == code / 9 % 3 && s.Line == code / 27 && s.Gears == 0,
                 "Garage part changed a neighbouring setting");
         }
         int[] offset = { 0, 1, 2, -2, -1 };
@@ -49,9 +49,11 @@ static partial class SimulationTests
                     s.Gear(threshold - .001f) == i && s.Gear(threshold) == Math.Min(4, i + 1),
                     "Skipped, reversed or unreachable gear");
             }
-            Check(rebuilt.Code == s.Code && s.Tires == 2 && s.Assist == 2 && s.Gear(s.TopFactor) == 4 &&
+            Check(rebuilt.Code == s.Code && s.Tires == 2 && s.Line == 2 && s.Gear(s.TopFactor) == 4 &&
                 s.TopFactor <= s.LimitFraction(4),
                 "Transmission code corrupted trim or couldn't reach fifth");
+            Check(s.TopFactor > .988f && s.TopFactor < 1.007f,
+                "A tall final drive or short fifth gear overwhelms the other setup tradeoffs");
         }
         var custom = new SimSetup(57).Adjust(1, 2).Adjust(4, -1);
         Check(custom.Gears == 3 && custom.Adjust(1, 0).Adjust(4, 0).Code == 57, "Custom gearbox reset");
@@ -89,6 +91,9 @@ static partial class SimulationTests
         var stock = new SimSetup(0);
         var close = stock.Preset(1);
         var tall = stock.Preset(2);
+        var wide = stock.Adjust(3,2).Adjust(4,-2).Adjust(5,-2);
+        Check(wide.Pull(4) < wide.Adjust(3,-2).Pull(4) && wide.Pull(4) > 0,
+            "Skipping the power band should cost acceleration without stalling");
         float launch = StraightSpeed(stock, 42);
         float terminal = StraightSpeed(stock, 360);
         Check(StraightSpeed(close, 42) > launch && launch > StraightSpeed(tall, 42) &&
@@ -174,9 +179,9 @@ static partial class SimulationTests
             "Suspension didn't affect turn-in, rough ground and impact damage");
     }
 
-    static SimKart ReleaseSteering(int assist, bool bend)
+    static SimKart ReleaseSteering(int display, bool bend)
     {
-        var sim = TestDrive(new SimSetup(0).Part(3, assist));
+        var sim = TestDrive(new SimSetup(0).Part(3, display));
         var k = sim.Karts[0];
         Warp(sim, k, bend ? 777 : 50, bend ? 0 : 4, bend ? 68 : 45);
         if (!bend) k.Heading = k.Motion = .08f;
@@ -184,20 +189,21 @@ static partial class SimulationTests
         return k;
     }
 
-    static void SteeringAids()
+    static void ManualSteering()
     {
-        var light = ReleaseSteering(0, false);
-        var guided = ReleaseSteering(1, false);
-        var manual = ReleaseSteering(2, false);
-        Check(Math.Abs(manual.Heading - .08f) < .0001f && light.Heading > 0 && light.Heading < manual.Heading &&
-            guided.Lane < 4 && light.Lane > 4 && light.Lane < manual.Lane,
-            "Steering aids failed to distinguish heading correction, recentering and manual steering");
-        var corner = ReleaseSteering(1, true);
-        Check(corner.Distance < 795 && corner.Heading > .01f && corner.Speed < ReleaseSteering(2, true).Speed - 3,
-            "Guided steering didn't anticipate and slow for a sharp bend");
         var stock = new SimSetup(0);
-        Check(TurnAngle(stock.Part(3, 1), 4) == TurnAngle(stock.Part(3, 2), 4),
-            "Guidance fought a deliberate full-lock turn");
+        var reference = ReleaseSteering(0, true);
+        foreach (int display in new[] { 0, 1, 2 })
+        {
+            var straight = ReleaseSteering(display, false);
+            Check(Math.Abs(straight.Heading - .08f) < .0001f && straight.Lane > 4,
+                "Released wheel recentered the kart");
+            var turn = ReleaseSteering(display, true);
+            Check(turn.Heading == 0 && turn.Speed >= 68 && turn.Lane == reference.Lane &&
+                turn.Speed == reference.Speed && turn.Distance == reference.Distance,
+                "Approaching a bend changed steering or applied the brake");
+            Check(TurnAngle(stock.Part(3,display),4)==TurnAngle(stock,4), "Line affected a committed turn");
+        }
     }
 
     static void SetupTransfers()
@@ -226,13 +232,13 @@ static partial class SimulationTests
             keys[1] = 0;
             sim.Step(keys);
             Check(!driver.Running && rival.Walking && driver.Chassis == 1 && rival.Chassis == 0 &&
-                driver.Vehicle == model && rival.Vehicle == 2 && driver.Setup.Code == b.Part(3, a.Assist).Code &&
-                rival.Setup.Code == a.Part(3, b.Assist).Code && driver.BaseSpeed == b.TopSpeed(model),
-                "Gearbox and parts must follow the chassis while steering aid stays with the driver");
+                driver.Vehicle == model && rival.Vehicle == 2 && driver.Setup.Code == b.Part(3, a.Line).Code &&
+                rival.Setup.Code == a.Part(3, b.Line).Code && driver.BaseSpeed == b.TopSpeed(model),
+                "Gearbox and parts must follow the chassis while line display stays with the driver");
             keys[0] = 0;
             for (int i = 0; i < 305; i++) sim.Step(keys);
-            Check(!rival.Running && rival.BaseSpeed == a.TopSpeed(2) && rival.Setup.Assist == b.Assist &&
-                driver.Setup.Assist == a.Assist, "Replacement car lost its setup or changed a driver's aid");
+            Check(!rival.Running && rival.BaseSpeed == a.TopSpeed(2) && rival.Setup.Line == b.Line &&
+                driver.Setup.Line == a.Line, "Replacement car lost its setup or changed a driver's line display");
             // A disconnect can hand either seat to a CPU. Its pace is a
             // fraction of the new hardware's speed even for two identical cars.
             Check(Math.Abs(driver.Pace / driver.BaseSpeed - driverPace) < .00001f &&
