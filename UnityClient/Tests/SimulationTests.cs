@@ -1298,8 +1298,9 @@ static partial class SimulationTests
     {
         CoinRewards();
         var weapons = new[] { -1, SimRace.Zap, 1, 2, SimRace.Sniper, SimRace.Gatling, 3, SimRace.RPG,
-            SimRace.Cannon, SimRace.Carbine, SimRace.Lever, SimRace.Plasma, SimRace.Portal, SimRace.Spikes };
-        var prices = new[] { 0, 200, 350, 450, 650, 800, 550, 950, 400, 600, 500, 700, 850, 300 };
+            SimRace.Cannon, SimRace.Carbine, SimRace.Lever, SimRace.Plasma, SimRace.Portal, SimRace.Spikes,
+            SimRace.GolfClub, SimRace.HockeyStick, SimRace.WireBat };
+        var prices = new[] { 0, 200, 350, 450, 650, 800, 550, 950, 400, 600, 500, 700, 850, 300, 250, 300, 400 };
         var seats = new[] { new SimWallet(), new SimWallet() };
         Check(SimWallet.Choices == weapons.Length && seats[0].Cash == 1000 && seats[0].Prize == 0, "Starting wallet");
         var loadout = new SimRace(Runway(), new[] { 5, 2, 0, 4 });
@@ -1341,7 +1342,7 @@ static partial class SimulationTests
         loadout.Step(new int[4]);
         RejectGrid(new[] { 0, 0, 0, 0 });
         Check(loadout.Karts[2].Find == SimRace.Cannon, "Late purchase replaced grid equipment");
-        foreach (int kit in new[] { -1, 3 * weapons.Length, 19, 21, 37 })
+        foreach (int kit in new[] { -1, 3 * weapons.Length, weapons.Length + 5, weapons.Length + 7, 2 * weapons.Length + 9 })
         {
             bool rejected = false;
             try { seats[0].Buy(kit); } catch (ArgumentException) { rejected = true; }
@@ -1600,12 +1601,19 @@ static partial class SimulationTests
         int cuts = 0, jumps = 0, hits = 0, tosses = 0;
         var cut = new int[6];
         for (int i = 0; i < 6; i++) cut[i] = -1;
-        while (!sim.Complete && sim.Time < RaceBudget(420,cc))
+        // Each knockout costs a fresh three-lap run. Keep the original
+        // allowance per driver and bound the entire test against repeat KOs.
+        float budget = RaceBudget(420,cc);
+        var attempt = new float[sim.Karts.Length];
+        while (!sim.Complete && sim.Time < 4*budget)
         {
             sim.Step(null);
             for (int i = 0; i < sim.Karts.Length; i++)
             {
                 SimKart r = sim.Karts[i];
+                if (r.Down && r.ReviveTick == sim.Tick + SimRace.CrawlTicks) attempt[i] = sim.Time;
+                if (r.Finished < 0 && sim.Time - attempt[i] >= budget)
+                    throw new Exception($"Driver {r.Id} timed out on course {id} at {r.Distance:F1} m");
                 Check(float.IsFinite(r.X + r.Y + r.Z + r.Speed + r.Pitch + r.Yaw + r.Roll), "Invalid kart pose");
                 if (cut[i] < 0 && r.Cut >= 0) cuts++;
                 if (r.Landed == sim.Time) jumps++;
@@ -1646,7 +1654,7 @@ static partial class SimulationTests
         if (Array.IndexOf(args, "--combat") >= 0)
         {
             DriverBags(); CrateClocks(); TwoSlots(); Swings(); StunAndRepair(); GrenadeBurst(); ChaseLeader();
-            OrdnanceTests(); DamageTests(); WorldItems(); Pickups(); UnlimitedBadges(); Ballistics();
+            OrdnanceTests(); DamageTests(); KnockoutTests(); WorldItems(); Pickups(); UnlimitedBadges(); Ballistics();
             ToolTests();
             return;
         }
@@ -1676,6 +1684,7 @@ static partial class SimulationTests
         }
         UpdateTests();
         DamageTests();
+        KnockoutTests();
         ArsenalTests();
         OrdnanceTests();
         SetupTests();

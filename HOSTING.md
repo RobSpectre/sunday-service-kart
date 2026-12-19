@@ -4,22 +4,26 @@ One public Node service can host the entire group. It serves the browser game at
 
 ## Unity desktop rooms
 
-[Desktop 0.13.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.13.0-desktop) connects to `wss://sunday-service-kart.onrender.com/race-v18` by default. Choose **Online** on the title screen to [host or join a room](UnityClient/README.md#get-on-the-grid). Everyone in a room needs the same desktop release. Browser players use separate rooms at `/race`.
+[Desktop 0.14.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.14.0-desktop) connects to `wss://sunday-service-kart.onrender.com/race-v19` by default. Choose **Online** on the title screen to [host or join a room](UnityClient/README.md#get-on-the-grid). Everyone in a room needs the same desktop release. Browser players use separate rooms at `/race`.
 
-Run the [matching server](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Server.zip) and allow WebSocket upgrades on `/race-v18`. Desktop 0.13.0 loads the course before opening the [paddock](UnityClient/README.md#paddock-and-le-mans-start). The relay keeps v17 and v18 rooms separate.
+To host desktop 0.14.0, run the [matching server](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.14.0-desktop/Sunday-Service-Kart-Server.zip) or [start the server from the same checkout](#local-or-self-hosted). Allow WebSocket upgrades on `/race-v19`. Desktop 0.13.0 uses separate rooms on `/race-v18`.
 
-| Step | In-world paddock on v18 |
+Both versions load the course before opening the [paddock](UnityClient/README.md#paddock-and-le-mans-start). On v19, the shop adds a golf club ($250), hockey stick ($300) and barbed-wire bat ($400).
+
+| Step | Paddock on v18 and v19 |
 | --- | --- |
 | Load | The server sends `start` with empty orders. Each device loads the course and replies `loaded`. |
 | Shop | Once every device has loaded, `shop` opens a 20-second buying period. Send `buy` with `orders` in local seat order and `ready: false` to revise choices. Send `ready: true` with the final order to lock that device. |
 | Race | When all devices lock in or time runs out, the server charges each seat once for its last valid choice. A seat without a valid order spends nothing. Everyone receives the same `grid` orders in driver order before the first `tick`. |
 | Cancel | If loading takes over 60 seconds or a device leaves before `grid`, the remaining players return to the lobby. No one pays or uses a New Shepard cooldown race. |
 
-Desktop 0.12.0 on `/race-v17` keeps its pre-load shop and charges each seat once all devices load. On both routes, devices report seat balances when joining and report finishing purses and coin payouts after each race. The relay checks each price and trusts reported results and starting balances, so use it for friendly play. Money lasts until the local client exits.
+Desktop 0.12.0 on `/race-v17` keeps its pre-load shop and charges each seat once all devices load. The order number combines a gear slot with an armor tier. For each 50 armor points, add 6 to the slot on v17, 14 on v18 or 17 on v19. Each tier costs $250, up to 100 armor points. Slot 0 means no weapon.
 
-Desktop 0.13.0 supports 20 tracks and 22 vehicles. All four cups have five races. One connection carries one to four local drivers. Once all two to six players are ready, the host can start a single race or a full cup. The host picks 50cc, 100cc or 200cc for the whole field. The server sends the engine class in each lobby and start message, including rematches and later rounds. It sends the same vehicle order, kart setups and New Shepard draw to everyone.
+On all three routes, devices report seat balances when joining and report finishing purses and coin payouts after each race. The relay checks each price and trusts reported results and starting balances, so use it for friendly play. Money lasts until the local client exits.
 
-The server relays 120 ordered samples per second on routes v11 through v18. Each pair supplies one 60 Hz simulation step with the most recent held inputs and taps from either sample. The player buffers a few steps and interpolates kart and camera poses. Rooms stay open while a device remains connected. Drivers and karts stay locked across cup rounds. The server selects the next course from `catalog.js` after every device advances. Each client calculates points by driver ID. Returning groups can unlock their karts after a single race or the final round.
+Desktop 0.14.0 supports 20 tracks and 22 vehicles. All four cups have five races. One connection carries one to four local drivers. Once all two to six players are ready, the host can start a single race or a full cup. The host picks 50cc, 100cc or 200cc for the whole field. The server sends the engine class in each lobby and start message, including rematches and later rounds. It sends the same vehicle order, kart setups and New Shepard draw to everyone.
+
+The server relays 120 ordered samples per second on routes v11 through v19. Each pair supplies one 60 Hz simulation step with the most recent held inputs and taps from either sample. The player buffers a few steps and interpolates kart and camera poses. Rooms stay open while a device remains connected. Drivers and karts stay locked across cup rounds. The server selects the next course from `catalog.js` after every device advances. Each client calculates points by driver ID. Returning groups can unlock their karts after a single race or the final round.
 
 The same server keeps older clients in separate rooms. Desktop 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`. Desktop 0.8.0 keeps its 60 Hz relay at `/race-v10`. Earlier releases retain six-character rooms and 30 Hz packets at `/race-v9` (0.7.0), `/race-v8` (0.6.0), `/race-v7` (0.5.1), `/race-v6` (0.5.0), `/race-v5` (0.4), `/race-v4` (0.3), `/race-v3` (0.2) and `/race-v2` (0.1).
 
@@ -59,7 +63,7 @@ docker build -t sunday-service-kart .
 docker run --rm -p 8080:8080 sunday-service-kart
 ```
 
-Open [localhost](http://localhost:8080/) for local testing. For a shared service, route an HTTPS hostname to one instance. Forward the original Host header and allow WebSocket upgrades on `/race` for browsers, `/race-v18` for desktop 0.13.0, `/race-v17` for desktop 0.12.0, `/race-v16` for 0.11.0, `/race-v15` for desktop 0.10.0 and any older desktop paths you support. Keep the proxy's idle timeout above the 15-second heartbeat. Use a single process and replica because separate instances have independent room lists.
+Open [localhost](http://localhost:8080/) for local testing. For a shared service, route an HTTPS hostname to one instance. Forward the original Host header and allow WebSocket upgrades on `/race` for browsers, `/race-v19` for desktop 0.14.0, `/race-v18` for desktop 0.13.0, `/race-v17` for desktop 0.12.0, `/race-v16` for 0.11.0, `/race-v15` for desktop 0.10.0 and any older desktop paths you support. Keep the proxy's idle timeout above the 15-second heartbeat. Use a single process and replica because separate instances have independent room lists.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |

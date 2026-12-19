@@ -6,13 +6,14 @@ namespace SundayServiceKart
     // Only the packed purchase enters the race. Money never affects the clock.
     public sealed class SimWallet
     {
-        public const int Start = 1000, Limit = 99999, Choices = 14, CoinValue = 10;
-        // Keep these wire IDs and prices in step with the v18 relay.
+        public const int Start = 1000, Limit = 99999, Choices = 17, CoinValue = 10;
+        // Keep these wire IDs and prices in step with the v19 relay.
         static readonly int[] Gear = new int[Choices] { -1, SimRace.Zap, 1, 2, SimRace.Sniper,
             SimRace.Gatling, 3, SimRace.RPG, SimRace.Cannon, SimRace.Carbine,
-            SimRace.Lever, SimRace.Plasma, SimRace.Portal, SimRace.Spikes };
+            SimRace.Lever, SimRace.Plasma, SimRace.Portal, SimRace.Spikes,
+            SimRace.GolfClub, SimRace.HockeyStick, SimRace.WireBat };
         static readonly int[] Prices = new int[Choices] { 0, 200, 350, 450, 650, 800, 550, 950, 400, 600,
-            500, 700, 850, 300 };
+            500, 700, 850, 300, 250, 300, 400 };
         static readonly int[] Purses = { 1000, 850, 700, 600, 500, 400 };
         public int Cash { get; private set; } = Start;
         public int Prize { get; private set; }

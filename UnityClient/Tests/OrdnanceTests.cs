@@ -262,6 +262,8 @@ static partial class SimulationTests
         Warp(sim,runner,115,0,0);
         sim.Hurt(runner,0,300);
         for(int n=0;n<540;n++)sim.Step(idle);
+        Check(runner.Running && sim.InSafeZone(runner) && runner.Lap==1, "Second wreck kept old station");
+        Warp(sim,runner,115,0,0);
         Warp(sim,sim.Karts[1],119,0,0);
         sim.Step(new[]{GrabCar,0,0,0,0,0});
         Check(!runner.Running && sim.Karts[1].Running && sim.Karts[1].Parked==null,

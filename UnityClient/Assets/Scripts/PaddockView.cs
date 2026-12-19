@@ -22,15 +22,17 @@ namespace SundayServiceKart
                 {
                     Box(Gold,1.5f*s,.142f,0,.064f,.02f,7.88f);
                     Box(Mint,2.94f*s,.15f,0,.085f,.04f,8.62f);
-                    for(int j=0;j<PaddockBay.Row;j++)
+                    int first=s<0?0:PaddockBay.LeftCount;
+                    int end=s<0?PaddockBay.LeftCount:PaddockBay.Stands.Length;
+                    for(int j=first;j<end;j++)
                     {
-                        float z=(j-PaddockBay.Middle)*PaddockBay.Pitch;
-                        Box(Ink,s*2.22f,.39f,z,1.23f,.5f,.94f);
-                        Box(Steel,s*2.22f,.63f,z,1.28f,.068f,.98f);
-                        Box(Navy,s*2.22f,.68f,z,1.16f,.05f,.91f);
-                        Box(s<0?Gold:Mint,s*1.59f,.485f,z,.05f,.11f,.75f);
+                        float z=PaddockBay.StandZ(j);
+                        Box(Ink,s*2.22f,.39f,z,1.23f,.5f,.74f);
+                        Box(Steel,s*2.22f,.63f,z,1.28f,.068f,.79f);
+                        Box(Navy,s*2.22f,.68f,z,1.16f,.05f,.73f);
+                        Box(s<0?Gold:Mint,s*1.59f,.485f,z,.05f,.11f,.61f);
                         for(int r=-1;r<=1;r+=2)
-                            Box(Silver,s*2.22f,.73f,z+r*.412f,.99f,.06f,.04f);
+                            Box(Silver,s*2.22f,.73f,z+r*.329f,.99f,.06f,.04f);
                     }
                     for(int j=0;j<3;j++)
                         Box(Mint,s*.23f,.15f,2.62f+.45f*j,.58f,.025f,.14f,0,s*32);
@@ -42,8 +44,8 @@ namespace SundayServiceKart
                 foreach(int s in Both)Box(Mint,.35f*s,.44f,0,.237f,.56f,.35f);
                 for(int j=0;j<3;j++)Box(Silver,0,.224f-.26f*j,-.21f,.84f,.164f,.1f);
                 vest=Bake("Body armor");
-                Box(Gold,0,0,0,1.38f,.08f,1.05f);
-                Box(Ink,0,.044f,0,1.16f,.02f,.87f);
+                Box(Gold,0,0,0,1.38f,.08f,.84f);
+                Box(Ink,0,.044f,0,1.16f,.02f,.69f);
                 selection=Bake("Inspect");
             }
             Part(bay,apron,enamel);
@@ -62,8 +64,7 @@ namespace SundayServiceKart
                     }
                     samples[j]=Part(bay,icons[kind],jewel);
                 }
-                samples[j].localPosition=V(j<PaddockBay.Row?-2.22f:2.22f,1.25f,
-                    (j%PaddockBay.Row-PaddockBay.Middle)*PaddockBay.Pitch);
+                samples[j].localPosition=V(j<PaddockBay.LeftCount?-2.22f:2.22f,1.25f,PaddockBay.StandZ(j));
             }
             return bay;
         }

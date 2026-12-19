@@ -1,7 +1,9 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -13,14 +15,17 @@ namespace SundayServiceKart
     // once, then affine transforms grouped by material, pose joint and world tile.
     public static class KartArt
     {
-        public static GameObject Course(int id) => Load("course" + id);
+        public static GameObject Course(int id) => Load("course" + id, RaceGraphics.Fast);
         public static GameObject Vehicle(int id) => Vehicle(id, id);
 
         // Each chassis stores its own seat socket. An unoccupied kart has
         // driver = -1, so roadside actors can take the wheel without a double.
-        public static GameObject Vehicle(int driver, int vehicle)
+        public static GameObject Vehicle(int driver, int vehicle, bool showroom = false) =>
+            BuildVehicle(driver, vehicle, !showroom && RaceGraphics.Fast);
+
+        internal static GameObject BuildVehicle(int driver, int vehicle, bool light)
         {
-            var kart = Load("vehicle" + vehicle);
+            var kart = Load("vehicle" + vehicle, light);
             if (driver < 0) return kart;
             var rig = kart.GetComponent<KartArtInstance>();
             var seat = kart.transform.Find("seat");
@@ -30,15 +35,17 @@ namespace SundayServiceKart
             // Raise the neck together with the torso but keep hips on the seat.
             float scale = vehicle == 0 ? .84f : 1;
             seat.localPosition += Vector3.up * ((profile.Height - 1) * .88f * scale);
-            var actor = Load("driver" + driver);
+            var actor = Load("driver" + driver, light);
             rig.Attach(actor, seat, false, vehicle == 0);
             actor.transform.localScale = scale * new Vector3(profile.Width, profile.Height, profile.Depth);
             return kart;
         }
 
-        public static GameObject Runner(int driver)
+        public static GameObject Runner(int driver) => BuildRunner(driver, RaceGraphics.Fast);
+
+        internal static GameObject BuildRunner(int driver, bool light)
         {
-            var actor = Load("driver" + driver);
+            var actor = Load("driver" + driver, light);
             var root = new GameObject("Runner");
             var rig = root.AddComponent<KartArtInstance>();
             var shape = new GameObject("Build").transform;
@@ -53,6 +60,8 @@ namespace SundayServiceKart
         // 0..12 and 16..22 are reel items. 13 is the crate, 14 the puddle, 15 a coin.
         public static GameObject Item(int id) => Load("item" + id);
         public static GameObject Crate() => Item(13);
+        // Keep meshes available between uses without creating hidden renderers.
+        internal static Action HoldItem(int id) => Asset("item" + id).Retain();
 
         // Positive steering turns right. For a runner, pass the accumulated
         // stride phase in degrees as wheelAngle and normalized speed as pace.
@@ -62,34 +71,70 @@ namespace SundayServiceKart
                 rig.Pose(Mathf.Clamp(steering, -1f, 1f), wheelAngle, Mathf.Clamp01(cheer), Mathf.Clamp01(pace));
         }
 
-        static readonly Dictionary<string, Model> Models = new Dictionary<string, Model>();
+        static readonly Dictionary<(string, bool), Model> Models = new Dictionary<(string, bool), Model>();
         static string Folder => Path.Combine(Application.streamingAssetsPath, "KartArt");
 
-        static GameObject Load(string key)
+        static GameObject Load(string key, bool light = false) => Asset(key, light).Create();
+
+        static Model Asset(string key, bool light = false)
         {
-            if (!Models.TryGetValue(key, out var model))
+            if (!Models.TryGetValue((key, light), out var model))
             {
-                model = new Model(key);
-                Models.Add(key, model);
+                model = new Model(key, light);
+                Models.Add((key, light), model);
             }
-            return model.Create();
+            return model;
         }
 
         static Vector3 Vec(BinaryReader r) => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
         static string Text(BinaryReader r) => Encoding.UTF8.GetString(r.ReadBytes(r.ReadInt32()));
-        static Color32 Tint(BinaryReader r)
+        static Color32 Tint(int c)
         {
-            int c = r.ReadInt32();
             return new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255);
         }
 
-        static Matrix4x4 TransformMatrix(BinaryReader r)
+        // The archive stores little-endian 32-bit words. Stream a block into
+        // its final array instead of calling BinaryReader for each component.
+        static void ReadBlock<T>(BinaryReader reader, Span<T> records, int stride) where T : struct
         {
-            Matrix4x4 m = Matrix4x4.identity;
-            m.m00 = r.ReadSingle(); m.m01 = r.ReadSingle(); m.m02 = r.ReadSingle(); m.m03 = r.ReadSingle();
-            m.m10 = r.ReadSingle(); m.m11 = r.ReadSingle(); m.m12 = r.ReadSingle(); m.m13 = r.ReadSingle();
-            m.m20 = r.ReadSingle(); m.m21 = r.ReadSingle(); m.m22 = r.ReadSingle(); m.m23 = r.ReadSingle();
-            return m;
+            var bytes = MemoryMarshal.AsBytes(records);
+            if (bytes.Length != records.Length * stride) throw new InvalidDataException("Unexpected KartArt record size");
+            while (!bytes.IsEmpty)
+            {
+                // Mono rents a temporary array for span reads. Keep it at the
+                // stream buffer size even for multi-megabyte terrain shapes.
+                int n = reader.Read(bytes.Slice(0, Math.Min(bytes.Length, 65536)));
+                if (n == 0) throw new EndOfStreamException("Incomplete KartArt record");
+                bytes = bytes.Slice(n);
+            }
+            if (BitConverter.IsLittleEndian) return;
+            var words = MemoryMarshal.Cast<T, int>(records);
+            for (int i = 0; i < words.Length; i++) words[i] = BinaryPrimitives.ReverseEndianness(words[i]);
+        }
+
+        // Disk order differs from Unity's vertex attribute order below.
+        [StructLayout(LayoutKind.Sequential)]
+        struct SourceVertex
+        {
+            public Vector3 position, normal;
+            public Vector2 uv;
+            public int rgb;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct Instance
+        {
+            public int shape, tint;
+            public Vector4 x, y, z;
+
+            public Matrix4x4 Matrix()
+            {
+                var m = Matrix4x4.identity;
+                m.SetRow(0, x);
+                m.SetRow(1, y);
+                m.SetRow(2, z);
+                return m;
+            }
         }
 
         // Expand shared shapes into GPU-only meshes a tile at a time. Reusing
@@ -103,27 +148,199 @@ namespace SundayServiceKart
 
         sealed class Shape
         {
-            public readonly Vertex[] vertices;
+            public readonly SourceVertex[] vertices;
             public readonly int[] triangles;
+            Shape reduced;
+
             public Shape(BinaryReader r)
             {
-                vertices = new Vertex[r.ReadInt32()];
+                vertices = new SourceVertex[r.ReadInt32()];
                 triangles = new int[r.ReadInt32()];
-                for (int i = 0; i < vertices.Length; ++i)
+                ReadBlock(r, vertices.AsSpan(), 36);
+                ReadBlock(r, triangles.AsSpan(), 4);
+            }
+
+            public Shape ForRace(Matrix4x4 matrix)
+            {
+                // Compute this only for shapes referenced by untextured
+                // materials. In particular, never resample a terrain grid.
+                if (reduced == null) reduced = RaceDetail() ?? this;
+                if (reduced == this) return this;
+                // Keep large landmark silhouettes at original resolution.
+                for (int i = 0; i < 3; ++i)
+                    if (matrix.GetColumn(i).sqrMagnitude > 36) return this;
+                return reduced;
+            }
+
+            Shape(SourceVertex[] points, int[] indices)
+            {
+                vertices = points;
+                triangles = indices;
+            }
+
+            // The exporter shares these untextured shapes across thousands of
+            // props. Collapse alternate rings once, before expanding the tiles.
+            // Match the full index layout so custom geometry passes through if
+            // the exporter changes. Keep authored colors, normals and winding.
+            Shape RaceDetail()
+            {
+                int size = vertices.Length;
+                if (triangles.Length < 3) return null;
+                // Six faces with n² quads and six unshared vertices per quad.
+                if (size == triangles.Length && size == 36*3*3) return RoundedBox(3);
+                if (size == triangles.Length && size == 36*7*7) return RoundedBox(7);
+                // Sphere, lathe and torus indices give the stride in the
+                // first triangle. Check both dimensions before reading cells.
+                int columns = Math.Max(triangles[0], triangles[1]) - 1;
+                int rows = columns > 0 ? size / (columns + 1) - 1 : 0;
+                bool ball = columns >= 16 && rows >= 8 && size == (columns+1)*(rows+1) &&
+                    triangles.Length == columns*(rows-1)*6;
+                bool grid = columns >= 4 && rows >= 4 && Math.Max(columns,rows) >= 16 &&
+                    size == (columns+1)*(rows+1) && triangles.Length == columns*rows*6;
+                // grove.js exports the crown as 11 large and 15 small lobes.
+                bool crown = size == 11*63+15*35 && triangles.Length == (11*80+15*36)*3;
+                int sides = (size - 4) / 6;
+                bool tube = sides >= 12 && sides % 2 == 0 && size == 6*sides+4 && triangles.Length == 12*sides;
+                if (!ball && !crown && !tube && !grid) return null;
+                var map = new int[vertices.Length];
+                var points = new List<SourceVertex>();
+                var indices = new List<int>();
+                int read = 0, start = 0;
+                bool Face(int a, int b, int c)
                 {
-                    vertices[i].position = Vec(r);
-                    vertices[i].normal = Vec(r);
-                    vertices[i].uv = new Vector2(r.ReadSingle(), r.ReadSingle());
-                    vertices[i].color = Tint(r);
+                    if (triangles[read++] != a || triangles[read++] != b || triangles[read++] != c) return false;
+                    a = map[a]; b = map[b]; c = map[c];
+                    if (a != b && b != c && a != c)
+                    {
+                        indices.Add(a); indices.Add(b); indices.Add(c);
+                    }
+                    return true;
                 }
-                for (int i = 0; i < triangles.Length; ++i)
-                    triangles[i] = r.ReadInt32();
+                bool GridCell(int a, int b, int c, int d, int stride)
+                {
+                    // Windings used by the exported wheels and rails. Handle
+                    // the three possible starting corners of the second face.
+                    if (triangles[0] == stride) return Face(b,a,d) && Face(a,c,d);
+                    if (!Face(a,b,c)) return false;
+                    if (triangles[3] == 1) return Face(c,b,d);
+                    if (triangles[3] == stride) return Face(b,d,c);
+                    return Face(d,c,b);
+                }
+                bool Sphere(int columns, int rows, int width, int height)
+                {
+                    // All longitudes meet at the poles. No UV seam is needed
+                    // on vertex-painted leaves and round details.
+                    int first = points.Count, stride = columns + 1;
+                    for (int y = 0; y <= height; ++y)
+                    {
+                        int row = start + Mathf.RoundToInt((float)y * rows / height) * stride;
+                        int count = y == 0 || y == height ? 1 : width;
+                        for (int x = 0; x < count; ++x) points.Add(vertices[row + x * columns / width]);
+                    }
+                    for (int y = 0; y <= rows; ++y)
+                    for (int x = 0; x <= columns; ++x)
+                    {
+                        int r = Mathf.RoundToInt((float)y * height / rows);
+                        int i = start + y * stride + x;
+                        map[i] = r == 0 ? first : r == height ? points.Count - 1 :
+                            first + 1 + (r - 1) * width + (x * width / columns) % width;
+                        if (x == 0 || y == 0) continue;
+                        if (y > 1 && !Face(i - stride, i - stride - 1, i)) return false;
+                        if (y < rows && !Face(i - stride - 1, i - 1, i)) return false;
+                    }
+                    start += stride * (rows + 1);
+                    return true;
+                }
+                if (ball && !Sphere(columns, rows, columns / 2, Mathf.Max(6, rows / 2))) return null;
+                if (grid)
+                {
+                    // Wheel treads, rims and trim. Keep the entire cross-section
+                    // when it is already small, and both ends of each seam.
+                    int dx = columns >= 16 && columns % 2 == 0 ? 2 : 1;
+                    int dy = rows >= 16 && rows % 2 == 0 ? 2 : 1;
+                    int stride = columns+1;
+                    if (dx == 1 && dy == 1) return null;
+                    for (int y = 0; y <= rows; ++y)
+                    for (int x = 0; x <= columns; ++x)
+                    {
+                        int i = y*stride + x;
+                        map[i] = y/dy * (columns/dx+1) + x/dx;
+                        if (x%dx == 0 && y%dy == 0) points.Add(vertices[i]);
+                        if (x == 0 || y == 0) continue;
+                        if (!GridCell(i-stride-1, i-1, i-stride, i, stride)) return null;
+                    }
+                }
+                if (crown)
+                {
+                    // grove.js canopy consists of a core and ten boughs.
+                    if (!Sphere(8, 6, 8, 4)) return null;
+                    for (int i = 0; i < 10; ++i)
+                    {
+                        if (!Sphere(8, 6, 8, 4) || !Sphere(6, 4, 6, 3)) return null;
+                        if (i % 2 != 0 && !Sphere(6, 4, 6, 3)) return null;
+                    }
+                }
+                if (tube)
+                {
+                    // Keep the cap normals separate from the curved walls.
+                    int stride = sides+1, top = 2*stride, bottom = top+sides+stride;
+                    foreach (int ring in new[] { 0, stride, top+sides, bottom+sides })
+                    {
+                        int first = points.Count;
+                        for (int i = 0; i < sides; i += 2) points.Add(vertices[ring + i]);
+                        for (int i = 0; i <= sides; ++i) map[ring + i] = first + i % sides / 2;
+                    }
+                    foreach (int center in new[] { top, bottom })
+                    {
+                        for (int i = 0; i < sides; ++i) map[center + i] = points.Count;
+                        points.Add(vertices[center]);
+                    }
+                    for (int i = 0; i < sides; ++i)
+                        if (!Face(i, i+stride, i+1) || !Face(i+stride, i+stride+1, i+1)) return null;
+                    for (int i = top; i < top+sides; ++i) if (!Face(i+sides, i+sides+1, i)) return null;
+                    for (int i = bottom; i < bottom+sides; ++i) if (!Face(i+sides+1, i+sides, i)) return null;
+                }
+                return new Shape(points.ToArray(), indices.ToArray());
+            }
+
+            // RoundedBoxGeometry exports six non-indexed grids. Sample the
+            // corners and both edges of the flat centre of each panel. A
+            // seven-segment bevel keeps its outline with 96 instead of 1764
+            // vertices; a three-segment bevel loses no triangles.
+            Shape RoundedBox(int n)
+            {
+                for (int i = 0; i < triangles.Length; ++i) if (triangles[i] != i) return null;
+                for (int i = 0; i < vertices.Length; i += 6)
+                    if ((vertices[i+1].position - vertices[i+3].position).sqrMagnitude > 1e-9f ||
+                        (vertices[i+2].position - vertices[i+5].position).sqrMagnitude > 1e-9f) return null;
+                var points = new SourceVertex[6*16];
+                var indices = new int[6*9*6];
+                int write = 0;
+                int Grid(int i) => i == 0 ? 0 : i == 3 ? n : n / 2 + i - 1;
+                for (int face = 0; face < 6; ++face)
+                for (int y = 0; y < 4; ++y)
+                for (int x = 0; x < 4; ++x)
+                {
+                    int i = face*16 + y*4 + x;
+                    int col = Grid(x), row = Grid(y);
+                    int cell = (face*n + Mathf.Min(n-1, row))*n + Mathf.Min(n-1, col);
+                    int corner = row == n ? (col == n ? 4 : 1) : (col == n ? 2 : 0);
+                    points[i] = vertices[cell*6 + corner];
+                    if (y == 3 || x == 3) continue;
+                    indices[write++] = i;   indices[write++] = i+4; indices[write++] = i+1;
+                    indices[write++] = i+4; indices[write++] = i+5; indices[write++] = i+1;
+                }
+                return new Shape(points, indices);
             }
         }
 
         sealed class Builder
         {
+            readonly bool light;
+            readonly List<Object> resources;
+            readonly List<Mesh> tiles = new List<Mesh>();
             readonly Shape[] shapes;
+            Instance[] instances = Array.Empty<Instance>();
             Vertex[] vertices = Array.Empty<Vertex>();
             int[] triangles = Array.Empty<int>();
             static readonly VertexAttributeDescriptor[] Layout = {
@@ -133,23 +350,30 @@ namespace SundayServiceKart
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2)
             };
 
-            public Builder(BinaryReader r)
+            public Builder(BinaryReader r, bool light, List<Object> resources)
             {
+                this.resources = resources;
+                this.light = light;
                 shapes = new Shape[r.ReadInt32()];
                 for (int i = 0; i < shapes.Length; ++i) shapes[i] = new Shape(r);
             }
 
-            public Mesh Build(BinaryReader r, string name)
+            public List<Mesh> Build(BinaryReader r, string name, bool plain, bool split)
             {
                 int nv = r.ReadInt32(), ni = r.ReadInt32(), count = r.ReadInt32();
                 if (nv > vertices.Length) vertices = new Vertex[Mathf.NextPowerOfTwo(nv)];
                 if (ni > triangles.Length) triangles = new int[Mathf.NextPowerOfTwo(ni)];
-                int v = 0, t = 0;
+                if (count > instances.Length) instances = new Instance[Mathf.NextPowerOfTwo(count)];
+                ReadBlock(r, instances.AsSpan(0, count), 56);
+                int v = 0, t = 0, sourceVertices = 0, sourceIndices = 0;
                 for (int k = 0; k < count; ++k)
                 {
-                    var shape = shapes[r.ReadInt32()];
-                    var tint = Tint(r);
-                    var matrix = TransformMatrix(r);
+                    var shape = shapes[instances[k].shape];
+                    var tint = Tint(instances[k].tint);
+                    var matrix = instances[k].Matrix();
+                    sourceVertices += shape.vertices.Length;
+                    sourceIndices += shape.triangles.Length;
+                    if (light && plain) shape = shape.ForRace(matrix);
                     var normal = matrix.inverse.transpose;
                     // World uses (x,y,-z). Karts reflect X instead so local +Z is
                     // forward. Compensate winding once, including mirrored parts.
@@ -163,7 +387,7 @@ namespace SundayServiceKart
                     }
                     foreach (var source in shape.vertices)
                     {
-                        var c = source.color;
+                        var c = Tint(source.rgb);
                         vertices[v].position = matrix.MultiplyPoint3x4(source.position);
                         vertices[v].normal = normal.MultiplyVector(source.normal).normalized;
                         vertices[v].uv = source.uv;
@@ -174,23 +398,61 @@ namespace SundayServiceKart
                         ++v;
                     }
                 }
-                if (v != nv || t != ni) throw new InvalidDataException("Invalid KartArt mesh " + name);
-                var mesh = new Mesh { name = name };
+                if (sourceVertices != nv || sourceIndices != ni) throw new InvalidDataException("Invalid KartArt mesh " + name);
+                tiles.Clear();
+                if (split && t > 4000*3) UploadRoad(name, v, t);
+                else Upload(name, 0, v, 0, t);
+                return tiles;
+            }
+
+            // Long road and shoulder ribbons span a whole lap. Split on
+            // triangle boundaries, duplicating only the shared edge rows.
+            // A minimum batch avoids small draws at material transitions.
+            void UploadRoad(string name, int vertexCount, int indexCount)
+            {
+                const int run = 320, minIndices = 1000*3;
+                for (int first = 0, end; first < indexCount; first = end)
+                {
+                    int min = vertexCount, max = 0;
+                    var anchor = vertices[triangles[first]].position;
+                    end = first;
+                    while (end < indexCount)
+                    {
+                        if (end - first >= minIndices &&
+                            (vertices[triangles[end]].position - anchor).sqrMagnitude > run*run) break;
+                        for (int k = 0; k < 3; ++k)
+                        {
+                            int j = triangles[end++];
+                            min = Math.Min(min, j);
+                            max = Math.Max(max, j);
+                        }
+                    }
+                    for (int k = first; k < end; ++k) triangles[k] -= min;
+                    Upload(name, min, max-min+1, first, end-first);
+                }
+            }
+
+            void Upload(string name, int vertexStart, int nv, int indexStart, int ni)
+            {
+                // Model.Free also runs if this upload or a later tile fails.
+                var mesh = new Mesh();
+                resources.Add(mesh);
+                mesh.name = name;
                 mesh.SetVertexBufferParams(nv, Layout);
-                mesh.SetVertexBufferData(vertices, 0, 0, nv);
+                mesh.SetVertexBufferData(vertices, vertexStart, 0, nv);
                 mesh.indexFormat = nv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
-                mesh.SetIndices(triangles, 0, ni, MeshTopology.Triangles, 0, false);
+                mesh.SetIndices(triangles, indexStart, ni, MeshTopology.Triangles, 0, false);
                 // World tiles store absolute coordinates in the interleaved buffer.
                 // Cull using each tile's true extent, independent of the root transform.
-                Vector3 low=vertices[0].position,high=low;
-                for(int i=1;i<nv;i++)
+                Vector3 low=vertices[vertexStart].position,high=low;
+                for(int i=vertexStart+1;i<vertexStart+nv;i++)
                 {
                     var p=vertices[i].position;
                     low=Vector3.Min(low,p);high=Vector3.Max(high,p);
                 }
                 mesh.bounds=new Bounds((low+high)*.5f,high-low+Vector3.one*.05f);
                 mesh.UploadMeshData(true);
-                return mesh;
+                tiles.Add(mesh);
             }
         }
 
@@ -204,16 +466,18 @@ namespace SundayServiceKart
         sealed class Model
         {
             readonly string key;
+            readonly bool light;
             readonly string[] joints;
             readonly Vector3[] origins;
-            readonly Part[] parts;
+            readonly List<Part> parts;
             readonly List<Object> resources = new List<Object>();
             Texture2D grain;
             int references;
 
-            public Model(string key)
+            public Model(string key, bool light)
             {
                 this.key = key;
+                this.light = light;
                 var shader = Resources.Load<Shader>("KartArt");
                 if (!shader) throw new InvalidOperationException("Missing Resources/KartArt.shader");
                 try
@@ -237,16 +501,20 @@ namespace SundayServiceKart
                                 origins[i] = Vec(r);
                             }
                             var materials = new Material[r.ReadInt32()];
-                            for (int i = 0; i < materials.Length; ++i) materials[i] = Paint(shader, r);
-                            var builder = new Builder(r);
-                            parts = new Part[r.ReadInt32()];
-                            for (int i = 0; i < parts.Length; ++i)
+                            var plain = new bool[materials.Length];
+                            for (int i = 0; i < materials.Length; ++i) materials[i] = Paint(shader, r, out plain[i]);
+                            var builder = new Builder(r, light, resources);
+                            bool course = light && key.StartsWith("course", StringComparison.Ordinal);
+                            int blocks = r.ReadInt32();
+                            parts = new List<Part>(blocks);
+                            for (int i = 0; i < blocks; ++i)
                             {
-                                var material = materials[r.ReadInt32()];
+                                int paint = r.ReadInt32();
+                                var material = materials[paint];
                                 int joint = r.ReadInt32();
-                                var mesh = builder.Build(r, key + " " + i);
-                                resources.Add(mesh);
-                                parts[i] = new Part { material = material, joint = joint, mesh = mesh };
+                                bool split = course && joint == 0 && !plain[paint] && material.GetFloat("_Water") == 0;
+                                foreach (var mesh in builder.Build(r, key + " " + i, plain[paint], split))
+                                    parts.Add(new Part { material = material, joint = joint, mesh = mesh });
                             }
                             if (stream.ReadByte() != -1)
                                 throw new InvalidDataException("Trailing data in " + key);
@@ -278,15 +546,18 @@ namespace SundayServiceKart
                 return grain;
             }
 
-            Material Paint(Shader shader, BinaryReader r)
+            bool IsPickup => key=="item13" || key=="item15";
+
+            Material Paint(Shader shader, BinaryReader r, out bool plain)
             {
                 string texture = Text(r);
+                plain = texture.Length == 0;
                 int flags = r.ReadInt32();
                 var mat = new Material(shader) { name = key + " paint", enableInstancing = true };
                 resources.Add(mat);
                 bool course = key.StartsWith("course", StringComparison.Ordinal);
                 if (course) mat.SetFloat("_Scenic", 1);
-                if(key=="item13" || key=="item15") mat.EnableKeyword("KART_PICKUP");
+                if(IsPickup) mat.EnableKeyword("KART_PICKUP");
                 else if(key!="item14" && key.StartsWith("item",StringComparison.Ordinal)) mat.EnableKeyword("KART_PRIZE");
                 mat.mainTextureScale = new Vector2(r.ReadSingle(), r.ReadSingle());
                 mat.SetFloat("_Gloss", r.ReadSingle());
@@ -336,12 +607,17 @@ namespace SundayServiceKart
                 return mat;
             }
 
+            public Action Retain()
+            {
+                ++references;
+                return Release;
+            }
+
             public GameObject Create()
             {
                 var root = new GameObject(key);
                 var rig = root.AddComponent<KartArtInstance>();
-                ++references;
-                rig.release = Release;
+                rig.release = Retain();
                 var nodes = new Transform[joints.Length];
                 nodes[0] = root.transform;
                 for (int i = 1; i < nodes.Length; ++i)
@@ -353,7 +629,8 @@ namespace SundayServiceKart
                 }
                 foreach (var part in parts)
                 {
-                    var go = parts.Length == 1 ? root : new GameObject(part.mesh.name);
+                    var go = parts.Count == 1 ? root : new GameObject(part.mesh.name);
+                    if (IsPickup) go.layer = RaceSight.PickupLayer;
                     if (go != root) go.transform.SetParent(nodes[part.joint], false);
                     go.AddComponent<MeshFilter>().sharedMesh = part.mesh;
                     var renderer = go.AddComponent<MeshRenderer>();
@@ -374,7 +651,7 @@ namespace SundayServiceKart
             {
                 if (--references == 0)
                 {
-                    Models.Remove(key);
+                    Models.Remove((key, light));
                     Free();
                 }
             }

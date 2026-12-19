@@ -1,10 +1,10 @@
 # Sunday Service Kart for desktop
 
-## Desktop 0.13.0
+## Desktop 0.14.0
 
-[Download desktop 0.13.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.13.0-desktop) for Windows, macOS or Linux. Race **20 courses** with **six drivers and 22 karts**. Play solo or split-screen offline without a Unity account. Choose **Online** to [host or join a room](#get-on-the-grid) on the public server. Everyone in the room needs the same desktop version.
+[Download desktop 0.14.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.14.0-desktop) for Windows, macOS or Linux. Race **20 courses** with **six drivers and 22 karts**. Play solo or split-screen offline without a Unity account. Choose **Online** to [host or join a room](#get-on-the-grid) on the public server. Everyone in the room needs the same desktop version.
 
-Walk the [paddock](#paddock-and-le-mans-start) before the sprint to your car. Try four new weapons, open a two-way portal or lay a spike strip. In the garage, compare the six drivers at the same scale and take the rebuilt [1985 Fairlady Z](#cars-and-circuits) for a spin.
+Buy a [golf club, hockey stick or barbed-wire bat](#melee-weapons) in the [paddock](#paddock-and-le-mans-start) or pick one up beside the track. A [knockout or wreck](#driver-and-kart-damage) sends you back to the starting line on foot with all laps to race again. On integrated graphics, try the updated [Performance preset](#hardware).
 
 Race the **Cosmo Cup** in Grand Prix, or pick any of its five rounds in Single race and Time trial.
 
@@ -24,21 +24,23 @@ The city layouts compress real places into racing circuits. See the [course note
 
 Quit all running copies before updating. The title and pause screens show which version you’re running. For a portable copy, extract the entire archive and keep the data folder beside the executable.
 
-* On Linux, extract the [Linux archive](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Linux.tar.gz). Run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
-* On Windows, run [Sunday-Service-Kart-Setup.exe](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Setup.exe) to install for your account. Launch from Start or the desktop shortcut for automatic updates. For a portable copy, run `SundayServiceKart.exe` inside the extracted [Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Windows.zip).
-* On macOS, open [Sunday-Service-Kart-macOS.dmg](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-macOS.dmg). Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. Alternatively, extract the [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-macOS.zip) and move the app to Applications. The universal app supports Intel and Apple silicon.
+* On Linux, extract the [Linux archive](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.14.0-desktop/Sunday-Service-Kart-Linux.tar.gz). Run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
+* On Windows, run [Sunday-Service-Kart-Setup.exe](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.14.0-desktop/Sunday-Service-Kart-Setup.exe) to install for your account. Launch from Start or the desktop shortcut for automatic updates. For a portable copy, run `SundayServiceKart.exe` inside the extracted [Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.14.0-desktop/Sunday-Service-Kart-Windows.zip).
+* On macOS, open [Sunday-Service-Kart-macOS.dmg](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.14.0-desktop/Sunday-Service-Kart-macOS.dmg). Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. Alternatively, extract the [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.14.0-desktop/Sunday-Service-Kart-macOS.zip) and move the app to Applications. The universal app supports Intel and Apple silicon.
 
 The Windows portable ZIP and macOS app require manual updates. Windows Setup has no publisher certificate and the macOS app has no Apple notarization. Your operating system may warn you or block installation.
 
 ## Windows startup updates
 
-If you installed the original 0.8.0 or an older version, run the [0.13.0 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy to keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
+If you installed the original 0.8.0 or an older version, run the [0.14.0 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.14.0-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy to keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
 
 The shortcuts run `SundayServiceKartLauncher.exe`. It checks GitHub for newer desktop releases, including previews, and verifies the Ed25519 signature, download size and SHA-256 before running Setup. If the check fails or you're offline, it starts the installed game. See `%LOCALAPPDATA%\Sunday Service Kart\launcher.log` for the latest check. Use `--no-update` to skip one check, `--update-only` to update without playing, or set `SSK_AUTO_UPDATE=0` to disable automatic checks.
 
 ## Hardware
 
-Choose **Options → Graphics** from the title or pause screen. **Auto** chooses a preset from the reported memory, processor count and graphics adapter. Try **Performance** first on an older laptop. All presets keep the HUD at screen resolution, share one tire smoke effect across split views and use the same physics. Changes to vegetation take effect when the next course loads.
+Choose **Options → Graphics** from the title or pause screen. Try **Performance** on an older laptop or mini PC. **Auto** selects Performance on Intel HD, UHD and Iris graphics even when the driver reports several gigabytes of shared memory. A preset you picked manually stays selected until you change it.
+
+All presets keep the HUD at screen resolution, share one tire smoke effect across split views and use the same physics. Performance uses simpler race models, retains the full showroom models and reduces the animation cost of distant spectators. Start a new race to see changes to models and scenery.
 
 | Preset | Combined racing view budget at 16∶9 | Scenery and shadows |
 | --- | --- | --- |
@@ -46,7 +48,7 @@ Choose **Options → Graphics** from the title or pause screen. **Auto** chooses
 | Balanced | Up to 1920 × 1080 | Full planting, shorter hard shadows |
 | Quality | Native resolution | Full draw distance, soft shadows and antialiasing |
 
-For a one-run comparison, pass `--graphics performance`, `--graphics balanced` or `--graphics quality` to the player. Add `--race-stats` to log the size of each racing view and five-second samples of frame rate, frame time and smoke particle counts. Compare the same course, driver count and camera setting.
+For a one-run comparison, pass `--graphics auto`, `--graphics performance`, `--graphics balanced` or `--graphics quality` to the player. Add `--race-stats` to log the size of each racing view and five-second samples of frame rate, frame time and smoke particle counts. Each sample also includes the longest frame, the number of frames over 33.3 ms and the number of garbage collections.
 
 The Linux build targets x86-64. Allow 1 GB of free space for the player, an update and the previous version. Start with 8 GB of system memory for solo or 16 GB for four views. Those are estimates. A minimum GPU and guaranteed frame rate have yet to be established. See [Unity 6.3 desktop player requirements](https://docs.unity3d.com/6000.3/Documentation/Manual/system-requirements.html) for supported operating systems and graphics APIs.
 
@@ -79,7 +81,7 @@ On a shared keyboard the WASD player chooses with **W/A/S/D**, confirms with **S
 
 Online races continue during pause. The last lap shows live positions without changing the gaps. You must be driving a kart to finish. Once anyone crosses first, including a CPU, the remaining drivers have at most **20 seconds**. Results appear earlier if all human players finish. Anyone still racing at the cutoff gets a DNF, zero points and no finishing purse. On results, confirm or go back to advance, or wait 15 seconds. Each device keeps its seats and controller assignments. The next round starts when all connected groups advance. Single races and completed cups return you to course selection with the same room code, drivers and karts. Back unlocks a kart. Click **Leave**, press **L** in selection, or choose **Leave room** during pause to disconnect. If the host leaves, the next connected computer takes over.
 
-Desktop 0.13.0 connects to `wss://sunday-service-kart.onrender.com/race-v18` by default. Browser players and earlier desktop versions use separate rooms. For a [private server](../HOSTING.md#unity-desktop-rooms), launch with `--server ws://127.0.0.1:8080` on the host. Use the host’s LAN address on other computers. The game adds the room path automatically.
+Desktop 0.14.0 connects to `wss://sunday-service-kart.onrender.com/race-v19` by default. Browser players and earlier desktop versions use separate rooms. For a [private server](../HOSTING.md#unity-desktop-rooms), launch with `--server ws://127.0.0.1:8080` on the host. Use the host’s LAN address on other computers. The game adds the room path automatically.
 
 ## Paddock and Le Mans start
 
@@ -97,8 +99,11 @@ Use the same weapon stand again to return it. The armor stand cycles through 50 
 | Weapon or tool | Price | Range |
 | --- | ---: | ---: |
 | Taser | $200 | 19 m |
+| [Golf club](#melee-weapons) | $250 | 6 m |
+| [Hockey stick](#melee-weapons) | $300 | 7.4 m |
 | Spike strip | $300 | 2 m |
 | SMG | $350 | 160 m |
+| [Barbed-wire bat](#melee-weapons) | $400 | 4.4 m |
 | Hand cannon | $400 | 240 m |
 | Shotgun | $450 | 90 m |
 | .30-06 lever-action rifle | $500 | 430 m |
@@ -227,11 +232,25 @@ Hop and hold while steering to drift. A light turn at takeoff locks in your dire
 * **Air rings** sit beyond orange ramps. Drive through the gold ring in the air for a boost. Add a trick for a longer burst.
 * **Sprint lanes** have yellow arrows and award a boost once per lap. For repairs, use the pits on the start/finish straight.
 
+### Melee weapons
+
+Walk back along the left row of the [paddock](#paddock-and-le-mans-start) to buy one of these weapons. You can also pick up each one for free at a different roadside stop on every course. Step out of your car, leave the safe zone and face a rival. Hold **RT**, **F** or **Enter** to swing. The HUD shows **IN REACH** when a rival is in the swing arc and clear of cover.
+
+| Weapon | Price | Reach | Driver damage before armor | Best use |
+| --- | ---: | ---: | ---: | --- |
+| Golf club | $250 | 6 m | 24 | Line up a narrow shot to drive a rival back. |
+| Hockey stick | $300 | 7.4 m | 17 | Sweep several rivals in front of you at once. |
+| Barbed-wire baseball bat | $400 | 4.4 m | 46 | Get close for a heavy hit. Allow time for the next swing. |
+
 ### Driver and kart damage
 
-Every driver starts with **100 HP**. At zero, steer and crawl for six seconds before returning with full health and two seconds of protection. To loot, get out near a crawling rival and tap **Ctrl** or **B** within 4.5 metres. Each downed driver can be looted once per fall. You can take up to five coins, a held item or equipment if there’s space, or salvage for repairs.
+Every driver starts with **100 HP** and each kart has **220 durability**. If either reaches zero, you crawl for six seconds, then restart **on foot at the start of lap one** with full health and two seconds of protection. Your old car is gone. Follow the spare marker and use **R3**, **E** or **Delete** to take a replacement, or hijack a rival outside the safe zone.
 
-Each kart starts with **220 durability**. Light taps are forgiving. Repeated hard impacts leave scrapes and smoke, then a wreck knocks you out of the race for six seconds. Wrecks reach eight metres. **New Glenn** is a separate kart with a **34-metre** blast that can set off other damaged vehicles. Watch for the danger marker. A shield or solid cover can protect you. You revive on foot. Follow the spare marker to a roadside car and use **E**, **Delete** or **R3** to take it. A destroyed car stays gone.
+You lose all lap, checkpoint and Tokyo drift progress. You keep coin earnings and any gear that wasn't looted. Stuns, ejections and leaving a car voluntarily preserve lap progress.
+
+To loot, get out near a crawling rival and tap **Ctrl** or **B** within 4.5 metres. Each downed driver can be looted once per fall. You can take up to five coins, a held item or equipment if there’s space, or salvage for repairs.
+
+Light taps are forgiving. Repeated hard impacts leave scrapes and smoke. A wreck blasts rivals within eight metres. **New Glenn** is a separate kart with a **34-metre** blast that can set off other damaged vehicles. Watch for the danger marker. A shield or solid cover can protect you.
 
 Question boxes offer **18 items** including the limited Storm Chaser. The **Taser** works only on foot against one runner at a time. **Stun grenade** disables a group. **Boom barrel** explodes on contact or when its fuse runs out and pushes drivers away within 14 metres. **Land mine** drops behind you, arms in 0.6 seconds and blasts out to 16 metres. Mines can set off other armed mines. Keep clear of your own explosives. Use solid cover.
 
@@ -300,7 +319,22 @@ Run the built player with `--test-course-loads` on a graphical display. On Linux
 timeout 300s xvfb-run -a UnityClient/Builds/Linux/SundayServiceKart.x86_64 -force-glcore -screen-fullscreen 0 --graphics performance --test-course-loads -logFile -
 ```
 
-Require exit code 0 and the final `PASS course loads` log line. The test walks both rows of paddock stands, starts Towne West Mall twice with upgraded rear wings on the Corvette and Skyline, then loads every cup course with four local players. The Mall tests also equip the new weapons and tools. The test checks the safe zone, checkout, gear, HUD initialization and boarding. It uses in-memory setups and wallets.
+Require exit code 0 and the final `PASS course loads` log line. The test walks both rows of paddock stands, starts Towne West Mall twice with upgraded rear wings on the Corvette and Skyline, then loads every cup course with four local players. The Mall tests also equip the new weapons and tools. In Sharon it exercises all three sports weapons, knocks a driver out on lap three and checks the on-foot restart. Look for `PASS melee and on-foot restart`. The test uses in-memory setups and wallets.
+
+The test also checks automatic graphics selection and verifies that the race music and encores are compressed in memory. This prevents a full song decode at the green light. Look for `PASS graphics presets`.
+
+### Benchmark a race
+
+Run the desktop player on the display and GPU you want to measure. This Linux example starts four views of Shenzhen and exits after the sample.
+
+```sh
+UnityClient/Builds/Linux/SundayServiceKart.x86_64 -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 \
+  --graphics auto --benchmark-race 18 --benchmark-views 4 --benchmark-frames 900 --benchmark-uncapped -logFile -
+```
+
+Choose a course index from 0 through 19, one to four views and 60 to 6,000 measured frames. Try Sharon (0) solo, Towne West Mall (7) solo and Shenzhen (18) with four views. Each run uses six CPU drivers, stock local setups, 100 cc and seed 42. After 330 simulation steps and 120 warm-up frames, the player runs one physics tick per rendered frame with the race HUD and audio. This makes the racing sequence repeatable. Normal play advances the simulation at 60 ticks per second.
+
+Read the `BENCH` line in the player log. The `load` value covers synchronous race setup and `green` covers the tick that starts the music. Both are separate from the measured frames. Compare p95 and p99 frame times and the number of frames over 33.33 ms alongside average FPS. A lower frame time is better. Render counters depend on platform support. Repeat runs at the same resolution, graphics API and view count. Omit `--benchmark-uncapped` to test normal display synchronization.
 
 ### Simulation checks and packaging
 

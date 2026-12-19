@@ -29,11 +29,13 @@ static partial class SimulationTests
             Check(winner.Finished > 0 && runner.Down && !sim.Complete && sim.Deadline >= 20 && sim.Deadline < 21,
                 "A pending revival was treated as a voluntary dismount");
             for (int i = 1; i < SimRace.CrawlTicks; i++) sim.Step(keys);
-            Check(!runner.Down && !runner.Running && !sim.Complete, "Lost the finish window during recovery");
+            Check(!runner.Down && runner.Running && runner.Lap==1 && !sim.Complete && sim.InSafeZone(runner),
+                "Lost the finish window or kept the old lap during recovery");
             keys[1] = 1;
-            for (int i = 0; i < 180 && !sim.Complete; i++) sim.Step(keys);
-            Check(sim.Complete && runner.Finished > winner.Finished && runner.Place == 2,
-                "Recovered driver could not finish in the replacement kart");
+            for (int i = 0; i < 900 && !sim.Complete; i++) sim.Step(keys);
+            Check(sim.Complete && runner.Finished < 0 && runner.Lap == 1 &&
+                sim.Time >= sim.Deadline && sim.Time < sim.Deadline + SimRace.Dt,
+                "Respawn credited a finish or changed the remaining race time");
         }
     }
 

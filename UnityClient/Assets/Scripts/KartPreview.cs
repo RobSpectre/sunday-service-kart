@@ -51,7 +51,7 @@ namespace SundayServiceKart
             if(driver!=id||vehicle!=model)
             {
                 if(rig){rig.gameObject.SetActive(false);Object.Destroy(rig.gameObject);}
-                rig=KartArt.Vehicle(id,model).GetComponent<KartArtInstance>();
+                rig=KartArt.Vehicle(id,model,showroom:true).GetComponent<KartArtInstance>();
                 driver=id;vehicle=model;parts=-1;
                 rig.Pose(-.4f,0,0,0);
                 angle=42;

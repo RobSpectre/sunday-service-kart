@@ -110,6 +110,14 @@ namespace SundayServiceKart
             var color=Color32.Lerp(baseTint,edge,.75f);
             Bud(p,normal,baseTint,bend);
             Bud(mid+width,normal,color,half);
+            if(lightCourse)
+            {
+                // Keep the outline, tint gradient and wind without a midrib.
+                Bud(mid-width,normal,color,half);
+                Bud(tip,normal,edge,wind);
+                Triangle(i,i+1,i+2);Triangle(i+2,i+1,i+3);
+                return;
+            }
             Bud(mid+normal*width.magnitude*.43f,normal,edge,half);
             Bud(mid-width,normal,Mix(color,0x28214a,.14f),half);
             Bud(tip,normal,edge,wind);
@@ -158,12 +166,12 @@ namespace SundayServiceKart
             var lean=Radial(phase)*(.034f*h);
             // Keep each trunk and silhouette at the same station. Only
             // touch gardenRandom, never the stream used to place solids.
-            if(RaceGraphics.Fast)
+            if(lightCourse)
             {
                 Twig(p-Vector3.up*.51f,p+up*.8f,h*.063f,h*.018f,bark,6);
                 var canopy=column?V(.16f,.36f,.16f):V(.34f,.28f,.34f);
-                Lobe(p+up*.65f+lean,h*canopy,tint,135,8,5);
-                Lobe(p+up*.82f-lean,h*canopy*.67f,Mix(tint,0xfcd34d,.15f),172,6,4);
+                Lobe(p+up*.65f+lean,h*canopy,tint,135,7,4);
+                Lobe(p+up*.82f-lean,h*canopy*.67f,Mix(tint,0xfcd34d,.15f),172,6,3);
                 return;
             }
             Twig(p-Vector3.up*.51f,fork,h*.063f,h*.037f,bark,10);
@@ -207,12 +215,12 @@ namespace SundayServiceKart
             var up=Vector3.up*h;
             var bark=Tint(0x864933);
             Twig(p-Vector3.up*.38f,p+up*.86f,h*.054f,h*.008f,bark,7);
-            if(RaceGraphics.Fast)
+            if(lightCourse)
             {
                 for(int tier=0;tier<3;tier++)
                 {
                     float width=.28f-.06f*tier;
-                    Lobe(p+up*(.27f+.26f*tier),V(width,.25f,width)*h,tint,108,6,4);
+                    Lobe(p+up*(.27f+.26f*tier),V(width,.25f,width)*h,tint,108,6,3);
                 }
                 return;
             }
@@ -236,9 +244,9 @@ namespace SundayServiceKart
 
         void Shrub(Vector3 p,float size,Color32 tint)
         {
-            if(RaceGraphics.Fast)
+            if(lightCourse)
             {
-                Lobe(p+Vector3.up*size*.36f,V(1.05f,.75f,.85f)*size,tint,78,6,4);
+                Lobe(p+Vector3.up*size*.36f,V(1.05f,.75f,.85f)*size,tint,78,5,3);
                 return;
             }
             Lobe(p+Vector3.up*size*.36f,V(1,.75f,.73f)*size,tint,78,10,6);
@@ -257,14 +265,14 @@ namespace SundayServiceKart
         {
             float phase=Pick(0,Tau);
             var side=Vector3.Cross(Vector3.up,forward);
-            int links=Mathf.CeilToInt(length/.25f);
+            int links=Mathf.CeilToInt(length/(lightCourse?.44f:.25f));
             var last=p;
             for(int j=1;j<=links;j++)
             {
                 float f=j/(float)links;
                 var next=p+forward*(.21f+.09f*Mathf.Cos(phase+j))+
                     side*(.114f*Mathf.Sin(phase+j))-Vector3.up*(f*length);
-                Twig(last,next,.038f,.032f,tint,4,(byte)(143*(j-1)/links),(byte)(143*f));
+                Twig(last,next,.038f,.032f,tint,lightCourse?3:4,(byte)(143*(j-1)/links),(byte)(143*f));
                 var offset=side*((j%2==0?1:-1)*(.47f-.25f*f));
                 Leaf(next,next+offset-Vector3.up*.29f,Vector3.up*.196f,forward,
                     tint,Mix(tint,0xbcff7e,.35f),(byte)(143*f),178);
@@ -279,7 +287,7 @@ namespace SundayServiceKart
             var head=p+Vector3.up*height+side*Pick(-.11f,.11f);
             var stem=Tint(0x458036);
             float radius=Mathf.Clamp(height*.3f,.154f,.37f);
-            Twig(p-Vector3.up*.125f,head,radius*.101f,radius*.076f,stem,5,0,108);
+            Twig(p-Vector3.up*.125f,head,radius*.101f,radius*.076f,stem,lightCourse?3:5,0,108);
             foreach(int s in Both)
             {
                 var a=Vector3.Lerp(p,head,s<0?.39f:.62f);
@@ -290,7 +298,7 @@ namespace SundayServiceKart
             var face=(forward+Vector3.up*(sunflower?.28f:1.12f)+side*Pick(-.77f,.77f)).normalized;
             var x=Vector3.Cross(Vector3.up,face).normalized;
             var y=Vector3.Cross(face,x);
-            int petals=sunflower?14:8;
+            int petals=lightCourse?(sunflower?9:5):(sunflower?14:8);
             var sun=Mix(tint,0xffffb9,.38f);
             var inner=sunflower?Tint(0xea7721):Mix(tint,0xa43439,.34f);
             var center=Mix(tint,0xffb520,.83f);
@@ -311,7 +319,7 @@ namespace SundayServiceKart
                 var dir=x*Mathf.Cos(a)+y*Mathf.Sin(a);
                 var across=Vector3.Cross(face,dir);
                 var tip=head+dir*radius*Pick(.91f,1.17f)+face*radius*Pick(-.19f,.25f);
-                Leaf(head,tip,across*radius*(sunflower?.198f:.334f),face,
+                Leaf(head,tip,across*radius*(lightCourse?.48f:sunflower?.198f:.334f),face,
                     inner,j%2==0?sun:tint,108,119);
             }
         }
@@ -319,7 +327,7 @@ namespace SundayServiceKart
         void Tuft(Vector3 p,float size,int tint,bool reeds)
         {
             float phase=Pick(0,Tau);
-            int blades=reeds?10:7;
+            int blades=lightCourse?(reeds?6:4):(reeds?10:7);
             var middle=Tint(tint);
             var dark=Mix(middle,0x163623,.61f);
             for(int j=0;j<blades;j++)
@@ -355,7 +363,7 @@ namespace SundayServiceKart
                 {
                     float at=start+k*span/strips;
                     int groups=Prairie?23:id==8?13:Greenbelt(at)?10:6;
-                    if(RaceGraphics.Fast)groups=(groups+2)/3;
+                    if(lightCourse)groups=(groups+2)/3;
                     foreach(int side in Both)
                     {
                         if(branch<0)ShadeTree(at+32+side*14,side);

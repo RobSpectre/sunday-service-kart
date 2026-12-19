@@ -10,6 +10,17 @@ namespace SundayServiceKart
         IEnumerator TestCourseLoads()
         {
             Application.logMessageReceived += CheckCourseLog;
+            // Guard the shared-memory case even on dedicated GPU test hosts.
+            foreach(string gpu in new[]{"Intel(R) UHD Graphics 620","Intel HD Graphics 530",
+                "Intel(R) Iris(R) Xe Graphics (RPL-U)","Intel(R) Graphics","Intel(R) Arc(TM) Graphics"})
+                if(RaceGraphics.Detect(gpu,32768,15360,12)!=1)
+                    throw new System.Exception("Expected Performance for " + gpu);
+            if(RaceGraphics.Detect("Intel(R) Arc(TM) A770 Graphics",32768,16384,12)!=3 ||
+               RaceGraphics.Detect("Discrete",16384,4096,8)!=2 ||
+               RaceGraphics.Detect("llvmpipe",32768,8192,16)!=1)
+                throw new System.Exception("Unexpected automatic graphics preset");
+            Debug.Log("PASS graphics presets");
+            foreach(int track in new[] { 2, 6, 7, 8 }) CheckRaceMusic("Encores/"+track);
             autoGas = false;
             // Walk both rows, including the ends. No stand may be missing
             // from the physical layout or out of reach of the aisle.
@@ -46,13 +57,19 @@ namespace SundayServiceKart
             Application.Quit(0);
         }
 
+        static void CheckRaceMusic(string path)
+        {
+            var clip = Resources.Load<AudioClip>(path);
+            if (!clip || clip.loadType != AudioClipLoadType.CompressedInMemory)
+                throw new System.InvalidOperationException("Check race music import settings for " + path);
+        }
+
         static void BuyAtStand(PaddockBay bay, SimWallet wallet, int slot)
         {
             int index = System.Array.IndexOf(PaddockBay.Stands, slot);
-            int step = index % PaddockBay.Row - PaddockBay.Middle;
-            bay.Walk(index < PaddockBay.Row ? Vector2.left : Vector2.right, .25f);
-            for (int n = 0; n < Mathf.Abs(step); n++)
-                bay.Walk(step < 0 ? Vector2.down : Vector2.up, PaddockBay.Pitch / PaddockBay.WalkSpeed);
+            float z = PaddockBay.StandZ(index);
+            bay.Walk(index < PaddockBay.LeftCount ? Vector2.left : Vector2.right, .25f);
+            bay.Walk(z < 0 ? Vector2.down : Vector2.up, Mathf.Abs(z) / PaddockBay.WalkSpeed);
             if (!bay.Buy(wallet) || bay.Order != slot)
                 throw new System.InvalidOperationException($"Unreachable paddock stand {slot}");
         }
@@ -60,6 +77,7 @@ namespace SundayServiceKart
         IEnumerator CheckCourseLoad(int id)
         {
             course = id;
+            CheckRaceMusic("Ported/soundtrack/"+MusicTrack);
             Debug.Log($"Testing course {id} {roster.Courses[id].Name} with {count} players, wing {setups[0,selectedKarts[0]].Wing}");
             Load(raceSeed:42);
             while (launchPending) yield return null;
@@ -87,6 +105,13 @@ namespace SundayServiceKart
             {
                 if (id == 7)
                     for (int i = 0; i < count; i++) BuyAtStand(bays[i], wallets[i], 10+i);
+                if (id == 0)
+                {
+                    // Leave seat 2's balance for the $850 portal gun at the Mall.
+                    BuyAtStand(bays[0], wallets[0], 14);
+                    BuyAtStand(bays[1], wallets[1], 15);
+                    BuyAtStand(bays[3], wallets[3], 16);
+                }
                 buyUntil = Time.realtimeSinceStartup; // Exercise automatic checkout.
             }
             yield return null;
@@ -103,9 +128,47 @@ namespace SundayServiceKart
             foreach (var k in locals)
                 if (k.GridStart || k.Running)
                     throw new System.InvalidOperationException($"Course {id}, seat {k.Seat} failed to board");
+            if (id == 0) yield return CheckMeleeAndRespawn();
             DisposeWorld();
             Go(Page.Title);
             yield return null; // Let Unity destroy the previous world.
+        }
+
+        IEnumerator CheckMeleeAndRespawn()
+        {
+            // Exercise the handheld models, swing trails, audio and HUD
+            // outside the safe zone, then draw the return from a late lap.
+            int[] input = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                var k = locals[i];
+                k.Distance = sim.Length * 2 + 80 + i * 15;
+                k.Lap = 3;
+                k.Cut = -1;
+                k.Lane = k.Speed = 0;
+                var p = sim.Sample(k.Distance);
+                k.X = p.X; k.Y = p.Y; k.Z = p.Z;
+                k.Heading = k.Motion = p.Yaw;
+                input[i] = 8 << 5;
+            }
+            Step(input);
+            for (int i = 0; i < count; i++) input[i] = 512 << 5;
+            Step(input);
+            foreach (int i in new[] { 0, 1, 3 })
+                if (!SimRace.SportsGear(locals[i].Find) || locals[i].PulseAt != sim.Time)
+                    throw new System.InvalidOperationException($"Melee swing failed for seat {i}");
+            yield return null;
+            yield return null;
+            var driver = locals[0];
+            sim.Hurt(driver, SimKart.MaxHealth, 0);
+            if (!driver.Down) throw new System.InvalidOperationException("Missed knockout");
+            yield return null;
+            System.Array.Clear(input, 0, input.Length);
+            for (int t = sim.Tick; t < driver.ReviveTick; t++) Step(input);
+            if (driver.Down || !driver.Running || driver.Parked != null || driver.Lap != 1 || !sim.InSafeZone(driver))
+                throw new System.InvalidOperationException("Incorrect knockout respawn");
+            yield return null;
+            Debug.Log("PASS melee and on-foot restart");
         }
 
         void CheckCourseLog(string message, string trace, LogType type)

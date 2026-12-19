@@ -160,8 +160,9 @@ namespace SundayServiceKart
         // Layer a broad cartoon arc over the running pose. The two props have
         // the same grip but different silhouettes. Keep the head clear of the
         // camera during the high arc and let the free hand counterbalance it.
-        internal void Swing(Transform prop, float t, bool hammer)
+        internal void Swing(Transform prop, float t, int kind)
         {
+            bool hammer = kind == SimRace.Hammer;
             float windup = Mathf.SmoothStep(0, 1, t / .2f);
             float sweep = Mathf.SmoothStep(0, 1, (t - .2f) / .36f);
             float returnToIdle = Mathf.SmoothStep(0, 1, (t - .59f) / .41f);
@@ -176,6 +177,19 @@ namespace SundayServiceKart
 
             float yaw = -42 + 63 * back - (hammer ? 61 : 112) * across - 32 * snap;
             float rise = 34 + (hammer ? 39 : -8) * back - 23 * across - (hammer ? 53 : 22) * snap;
+            // The iron dips into the strike and finishes high. The hockey
+            // blade stays low through a full sweep, the bat loads up behind the shoulder.
+            if (kind == SimRace.GolfClub) rise = 20 - 31 * back - 36 * snap + 42 * across;
+            if (kind == SimRace.HockeyStick)
+            {
+                rise = -8 - 9 * snap;
+                yaw += 16 * back - 14 * across;
+            }
+            if (kind == SimRace.WireBat)
+            {
+                rise = 53 - 20 * back - 42 * across - 22 * snap;
+                yaw += 25 * back;
+            }
             Quaternion pose = d.transform.rotation * Quaternion.Euler(0, yaw, rise);
             Vector3 palm = d.right.elbow.TransformPoint(-.078f, .045f, .317f);
             prop.SetPositionAndRotation(palm + pose * Vector3.right * (.64f * prop.localScale.x), pose);

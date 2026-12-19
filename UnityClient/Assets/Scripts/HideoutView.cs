@@ -17,15 +17,15 @@ namespace SundayServiceKart
         static readonly int[] Power=new int[SimRace.WeaponCount] {
             Ivory,0x24c7ff,0xff8b26,0xb368ff,0x49f88c,0xff5995,0xff4733,0x22e6ff,
             Mint,0xff4070,0xa440fb,Amber,0x42ffd0,0xff5c26,0xff398e,0xd1ff36,
-            0xffcb60,0x34eaff,0xa158ff,0xff7200 };
+            0xffcb60,0x34eaff,0xa158ff,0xff7200,0x8def43,0x50bcff,0xff5963 };
         static readonly int[] Light=new int[SimRace.WeaponCount] {
             0xffffff,0xaaefff,0xffde74,0xf6b8ff,0xd8ffae,0xffbbec,0xffe291,0xc3fcff,
             Lemon,Pearl,0xff86be,Ivory,0xcfffff,0xffe18c,0xffd5eb,0xf5ffc4,
-            0xffefb1,0xc3fffa,0xeacbff,0xffcc8a };
+            0xffefb1,0xc3fffa,0xeacbff,0xffcc8a,0xf2ffcb,0xdfffff,0xffddd2 };
         static readonly int[] Shade=new int[SimRace.WeaponCount] {
             0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad,0x138150,0xae1651,0xa62720,0x234acf,
             Jade,Silk,0x451f98,Ash,0x04655a,0x761b39,0x9e164f,0x3e6336,
-            0x7b3425,0x273391,0x4c1286,0x9a2818 };
+            0x7b3425,0x273391,0x4c1286,0x9a2818,0x237648,0x1848a6,0x7b2338 };
         readonly SimRace sim;
         readonly SimKart[] players;
         readonly Transform root;
@@ -314,6 +314,11 @@ namespace SundayServiceKart
             }
             if(kind==SimRace.Portal){PortalGun(center,scale);return;}
             if(kind==SimRace.Spikes){SpikeStrip(center,scale);return;}
+            if(SimRace.SportsGear(kind))
+            {
+                SportModel(kind,center,scale);
+                return;
+            }
             if(kind==SimRace.Lever)
             {
                 LeverRifle(center,scale);

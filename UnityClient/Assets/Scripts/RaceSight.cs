@@ -7,6 +7,9 @@ namespace SundayServiceKart
     // before the next camera starts, including render-to-texture views.
     public sealed class RaceSight : MonoBehaviour
     {
+        // Keep coins and prize crates at the normal draw distance when an
+        // on-foot weapon extends the far clip for rivals and cover.
+        internal const int PickupLayer = 26;
         Camera view;
         float normalRange, weaponRange, fadeStart, fadeEnd, previousStart, previousEnd;
         bool applied;
@@ -16,6 +19,9 @@ namespace SundayServiceKart
             Restore();
             view=camera;
             view.farClipPlane=normalRange=range;
+            var distances=new float[32];
+            if(RaceGraphics.Fast)distances[PickupLayer]=range;
+            view.layerCullDistances=distances;
             weaponRange=0;
             enabled=false;
         }

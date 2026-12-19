@@ -2,17 +2,23 @@ import { venues, cups, desktopVenues, desktopCups } from "./catalog.js";
 import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
 
-// These clients share garage messages but simulate different race physics.
-const garageShop = "/race-v17";
-const paddock = "/race-v18";
-const hasShop = protocol => protocol === garageShop || protocol === paddock;
-const cupRooms = new Set(["/race-v11", "/race-v12", "/race-v13", "/race-v14", "/race-v15", "/race-v16", garageShop, paddock]);
 // Per-device balances follow local seats. As with finishing order, the game
 // reports its local results. The relay validates prices and locks orders once.
+const garageShop = "/race-v17";
 const garagePrices = [0, 200, 350, 450, 650, 800];
 const paddockPrices = [...garagePrices, 550, 950, 400, 600, 500, 700, 850, 300];
+// Each version's slot count also determines its armor offset. Keep the
+// released tables intact when appending new choices to SimWallet.
+const shopPrices = new Map([
+  [garageShop, garagePrices],
+  ["/race-v18", paddockPrices],
+  ["/race-v19", [...paddockPrices, 250, 300, 400]], // Golf club, hockey stick, barbed-wire bat
+]);
+const hasShop = protocol => shopPrices.has(protocol);
+const hasPaddock = protocol => hasShop(protocol) && protocol !== garageShop;
+const cupRooms = new Set(["/race-v11", "/race-v12", "/race-v13", "/race-v14", "/race-v15", "/race-v16", ...shopPrices.keys()]);
 function cost(protocol, kit) {
-  const prices = protocol === paddock ? paddockPrices : garagePrices;
+  const prices = shopPrices.get(protocol);
   if (!Number.isInteger(kit) || kit < 0 || kit >= 3 * prices.length) return Infinity;
   return prices[kit % prices.length] + Math.floor(kit / prices.length) * 250;
 }
@@ -238,13 +244,13 @@ export function attachRooms(
         for (const seat of q.seats) seat.order = 0;
       }
     }
-    // v17 shops in the garage. v18 first builds the world with empty kits.
+    // v17 shops in the garage. Paddock clients load the world with empty kits.
     if (room.protocol === garageShop) openShop(room);
     else loadRace(room);
   }
   function openShop(room) {
     room.phase = "shop";
-    room.until = Date.now() + (room.protocol === paddock ? paddockTimeout : 30_000);
+    room.until = Date.now() + (hasPaddock(room.protocol) ? paddockTimeout : 30_000);
     for (const q of room.people)
       send(q, { type: "shop", cc: room.cc, where: room.where, grand: room.grand, round: room.round });
   }
@@ -282,12 +288,12 @@ export function attachRooms(
       });
   }
   function launch(room) {
-    if (room.protocol === paddock && room.people.some(p => p.readyState !== 1)) return;
+    if (hasPaddock(room.protocol) && room.people.some(p => p.readyState !== 1)) return;
     room.phase = "race";
     if (hasShop(room.protocol)) {
       room.rocketRest = room.pendingRest;
       for (const seat of seats(room)) seat.cash -= cost(room.protocol, seat.order);
-      if (room.protocol === paddock) {
+      if (hasPaddock(room.protocol)) {
         const byId = new Map(seats(room).map(s => [s.driver, s.order]));
         const orders = room.grid.map(id => byId.get(id));
         for (const p of room.people) send(p, { type: "grid", orders });
@@ -309,7 +315,7 @@ export function attachRooms(
     }
     if (room.phase === "loading" && room.people.every((p) => p.loaded)) {
       room.loadMs = Math.round(performance.now() - room.loading);
-      if (room.protocol === paddock) return openShop(room);
+      if (hasPaddock(room.protocol)) return openShop(room);
       launch(room);
     }
     if (room.phase === "race" && room.people.every((p) => p.back)) {
@@ -422,13 +428,13 @@ export function attachRooms(
         lobby(room);
         return;
       }
-      if (protocol === paddock && (room.phase === "loading" || room.phase === "shop")) {
+      if (hasPaddock(protocol) && (room.phase === "loading" || room.phase === "shop")) {
         if (m.type === "back" || (room.phase === "loading" && now >= room.until)) return lobby(room);
         if (room.phase === "shop" && now >= room.until) return finishShop(room);
       }
       if (room.phase === "shop") {
         if (p.bought || m.type !== "buy" || !Array.isArray(m.orders) || m.orders.length !== p.seats.length) return;
-        if (protocol === paddock && typeof m.ready !== "boolean") return;
+        if (hasPaddock(protocol) && typeof m.ready !== "boolean") return;
         p.seats.forEach((seat,i) => {
           const kit = m.orders[i];
           // A bad revision cannot replace a previously validated choice.
@@ -543,7 +549,7 @@ export function attachRooms(
       room.people = room.people.filter((q) => q !== p);
       if (!room.people.length) rooms.delete(room.code);
       else if (room.phase === "lobby" ||
-        (protocol === paddock && (room.phase === "loading" || room.phase === "shop"))) lobby(room);
+        (hasPaddock(protocol) && (room.phase === "loading" || room.phase === "shop"))) lobby(room);
       else synchronize(room, true);
     });
   });

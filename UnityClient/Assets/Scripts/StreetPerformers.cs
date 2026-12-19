@@ -79,6 +79,7 @@ namespace SundayServiceKart
                 }
             });
             GameObject kart = null;
+            bool lightModels = RaceGraphics.Fast;
             Vector3 seat = Vector3.zero;
             int chassis = -1, fitted = -1;
             return a =>
@@ -97,7 +98,7 @@ namespace SundayServiceKart
                 {
                     if (kart) { kart.SetActive(false); Object.Destroy(kart); }
                     chassis = a.TakenVehicle;
-                    kart = KartArt.Vehicle(-1, chassis);
+                    kart = KartArt.BuildVehicle(-1, chassis, lightModels);
                     kart.transform.SetParent(node, false);
                     fitted = -1;
                 }

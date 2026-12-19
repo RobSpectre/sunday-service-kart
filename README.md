@@ -6,13 +6,15 @@ Six friends from a Sunday call race through Kansas and New York. Take the farm c
 
 [![Rob and Jess lead the field in Sharon](docs/grid.jpg)](https://robspectre.github.io/sunday-service-kart/)
 
-## [Desktop 0.13.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.13.0-desktop)
+## [Desktop 0.14.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.14.0-desktop)
 
-[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.13.0-desktop/Sunday-Service-Kart-Linux.tar.gz) · [Desktop player guide](UnityClient/README.md)
+[Windows installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.14.0-desktop/Sunday-Service-Kart-Setup.exe) · [macOS disk image](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.14.0-desktop/Sunday-Service-Kart-macOS.dmg) · [Linux download](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.14.0-desktop/Sunday-Service-Kart-Linux.tar.gz) · [Desktop player guide](UnityClient/README.md)
 
 Compare all **six drivers** side by side in the garage, then pick one of **22 karts**. Try the rebuilt 1985 Fairlady Z 300ZX in its No. 23 rally colors. Race **20 courses** across four five-race cups. Tokyo closes the [Cosmo Cup](MAPS.md#cosmo-cup) with a 60 m drift challenge. Grand Prix keeps your driver, car and setup between rounds.
 
-Walk through the [paddock](UnityClient/README.md#paddock-and-le-mans-start) before each race. You have **20 seconds** to buy gear and armor or head straight to the gate. Sprint to your car on GO. Outside the safe zone, get out to open a two-way portal or lay a spike strip. Finishing prizes and coin earnings carry over until you quit. Try the [Performance graphics preset](UnityClient/README.md#hardware) on older hardware.
+Walk through the [paddock](UnityClient/README.md#paddock-and-le-mans-start) before each race. You have **20 seconds** to buy gear and armor or head straight to the gate. Sprint to your car on GO. Outside the safe zone, step out to swing a [golf club, hockey stick or barbed-wire bat](UnityClient/README.md#melee-weapons). You can also find all three along the road on every course. Finishing prizes and coin earnings carry over until you quit.
+
+On a laptop or mini PC, try the [Performance graphics preset](UnityClient/README.md#hardware). It simplifies race models and scenery and cuts down on distant crowd animation. Auto selects it on Intel HD, UHD and Iris graphics.
 
 **Updating?** Quit the game, then use the [Windows Start menu or desktop shortcut](UnityClient/README.md#windows-startup-updates) or run [`./sunday-service-kart` on Linux](UnityClient/README.md#linux-startup-updates). Windows players on the original 0.8.0 or earlier need to run Setup once. Update the Windows portable ZIP and macOS app manually.
 
@@ -20,7 +22,7 @@ Walk through the [paddock](UnityClient/README.md#paddock-and-le-mans-start) befo
 
 - **In the garage**, press **T** or Xbox **X** at kart selection to [tune your ride](UnityClient/README.md#kart-setup). Press **G** or Xbox **Y** on Courses to switch between 50cc, 100cc and 200cc. Records and ghosts are separate for each class.
 - **On the track**, launch out of a [donut](UnityClient/README.md#gymkhana), chain slalom gates or jump through gold rings for boosts. For repairs, stop for 1.5 seconds in the left pit lane just past the start/finish line.
-- **In a pileup**, watch for New Glenn’s 34-metre blast. [Downed drivers](UnityClient/README.md#driver-and-kart-damage) crawl for six seconds and can be looted once. After a wreck, take a roadside spare to finish. On foot, look for [30 pickups per course](UnityClient/README.md#on-foot-and-off-course). Question boxes on the road offer 18 items and reappear after three seconds.
+- **In a pileup**, watch for New Glenn’s 34-metre blast. [Downed drivers](UnityClient/README.md#driver-and-kart-damage) crawl for six seconds and can be looted once. A knockout or wreck sends you back to the start of lap one on foot. Take a roadside spare to get racing again. On foot, look for [30 pickups per course](UnityClient/README.md#on-foot-and-off-course). Question boxes on the road offer 18 items and reappear after three seconds.
 
 Press **F1** or **View / Select** for the [controls guide](UnityClient/README.md#opening-lap-and-controller-guide). [Opening lap](docs/desktop-opening.jpg) · [Rodeo](docs/desktop-rodeo.jpg) · [Kart swap](docs/kart-swap.jpg) · [Kiowa hideout](docs/kiowa-hideout.jpg) · [Build the Unity project](UnityClient/README.md#open-the-project)
 
@@ -80,7 +82,7 @@ Choose **Multiplayer** on the [title screen](https://robspectre.github.io/sunday
 
 For a LAN or private room server, run `npm ci`, `npm run build` and `npm start` in order. The game and room server share port 8080. Use [localhost](http://localhost:8080/) for two browsers on one computer. For a LAN race, open the host’s network address before copying an invite. Room codes work only on the server that issued them.
 
-The server sends browser inputs at 30 Hz. [Desktop 0.13.0 rooms](HOSTING.md#unity-desktop-rooms) use a separate 120 Hz input stream and a 60 Hz simulation. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
+The server sends browser inputs at 30 Hz. [Desktop 0.14.0 rooms](HOSTING.md#unity-desktop-rooms) use a separate 120 Hz input stream and a 60 Hz simulation. Each browser runs two fixed physics steps per packet with the same starting grid and random seed. This is designed for friendly play. The server does not independently adjudicate race physics. Try `npm run test:rooms` for a six-connection check or `npm run test:browser` with the server running locally and Chrome installed.
 
 ## Racing
 

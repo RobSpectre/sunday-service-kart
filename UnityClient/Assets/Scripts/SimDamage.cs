@@ -56,6 +56,10 @@ namespace SundayServiceKart
             if (k.Health > 0 && (k.Running || k.Hull > 0)) return;
             bool wreck = !k.Running && k.Hull == 0;
             k.Health = k.Damage = 0;
+            // Crawling still uses the physical road position for loot and
+            // collisions. The old lap stops counting as soon as the KO lands.
+            k.Lap = 1;
+            k.DriftMeters = 0;
             k.ReviveTick = Tick + CrawlTicks;
             k.Looted = false;
             k.ProtectedUntil = Time + CrawlTicks * Dt;
@@ -106,25 +110,28 @@ namespace SundayServiceKart
 
         void Revive(SimKart k)
         {
+            // A driver KO and a hull explosion share the same restart. Even
+            // an intact parked car is forfeited. Clear the old route before
+            // resetting so recovery cannot restore a late checkpoint.
+            k.Parked = null;
+            k.GridStart = k.Looted = k.MissedGate = false;
+            k.ReturnAt = -1;
+            k.Hull = k.PitTicks = 0;
+            k.Cut = k.GateCut = -1;
+            k.Distance = k.GateDistance = k.Speed = 0;
+            k.Boosts.Clear();
+            foreach (var gate in Gates) gate.Crossed[k.Seat] = 0;
+            Reset(k, false);
+            // Give each seat a clear spot across the starting straight.
+            k.Lane = (k.Seat - 2.5f) * 2.4f;
+            var start = Sample(0, k.Lane);
+            k.X = start.X; k.Y = start.Y; k.Z = start.Z;
+            k.BaseSpeed = RunSpeed;
             k.Health = SimKart.MaxHealth;
-            if (LeMans)
-            {
-                // Only a surviving parked chassis may be reclaimed. A wreck
-                // leaves no parked car and cannot be recovered via reset.
-                k.BaseSpeed=RunSpeed;
-                k.ReturnAt=-1;
-                k.Shield=k.ProtectedUntil=Time+2;
-                k.RepairedAt=Time;
-                Say(k,k.Parked==null?"Find a ride!":"On foot!",1.2f);
-                return;
-            }
-            if (k.Hull == 0) k.Hull = SimKart.MaxHull;
-            k.Looted = false;
-            Board(k);
-            Reset(k);
             k.Shield = k.ProtectedUntil = Time + 2;
             k.RepairedAt = Time;
-            Say(k, "Back in the race!", 1.1f);
+            if (Spares.Count == 0) BuildSpares();
+            Say(k, "Lap 1 • Find a ride!", 2);
         }
 
         void Service(SimKart k, int hp, int hull)

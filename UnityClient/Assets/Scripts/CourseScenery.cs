@@ -17,6 +17,7 @@ namespace SundayServiceKart
         static readonly int[] Both={-1,1};
         readonly SimRace sim;
         readonly int id;
+        readonly bool lightCourse;
         readonly Transform root;
         readonly Material enamel;
         readonly System.Random rand;
@@ -197,20 +198,41 @@ namespace SundayServiceKart
         }
         void Ring(int c,float x,float y,float z,float rx,float rz,float h,float taper=1,int n=10)
         {
+            if(lightCourse && n<=12)n=Mathf.Min(n,Mathf.Max(rx,rz)<.53f?6:8);
             var center=origin+bearing*V(x,y,z);
             var top=center+Vector3.up*h;
             Vector3 v=bearing*V(rx,0,0);
+            // A single cap fan replaces one quad (one zero-area triangle)
+            // per side. Keep the rim separate from the flat-shaded walls.
+            int cap=vertices.Count,first=-1,previous=-1;
+            if(lightCourse && taper>0)Bud(top,Vector3.up,Tint(c),255);
             for(int j=1;j<=n;j++)
             {
                 float theta=j*Tau/n;
                 var w=bearing*V(rx*Mathf.Cos(theta),0,rz*Mathf.Sin(theta));
                 Quad(c,center+v,top+v*taper,top+w*taper,center+w);
-                if(taper>0)Quad(c,top+v*taper,top,top,top+w*taper);
+                if(taper>0 && lightCourse)
+                {
+                    int rim=vertices.Count;
+                    Bud(top+w*taper,Vector3.up,Tint(c),255);
+                    if(j==1)first=rim;
+                    else Triangle(previous,cap,rim);
+                    if(j==n)Triangle(rim,cap,first);
+                    previous=rim;
+                }
+                else if(taper>0)Quad(c,top+v*taper,top,top,top+w*taper);
                 v=w;
             }
         }
         void Oval(int c,float x,float y,float z,float w,float h,float depth,int n=9,int rows=6)
         {
+            // Small rounded details dominate spectator faces, rail lights and
+            // storefronts. Preserve the extra rings on larger silhouettes.
+            if(lightCourse && w<1 && h<1 && depth<1)
+            {
+                n=Mathf.Max(5,n*2/3);
+                rows=Mathf.Max(4,rows*2/3);
+            }
             Vector3 center=origin+bearing*V(x,y,z);
             var tint=Tint(c);
             for(int j=0;j<=rows;j++)
@@ -231,13 +253,13 @@ namespace SundayServiceKart
                 }
             }
         }
-        Mesh FinishMesh(string name)
+        Mesh FinishMesh(string name,bool keepReadable=false)
         {
             var mesh=new Mesh{name=name};
             if(vertices.Count>65534)mesh.indexFormat=IndexFormat.UInt32;
             mesh.SetVertices(vertices);mesh.SetNormals(normals);mesh.SetColors(colors);
             mesh.SetTriangles(faces,0);
-            mesh.UploadMeshData(true);
+            if(!keepReadable)mesh.UploadMeshData(true);
             vertices.Clear();normals.Clear();colors.Clear();faces.Clear();
             meshes.Add(mesh);
             return mesh;
@@ -321,6 +343,7 @@ namespace SundayServiceKart
         public CourseScenery(Transform parent,SimRace simulation,Transform course=null)
         {
             sim=simulation;id=simulation.Track.Id;
+            lightCourse=RaceGraphics.Fast;
             rand=new System.Random(1009+id*101);
             root=new GameObject("Beyond the circuit").transform;
             root.SetParent(parent,false);

@@ -28,7 +28,7 @@ namespace SundayServiceKart
         internal int GateCut;
         internal float GateDistance;
         public float DriftMeters;
-        public float RaceDistance => MissedGate ? GateDistance : Distance;
+        public float RaceDistance => Down ? 0 : MissedGate ? GateDistance : Distance;
         public bool OnRoad => !Exploring && Math.Abs(Lane) <= (Cut < 0 ? SimRace.Pavement : SimRace.CutPavement);
         public float SeizedAt = -100, TossedAt = -100;
         public int PulledBy = -1, GrabSide;
@@ -281,6 +281,7 @@ namespace SundayServiceKart
                     Drive(r, grabbing ? 2 : Read(controls, r.Seat));
                 }
                 ResolveImpact(r);
+                if (r.Down) continue;
                 CheckGate(r);
                 if (r.Distance > old && r.Finished < 0)
                 {
@@ -353,7 +354,7 @@ namespace SundayServiceKart
             {
                 if (Read(controls, i) < 0) continue;
                 participants++;
-                if (Karts[i].Finished < 0 && (LeMans || !Karts[i].Running || Karts[i].Down)) remaining++;
+                if (Karts[i].Finished < 0 && (UsesPaddock(Karts[i]) || !Karts[i].Running || Karts[i].Down)) remaining++;
             }
             // The first crossing, including a CPU win, starts one shared clock.
             // Pure CPU benchmarks without any player slots measure the entire field.

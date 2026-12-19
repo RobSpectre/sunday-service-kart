@@ -88,7 +88,7 @@ namespace SundayServiceKart
 
         bool CanBoard(SimKart k)
         {
-            return !k.Down && (k.Walking || (LeMans && k.Running)) && k.Hit <= Time && k.Air <= 0 &&
+            return !k.Down && (k.Walking || (UsesPaddock(k) && k.Running)) && k.Hit <= Time && k.Air <= 0 &&
                 k.Finished < 0 && !Complete && Time >= k.HijackedAt + .55f && Time >= k.TossedAt + TossDuration;
         }
 

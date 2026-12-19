@@ -83,8 +83,12 @@ static partial class SimulationTests
         for (int tick = sim.Tick; tick < deadline - 1; tick++) sim.Step(keys);
         Check(runner.CPU && runner.Down && runner.Running && runner.ReviveTick == deadline, "Early or reset revival");
         sim.Step(keys);
-        Check(!runner.Down && !runner.Running && runner.Parked == null && runner.Health == SimKart.MaxHealth &&
-            runner.Shield > sim.Time && runner.StoredFind == 2, "CPU failed to revive and reboard");
+        Check(!runner.Down && runner.Running && runner.Parked == null && runner.Health == SimKart.MaxHealth &&
+            runner.Shield > sim.Time && runner.Find == 2 && sim.InSafeZone(runner),
+            "Disconnected driver did not respawn on foot with unlooted equipment");
+        for (int i=0; i<900 && runner.Running; i++) sim.Step(keys);
+        Check(!runner.Running && runner.Chassis >= SimRace.DriverCount && runner.StoredFind == 2,
+            "CPU failed to reach and board a replacement");
     }
 
     static void LootOnFoot()
@@ -116,8 +120,9 @@ static partial class SimulationTests
         Check(sim.LootTarget(a) == null && sim.LootTarget(b) == null, "Downed target still lootable");
         keys[0] = keys[2] = 0;
         for (int tick = sim.Tick; tick < target.ReviveTick; tick++) sim.Step(keys);
-        Check(!target.Down && !target.Looted && !target.Running && target.StoredFind < 0 &&
-            target.Hull == SimKart.MaxHull-35, "Recovery restored stolen inventory or repaired a surviving kart");
+        Check(!target.Down && !target.Looted && target.Running && target.StoredFind < 0 &&
+            target.Find < 0 && target.Parked == null && target.Hull == 0,
+            "Recovery restored stolen inventory or a forfeited kart");
 
         sim = WalkingGrid();
         a = sim.Karts[0]; target = sim.Karts[1];
@@ -178,8 +183,8 @@ static partial class SimulationTests
         Check(strikes >= 8 && a.Down && a.Hull == 0 && a.Running && a.Parked == null &&
             a.ExplodedAt == sim.Time, "Repeated hard crashes did not destroy a durable kart");
         for (int i = 0; i < SimRace.CrawlTicks; i++) sim.Step(idle);
-        Check(a.Hull == SimKart.MaxHull && a.Health == SimKart.MaxHealth && !a.Running,
-            "Destroyed kart was not replaced");
+        Check(a.Hull == 0 && a.Health == SimKart.MaxHealth && a.Running && sim.InSafeZone(a),
+            "Destroyed kart returned on respawn");
     }
 
     static void ExplosionRange()

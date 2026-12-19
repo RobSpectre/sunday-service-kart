@@ -18,17 +18,31 @@ namespace SundayServiceKart
         internal static string Hint => Fast ? "720p racing, light scenery, contact shadows" :
             Tier == 2 ? "1080p racing, short shadows" : "Native resolution, full scenery and shadows";
 
+        // A shared-memory Intel GPU can report half of system RAM as VRAM.
+        // Check the adapter family before using that figure to enable MSAA
+        // and cascaded shadows. Numbered Arc cards keep the usual VRAM rule.
+        internal static int Detect(string name, int ram, int gpu, int processors)
+        {
+            string adapter = name.ToLowerInvariant().Replace("(r)","").Replace("(tm)","");
+            bool intel = adapter.Contains("intel") && (adapter.Contains("iris") ||
+                adapter.Contains("hd graphics") || adapter.Contains("intel graphics") ||
+                adapter.Contains("xe graphics") || adapter.Contains("arc graphics"));
+            bool low = (ram > 0 && ram <= 8192) || (gpu > 0 && gpu <= 2048) ||
+                processors <= 4 || intel || adapter.Contains("llvmpipe") ||
+                adapter.Contains("swiftshader") || adapter.Contains("basic render driver");
+            return low ? 1 : gpu >= 6144 ? 3 : 2;
+        }
+
         internal static void Load()
         {
-            int ram = SystemInfo.systemMemorySize, gpu = SystemInfo.graphicsMemorySize;
-            string adapter = SystemInfo.graphicsDeviceName.ToLowerInvariant();
-            bool low = (ram > 0 && ram <= 8192) || (gpu > 0 && gpu <= 2048) ||
-                SystemInfo.processorCount <= 4 || adapter.Contains("llvmpipe") ||
-                adapter.Contains("swiftshader") || adapter.Contains("basic render driver");
-            detected = low ? 1 : gpu >= 6144 ? 3 : 2;
+            detected = Detect(SystemInfo.graphicsDeviceName, SystemInfo.systemMemorySize,
+                SystemInfo.graphicsMemorySize, SystemInfo.processorCount);
             selected = Mathf.Clamp(PlayerPrefs.GetInt(SaveKey,0),0,Names.Length-1);
             var args = Environment.GetCommandLineArgs();
             Stats = Array.IndexOf(args,"--race-stats") >= 0;
+            if (Stats)
+                Debug.Log($"System {SystemInfo.graphicsDeviceType} • {SystemInfo.processorCount} logical CPUs • " +
+                    $"{SystemInfo.systemMemorySize} MB RAM • {SystemInfo.graphicsMemorySize} MB reported graphics memory");
             int flag = Array.IndexOf(args,"--graphics");
             if (flag >= 0 && flag + 1 < args.Length)
                 for (int i = 0; i < Names.Length; ++i)
@@ -65,9 +79,9 @@ namespace SundayServiceKart
         readonly RaceSight[] sights = new RaceSight[4];
         int appliedTier, renderedWidth, renderedHeight, viewCount;
         Camera clearScreen;
-        float statsTime;
+        float statsTime, longestFrame;
         bool sampled;
-        int statsFrames, peakPuffs;
+        int statsFrames, peakPuffs, slowFrames, collections;
 
         void UpdateSight(int i,SimKart k)
         {
@@ -166,14 +180,19 @@ namespace SundayServiceKart
         {
             if(!RaceGraphics.Stats || dt<=0)return;
             // The launch frame includes synchronous course and vehicle loading.
-            if(!sampled){sampled=true;return;}
+            if(!sampled){sampled=true;collections=GC.CollectionCount(0);return;}
             peakPuffs=Mathf.Max(peakPuffs,tireSmoke.particleCount);
+            longestFrame=Mathf.Max(longestFrame,dt);
+            if(dt>1f/30)slowFrames++;
             statsTime+=dt;
             statsFrames++;
             if(statsTime<5)return;
-            Debug.Log($"Graphics {RaceGraphics.Label} • {statsFrames/statsTime:F1} fps • {1000*statsTime/statsFrames:F1} ms • tire smoke {tireSmoke.particleCount}, peak {peakPuffs}");
-            statsFrames=peakPuffs=0;
-            statsTime=0;
+            int gc=GC.CollectionCount(0);
+            Debug.Log($"Graphics {RaceGraphics.Label} • {statsFrames/statsTime:F1} fps • {1000*statsTime/statsFrames:F1} ms • " +
+                $"worst {1000*longestFrame:F1} ms • {slowFrames} over 33.3 ms • {gc-collections} GC • tire smoke {tireSmoke.particleCount}, peak {peakPuffs}");
+            collections=gc;
+            statsFrames=peakPuffs=slowFrames=0;
+            statsTime=longestFrame=0;
         }
     }
 }

@@ -170,6 +170,7 @@ namespace SundayServiceKart
                 {
                     if(type>=0 || player!=sim.Karts[pulse.Seat])audio.Impact(true);
                 }
+                else if(SimRace.SportsGear(pulse.Weapon))audio.SportsSwing(pulse.Weapon,pulse.Connected);
                 else if(type==SimRace.Mallet && pulse.Weapon>=SimRace.Sword)audio.Clang();
                 else audio.Prize(type);
                 break;
@@ -252,7 +253,9 @@ namespace SundayServiceKart
                 for(int j=0;j<=64;j++)
                 {
                     float angle=p.Yaw+arc*(1-2*Mathf.Lerp(tail,sweep,j/64f));
-                    float h=melee?(p.Weapon==SimRace.Katana?1.27f:.27f)*Mathf.Sin(angle-p.Yaw):
+                    float h=p.Weapon==SimRace.HockeyStick?-.57f:
+                        p.Weapon==SimRace.GolfClub?.18f-1.12f*Mathf.Sin(angle-p.Yaw):
+                        melee?(p.Weapon==SimRace.Katana?1.27f:.27f)*Mathf.Sin(angle-p.Yaw):
                         .12f*Mathf.Sin(4*angle+u*12);
                     var v=new Vector3(Mathf.Sin(angle)*reach,h,Mathf.Cos(angle)*reach);
                     w.line.SetPosition(j,center+v);

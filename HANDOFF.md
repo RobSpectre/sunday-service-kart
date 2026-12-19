@@ -1,6 +1,16 @@
 # Sunday Service Kart · Agent handoff
 
-**December 17, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
+**December 19, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
+
+## Desktop 0.14.0
+
+The [0.14.0 desktop player](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.14.0-desktop) uses [the v19 relay](HOSTING.md#unity-desktop-rooms) at `/race-v19`. Auto selects Performance on Intel HD, UHD and Iris graphics. The race captures the model detail setting at load time. Start a new race after changing presets to compare geometry. The showroom keeps full detail.
+
+For integrated graphics, run the [standalone race benchmark](UnityClient/README.md#benchmark-a-race) and [course load checks](UnityClient/README.md#test-course-loading). Compare Auto and forced Performance separately. Keep physics and cover independent of visual detail. `RaceMusicImporter` configures generated race tracks and encores to avoid decoding a full song at the green light.
+
+For a performance reference, two 900-frame runs per build on Linux with an i7-1355U, Iris Xe, Vulkan and a 1920 × 1080 window averaged 49.9 FPS before and 77.4 FPS after in four-way Shenzhen. Both builds used `--graphics performance --benchmark-uncapped`. Frames over 33.3 ms fell from 34 to 7 across the 1,800 measured frames. Check the first green light separately with `--race-stats` in normal play. The benchmark warms up before sampling and can miss an initial hitch.
+
+The [new melee weapons](UnityClient/README.md#melee-weapons) use shop slots 14–16. Add 17 to the order code for every 50 armor points. Keep the v18 room prices separate for the published 0.13.0 build. Knockouts and wrecks restart a driver on foot at the line with zero lap credit. Run `npm run test:unity -- --combat` for all-course replacement cars, `npm run test:unity -- --session` for checkout, `npm run test:rooms` for protocol isolation and the [built player test](UnityClient/README.md#test-course-loading) for swings and respawn.
 
 ## Desktop 0.13.0
 
@@ -114,7 +124,7 @@ Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local mult
 
 ## Keep multiplayer compatible
 
-The Node service relays inputs. Desktop 0.13.0 uses `/race-v18`, 0.12.0 uses `/race-v17`, 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+The Node service relays inputs. Desktop 0.14.0 uses `/race-v19`, 0.13.0 uses `/race-v18`, 0.12.0 uses `/race-v17`, 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
 
 If identical inputs would now produce different results, give the new client a separate route. Update `ServiceKart.RoomPath`, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). The owner allows existing rooms to close during deployments. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
 

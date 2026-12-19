@@ -122,6 +122,9 @@ static partial class SimulationTests
 
     static void Swings()
     {
+        SportsGear(SimRace.GolfClub, 24, 16, 6, 39);
+        SportsGear(SimRace.HockeyStick, 17, 12, 7.4f, 21);
+        SportsGear(SimRace.WireBat, 46, 30, 4.4f, 15);
         foreach (int type in new[] { SimRace.Mallet, SimRace.Slugger, SimRace.Hammer, SimRace.Zap })
         {
             var sim = WalkingGrid();
@@ -152,6 +155,52 @@ static partial class SimulationTests
                 if (type == SimRace.Zap) Check(k[1].StunnedUntil > sim.Time, "On-foot taser failed to stun");
             }
         }
+    }
+
+    static void SportsGear(int kind, int hp, int hull, float reach, int push)
+    {
+        var sim = WalkingGrid();
+        var k = sim.Karts;
+        sim.Step(new[] { ToggleCar, 0, ToggleCar, 0, 0, 0 });
+        Warp(sim, k[0], 50, 0, 0);
+        k[0].Find = kind;
+        k[0].Item = SimRace.Mine;
+        k[1].Armor = 10;
+        Warp(sim, k[1], 50 + reach - .2f, 0, 0);
+        Warp(sim, k[2], 51, 4, 0); // Only the stick's wide sweep reaches this runner.
+        Warp(sim, k[3], 47, 0, 0);
+        Warp(sim, k[4], 50 + reach + .3f, 3, 0);
+        Warp(sim, k[5], 52, -1, 0);
+        k[5].Shield = sim.Time + 1;
+        bool sweep = kind == SimRace.HockeyStick;
+        Check(SimRace.Melee(kind) && sim.BadgeTarget(k[0]) == k[sweep ? 2 : 1], "Melee preview " + kind);
+        int[] fire = { 512 << 5, 0, 0, 0, 0, 0 };
+        float before = k[1].Z;
+        sim.Step(fire);
+        Check(k[1].Health == 110-hp && k[1].Armor == 0 && k[1].Hull == SimKart.MaxHull-hull &&
+            Math.Abs(k[1].Z-before-push*SimRace.Dt) < .01f, "Melee armor, hull or shove " + kind);
+        Check(k[2].Health == (sweep ? 100-hp : 100) && k[2].Hull == SimKart.MaxHull &&
+            k[3].Health == 100 && k[4].Health == 100 && k[5].Health == 100, "Swing extent " + kind);
+        Check(k[0].Item == SimRace.Mine && k[0].ConfirmedAt == sim.Time && k[0].Find == kind &&
+            sim.Rounds.Count == 0 && sim.Pulses.Count == 1 && sim.Pulses[0].Connected &&
+            sim.Pulses[0].Weapon == kind, "Melee routed as gun " + kind);
+
+        var covered = WalkingGrid();
+        covered.Step(new[] { ToggleCar, 0, 0, 0, 0, 0 });
+        var runner = covered.Karts[0];
+        runner.Find = kind;
+        Warp(covered, runner, 30, 0, 0);
+        Warp(covered, covered.Karts[1], 34, 0, 0);
+        covered.AddSolid(0, 32, 9, .1f, 0, -1, 8);
+        covered.Step(fire);
+        Check(covered.BadgeTarget(runner) == null && covered.Karts[1].Health == 100 &&
+            runner.PulseTarget == -1 && runner.ConfirmedAt < 0 && !covered.Pulses[0].Connected, "Melee through a wall " + kind);
+
+        var start = new SimRace(Runway(), new[] { 0, 1 });
+        start.StartLeMans(new[] { kind, -1 }, null);
+        for (int t = 0; t < 195; t++) start.Step(fire);
+        Check(start.InSafeZone(start.Karts[0]) && start.Karts[0].PulseAt < 0 && start.Pulses.Count == 0,
+            "Swung in safe zone " + kind);
     }
 
     static void StunAndRepair()

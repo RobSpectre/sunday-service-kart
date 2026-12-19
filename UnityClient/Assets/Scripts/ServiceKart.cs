@@ -55,7 +55,7 @@ namespace SundayServiceKart
         KartSound sound;
         AudioOutput audioOutput;
         Ghost ghost;
-        internal const string RoomPath="/race-v18";
+        internal const string RoomPath="/race-v19";
         public const string PublicServer="wss://sunday-service-kart.onrender.com"+RoomPath;
         SimInputBuffer frames;
         float lastReport;
@@ -73,6 +73,8 @@ namespace SundayServiceKart
         }
         void Awake()
         {
+            // All menu and race UI uses explicit rectangles.
+            useGUILayout=false;
             Application.runInBackground=true;
             Debug.Log("Sunday Service Kart v"+Application.version);
             QualitySettings.vSyncCount=1;
@@ -95,6 +97,7 @@ namespace SundayServiceKart
             var data=Resources.Load<TextAsset>("Ported/Catalog");
             if(!data){Fail("Missing assets. Run npm run unity:prepare from the repository.");return;}
             roster=JsonUtility.FromJson<Roster>(data.text);
+            if(BeginBenchmark(args))return;
             if(Array.IndexOf(args,"--test-course-loads")>=0)
             {
                 StartCoroutine(TestCourseLoads());
@@ -380,6 +383,7 @@ namespace SundayServiceKart
         }
         void Update()
         {
+            if(benchmark!=null){RunBenchmark();return;}
             input.ReadMenu();
             if(page==Page.Tour){TourInput();return;}
             if(page==Page.Opening){AdvanceOpening();return;}

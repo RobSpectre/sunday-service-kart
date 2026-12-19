@@ -25,7 +25,8 @@ namespace SundayServiceKart
             new Color32(66,255,208,255),new Color32(255,92,38,255),
             new Color32(255,57,142,255),new Color32(209,255,54,255),
             new Color32(255,203,96,255),new Color32(52,234,255,255),
-            new Color32(161,88,255,255),new Color32(255,114,0,255)};
+            new Color32(161,88,255,255),new Color32(255,114,0,255),
+            new Color32(141,239,67,255),new Color32(80,188,255,255),new Color32(255,89,99,255)};
 
         void Snatch(int i,SimKart k,float t)
         {
@@ -223,11 +224,11 @@ namespace SundayServiceKart
                     float phase=k.PulseType==equipped?Mathf.Clamp01((t-k.PulseAt)/(SimRace.Beat(equipped)*SimRace.Dt)):1;
                     runners[i].GetComponent<KartArtInstance>().MartialPose(b.Prop,equipped,phase,k.Shield>t);
                 }
-                else if(equipped==SimRace.Slugger||equipped==SimRace.Hammer)
+                else if(SimRace.Melee(equipped))
                 {
-                    bool heavy=equipped==SimRace.Hammer;
-                    float phase=k.PulseType==equipped?Mathf.Clamp01((t-k.PulseAt)/(heavy?.75f:.48f)):1;
-                    runners[i].GetComponent<KartArtInstance>().Swing(b.Prop,phase,heavy);
+                    float duration=equipped==SimRace.Hammer?.75f:equipped==SimRace.Slugger?.48f:SimRace.Beat(equipped)*SimRace.Dt;
+                    float phase=k.PulseType==equipped?Mathf.Clamp01((t-k.PulseAt)/duration):1;
+                    runners[i].GetComponent<KartArtInstance>().Swing(b.Prop,phase,equipped);
                 }
                 else if(equipped>=0)
                     AimGun(i,k,b);
@@ -246,13 +247,14 @@ namespace SundayServiceKart
                 if(b.Fired!=k.PulseAt)
                 {
                     b.Fired=k.PulseAt;
-                    if(k.PulseType<SimRace.Slugger || k.PulseType>=SimRace.Sniper)
+                    if(!SimRace.Melee(k.PulseType) && k.PulseType!=SimRace.Zap)
                         FireGun(i,k,b,seat);
                     else if(seat>=0)
                     {
                         bool hit=k.PulseType!=0 && k.PulseTarget>=0;
-                        audio.Tone(hit?6:Mathf.Min(k.PulseType+1,7));
-                        controls.Rumble(seat,hit?.46f:.16f,hit?.075f:.035f);
+                        if(!SimRace.SportsGear(k.PulseType))audio.Tone(hit?6:Mathf.Min(k.PulseType+1,7));
+                        bool slam=hit && k.PulseType==SimRace.WireBat;
+                        controls.Rumble(seat,slam?.8f:hit?.46f:.16f,slam?.13f:hit?.075f:.035f);
                     }
                 }
                 int feedback=k.FeedbackSince(lastRoundTick);

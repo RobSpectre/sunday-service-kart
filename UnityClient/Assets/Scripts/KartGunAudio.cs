@@ -26,7 +26,12 @@ namespace SundayServiceKart
         void PrepareGunshots(GameObject host)
         {
             for(int kind=0;kind<SimRace.FindNames.Length;kind++)
-                if(kind<SimRace.Slugger || kind>=SimRace.Sniper)
+                if(SimRace.SportsGear(kind))
+                {
+                    gunfire[kind,0]=SwingClip(kind,false);
+                    gunfire[kind,1]=SwingClip(kind,true);
+                }
+                else if(!SimRace.Melee(kind) && kind!=SimRace.Zap)
                     for(int n=0;n<(Automatic(kind)?4:2);n++)gunfire[kind,n]=Report(kind,n);
             for(int i=1;i<=3;i++)feedback[i]=Confirmation(i);
             for(int i=0;i<delayed.Length;i++)delayed[i]=Source(host,false);
@@ -107,6 +112,39 @@ namespace SundayServiceKart
             nextConfirm=now+(level==1?.055:level==2?.145:.27);
             lastConfirm=level;
             fx.PlayOneShot(feedback[level],level==1?.49f:level==2?.64f:.72f);
+        }
+
+        public void SportsSwing(int kind,bool connected)
+        {
+            if(!paused && Effects>0)fx.PlayOneShot(gunfire[kind,connected?1:0],connected?.86f:.43f);
+        }
+
+        // Pan the air rush across the swing. Only contact adds the iron's
+        // ring, the blade's double clack or the bat's thud and wire rattle.
+        static AudioClip SwingClip(int kind,bool hit)
+        {
+            bool golf=kind==SimRace.GolfClub, bat=kind==SimRace.WireBat;
+            var pcm=new float[GunRate];
+            var noise=new System.Random(kind);
+            double low=0, high=0, span=bat?.23:golf?.16:.12;
+            for(int i=0;i<2*(int)(GunRate*span);i+=2)
+            {
+                double u=i/(2*GunRate*span), air=noise.NextDouble()*2-1;
+                low+=.032*(air-low);
+                high+=(golf?.44:bat?.14:.25)*(air-high);
+                double whoosh=(high-low)*Math.Pow(Math.Sin(Math.PI*u),2);
+                pcm[i]=(float)(whoosh*(.46+.68*u));
+                pcm[i+1]=(float)(whoosh*(1.14-.68*u));
+            }
+            if(hit)
+            {
+                double t=span*.54;
+                Strike(pcm,t,bat?93:golf?214:156,.95,0,bat?.21:.13);
+                Strike(pcm,t+.005,golf?1830:bat?477:761,.55,.07,golf?.29:.068);
+                if(!golf)Strike(pcm,t+.023,bat?2860:370,.31,-.18,.085);
+                if(bat)Strike(pcm,t+.06,2100,.19,.22,.15);
+            }
+            return FinishGunClip(SimRace.FindNames[kind]+(hit?" impact":" swing"),pcm);
         }
 
         // A falling electronic zap for the orb and a rising chord for a

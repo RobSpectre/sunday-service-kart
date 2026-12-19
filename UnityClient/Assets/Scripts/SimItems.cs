@@ -115,7 +115,7 @@ namespace SundayServiceKart
 
         void Collect(SimKart r, float old)
         {
-            if (r.Down || r.Walking || (LeMans && r.Running)) return;
+            if (r.Down || r.Walking || (UsesPaddock(r) && r.Running)) return;
             PassGates(r,old);
             if (r.Height > 1.7f) return;
             float moved = r.Distance - old;

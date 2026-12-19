@@ -8,6 +8,7 @@ namespace SundayServiceKart
     public sealed class SimPulse
     {
         public int Type, Tick, Seat, Weapon = -1;
+        public bool Connected;
         public float Radius, Yaw;
         public SimPose From, At;
     }
@@ -17,8 +18,10 @@ namespace SundayServiceKart
         public const int Slugger = 5, Hammer = 6, Zap = 7, Sword = 8, Katana = 9, Nunchucks = 10, Bo = 11;
         public const int Sniper = 12, Gatling = 13, Cannon = 14, Carbine = 15;
         public const int Lever = 16, Plasma = 17, Portal = 18, Spikes = 19;
-        public const int WeaponCount = Spikes + 1;
-        public static bool Melee(int kind) => kind >= Slugger && kind <= Bo && kind != Zap;
+        public const int GolfClub = 20, HockeyStick = 21, WireBat = 22;
+        public const int WeaponCount = WireBat + 1;
+        public static bool SportsGear(int kind) => kind == GolfClub || kind == HockeyStick || kind == WireBat;
+        public static bool Melee(int kind) => (kind >= Slugger && kind <= Bo && kind != Zap) || SportsGear(kind);
         public const int Mallet = 16, Taser = 17, Stun = 18, Chaser = 19, Kit = 20;
         public const float StunRadius = 12, StormRadius = 10;
         public static readonly int[] Deck = {
@@ -26,12 +29,14 @@ namespace SundayServiceKart
         };
         public readonly List<SimPulse> Pulses = new List<SimPulse>();
 
-        void Signal(SimKart k, int type, SimPose point, float radius, int weapon = -1)
+        SimPulse Signal(SimKart k, int type, SimPose point, float radius, int weapon = -1)
         {
-            Pulses.Add(new SimPulse {
+            var pulse = new SimPulse {
                 Seat = k.Seat, Type = type, Tick = Tick, At = point, From = PulseOrigin(k),
                 Yaw = k.Heading, Radius = radius, Weapon = weapon
-            });
+            };
+            Pulses.Add(pulse);
+            return pulse;
         }
 
         bool CanTag(SimKart owner, SimKart rival)
@@ -47,11 +52,13 @@ namespace SundayServiceKart
             kind == Bo ? 6.9f : kind == Zap ? 19 : kind == Sniper ? 550 : kind == Gatling ? 210 :
             kind == Cannon ? 240 : kind == Carbine ? 320 : kind == Lever ? 430 : kind == Plasma ? 165 :
             kind == Portal ? 54 : kind == Spikes ? 2 :
+            kind == GolfClub ? 6 : kind == HockeyStick ? 7.4f : kind == WireBat ? 4.4f :
             kind == 1 ? 160 : kind == 2 ? 90 : kind == 3 ? 280 : kind == RPG ? 180 : 48;
 
         // Cosine of each weapon's half-arc, shared by the reticle and the hit test.
         public static float SwingCone(int kind) => kind == Slugger ? .49f : kind == Katana ? .83f :
-            kind == Sword ? .31f : kind == Nunchucks ? .21f : 0;
+            kind == Sword ? .31f : kind == Nunchucks ? .21f :
+            kind == GolfClub ? .8f : kind == HockeyStick ? .12f : kind == WireBat ? .53f : 0;
         bool InSwing(SimKart k, SimKart r)
         {
             float x = r.X - k.X, z = r.Z - k.Z;
@@ -78,7 +85,7 @@ namespace SundayServiceKart
             float radius = kart ? 7.6f : Reach(kind);
             var at = PulseOrigin(k);
             at.Y -= .58f;
-            Signal(k, Mallet, at, radius, kind);
+            var pulse = Signal(k, Mallet, at, radius, kind);
             k.PulseTarget = -1;
             if (kind == Sword) k.Shield = Math.Max(k.Shield, Time + .37f);
             // Quick nunchuck taps leave a window to escape. A katana trades
@@ -93,12 +100,16 @@ namespace SundayServiceKart
                 case Katana: hp=35; hull=27; stun=.4f; push=10; text="Katana!"; break;
                 case Nunchucks: hp=13; hull=10; stun=.13f; push=5; text="Nunchucks!"; break;
                 case Bo: hp=19; hull=15; stun=.41f; push=31; text="Bo sweep!"; break;
+                case GolfClub: hp=24; hull=16; stun=.38f; push=39; text="Fore!"; break;
+                case HockeyStick: hp=17; hull=12; stun=.32f; push=21; text="Stick check!"; break;
+                case WireBat: hp=46; hull=30; stun=.56f; push=15; text="Barbed wire!"; break;
             }
             foreach (var r in Karts)
             {
                 if (!CanTag(k,r)) continue;
                 if (kart ? !Nearby(r,k.X,k.Y,k.Z,radius) || !Reachable(k,r.X,r.Y,r.Z) : !InSwing(k,r)) continue;
                 if (!Hit(r,text,stun,.43f,true)) continue;
+                pulse.Connected = true;
                 k.ConfirmedAt = Time;
                 k.PulseTarget = r.Seat;
                 r.BumpedAt = Time;

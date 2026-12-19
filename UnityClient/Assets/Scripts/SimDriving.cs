@@ -61,7 +61,7 @@ namespace SundayServiceKart
                 if (Tick >= r.ReviveTick) Revive(r);
                 return;
             }
-            if (LeMans && r.Running) return;
+            if (UsesPaddock(r) && r.Running) return;
             if (r.Walking)
             {
                 if (r.ReturnAt >= 0 ? Time >= r.ReturnAt : r.CPU)
@@ -161,7 +161,7 @@ namespace SundayServiceKart
                 Walk(r, forward, !r.CPU && (input & 2) != 0, turn, 0, false);
                 return;
             }
-            if (LeMans && r.CPU && r.Running) { RunForCar(r); return; }
+            if (UsesPaddock(r) && r.CPU && r.Running) { RunForCar(r); return; }
             // A remote seat can be handed to a CPU while outside the circuit.
             if (r.CPU && (r.Exploring || r.MissedGate)) Reset(r);
             if (r.CPU && r.ReverseEntry) r.Heading = r.Motion;

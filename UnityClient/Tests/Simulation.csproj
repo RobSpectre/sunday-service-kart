@@ -16,6 +16,7 @@
     <Compile Include="DestructionTests.cs" />
     <Compile Include="UpdateTests.cs" />
     <Compile Include="DamageTests.cs" />
+    <Compile Include="KnockoutTests.cs" />
     <Compile Include="ArsenalTests.cs" />
     <Compile Include="OrdnanceTests.cs" />
     <Compile Include="SetupTests.cs" />

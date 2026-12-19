@@ -16,16 +16,16 @@ namespace SundayServiceKart
             public int style = 0;
             public float x = 0, y = 0, z = 0, yaw = 0;
         }
-        sealed class Costume { public Mesh legs, body, head, hand, other, mic; }
+        sealed class Costume { public Mesh legs, body, head, hand, other, mic, distant; }
         sealed class Performer
         {
-            public Transform feet, body, head, left, right, leftLeg, rightLeg, mic;
+            public Transform feet, body, head, left, right, leftLeg, rightLeg, mic, distant;
             public CrowdRetreat retreat;
             public Vector3 centre;
             public Quaternion facing;
-            public float phase, scale;
+            public float phase, scale, nextSway;
             public int routine, guitar;
-            public bool ghost;
+            public bool ghost, visible, far;
         }
         readonly List<Performer> cast = new List<Performer>();
         static readonly int[] Jerseys={0x993ffc,Coral,0x08a56f,Gold,0x008aff,Pink,0x0ab8c8,0xf52847};
@@ -66,6 +66,12 @@ namespace SundayServiceKart
                 }
                 feet.localScale=Vector3.one*actor.scale;
                 feet.localRotation=actor.facing;
+                if(outfit.distant)
+                {
+                    actor.distant=PlaceMesh(outfit.distant,root,actor.centre);
+                    actor.distant.localScale=feet.localScale;
+                    actor.distant.gameObject.SetActive(false);
+                }
                 if(outfit.mic)
                 {
                     actor.mic=PlaceMesh(outfit.mic,root,actor.centre);
@@ -86,6 +92,7 @@ namespace SundayServiceKart
 
         Costume ConcertOutfit(int style,int guitar)
         {
+            bool combine=lightCourse && guitar==0;
             int shirt=guitar==0?Jerseys[style]:guitar>0?0x00b1bd:Coral;
             int skin=Complexions[style%Complexions.Length];
             int hat=guitar==0?shirt:guitar>0?White:Gold;
@@ -94,7 +101,7 @@ namespace SundayServiceKart
             Ring(Navy,0,-.53f,0,.148f,.174f,.69f);
             Oval(Ink,0,-.514f,.061f,.19f,.119f,.262f);
             Oval(White,0,-.567f,.095f,.192f,.06f,.264f);
-            kit.legs=FinishMesh("High tops");
+            kit.legs=FinishMesh("High tops",combine);
             Oval(shirt,0,.427f,0,.446f,.567f,.341f);
             Ring(White,0,.12f,0,.411f,.31f,.085f,1.06f);
             Oval(White,0,.472f,.325f,.175f,.185f,.032f);
@@ -110,7 +117,7 @@ namespace SundayServiceKart
                 for(int i=0;i<3;i++)
                     Box(Cream,.76f*guitar,.599f+i*.036f,.587f,2,.015f,.016f,18*guitar);
             }
-            kit.body=FinishMesh("Race jersey");
+            kit.body=FinishMesh("Race jersey",combine);
             Oval(skin,0,.297f,0,.536f,.529f,.494f,14,10);
             Oval(hair,0,.5f,-.137f,.568f,.436f,.46f);
             foreach(int s in Both)
@@ -144,7 +151,7 @@ namespace SundayServiceKart
                 Oval(hat,0,.599f,.467f,.504f,.056f,.331f);
                 Oval(White,0,.742f,.502f,.107f,.098f,.033f);
             }
-            kit.head=FinishMesh("Face and hat");
+            kit.head=FinishMesh("Face and hat",combine);
             if(guitar==0)
             {
                 Oval(shirt,0,.17f,0,.157f,.25f,.157f);
@@ -157,7 +164,8 @@ namespace SundayServiceKart
                     for(int i=0;i<4;i++)for(int j=0;j<3;j++)
                         Box((i+j)%2==0?Ink:White,-.079f-i*.151f,1.57f-j*.151f,0,.154f,.154f,.046f);
                 }
-                kit.hand=FinishMesh("Cheering arm");
+                kit.hand=FinishMesh("Cheering arm",combine);
+                if(combine)BakeFan(kit,style%4);
             }
             else
             {
@@ -178,6 +186,26 @@ namespace SundayServiceKart
                 kit.mic=FinishMesh("Stage microphone");
             }
             return kit;
+        }
+
+        // Bake one pose per outfit for the back rows. Keep the same hat,
+        // colors, face and flags. Only the close-up and retreat poses need
+        // six independently drawn pieces. Musicians always play live.
+        void BakeFan(Costume kit,int routine)
+        {
+            CombineInstance At(Mesh mesh,Vector3 p,float pitch=0,float roll=0) =>
+                new CombineInstance { mesh=mesh, transform=Matrix4x4.TRS(p,Quaternion.Euler(pitch,0,roll),Vector3.one) };
+            float pitch=routine==0?56:22;
+            float left=routine==0?-6:routine==1?120:routine==3?36:15;
+            float right=routine==0?6:routine==3?-39:-18;
+            var mesh=kit.distant=new Mesh{name="Cheering fan"};
+            meshes.Add(mesh);
+            mesh.CombineMeshes(new[] {
+                At(kit.legs,V(-.191f,.64f,0)),At(kit.legs,V(.191f,.64f,0)),
+                At(kit.body,V(0,.719f,0)),At(kit.head,V(0,1.689f,0)),
+                At(kit.hand,V(-.366f,1.395f,.065f),pitch,left),At(kit.hand,V(.366f,1.395f,.065f),pitch,right)
+            });
+            foreach(var part in new[] {kit.legs,kit.body,kit.head,kit.hand,mesh})part.UploadMeshData(true);
         }
 
         Costume Spectre(int tint)
@@ -272,9 +300,32 @@ namespace SundayServiceKart
                     delta=dir;
                 }
                 bool visible=best<radius*radius;
-                if(actor.feet.gameObject.activeSelf!=visible)actor.feet.gameObject.SetActive(visible);
-                if(actor.mic && actor.mic.gameObject.activeSelf!=visible)actor.mic.gameObject.SetActive(visible);
-                if(!visible || RunForCover(actor,time))continue;
+                if(!visible && !actor.visible)continue;
+                // Use the nearest seat, with a gap between the two thresholds
+                // so cars hovering near a crowd don't keep swapping the rig.
+                bool far=visible && actor.distant && !actor.retreat.Active &&
+                    best>(actor.far?36*36:42*42);
+                if(actor.visible!=visible || actor.far!=far)
+                {
+                    actor.visible=visible;
+                    actor.far=far;
+                    actor.feet.gameObject.SetActive(visible && !far);
+                    if(actor.distant)actor.distant.gameObject.SetActive(far);
+                    if(actor.mic)actor.mic.gameObject.SetActive(visible);
+                    actor.nextSway=time;
+                }
+                if(!visible)continue;
+                if(far)
+                {
+                    if(time>=actor.nextSway)
+                    {
+                        float tilt=5*Mathf.Sin(time*4.92f+actor.phase);
+                        actor.distant.localRotation=actor.facing*Quaternion.Euler(0,0,tilt);
+                        actor.nextSway=time+.08f;
+                    }
+                    continue;
+                }
+                if(RunForCover(actor,time))continue;
                 float phase=actor.phase;
                 if(actor.ghost)
                 {

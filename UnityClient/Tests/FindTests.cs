@@ -87,8 +87,12 @@ static partial class SimulationTests
             foreach (var site in grid.Finds) site.Ready = grid.Time + 1;
             Check(grid.NearestFind(walker) == null, "No active site at grid " + id);
             Check(inside >= 15 && kinds[0]==2 && kinds[1]+kinds[2]+kinds[3]==8, "Unbalanced hideouts on " + id);
-            for(int n=SimRace.RPG;n<=SimRace.Gatling;n++)Check(kinds[n]==2,"Pickup count for "+n+" on "+id);
-            for(int n=SimRace.Cannon;n<kinds.Length;n++)Check(kinds[n]==0,"Shop-only weapon at hideout "+id);
+            for(int n=SimRace.RPG;n<kinds.Length;n++)
+            {
+                int expected = n>=SimRace.GolfClub || (n>=SimRace.Slugger && n<=SimRace.Zap) ? 1 :
+                    n>=SimRace.Cannon ? 0 : 2;
+                Check(kinds[n]==expected,"Pickup count for "+n+" on "+id);
+            }
         }
     }
 

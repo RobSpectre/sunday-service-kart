@@ -20,12 +20,13 @@ namespace SundayServiceKart
         public static readonly string[] FindNames = new string[WeaponCount] {
             "BB gun", "SMG", "Shotgun", "Assault rifle", "RPG", "Slugger", "Fair mallet", "Taser",
             "Master Sword & Shield", "Katana", "Nunchucks", "Bo", "Sniper rifle", "Gatling gun", "Hand cannon", "Burst carbine",
-            ".30-06 Lever", "Plasma gun", "Portal gun", "Spike strip" };
-        static readonly int[] Marks = new int[WeaponCount] { 0, 1, 1, 2, EjectAt, 0, 0, 0, 0, 0, 0, 0, 5, 1, 4, 1, 4, 3, 0, 0 };
+            ".30-06 Lever", "Plasma gun", "Portal gun", "Spike strip", "Golf club", "Hockey stick", "Barbed-wire bat" };
+        static readonly int[] Marks = new int[WeaponCount] { 0, 1, 1, 2, EjectAt, 0, 0, 0, 0, 0, 0, 0, 5, 1, 4, 1, 4, 3, 0, 0, 0, 0, 0 };
         // The carbine recovers for 15 ticks after the third round.
         internal const int BurstGap = 3;
         static readonly int[] BeatTicks = new int[WeaponCount] {
-            9, 4, 18, 3, 60, 35, 54, 105, 52, 38, 16, 47, 90, 3, 42, 15, 48, 25, 90, 120 };
+            9, 4, 18, 3, 60, 35, 54, 105, 52, 38, 16, 47, 90, 3, 42, 15, 48, 25, 90, 120, 39, 32, 52 };
+        static readonly int[] ShoulderGear = { Slugger, Hammer, Zap, GolfClub, HockeyStick, WireBat };
         static readonly int[] BadgeOrder = {
             1, Sword, RPG, Sniper, Nunchucks, 2, Bo, 3,
             Katana, 2, 0, Gatling, 2, Sword, 1, Bo,
@@ -93,15 +94,15 @@ namespace SundayServiceKart
             // shoulder. Replace shelters lost to obstructions further up.
             int missing = 16;
             foreach (var site in sites) if (site.Indoor) missing--;
-            for (int i=0; i<6; i++)
+            for (int i=0; i<ShoulderGear.Length; i++)
             {
-                float d = Length*(i+.55f)/6;
+                float d = Length*(i+.55f)/ShoulderGear.Length;
                 int side = i%2==0 ? -1 : 1;
                 var f = missing > 0 ? FindSite(sites,d,side*22,true) : null;
                 if (f != null) missing--;
                 else f = FindSite(sites,d,side*17,false);
                 if (f == null) continue;
-                f.Kind = Slugger + (i + Track.Id)%3;
+                f.Kind = ShoulderGear[(i + Track.Id)%ShoulderGear.Length];
                 sites.Add(f);
             }
             Finds = sites.ToArray();

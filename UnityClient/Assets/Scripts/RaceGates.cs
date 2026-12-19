@@ -207,7 +207,7 @@ namespace SundayServiceKart
         readonly List<Loaner> loaners=new List<Loaner>();
         Loaner NewLoaner(int id)
         {
-            var model=Parent(KartArt.Vehicle(-1,id),props);
+            var model=Parent(KartArt.BuildVehicle(-1,id,lightModels),props);
             var contact=Parent(new GameObject("Spare shadow"),model);
             contact.localPosition=Vector3.up*.092f;
             contact.gameObject.AddComponent<MeshFilter>().sharedMesh=ellipse;

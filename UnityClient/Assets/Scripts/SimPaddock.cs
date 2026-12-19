@@ -43,7 +43,11 @@ namespace SundayServiceKart
                 ReturnToGrid(k);
             }
             Rank();
+            BuildSpares();
+        }
 
+        void BuildSpares()
+        {
             // Leave wide intervals around the grid and every shortcut
             // junction. If the shoulder is blocked, try the opposite edge.
             int bays = Math.Max(2,(int)(Length/145));
@@ -111,7 +115,10 @@ namespace SundayServiceKart
             return cut<0 && Math.Abs(lane)<=Shoulder && station>=SafeStart && station<=SafeEnd;
         }
 
-        public bool InSafeZone(SimKart k) => LeMans && !k.Exploring && Safe(k.Distance,k.Lane,k.Cut);
+        // A KO also leaves a driver without a car on a seated-start grid.
+        // Ordinary dismounts and temporary thefts still have a surviving chassis.
+        bool UsesPaddock(SimKart k) => LeMans || (k.Running && k.Hull == 0);
+        public bool InSafeZone(SimKart k) => UsesPaddock(k) && !k.Exploring && Safe(k.Distance,k.Lane,k.Cut);
         public bool InPit(SimKart k)
         {
             if (!LeMans || k.Exploring || k.Cut>=0 || k.Running || k.Air>0 || k.Finished>=0 ||
@@ -142,7 +149,7 @@ namespace SundayServiceKart
 
         public SimParked SpareTarget(SimKart k)
         {
-            if (!LeMans || !CanBoard(k) || k.GridStart || k.Parked!=null || k.MissedGate) return null;
+            if (!UsesPaddock(k) || !CanBoard(k) || k.GridStart || k.Parked!=null || k.MissedGate) return null;
             foreach (var p in Spares)
                 if (p.AvailableAt<=Tick && RangeSquared(k,-1,p.Distance,p.X,p.Y,p.Z)<=BoardRadius*BoardRadius)
                     return p;

@@ -122,9 +122,9 @@ namespace SundayServiceKart
         }
         void SurvivalGuide()
         {
-            Tip(0,"Driver health","At zero HP you crawl for six seconds. Steer to move away.",Teal);
+            Tip(0,"Knockout or wreck","Crawl for six seconds, then restart lap 1 on foot at the grid.",Teal);
             Tip(1,"Loot on foot","Near a crawler, tap Ctrl or Xbox B to take coins and gear.",Sun);
-            Tip(2,"Kart condition","Wrecked? Follow the spare arrow. Press E or R3 to take a car.",Teal);
+            Tip(2,"Find a ride","Follow the spare arrow. Press E or R3 to take a car.",Teal);
             Tip(3,"New Glenn","A wreck sends a shock wave out to 34 metres.",Sun);
             Tip(4,"Storm Chaser","It follows first place. Jump, shield or use the cowbell.",Sun);
             Tip(5,"Close encounters","Buy armor before each race. It absorbs hits before HP.",Teal);
@@ -136,9 +136,9 @@ namespace SundayServiceKart
         {
             Tip(0,"Taser","On foot only. Face a single runner outside the safe zone.",Teal);
             Tip(1,"Master Sword & Shield","Pick it up on foot. Your shield guards you as you swing.",Sun);
-            Tip(2,"Katana","Line up a precise strike for heavy damage.",Teal);
-            Tip(3,"Nunchucks","Get close and tap repeatedly for quick hits.",Sun);
-            Tip(4,"Bo","Sweep a wide arc to reach rivals nearly seven metres away.",Teal);
+            Tip(2,"Katana / Nunchucks","Aim the blade precisely. Tap nunchucks for rapid hits.",Teal);
+            Tip(3,"Bo / Hockey stick","Sweep a wide arc. The stick reaches 7.4 metres.",Sun);
+            Tip(4,"Golf club / Wire bat","Drive rivals back with the club. Swing the bat up close for 46 damage.",Teal);
             Tip(5,"Boom barrel","Fire ahead. Impacts throw everyone within 14 m, including you.",Sun);
             Tip(6,"Land mine","Drop behind you. It arms in 0.6 s. Jump it or stay 16 m clear.",Teal);
             Tip(7,"Cover","A wall blocks a blast. A weak shop or freight car may break.",Sun);

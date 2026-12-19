@@ -9,6 +9,9 @@ namespace SundayServiceKart
     {
         const float Rad=Mathf.Rad2Deg;
         readonly GameObject world=new GameObject("Sunday race");
+        // A pause-menu tier change affects the next load. Remounts, loaners
+        // and runners must reuse the meshes and textures built for this grid.
+        readonly bool lightModels=RaceGraphics.Fast;
         SimRace sim;
         SimKart[] local;
         Controls controls;
@@ -43,6 +46,7 @@ namespace SundayServiceKart
         ParticleSystem victory;
         readonly Dictionary<SimItem,PrizeFigure> projectiles=new Dictionary<SimItem,PrizeFigure>();
         readonly List<SimItem> expired=new List<SimItem>();
+        readonly List<Action> releasePrizes=new List<Action>();
         readonly List<(Transform t, Vector3 start, int pad, int column)> crates=new List<(Transform,Vector3,int,int)>();
         readonly string[] temperance={"arrests","booze","cup","cyclone","draft","dry","hooch","juice","root"};
         int lineIndex;
@@ -67,6 +71,7 @@ namespace SundayServiceKart
             int id=sim.Track.Id,n=local.Length,k=sim.Karts.Length;
             scene=Parent(KartArt.Course(id),world.transform);
             breakables=new BreakawayScenery(scene,sim,local,audio);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             var bounds=new Bounds(Position(local[0]),Vector3.zero);
             int close=0,tiles=0;
             foreach(var renderer in scene.GetComponentsInChildren<MeshRenderer>())
@@ -76,6 +81,7 @@ namespace SundayServiceKart
                 bounds.Encapsulate(renderer.bounds);
             }
             Debug.Log($"Course {id} spans {bounds}, {close} of {tiles} tiles near the start at {Position(local[0])}");
+#endif
             props=Parent(new GameObject("Pickups"),world.transform);
             sky=new KartSky(world.transform,id,info.Sky,info.Zenith,info.Sun,info.Night);
             hideouts=new HideoutView(props,sim,local);
@@ -88,6 +94,15 @@ namespace SundayServiceKart
             guidePaint=new Material(glow){renderQueue=3003};
             ellipse=ContactShadow();
             BuildSigns();
+            // Satchels, shots and impacts can all disappear between throws.
+            // Retain just the race's prize models so the next throw never
+            // reopens an archive or uploads its meshes during a live frame.
+            if(!sim.Trial)
+            {
+                foreach(int prize in SimRace.Deck)releasePrizes.Add(KartArt.HoldItem(prize));
+                releasePrizes.Add(KartArt.HoldItem(SimRace.Chaser));
+                releasePrizes.Add(KartArt.HoldItem(14)); // Mud puddle
+            }
             prints=new TirePrints(props,glow);
             PrepareSmoke();
             PrepareItemParticles();
@@ -102,7 +117,7 @@ namespace SundayServiceKart
             {
                 var seat=sim.Karts[i];
                 var kart=vehicles[i]=new GameObject("Racer "+seat.Id);Parent(kart,world.transform);
-                chassis[i]=KartArt.Vehicle(seat.Id,seat.Vehicle);
+                chassis[i]=KartArt.BuildVehicle(seat.Id,seat.Vehicle,lightModels);
                 displayed[i]=seat.Chassis;
                 Parent(chassis[i],kart.transform);
                 bodies[i]=chassis[i].GetComponent<KartArtInstance>();
@@ -228,7 +243,7 @@ namespace SundayServiceKart
             {
                 chassis[i].SetActive(false);Object.Destroy(chassis[i]);
                 displayed[i]=k.Chassis;
-                chassis[i]=KartArt.Vehicle(k.Id,k.Vehicle);
+                chassis[i]=KartArt.BuildVehicle(k.Id,k.Vehicle,lightModels);
                 Parent(chassis[i],vehicles[i].transform);
                 bodies[i]=chassis[i].GetComponent<KartArtInstance>();
                 bodies[i].Fit(k.Vehicle,k.Setup);
@@ -240,7 +255,7 @@ namespace SundayServiceKart
             if(parked[i]){parked[i].SetActive(false);Object.Destroy(parked[i]);}
             leftBehind[i]=p;
             if(p==null)return;
-            parked[i]=KartArt.Vehicle(-1,p.Vehicle);
+            parked[i]=KartArt.BuildVehicle(-1,p.Vehicle,lightModels);
             parked[i].GetComponent<KartArtInstance>().Fit(p.Vehicle,k.Setup);
             lastHull[i]=-1;
             var car=Parent(parked[i],world.transform);
@@ -265,7 +280,7 @@ namespace SundayServiceKart
                 chassis[i].SetActive(!k.Running);
                 if(k.Running&&!runners[i])
                 {
-                    runners[i]=KartArt.Runner(k.Id);
+                    runners[i]=KartArt.BuildRunner(k.Id,lightModels);
                     Parent(runners[i],vehicles[i].transform);
                 }
                 runners[i].SetActive(k.Running);
@@ -661,6 +676,8 @@ namespace SundayServiceKart
         }
         public void Dispose()
         {
+            foreach(var release in releasePrizes)release();
+            releasePrizes.Clear();
             ReleasePanels();
             breakables?.Dispose();
             hideouts?.Dispose();scenery?.Dispose();crossings?.Dispose();hecklers?.Dispose();ghost?.Dispose();sky?.Dispose();

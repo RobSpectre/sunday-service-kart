@@ -8,18 +8,30 @@ namespace SundayServiceKart
     // Local movement stops at the exit. All drivers start the sprint together.
     sealed class PaddockBay
     {
-        public const float Pitch = 1.06f, Gate = 3.9f, WalkSpeed = 4.6f;
-        public const int Row = SimWallet.Choices/2, Middle = Row/2;
+        public const float Pitch = .84f, Gate = 3.9f, WalkSpeed = 4.6f;
+        public const int LeftCount = (SimWallet.Choices+1)/2;
         public static readonly int[] Stands = new int[SimWallet.Choices] {
-            1, 10, 8, 2, 6, 11, 7,
-            SimWallet.Choices, 13, 3, 9, 4, 12, 5
+            16, 15, 14, 1, 2, 6, 11, 7, 5,
+            SimWallet.Choices, 13, 8, 3, 9, 10, 4, 12
         };
+        // Center each bank separately so the odd number of stands never
+        // creates a blank or unreachable slot at the end of the aisle.
+        static float Middle(bool left) => ((left?LeftCount:Stands.Length-LeftCount)-1)*.5f;
+        public static float StandZ(int index) => index<LeftCount?
+            (index-Middle(true))*Pitch:(index-LeftCount-Middle(false))*Pitch;
         public Vector2 Position;
         public float Travel, Facing, DeclinedUntil;
         public int Order;
         public bool Ready;
-        public int Nearby => Mathf.Abs(Position.x)<.4f ? -1 :
-            (Position.x<0?0:Row)+Mathf.Clamp(Middle+Mathf.RoundToInt(Position.y/Pitch),0,Row-1);
+        public int Nearby
+        {
+            get
+            {
+                if(Mathf.Abs(Position.x)<.4f)return -1;
+                bool left=Position.x<0;
+                return (left?0:LeftCount)+Mathf.RoundToInt(Middle(left)+Position.y/Pitch);
+            }
+        }
 
         public bool Buy(SimWallet wallet)
         {
@@ -34,8 +46,11 @@ namespace SundayServiceKart
         {
             Vector2 previous=Position;
             Position+=Vector2.ClampMagnitude(stick,1)*(dt*WalkSpeed);
-            Position.x=Mathf.Clamp(Position.x,-1.16f,1.16f);
-            Position.y=Mathf.Clamp(Position.y,-Middle*Pitch,Mathf.Abs(Position.x)<.4f?Gate:Middle*Pitch);
+            // Leave the inspected weapon visible beside the driver's hat.
+            Position.x=Mathf.Clamp(Position.x,-.65f,.65f);
+            bool aisle=Mathf.Abs(Position.x)<.4f;
+            float end=Middle(aisle||Position.x<0)*Pitch;
+            Position.y=Mathf.Clamp(Position.y,-end,aisle?Gate:end);
             Vector2 delta=Position-previous;
             Travel+=delta.magnitude;
             if(delta.sqrMagnitude>.00001f)
@@ -157,6 +172,24 @@ namespace SundayServiceKart
             return walk;
         }
 
+        // All seats share the same 17 prices and SET labels. Only the tag's
+        // position and highlight change as the sample floats over its stand.
+        readonly string[,] standLabels=new string[SimWallet.Choices,2];
+
+        void DrawStandLabel(int j,bool bought,Rect tag,Color color)
+        {
+            ref var label=ref standLabels[j,bought?1:0];
+            if(label==null)
+            {
+                int slot=PaddockBay.Stands[j];
+                string name=slot==SimWallet.Choices?"Armor":SimRace.FindNames[SimWallet.Weapon(slot)];
+                label=name+"   "+(bought?"SET":"$"+SimWallet.Cost(slot));
+            }
+            int size=count>2?17:21;
+            if(RaceGraphics.Fast && raceHUD.DrawPrice(label,tag,size,color))return;
+            Text(label,new Rect(tag.x+6,tag.y,tag.width-12,tag.height),size,color,body);
+        }
+
         void DrawPaddock()
         {
             for(int i=0;i<count;i++)
@@ -175,23 +208,22 @@ namespace SundayServiceKart
                 Text("P"+(i+1)+"   PADDOCK",new Rect(15,0,w*.34f,48),23,Sun,block,TextAnchor.MiddleLeft);
                 Text(buyUntil==0?"Loading grid":seconds+"s",new Rect(w*.36f,0,w*.28f,48),34,seconds<=5?Sun:Foam);
                 Text("$"+(wallets[i].Cash-SimWallet.Cost(order)),new Rect(w*.64f,0,w*.36f-15,48),31,Teal,display,TextAnchor.MiddleRight);
+                int near=bay.Nearby;
                 for(int j=0;j<PaddockBay.Stands.Length;j++)
                 {
                     int slot=PaddockBay.Stands[j];
                     bool armor=slot==SimWallet.Choices;
                     bool bought=armor?SimWallet.Armor(order)>0:order%SimWallet.Choices==slot;
-                    bool hot=!ready&&bay.Nearby==j;
-                    string label=armor?"Armor":SimRace.FindNames[SimWallet.Weapon(slot)];
-                    string cost=bought?"SET":"$"+SimWallet.Cost(slot);
+                    bool hot=!ready&&near==j;
                     Vector3 p=race.PricePoint(i,j);
                     float tw=Mathf.Min(w*.227f,h*.245f);
                     float gap=Mathf.Abs(p.x-.5f)*w*.39f;
-                    float x=j<PaddockBay.Row?p.x*w-tw-gap:(p.x*w+gap);
-                    var tag=new Rect(Mathf.Clamp(x,6,w-tw-6),(1-p.y)*h-14,tw,28);
+                    float x=j<PaddockBay.LeftCount?p.x*w-tw-gap:(p.x*w+gap);
+                    float th=count>2?20:26;
+                    var tag=new Rect(Mathf.Clamp(x,6,w-tw-6),(1-p.y)*h-th*.5f,tw,th);
                     Box(tag,hot?Sun:bought?Teal:Panel,7);
-                    Text(label+"   "+cost,new Rect(tag.x+6,tag.y,tw-12,28),21,hot||bought?Ink:Foam,body);
+                    DrawStandLabel(j,bought,tag,hot||bought?Ink:Foam);
                 }
-                int near=bay.Nearby;
                 string selected=(weapon<0?"Unarmed":SimRace.FindNames[weapon])+"   /   "+SimWallet.Armor(order)+" armor";
                 string action="Walk to a stand to buy";
                 bool arrows=input.Devices[i]==Controls.Arrows;
@@ -204,6 +236,9 @@ namespace SundayServiceKart
                     action=refund?"Return":slot==SimWallet.Choices?"Armor to "+SimWallet.Armor(next)+"  $250":
                         gear==SimRace.Spikes?"Buy spike strip   /   Deploy on foot":
                         gear==SimRace.Portal?"Buy portal gun   /   Link two points":
+                        gear==SimRace.GolfClub?"Golf club   /   Launch rivals   6 m":
+                        gear==SimRace.HockeyStick?"Hockey stick   /   Wide sweep   7.4 m":
+                        gear==SimRace.WireBat?"Barbed-wire bat   /   Heavy hit   4.4 m":
                         "Buy "+SimRace.FindNames[gear]+"  "+SimRace.Reach(gear)+" m";
                     if(!wallets[i].CanBuy(next))action="Need $"+(SimWallet.Cost(next)-wallets[i].Cash);
                     else action=use+"   "+action;

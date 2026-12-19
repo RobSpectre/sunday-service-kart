@@ -466,15 +466,18 @@ try {
   retry.close();
 }
 
-// The v18 paddock lives in the loaded world. Accelerate only the test clock.
+// Paddock clients shop in the loaded world. Accelerate only the test clock.
 const paddockServer = createServer();
 const stopPaddock = attachRooms(paddockServer, {
   exclusive: true, loadingTimeout: 450, paddockTimeout: 350,
 });
 paddockServer.listen(0, "127.0.0.1");
 await once(paddockServer, "listening");
-try {
-  const connect = () => open(undefined, "/race-v18", paddockServer);
+async function checkPaddock(protocol, slots) {
+  const connect = () => open(undefined, protocol, paddockServer);
+  const armoredRpg = slots + 7, heavyRpg = 2 * slots + 7;
+  const armoredRifle = slots + 6, heavyRifle = 2 * slots + 6;
+  const heavyCarbine = 2 * slots + 9;
   const host = await connect();
   send(host, "create", { drivers: [5, 0], balances: [1600, 1200], where: 7 });
   const { code } = await message(host, "lobby");
@@ -542,14 +545,14 @@ try {
   await join();
   await select();
   await shop();
-  send(host, "buy", { orders: [5, 21], ready: true });
+  send(host, "buy", { orders: [5, armoredRpg], ready: true });
   send(guest, "back");
   for (const m of await both("lobby")) assert.deepEqual(m.stages, [0, 0, 0]);
   assert.deepEqual(events, ["start", "shop"]);
 
   await select();
   await shop();
-  send(host, "buy", { orders: [5, 21], ready: true });
+  send(host, "buy", { orders: [5, armoredRpg], ready: true });
   guest.terminate();
   assert.deepEqual((await message(host, "lobby")).stages, [0, 0]);
   assert.deepEqual(events, ["start", "shop"]);
@@ -558,12 +561,12 @@ try {
   await select();
   await shop();
   const opened = performance.now();
-  send(host, "buy", { orders: [0, 0] }); // A v17 request cannot lock v18.
-  send(host, "buy", { orders: [34, 37], ready: false });
-  send(host, "buy", { orders: [5, 21], ready: false });
-  send(host, "buy", { orders: ["0", 35], ready: false }); // Invalid and too expensive.
-  send(host, "buy", { orders: [-1, 42], ready: false });
-  await grid([21, 0, 5]); // No order from the guest.
+  send(host, "buy", { orders: [0, 0] }); // A v17 request cannot lock a paddock.
+  send(host, "buy", { orders: [heavyRifle, heavyCarbine], ready: false });
+  send(host, "buy", { orders: [5, armoredRpg], ready: false });
+  send(host, "buy", { orders: ["0", heavyRpg], ready: false }); // Invalid and too expensive.
+  send(host, "buy", { orders: [-1, 3 * slots], ready: false });
+  await grid([armoredRpg, 0, 5]); // No order from the guest.
   assert.ok(performance.now() - opened >= 300);
   await finish();
 
@@ -581,13 +584,13 @@ try {
   await finish([600, 400], [850]);
   await shop();
   send(host, "buy", { orders: [9, 8], ready: true });
-  send(guest, "buy", { orders: [20], ready: true });
-  await grid([8, 20, 9]); // Carbine, hand cannon, and armored assault rifle.
+  send(guest, "buy", { orders: [armoredRifle], ready: true });
+  await grid([8, armoredRifle, 9]); // Carbine, hand cannon, and armored assault rifle.
   await finish([1000, 1000], [1000]);
   await shop();
-  send(host, "buy", { orders: [37, 34], ready: true });
-  send(guest, "buy", { orders: [34], ready: true });
-  await grid([0, 34, 0]); // Only the guest can afford the $1050 kit.
+  send(host, "buy", { orders: [heavyCarbine, heavyRifle], ready: true });
+  send(guest, "buy", { orders: [heavyRifle], ready: true });
+  await grid([0, heavyRifle, 0]); // Only the guest can afford the $1050 kit.
   await finish([], [1000]);
   await shop();
   send(host, "buy", { orders: [10, 11], ready: true });
@@ -598,7 +601,43 @@ try {
   send(host, "buy", { orders: [10, 13], ready: true });
   send(guest, "buy", { orders: [13], ready: true });
   await grid([13, 0, 10]); // Exact $300 and $500 balances, guest is out of cash.
-  console.log("Paddock load cancellation, revisions, timeout, grid ordering and single charges passed.");
+  host.terminate();
+  guest.terminate();
+  console.log(protocol, "paddock load cancellation, revisions, timeout, grid ordering and single charges passed.");
+}
+
+// Buy each new melee weapon at each armor tier with exactly enough money
+// and again with one dollar less. Seat order differs from sorted grid order.
+async function checkMelee(tier) {
+  const host = await open(undefined, "/race-v19", paddockServer);
+  const guest = await open(undefined, "/race-v19", paddockServer);
+  const both = type => Promise.all([host, guest].map(s => message(s, type)));
+  const balances = [250, 300, 400].map(price => price + tier * 250);
+  const orders = [14, 15, 16].map(slot => slot + tier * 17);
+  send(host, "create", { drivers: [4, 0, 2], balances });
+  const { code } = await message(host, "lobby");
+  send(guest, "join", { code, drivers: [5, 1, 3], balances: balances.map(n => n - 1) });
+  await both("lobby");
+  const ready = next(host, m => m.stages?.every(stage => stage === 2));
+  for (const peer of [host, guest])
+    for (const index of orders.keys())
+      for (const stage of [0, 1]) send(peer, "confirm", { index, stage });
+  await ready;
+  send(host, "start");
+  await both("start");
+  for (const peer of [host, guest]) send(peer, "loaded");
+  await both("shop");
+  for (const peer of [host, guest]) send(peer, "buy", { orders, ready: true });
+  for (const m of await both("grid"))
+    assert.deepEqual(m.orders, [orders[1], 0, orders[2], 0, orders[0], 0]);
+  host.terminate();
+  guest.terminate();
+}
+try {
+  await checkPaddock("/race-v18", 14);
+  await checkPaddock("/race-v19", 17);
+  for (const tier of [0, 1, 2]) await checkMelee(tier);
+  console.log("v19 melee prices and armor tiers passed.");
 } finally {
   for (const p of peers) p.terminate();
   stopPaddock();
@@ -606,8 +645,9 @@ try {
 }
 
 // All cup protocols keep each computer's seat order while the race grid is sorted by driver.
-for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/race-v11"], ["/race-v13","/race-v12"], ["/race-v14","/race-v13"], ["/race-v15","/race-v14"], ["/race-v16","/race-v15"], ["/race-v17","/race-v16"], ["/race-v18","/race-v17"]]) {
-  const paddock = protocol === "/race-v18";
+for (let version = 11; version <= 19; version++) {
+  const protocol = "/race-v" + version, previous = "/race-v" + (version - 1);
+  const paddock = version >= 18;
   const shop = protocol === "/race-v17" || paddock;
   const cosmo = shop || protocol === "/race-v16";
   const stunt = cosmo || protocol === "/race-v15";
@@ -656,7 +696,8 @@ for (const [protocol, previous] of [["/race-v11","/race-v10"], ["/race-v12","/ra
       assert.ok((await both("shop")).every(m => m.where===where && m.round===round));
       const lock = paddock ? {ready:true} : {};
       send(host,"buy",{orders:[0], ...lock}); // Wrong seat count must not lock the device.
-      send(host,"buy",{orders:[0,paddock?21:17,99,round===0?10:0], ...lock});
+      const overBudget = version === 19 ? 24 : paddock ? 21 : 17;
+      send(host,"buy",{orders:[0,overBudget,99,round===0?10:0], ...lock});
       send(host,"buy",{orders:[0,0,0,0], ...lock}); // Already locked.
       send(guest,"buy",{orders:[0,round===0?5:round===1?4:0], ...lock});
     }
