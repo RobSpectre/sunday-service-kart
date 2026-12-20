@@ -55,7 +55,7 @@ namespace SundayServiceKart
         KartSound sound;
         AudioOutput audioOutput;
         Ghost ghost;
-        internal const string RoomPath="/race-v19";
+        internal const string RoomPath="/race-v20";
         public const string PublicServer="wss://sunday-service-kart.onrender.com"+RoomPath;
         SimInputBuffer frames;
         float lastReport;
@@ -97,6 +97,12 @@ namespace SundayServiceKart
             var data=Resources.Load<TextAsset>("Ported/Catalog");
             if(!data){Fail("Missing assets. Run npm run unity:prepare from the repository.");return;}
             roster=JsonUtility.FromJson<Roster>(data.text);
+            if(Array.IndexOf(args,"--test-controls")>=0)
+            {
+                enabled=false; // Keep virtual pad input out of the menus.
+                StartCoroutine(ControlsCheck.Run());
+                return;
+            }
             if(BeginBenchmark(args))return;
             if(Array.IndexOf(args,"--test-course-loads")>=0)
             {
@@ -274,6 +280,7 @@ namespace SundayServiceKart
             launchPending=false;
             try
             {
+                RaceWorld.PrepareRaceCode();
                 var track=ReadCourse(course);
                 sim=new SimRace(track,launchGrid,seed,mode==Mode.Trial,launchVehicles,rocketSeat,launchSetups,engineCC);
                 if(mode!=Mode.Trial)sim.StartLeMans(null,null);
@@ -289,6 +296,7 @@ namespace SundayServiceKart
                 if(mode==Mode.Trial)ghost=new Ghost(course,picks[0],locals[0].Vehicle,locals[0].Setup.Code,engineCC);
                 race=new RaceWorld();
                 race.Open(sim,locals,roster.Courses[course],input,sound,ghost);
+                sound.QueueSong("soundtrack/"+MusicTrack);
                 MapBuild(track);
                 race.Render(0);
                 backdrop.enabled=false;
@@ -310,7 +318,7 @@ namespace SundayServiceKart
             race.CapturePose();
             sim.Step(packed);
             if(sim.Tick==60||sim.Tick==120)sound.Tone(2);
-            if(sim.Tick==180){ sound.Tone(6);sound.Song("soundtrack/"+MusicTrack); }
+            if(sim.Tick==180){ sound.Tone(6);sound.StartSong(); }
             ghost?.Sample(sim);
         }
         void Drive()

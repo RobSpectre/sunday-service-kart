@@ -606,14 +606,15 @@ async function checkPaddock(protocol, slots) {
   console.log(protocol, "paddock load cancellation, revisions, timeout, grid ordering and single charges passed.");
 }
 
-// Buy each new melee weapon at each armor tier with exactly enough money
+// Buy each new stand at each armor tier with exactly enough money
 // and again with one dollar less. Seat order differs from sorted grid order.
-async function checkMelee(tier) {
-  const host = await open(undefined, "/race-v19", paddockServer);
-  const guest = await open(undefined, "/race-v19", paddockServer);
+const paddockSlots = new Map([["/race-v18", 14], ["/race-v19", 17], ["/race-v20", 22]]);
+async function checkPrices(protocol, tier, stands) {
+  const host = await open(undefined, protocol, paddockServer);
+  const guest = await open(undefined, protocol, paddockServer);
   const both = type => Promise.all([host, guest].map(s => message(s, type)));
-  const balances = [250, 300, 400].map(price => price + tier * 250);
-  const orders = [14, 15, 16].map(slot => slot + tier * 17);
+  const balances = stands.map(([, price]) => price + tier * 250);
+  const orders = stands.map(([slot]) => slot + tier * paddockSlots.get(protocol));
   send(host, "create", { drivers: [4, 0, 2], balances });
   const { code } = await message(host, "lobby");
   send(guest, "join", { code, drivers: [5, 1, 3], balances: balances.map(n => n - 1) });
@@ -634,10 +635,15 @@ async function checkMelee(tier) {
   guest.terminate();
 }
 try {
-  await checkPaddock("/race-v18", 14);
-  await checkPaddock("/race-v19", 17);
-  for (const tier of [0, 1, 2]) await checkMelee(tier);
-  console.log("v19 melee prices and armor tiers passed.");
+  for (const [protocol, slots] of paddockSlots) await checkPaddock(protocol, slots);
+  const melee = [[14, 250], [15, 300], [16, 400]];
+  for (const tier of [0, 1, 2]) {
+    await checkPrices("/race-v19", tier, melee);
+    await checkPrices("/race-v20", tier, melee);
+    await checkPrices("/race-v20", tier, [[17, 450], [18, 500], [19, 300]]);
+    await checkPrices("/race-v20", tier, [[13, 300], [20, 450], [21, 350]]);
+  }
+  console.log("v19 and v20 melee, tool prices and armor tiers passed.");
 } finally {
   for (const p of peers) p.terminate();
   stopPaddock();
@@ -645,7 +651,7 @@ try {
 }
 
 // All cup protocols keep each computer's seat order while the race grid is sorted by driver.
-for (let version = 11; version <= 19; version++) {
+for (let version = 11; version <= 20; version++) {
   const protocol = "/race-v" + version, previous = "/race-v" + (version - 1);
   const paddock = version >= 18;
   const shop = protocol === "/race-v17" || paddock;
@@ -696,7 +702,7 @@ for (let version = 11; version <= 19; version++) {
       assert.ok((await both("shop")).every(m => m.where===where && m.round===round));
       const lock = paddock ? {ready:true} : {};
       send(host,"buy",{orders:[0], ...lock}); // Wrong seat count must not lock the device.
-      const overBudget = version === 19 ? 24 : paddock ? 21 : 17;
+      const overBudget = paddock ? paddockSlots.get(protocol) + 7 : 17;
       send(host,"buy",{orders:[0,overBudget,99,round===0?10:0], ...lock});
       send(host,"buy",{orders:[0,0,0,0], ...lock}); // Already locked.
       send(guest,"buy",{orders:[0,round===0?5:round===1?4:0], ...lock});

@@ -7,16 +7,18 @@ namespace SundayServiceKart
     {
         readonly AudioSource jukebox, fx, call, skid, gravel, soles, production, drive;
         readonly AudioSource[] motors=new AudioSource[4];
-        readonly float[] gains=new float[4];
+        readonly float[] gains=new float[4], pitches=new float[4], pans=new float[4];
         enum Engine { Touring, Boxer, V8, V10, Electric, RallyElectric, Diesel, Rocket, Count }
         readonly AudioClip[] engines=new AudioClip[(int)Engine.Count];
         readonly AudioClip blast, theft, chime, clang, crack;
         float roughness, stride;
+        SurfaceLoop tireMix, gravelMix, stepMix;
         readonly AudioClip[] prizes=new AudioClip[16];
         readonly AudioClip[] notes = new AudioClip[8];
         readonly AudioClip[] spring = new AudioClip[4];
         float nextVoice=-10;
         string playing;
+        internal bool SongQueued { get; private set; }
         AudioClip encore, main;
         bool paused;
         public float Music = PlayerPrefs.GetFloat("music",.62f);
@@ -178,6 +180,11 @@ namespace SundayServiceKart
         public void Encore(){fx.PlayOneShot(chime);}
         static readonly string[] Protests = {"Plant/Wells","Plant/Whose","Plant/Farms","Plant/Water"};
         int chant;
+        public void PrepareChants(int course)
+        {
+            if(course==0)foreach(var key in Protests)PrepareClip(key);
+            if(course==8)PrepareClip("Plant/Scab");
+        }
         public bool Chant(bool sharon)
         {
             if(!sharon)return Voice("Plant/Scab",true);
@@ -350,15 +357,36 @@ namespace SundayServiceKart
         public void Song(string key)
         {
             if(key==playing && jukebox.isPlaying)return;
+            QueueSong(key);
+            StartSong();
+        }
+        // Resolve the compressed clips while the course is loading. The
+        // green light only needs to start playback on the prepared source.
+        public void QueueSong(string key)
+        {
+            SongQueued=true;
             playing=key;jukebox.Stop();
             paused=false;
             encore=null;
-            main=Resources.Load<AudioClip>("Ported/"+key);
+            main=PrepareClip("Ported/"+key);
             if(key=="soundtrack/2"||key=="soundtrack/6"||key=="soundtrack/7"||key=="soundtrack/8")
-                encore=Resources.Load<AudioClip>("Encores/"+key.Substring(11));
+                encore=PrepareClip("Encores/"+key.Substring(11));
             jukebox.clip=encore?encore:main;
             jukebox.loop=!encore;
+        }
+        public void StartSong()
+        {
+            if(!SongQueued)return;
+            SongQueued=false;
             if(jukebox.clip)jukebox.Play();
+        }
+        // Resolving a resource with preloadAudioData off leaves the audio
+        // bytes to load on Play. Only prepare clips used on this course.
+        internal static AudioClip PrepareClip(string key)
+        {
+            var clip=Resources.Load<AudioClip>(key);
+            if(clip && clip.loadState==AudioDataLoadState.Unloaded)clip.LoadAudioData();
+            return clip;
         }
         public bool Voice(string key,bool force=false)
         {
@@ -368,7 +396,31 @@ namespace SundayServiceKart
             nextVoice=Time.unscaledTime+(force?2:12);
             call.Stop();call.clip=clip;call.Play();return true;
         }
-        void MixEngine(int seat,SimKart kart,int count,float spin,float time,float dt)
+        // Leave a short silent tail over gaps in the gravel or a running
+        // stride. Release the voice on long straights without restarting
+        // the loop on every tiny break in contact.
+        struct SurfaceLoop
+        {
+            public float Gain;
+            float pitch, remaining;
+
+            public void Mix(AudioSource source,float level,float speed,float dt)
+            {
+                if(Gain!=level)source.volume=Gain=level;
+                if(level<=0)
+                {
+                    if(remaining<=0)return;
+                    remaining-=dt;
+                    if(remaining<=0)source.Stop();
+                    return;
+                }
+                remaining=.18f;
+                if(pitch!=speed)source.pitch=pitch=speed;
+                if(!source.isPlaying)source.Play();
+            }
+        }
+
+        void MixEngine(int seat,SimKart kart,float divisor,float pan,float spin,float time,float dt)
         {
             var source=motors[seat];
             var type=Profile(kart.Vehicle);
@@ -377,46 +429,58 @@ namespace SundayServiceKart
             // replacing its loop. A dismounted racer leaves the motor behind.
             if(kart.Running || source.clip!=clip)
             {
-                gains[seat]=Mathf.MoveTowards(gains[seat],0,dt*4);
-                source.volume=Effects*gains[seat];
-                if(gains[seat]>0)return;
+                if(gains[seat]>0)
+                {
+                    gains[seat]=Mathf.MoveTowards(gains[seat],0,dt*4);
+                    source.volume=Effects*gains[seat];
+                    if(gains[seat]>0)return;
+                }
                 if(source.isPlaying)source.Stop();
                 if(kart.Running)return;
                 source.clip=clip;
             }
             bool electric=type==Engine.Electric||type==Engine.RallyElectric;
             float speed=Mathf.Clamp01(kart.Speed/kart.TopSpeed);
-            float limiter=.75f+.25f*Mathf.Sin(time*39+seat);
+            float limiter=spin>0?.75f+.25f*Mathf.Sin(time*39+seat):0;
             float pitch=electric?.64f+speed*1.91f:.91f+speed*1.07f+.79f*kart.Revs;
             if(spin>0)pitch=Mathf.Max(pitch,.97f+spin*(1.42f+.54f*limiter));
             if(kart.Offroad&&kart.Air<=0)pitch*=.93f;
-            // Align the stereo placement with the two-column camera layout.
-            bool columns=count>2 || Screen.width>=1.4f*Screen.height;
-            float pan=count==1 ? 0 : columns ? .26f : .095f;
-            source.panStereo=seat%2==0?-pan:pan;
+            if(pans[seat]!=pan)source.panStereo=pans[seat]=pan;
             if(!source.isPlaying)
             {
-                source.pitch=pitch;
+                source.pitch=pitches[seat]=pitch;
                 source.Play();
                 // A shared chassis choice shouldn't phase-lock four motors.
                 source.timeSamples=seat*5147;
             }
-            source.pitch=Mathf.Lerp(source.pitch,pitch,dt*12);
+            else
+            {
+                float next=Mathf.Lerp(pitches[seat],pitch,dt*12);
+                if(next!=pitches[seat])source.pitch=pitches[seat]=next;
+            }
             float gain=(electric?.014f+.14f*speed:.078f+.106f*speed)+.14f*spin*limiter;
-            gains[seat]=Mathf.MoveTowards(gains[seat],gain/Mathf.Sqrt(count),dt*2);
-            source.volume=Effects*gains[seat];
+            float volume=Mathf.MoveTowards(gains[seat],gain/divisor,dt*2);
+            if(volume!=gains[seat])
+            {
+                gains[seat]=volume;
+                source.volume=Effects*volume;
+            }
         }
         public void Engines(SimKart[] local,float time,float scrub)
         {
             if(paused)return;
             // Switch only at the end of a full arrangement. Preserve pause
             // position, including when the online race runs behind a menu.
-            if(encore && !jukebox.isPlaying)
+            if(!SongQueued && encore && !jukebox.isPlaying)
             {
                 jukebox.clip=jukebox.clip==main?encore:main;
                 jukebox.Play();
             }
             float dt=Time.unscaledDeltaTime;
+            // Only a two-player layout depends on the screen aspect.
+            int count=local.Length;
+            float pan=count==1 ? 0 : (count>2 || Screen.width>=1.4f*Screen.height ? .26f : .095f);
+            float divisor=count==1?1:Mathf.Sqrt(count);
             // Let the same tire load that draws smoke drive the quiet
             // scrub under braking before a full slide takes over.
             float sliding=.34f*scrub*scrub,rough=0,feet=0,spin=0;
@@ -424,7 +488,7 @@ namespace SundayServiceKart
             {
                 var r=local[i];
                 float slip=r.Burnout?.71f+.29f*r.BurnCharge:r.ReverseEntry?Mathf.Clamp01(r.EntryAngle/117):0;
-                MixEngine(i,r,local.Length,slip,time,dt);
+                MixEngine(i,r,divisor,i%2==0?-pan:pan,slip,time,dt);
                 if(r.Running)
                 {
                     if(r.Air<=0)feet=Mathf.Max(feet,Mathf.Clamp01(r.Speed/24));
@@ -437,14 +501,14 @@ namespace SundayServiceKart
             }
             roughness=Mathf.MoveTowards(roughness,rough,dt*8);
             stride=Mathf.MoveTowards(stride,feet,dt*14);
-            if(!skid.isPlaying)skid.Play();
-            if(!gravel.isPlaying)gravel.Play();
-            if(!soles.isPlaying)soles.Play();
-            skid.pitch=1+spin*(.19f+.13f*Mathf.Sin(17*time));
-            skid.volume=Mathf.Lerp(skid.volume,Effects*Mathf.Max(sliding,spin*.82f),dt*14);
-            gravel.pitch=.68f+roughness*.37f+.09f*Mathf.Sin(time*21);
-            gravel.volume=Effects*.28f*roughness;
-            soles.pitch=.62f+stride*.76f;soles.volume=Effects*.8f*stride;
+            float target=Effects*Mathf.Max(sliding,spin*.82f);
+            float level=Mathf.Lerp(tireMix.Gain,target,dt*14);
+            // The exponential fade approaches silence without reaching zero.
+            if(target==0 && level<.00001f)level=0;
+            tireMix.Mix(skid,level,spin>0?1+spin*(.19f+.13f*Mathf.Sin(17*time)):1,dt);
+            gravelMix.Mix(gravel,Effects*.28f*roughness,
+                roughness>0?.68f+roughness*.37f+.09f*Mathf.Sin(time*21):0,dt);
+            stepMix.Mix(soles,Effects*.8f*stride,.62f+stride*.76f,dt);
         }
         public void Pause(bool value)
         {
@@ -457,9 +521,10 @@ namespace SundayServiceKart
         }
         public void Stop()
         {
-            encore=null;main=null;paused=false;
+            encore=null;main=null;paused=SongQueued=false;
             StopGunshots();
             gravel.Stop();soles.Stop();fx.Stop();stride=roughness=0;
+            tireMix=gravelMix=stepMix=default;
             for(int i=0;i<motors.Length;i++)
             {
                 motors[i].Stop();

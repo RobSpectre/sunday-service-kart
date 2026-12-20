@@ -26,7 +26,9 @@ namespace SundayServiceKart
             new Color32(255,57,142,255),new Color32(209,255,54,255),
             new Color32(255,203,96,255),new Color32(52,234,255,255),
             new Color32(161,88,255,255),new Color32(255,114,0,255),
-            new Color32(141,239,67,255),new Color32(80,188,255,255),new Color32(255,89,99,255)};
+            new Color32(141,239,67,255),new Color32(80,188,255,255),new Color32(255,89,99,255),
+            new Color32(255,157,53,255),new Color32(55,246,227,255),new Color32(189,194,255,255),
+            new Color32(255,87,55,255),new Color32(255,220,36,255)};
 
         void Snatch(int i,SimKart k,float t)
         {
@@ -60,7 +62,7 @@ namespace SundayServiceKart
                 +seat.right*(wave*side*1.03f);
             float spin=Curve(.01f,.96f,u);
             Quaternion turn=Quaternion.Euler(-14*wave,-side*48*tug*(1-u),side*(350*spin+10*spin*spin-25*tug*(1-u)));
-            var runner=runners[i].GetComponent<KartArtInstance>();
+            var runner=runnerRigs[i];
             runner.Stunt(hip,Quaternion.Slerp(seat.rotation,Rotation(k.Heading),u)*turn,tug>.5f||u>.04f,0,
                 Mathf.Max(tug*(1-u),wave));
             // The contact shadow follows the tumbling driver to the ground.
@@ -69,7 +71,7 @@ namespace SundayServiceKart
             {
                 bursts[i].Released=k.TossedAt;
                 Rosette(i,hip,charges[4],17);
-                if(System.Array.IndexOf(local,k)>=0||grab&&System.Array.IndexOf(local,sim.Karts[k.PulledBy])>=0)
+                if(localSlot[i]>=0||grab&&localSlot[k.PulledBy]>=0)
                     audio.JumpTone(2);
             }
         }
@@ -115,6 +117,7 @@ namespace SundayServiceKart
         readonly System.Collections.Generic.List<LineRenderer> streaks =
             new System.Collections.Generic.List<LineRenderer>();
         int lastRoundTick = -1;
+        int activeStreaks;
 
         void PlasmaFlash(Vector3 point)
         {
@@ -131,6 +134,7 @@ namespace SundayServiceKart
 
         void DrawRounds()
         {
+            if(lastRoundTick==sim.Tick)return;
             int used=0;
             foreach(var shot in sim.Rounds)
             {
@@ -171,8 +175,8 @@ namespace SundayServiceKart
                     streaks.Add(arc);
                 }
                 var line=streaks[used++];
+                if(used>activeStreaks)line.enabled=true;
                 float strength=shot.Ended==0 ? 1 : Mathf.Clamp01(1-(sim.Tick-shot.Ended)/(float)SimRace.TrailTicks);
-                line.enabled=true;
                 float width=rocket?.39f:plasma?.47f:shot.Kind==SimRace.Sniper?.16f:
                     shot.Kind==SimRace.Cannon||shot.Kind==SimRace.Lever?.14f:shot.Kind==2?.069f:.094f;
                 // Retain a bright core at distance. The tail fades and retracts on impact.
@@ -195,7 +199,8 @@ namespace SundayServiceKart
                 line.SetPosition(0,Vector3.Lerp(end,start,strength));
                 line.SetPosition(1,end);
             }
-            while(used<streaks.Count)streaks[used++].enabled=false;
+            for(int j=used;j<activeStreaks;j++)streaks[j].enabled=false;
+            activeStreaks=used;
             lastRoundTick=sim.Tick;
         }
 
@@ -219,20 +224,25 @@ namespace SundayServiceKart
                     }
                 }
                 if(b.Fired!=k.PulseAt)b.KickAt=t;
+                if(equipped>=0)
+                {
+                    if(b.Prop.gameObject.activeSelf==k.Rolling)b.Prop.gameObject.SetActive(!k.Rolling);
+                    if(k.Rolling)equipped=-1;
+                }
                 if(equipped>=SimRace.Sword && equipped<=SimRace.Bo)
                 {
                     float phase=k.PulseType==equipped?Mathf.Clamp01((t-k.PulseAt)/(SimRace.Beat(equipped)*SimRace.Dt)):1;
-                    runners[i].GetComponent<KartArtInstance>().MartialPose(b.Prop,equipped,phase,k.Shield>t);
+                    runnerRigs[i].MartialPose(b.Prop,equipped,phase,k.Shield>t);
                 }
                 else if(SimRace.Melee(equipped))
                 {
                     float duration=equipped==SimRace.Hammer?.75f:equipped==SimRace.Slugger?.48f:SimRace.Beat(equipped)*SimRace.Dt;
                     float phase=k.PulseType==equipped?Mathf.Clamp01((t-k.PulseAt)/duration):1;
-                    runners[i].GetComponent<KartArtInstance>().Swing(b.Prop,phase,equipped);
+                    runnerRigs[i].Swing(b.Prop,phase,equipped);
                 }
                 else if(equipped>=0)
                     AimGun(i,k,b);
-                int seat=System.Array.IndexOf(local,k);
+                int seat=localSlot[i];
                 if(b.Snatched!=k.SeizedAt)
                 {
                     b.Snatched=k.SeizedAt;

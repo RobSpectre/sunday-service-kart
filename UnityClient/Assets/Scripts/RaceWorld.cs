@@ -14,6 +14,7 @@ namespace SundayServiceKart
         readonly bool lightModels=RaceGraphics.Fast;
         SimRace sim;
         SimKart[] local;
+        readonly int[] localSlot=new int[SimRace.DriverCount];
         Controls controls;
         KartSound audio;
         Ghost ghost;
@@ -24,7 +25,7 @@ namespace SundayServiceKart
         SimParked[] leftBehind;
         float[] dismount;
         Vector3[] exitPoint;
-        KartArtInstance[] bodies;
+        KartArtInstance[] bodies,runnerRigs;
         bool[] onFoot, onDirt;
         float[] lastEncore, nextRattle, prevBump, cameraReach;
         int lastAlarm=-1;
@@ -42,8 +43,15 @@ namespace SundayServiceKart
         Material glow,guidePaint;
         Mesh ellipse;
         TrailRenderer[][] trails;
+        struct Exhaust
+        {
+            public bool active, spinning;
+            public float time, width;
+            public Color tint;
+        }
+        readonly Exhaust[] exhaust=new Exhaust[SimRace.DriverCount];
         ParticleSystem[] sparks;
-        ParticleSystem victory;
+        ParticleSystem victory, blastParticles;
         readonly Dictionary<SimItem,PrizeFigure> projectiles=new Dictionary<SimItem,PrizeFigure>();
         readonly List<SimItem> expired=new List<SimItem>();
         readonly List<Action> releasePrizes=new List<Action>();
@@ -65,6 +73,47 @@ namespace SundayServiceKart
         {
             g.transform.SetParent(parent,false);return g.transform;
         }
+        // On Mono the first live tick and first throw otherwise compile
+        // dozens of methods on the main thread. Ask for their compiled entry
+        // points once, concurrently with loading the first course. No game
+        // methods are invoked and no addresses are kept.
+        internal static void PrepareRaceCode()
+        {
+#if ENABLE_MONO && UNITY_STANDALONE && !UNITY_EDITOR
+            if(preparing)return;
+            preparing=true;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    Prepare(typeof(SimRace));
+                    Prepare(typeof(RaceWorld));
+                    Prepare(typeof(PrizeFigure));
+                    Prepare(typeof(KartSound));
+                    Prepare(typeof(RaceHUD));
+                }
+                catch(System.Exception e)
+                {
+                    // The runtime can still compile normally on first use.
+                    Debug.LogWarning("Race code warmup skipped. "+e.Message);
+                }
+            });
+#endif
+        }
+
+#if ENABLE_MONO && UNITY_STANDALONE && !UNITY_EDITOR
+        static bool preparing;
+        static void Prepare(System.Type type)
+        {
+            const System.Reflection.BindingFlags methods=System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            foreach(var method in type.GetMethods(methods))
+                if(!method.ContainsGenericParameters && !method.IsAbstract)
+                    method.MethodHandle.GetFunctionPointer();
+        }
+#endif
+
         public void Open(SimRace race,SimKart[] players,TrackInfo info,Controls input,KartSound sound,Ghost replay)
         {
             sim=race;local=players;controls=input;audio=sound;ghost=replay;
@@ -99,6 +148,8 @@ namespace SundayServiceKart
             // reopens an archive or uploads its meshes during a live frame.
             if(!sim.Trial)
             {
+                audio.PrepareChants(id);
+                if(id==1)foreach(var key in temperance)KartSound.PrepareClip("Ported/temperance/"+key);
                 foreach(int prize in SimRace.Deck)releasePrizes.Add(KartArt.HoldItem(prize));
                 releasePrizes.Add(KartArt.HoldItem(SimRace.Chaser));
                 releasePrizes.Add(KartArt.HoldItem(14)); // Mud puddle
@@ -108,6 +159,7 @@ namespace SundayServiceKart
             PrepareItemParticles();
             vehicles=new GameObject[k];shadow=new GameObject[k];heldId=new int[k];
             bodies=new KartArtInstance[k];chassis=new GameObject[k];runners=new GameObject[k];onFoot=new bool[k];onDirt=new bool[k];
+            runnerRigs=new KartArtInstance[k];
             parked=new GameObject[k];displayed=new int[k];leftBehind=new SimParked[k];
             dismount=new float[k];exitPoint=new Vector3[k];
             lastEncore=new float[n];nextRattle=new float[n];prevBump=new float[n];cameraReach=new float[n];
@@ -116,6 +168,7 @@ namespace SundayServiceKart
             for(int i=0;i<k;i++)
             {
                 var seat=sim.Karts[i];
+                localSlot[i]=Array.IndexOf(local,seat);
                 var kart=vehicles[i]=new GameObject("Racer "+seat.Id);Parent(kart,world.transform);
                 chassis[i]=KartArt.BuildVehicle(seat.Id,seat.Vehicle,lightModels);
                 displayed[i]=seat.Chassis;
@@ -207,25 +260,30 @@ namespace SundayServiceKart
 
         void Pop(Vector3 origin)
         {
-            // The hot core fades first. Amber flecks fall through a longer, rising cloud.
-            var p=Particles(world.transform,false);
-            var renderer=p.GetComponent<ParticleSystemRenderer>();
-            renderer.renderMode=ParticleSystemRenderMode.Billboard;
-            p.transform.position=origin+Vector3.up*1.65f;
-            var shape=p.shape;shape.enabled=false;
-            var main=p.main;main.maxParticles=144;main.gravityModifier=0;
-            var fade=p.colorOverLifetime;fade.enabled=true;
-            var gradient=new Gradient();
-            gradient.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
-                new[]{new GradientAlphaKey(1,0),new GradientAlphaKey(.9f,.48f),new GradientAlphaKey(0,1)});
-            fade.color=gradient;
+            // A New Glenn wreck alone launches six bursts. All share one
+            // world-space pool and fade curve, including any chain reaction.
+            if(!blastParticles)
+            {
+                var p=blastParticles=Particles(world.transform,false);
+                p.name="Blast sparks";
+                p.GetComponent<ParticleSystemRenderer>().renderMode=ParticleSystemRenderMode.Billboard;
+                var shape=p.shape;shape.enabled=false;
+                var main=p.main;main.maxParticles=4096;main.gravityModifier=0;
+                var fade=p.colorOverLifetime;fade.enabled=true;
+                var gradient=new Gradient();
+                gradient.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
+                    new[]{new GradientAlphaKey(1,0),new GradientAlphaKey(.9f,.48f),new GradientAlphaKey(0,1)});
+                fade.color=gradient;
+            }
+            var center=origin+Vector3.up*1.65f;
             for(int j=0;j<100;j++)
             {
                 bool smoke=j>=85,core=j<23;
                 float spin=j*2.39996f,dy=1-2*((j*29)%100)/99f;
                 float flat=Mathf.Sqrt(Mathf.Max(0,1-dy*dy));
                 Vector3 v=new Vector3(Mathf.Cos(spin)*flat,dy,Mathf.Sin(spin)*flat);
-                p.Emit(new ParticleSystem.EmitParams{
+                blastParticles.Emit(new ParticleSystem.EmitParams{
+                    position=center,
                     velocity=smoke?v*2+Vector3.up*3:v*(core?6:9+j%9)+Vector3.up*3,
                     startSize=smoke?1.15f:core?.93f:.10f+(j%3)*.05f,
                     startLifetime=smoke?1.22f:core?.26f:.51f+j%7*.055f,
@@ -233,7 +291,6 @@ namespace SundayServiceKart
                     startColor=smoke?new Color(.17f,.11f,.16f,.54f):core?new Color(1,.94f,.46f):new Color(1,.26f+j%4*.15f,.04f)
                 },1);
             }
-            Object.Destroy(p.gameObject,1.65f);
         }
         void ChangeRide(int i,SimKart k)
         {
@@ -265,7 +322,7 @@ namespace SundayServiceKart
             contact.gameObject.AddComponent<MeshFilter>().sharedMesh=ellipse;
             contact.gameObject.AddComponent<MeshRenderer>().sharedMaterial=glow;
         }
-        void Dress(int i,SimKart k,Vector3 pos,float dt)
+        void Dress(int i,SimKart k,Vector3 pos,float dt,float fraction)
         {
             ChangeRide(i,k);
             if(k.Running!=onFoot[i])
@@ -282,6 +339,7 @@ namespace SundayServiceKart
                 {
                     runners[i]=KartArt.BuildRunner(k.Id,lightModels);
                     Parent(runners[i],vehicles[i].transform);
+                    runnerRigs[i]=runners[i].GetComponent<KartArtInstance>();
                 }
                 runners[i].SetActive(k.Running);
                 shadow[i].transform.localScale=k.Running?Vector3.one*.48f:Vector3.one;
@@ -309,12 +367,14 @@ namespace SundayServiceKart
             if(rough&&dt>0)
             {
                 var spray=sparks[i];
+                var turn=Rotation(k.Heading);
                 for(int j=0;j<Mathf.Min(6,1+dt*k.Speed*2);j++)
                 {
                     float q=sim.Time*39+j*2.72f;
-                    Vector3 back=Rotation(k.Heading)*new Vector3(Mathf.Sin(q)*1.3f,2+Mathf.Cos(q)*1.2f,-3.6f);
+                    float swing=Mathf.Sin(q);
+                    Vector3 back=turn*new Vector3(swing*1.3f,2+Mathf.Cos(q)*1.2f,-3.6f);
                     spray.Emit(new ParticleSystem.EmitParams{
-                        velocity=back,startSize=.15f+.08f*Mathf.Sin(q),startLifetime=.38f,
+                        velocity=back,startSize=.15f+.08f*swing,startLifetime=.38f,
                         startColor=new Color(.77f,.51f,.31f,.66f),applyShapeToPosition=true
                     },1);
                 }
@@ -323,20 +383,52 @@ namespace SundayServiceKart
             {
                 if(k.Down)
                 {
-                    runners[i].GetComponent<KartArtInstance>().Crawl(k.Turn,k.Travel,
+                    runnerRigs[i].Crawl(k.Turn,k.Travel,
                         Mathf.Clamp01(k.Speed/SimRace.CrawlSpeed),sim.Time);
                     return;
                 }
+                if(k.Rolling||k.Sliding)dismount[i]=-100;
                 float arc=k.Walking&&sim.Time-k.TossedAt>=SimRace.TossDuration?Mathf.Clamp01((sim.Time-dismount[i])/.36f):1;
                 if(arc<1)
                 {
                     Vector3 airborne=Vector3.Lerp(exitPoint[i],pos,arc)+Vector3.up*((1-arc)*.74f+4.4f*arc*(1-arc));
                     vehicles[i].transform.position=airborne;
                 }
-                KartArt.Pose(runners[i],k.Turn,k.Travel*(k.Reversing?-45:45),k.Finished>=0?1:1-arc,
-                    Mathf.Clamp01(Mathf.Max(k.Speed,Mathf.Abs(k.Strafe))/7));
+                runnerRigs[i].RunPose(k,sim.Tick-k.MoveTick+fraction,k.Finished>=0?1:1-arc);
             }
-            else KartArt.Pose(chassis[i],k.ReverseEntry&&!k.Catching?-k.Turn:k.Turn,k.Travel*118,k.Finished>=0?1:k.Chain>0?.72f:0);
+            else bodies[i].Pose(Mathf.Clamp(k.ReverseEntry&&!k.Catching?-k.Turn:k.Turn,-1,1),
+                k.Travel*118,k.Finished>=0?1:k.Chain>0?.72f:0,1);
+        }
+
+        // Both pipes share one state. Avoid repeatedly submitting unchanged
+        // gradients and widths to Unity, especially during ordinary driving.
+        void DrawExhaust(int i,SimKart k,float t,float dt,bool spinning)
+        {
+            ref var prev=ref exhaust[i];
+            bool hot=t>=0&&k.Boost>t,shield=t>=0&&k.Shield>t;
+            int tier=Mathf.Max(k.JumpLevel,k.Chain);
+            bool active=hot||shield||k.Rail||k.Level>0||tier>0;
+            if(!active && !prev.active && !spinning && !prev.spinning)return;
+            Color tint=k.Rail?Color.Lerp(Color.cyan,charges[4],k.Grind):shield?Color.HSVToRGB(Mathf.Repeat(t*2,1),.93f,1):k.Level>0?charges[k.Level]:new Color(1,.63f,.03f);
+            if(tier>0&&!shield)tint=charges[tier==1?1:tier+1];
+            if(spinning&&!shield)tint=Color.Lerp(charges[1],charges[4],k.Burnout?k.BurnCharge:Mathf.Clamp01(k.EntryAngle/120));
+            float lifetime=k.Rail?.18f+.18f*k.Grind:k.Chain>0?.235f:.14f;
+            float width=k.Chain>0?.25f:.16f;
+            bool recolor=!tint.Equals(prev.tint);
+            foreach(var trail in trails[i])
+            {
+                if(active!=prev.active)trail.emitting=active;
+                if(lifetime!=prev.time)trail.time=lifetime;
+                if(width!=prev.width)trail.widthMultiplier=width;
+                if(recolor)trail.startColor=tint;
+            }
+            if(recolor)
+            {
+                var start=sparks[i].main;start.startColor=tint;
+            }
+            if(dt>0 && (active || spinning))
+                sparks[i].Emit(Mathf.Clamp(Mathf.RoundToInt(dt*(60+20*k.Level+(k.Rail?115*k.Grind:0))),1,6));
+            prev=new Exhaust{active=active,spinning=spinning,time=lifetime,width=width,tint=tint};
         }
         // Snapshot the last physics step only. Rendering never changes the
         // simulation, and every split camera uses its own kart's shown pose.
@@ -386,30 +478,14 @@ namespace SundayServiceKart
                     k.RoadYaw*Rad,k.RoadRoll*Rad);
                 bool spinning=k.Burnout||k.ReverseEntry;
                 shadow[i].transform.SetPositionAndRotation(pos+Vector3.up*(.094f-k.Height),spinning?attitude:ground);
-                Dress(i,k,pos,dt);
+                Dress(i,k,pos,dt,fraction);
                 DrawWear(i,k);
                 var axle=bodies[i].RearAxle;
                 var footprints=spinning?attitude:ground*Rotation(k.Yaw-k.RoadYaw);
                 SmokeTires(k,pos,footprints,axle,dt);
                 prints.Trace(k,pos,footprints,axle,t,wakes[i].pressure);
                 if(!k.Running && k.ChristPose>0)bodies[i].ChristAir(k.ChristPose);
-                bool hot=t>=0&&k.Boost>t,shield=t>=0&&k.Shield>t;
-                Color tint=k.Rail?Color.Lerp(Color.cyan,charges[4],k.Grind):shield?Color.HSVToRGB(Mathf.Repeat(t*2,1),.93f,1):k.Level>0?charges[k.Level]:new Color(1,.63f,.03f);
-                int tier=Mathf.Max(k.JumpLevel,k.Chain);
-                if(tier>0&&!shield)tint=charges[tier==1?1:tier+1];
-                if(spinning&&!shield)tint=Color.Lerp(charges[1],charges[4],k.Burnout?k.BurnCharge:Mathf.Clamp01(k.EntryAngle/120));
-                foreach(var trail in trails[i])
-                {
-                    trail.emitting=hot||shield||k.Rail||k.Level>0||tier>0;
-                    trail.time=k.Rail?.18f+.18f*k.Grind:k.Chain>0?.235f:.14f;
-                    trail.widthMultiplier=k.Chain>0?.25f:.16f;
-                    trail.startColor=tint;
-                }
-                if(k.Level>0||k.Rail||shield||hot||tier>0||spinning)
-                {
-                    var start=sparks[i].main;start.startColor=tint;
-                    if(dt>0)sparks[i].Emit(Mathf.Clamp(Mathf.RoundToInt(dt*(60+20*k.Level+(k.Rail?115*k.Grind:0))),1,6));
-                }
+                DrawExhaust(i,k,t,dt,spinning);
                 CarryPrize(k,i,pos);
             }
             // Only animate pickups within the union of the local views.
@@ -446,7 +522,6 @@ namespace SundayServiceKart
             DrawStunts();
             DrawTools();
             DrawItems();
-            DrawPrizeEffects();
             breakables.Draw();
             scenery.Draw(local,t);
             crossings.Draw(sim,local);hecklers.Draw(sim,local);ghost?.Draw(t);
@@ -511,10 +586,12 @@ namespace SundayServiceKart
             int alarm=-1;
             foreach(var a in sim.Actors)
                 if(a.Type==SimActor.Thief&&a.Phase==GrabPhase.Approach&&a.TargetSeat>=0&&
-                    Array.IndexOf(local,sim.Karts[a.TargetSeat])>=0)
+                    localSlot[a.TargetSeat]>=0)
                     alarm=a.TargetSeat;
             if(alarm!=-1&&alarm!=lastAlarm)audio.Tone(2);
             lastAlarm=alarm;
+            // Cull transient trails against the current camera after Follow.
+            DrawPrizeEffects();
             hideouts.Draw(cameras);
             float scrub=0;
             foreach(var driver in local)
@@ -676,6 +753,7 @@ namespace SundayServiceKart
         }
         public void Dispose()
         {
+            ConfigureWorkers(0);
             foreach(var release in releasePrizes)release();
             releasePrizes.Clear();
             ReleasePanels();

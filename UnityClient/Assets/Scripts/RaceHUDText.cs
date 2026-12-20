@@ -89,10 +89,112 @@ namespace SundayServiceKart
         // the outline and face from the same vertices in one pass.
         readonly TextGenerator glyphs = new TextGenerator(48);
 
+        // Reuse layout across seats, frames, colours and outlines. The
+        // vertex pool has a fixed limit even when clocks and distances
+        // change constantly. Never retain UVs across a font atlas rebuild.
+        readonly Dictionary<(Font font,int pixels,string text), (int start,int end,float width)> layouts =
+            new Dictionary<(Font,int,string),(int,int,float)>(256);
+        Vector4[] quads;
+        int used,clockPixels;
+        const string ClockCharacters="0123456789:.";
+        readonly float[] advances=new float[ClockCharacters.Length];
+        // Seven characters plus any extra minute digits fit in 12 slots.
+        readonly Vector4[] clockQuads=new Vector4[12*4];
+
+        void ClearLayouts(Font font)
+        {
+            layouts.Clear();
+            used=0;
+        }
+
+        bool LayoutGlyphs(Font font,int pixels,string text,out (int start,int end,float width) run)
+        {
+            var key=(font,pixels,text);
+            bool digits=text==ClockCharacters;
+            if(layouts.TryGetValue(key,out run))
+            {
+                if(!digits || pixels==clockPixels)return true;
+                // A resize can return to an earlier raster size. Its UVs
+                // may be cached, but the advances belong to the latest size.
+                layouts.Remove(key);
+            }
+            var settings = new TextGenerationSettings {
+                font=font, fontSize=pixels, color=Color.white, scaleFactor=1, lineSpacing=1,
+                textAnchor=TextAnchor.MiddleCenter, pivot=new Vector2(.5f,.5f), updateBounds=true,
+                horizontalOverflow=HorizontalWrapMode.Overflow, verticalOverflow=VerticalWrapMode.Overflow
+            };
+            if(!glyphs.Populate(text,settings))return false;
+            var vertices=glyphs.verts;
+            if(vertices.Count==0)return false;
+            var metrics=digits?glyphs.characters:null;
+            if(digits && (metrics.Count<advances.Length || vertices.Count<4*advances.Length))return false;
+            if(digits)clockPixels=pixels;
+            if(quads==null)
+            {
+                quads=new Vector4[8192];
+                Font.textureRebuilt+=ClearLayouts;
+            }
+            if(vertices.Count>quads.Length)return false;
+            if(used+vertices.Count>quads.Length || layouts.Count>=256)ClearLayouts(null);
+            int start=used;
+            for(int i=0;i<vertices.Count;i++)
+            {
+                var v=vertices[i];
+                var x=v.position.x;
+                if(digits && i/4<advances.Length)
+                {
+                    var ch=metrics[i/4];
+                    x-=ch.cursorPos.x;
+                    advances[i/4]=ch.charWidth;
+                }
+                quads[used++]=new Vector4(x,v.position.y,v.uv0.x,v.uv0.y);
+            }
+            run=(start,used,glyphs.rectExtents.width);
+            layouts.Add(key,run);
+            return true;
+        }
+
         internal bool DrawPrice(string text, Rect tag, float size, Color color) =>
             DrawGlyphs(condensed,text,tag.center.x,tag.center.y,size,color,0,tag.width-12);
 
-        bool DrawGlyphs(GUIStyle style, string text, float x, float y, float size, Color color, float outline, float width=0)
+        // The solo timer changes every physics tick. Assemble its digits
+        // directly so one-off timestamps never evict the rest of the HUD.
+        void DrawClock(float seconds,float x,float y,float size)
+        {
+            int n=Mathf.Max(0,Mathf.RoundToInt(seconds*100));
+            if(RaceGraphics.Fast && DrawGlyphs(race,ClockCharacters,x,y,size,White,0,clock:n))return;
+            Label(race,Clock(seconds),x,y,size,White);
+        }
+
+        int ClockLayout(int n,int start,out float width)
+        {
+            int cursor=clockQuads.Length;
+            width=0;
+            // Build right to left, keeping the proportional digit advances.
+            for(int place=0;place<7 || n>0;place++)
+            {
+                int digit;
+                if(place==2)digit=11; // decimal point
+                else if(place==5)digit=10; // colon
+                else
+                {
+                    int radix=place==4?6:10;
+                    digit=n%radix;
+                    n/=radix;
+                }
+                width+=advances[digit];
+                cursor-=4;
+                for(int i=0;i<4;i++)
+                {
+                    var v=quads[start+digit*4+i];
+                    v.x-=width;
+                    clockQuads[cursor+i]=v;
+                }
+            }
+            return cursor;
+        }
+
+        bool DrawGlyphs(GUIStyle style, string text, float x, float y, float size, Color color, float outline, float width=0, int clock=-1)
         {
             // Keep a small set of raster sizes even while a callout
             // pulses. Scale to the exact HUD size when drawing each quad.
@@ -101,17 +203,19 @@ namespace SundayServiceKart
             int pixels = height <= 16 ? 16 : height <= 24 ? 24 : height <= 36 ? 36 :
                 height <= 52 ? 52 : height <= 80 ? 80 : height <= 112 ? 112 : 160;
             var font = style.font;
-            var settings = new TextGenerationSettings {
-                font=font, fontSize=pixels, color=Color.white, scaleFactor=1, lineSpacing=1,
-                textAnchor=TextAnchor.MiddleCenter, pivot=new Vector2(.5f,.5f), updateBounds=width>0,
-                horizontalOverflow=HorizontalWrapMode.Overflow, verticalOverflow=VerticalWrapMode.Overflow
-            };
-            if (!glyphs.Populate(text,settings)) return false;
-            var vertices = glyphs.verts;
+            if (!LayoutGlyphs(font,pixels,text,out var run)) return false;
             Material ink = font.material;
-            if (vertices.Count == 0 || !ink || !ink.SetPass(0)) return false;
+            if (!ink || !ink.SetPass(0)) return false;
             float scale = size / pixels;
-            if (width>0 && glyphs.rectExtents.width*scale>width) scale=width/glyphs.rectExtents.width;
+            if (width>0 && run.width*scale>width) scale=width/run.width;
+            var vertices=quads;
+            if(clock>=0)
+            {
+                vertices=clockQuads;
+                run.start=ClockLayout(clock,run.start,out var advance);
+                run.end=vertices.Length;
+                x+=advance*scale*.5f;
+            }
             GL.PushMatrix();
             GL.LoadPixelMatrix(0,Screen.width,Screen.height,0);
             GL.MultMatrix(transform);
@@ -121,11 +225,11 @@ namespace SundayServiceKart
                 float left = pass==4 ? x : x + (pass%2==0 ? -outline : outline);
                 float top = pass==4 ? y : y + (pass<2 ? -.72f : 1.24f)*outline;
                 GL.Color(pass==4 ? color : Ink);
-                for (int i=0;i<vertices.Count;i++)
+                for (int i=run.start;i<run.end;i++)
                 {
-                    var vertex = vertices[i];
-                    GL.TexCoord2(vertex.uv0.x,vertex.uv0.y);
-                    GL.Vertex3(left+vertex.position.x*scale,top-vertex.position.y*scale,0);
+                    var vertex=vertices[i];
+                    GL.TexCoord2(vertex.z,vertex.w);
+                    GL.Vertex3(left+vertex.x*scale,top-vertex.y*scale,0);
                 }
             }
             GL.End();

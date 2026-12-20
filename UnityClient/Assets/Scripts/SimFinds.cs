@@ -20,13 +20,17 @@ namespace SundayServiceKart
         public static readonly string[] FindNames = new string[WeaponCount] {
             "BB gun", "SMG", "Shotgun", "Assault rifle", "RPG", "Slugger", "Fair mallet", "Taser",
             "Master Sword & Shield", "Katana", "Nunchucks", "Bo", "Sniper rifle", "Gatling gun", "Hand cannon", "Burst carbine",
-            ".30-06 Lever", "Plasma gun", "Portal gun", "Spike strip", "Golf club", "Hockey stick", "Barbed-wire bat" };
-        static readonly int[] Marks = new int[WeaponCount] { 0, 1, 1, 2, EjectAt, 0, 0, 0, 0, 0, 0, 0, 5, 1, 4, 1, 4, 3, 0, 0, 0, 0, 0 };
+            ".30-06 Lever", "Plasma gun", "Portal gun", "Spike strip", "Golf club", "Hockey stick", "Barbed-wire bat",
+            "Snaphook", "Grapple hook", "Smoke grenade", "Claymore", "Spring pad" };
+        static readonly int[] Marks = new int[WeaponCount] { 0, 1, 1, 2, EjectAt, 0, 0, 0, 0, 0, 0, 0, 5, 1, 4, 1, 4, 3, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0 };
         // The carbine recovers for 15 ticks after the third round.
         internal const int BurstGap = 3;
         static readonly int[] BeatTicks = new int[WeaponCount] {
-            9, 4, 18, 3, 60, 35, 54, 105, 52, 38, 16, 47, 90, 3, 42, 15, 48, 25, 90, 120, 39, 32, 52 };
+            9, 4, 18, 3, 60, 35, 54, 105, 52, 38, 16, 47, 90, 3, 42, 15, 48, 25, 90, 120, 39, 32, 52,
+            105, 90, 390, 180, 150 };
         static readonly int[] ShoulderGear = { Slugger, Hammer, Zap, GolfClub, HockeyStick, WireBat };
+        static readonly int[] FieldGear = { SnapHook, Grapple, SmokeGrenade, Spikes, Claymore, SpringPad };
         static readonly int[] BadgeOrder = {
             1, Sword, RPG, Sniper, Nunchucks, 2, Bo, 3,
             Katana, 2, 0, Gatling, 2, Sword, 1, Bo,
@@ -66,7 +70,7 @@ namespace SundayServiceKart
             // Fill the gaps between authored stops. Placement never uses race
             // randomness, so every seat sees the same sites and item order.
             float[] locations = Hideouts[Track.Id];
-            var sites = new List<SimFind>(30);
+            var sites = new List<SimFind>(BadgeOrder.Length + ShoulderGear.Length + FieldGear.Length);
             for (int group = 0; group < 3; group++)
                 for (int i = 0; i < 8; i++)
                 {
@@ -103,6 +107,16 @@ namespace SundayServiceKart
                 else f = FindSite(sites,d,side*17,false);
                 if (f == null) continue;
                 f.Kind = ShoulderGear[(i + Track.Id)%ShoulderGear.Length];
+                sites.Add(f);
+            }
+            // Place tools last to preserve the original shelters and the two
+            // starting choices. Search both verges between the melee stops.
+            for (int i=0; i<FieldGear.Length; i++)
+            {
+                float d = Length*(i+.2f)/FieldGear.Length;
+                var f = FindSite(sites,d,i%2==0 ? 17 : -17,false);
+                if (f == null) continue;
+                f.Kind = FieldGear[(i+Track.Id)%FieldGear.Length];
                 sites.Add(f);
             }
             Finds = sites.ToArray();
@@ -216,9 +230,10 @@ namespace SundayServiceKart
         void ReadAim(SimKart k,int packet)
         {
             int axes = packet >> 23;
-            k.PadAiming = axes > 0 && k.Find >= 0;
+            k.PadAiming = axes > 0 && axes != (FootMarker >> 23) && k.Find >= 0;
             k.MouseAim = k.PadAiming && (packet & MouseAimBit)!=0;
-            bool assist = k.PadAiming && !k.MouseAim && k.Find>0 && !Melee(k.Find) && k.Find!=Zap && k.Find!=Portal && k.Find!=Spikes;
+            bool assist = k.PadAiming && !k.MouseAim && k.Find>0 && !Melee(k.Find) && k.Find!=Zap &&
+                (!Deployable(k.Find) || k.Find==SnapHook);
             if (!assist || k.LockWeapon!=k.Find)
             {
                 k.LockSeat=-1;
@@ -252,6 +267,7 @@ namespace SundayServiceKart
         SimPose AimPoint(SimKart k,SimKart rival)
         {
             if (rival != null) return new SimPose { X=rival.X, Y=rival.Y+1.55f, Z=rival.Z };
+            if ((k.Find==SmokeGrenade || k.Find==Grapple) && LandingSpot(k,out var spot)) return spot;
             float length = Reach(k.Find);
             float range = length*Cos(k.AimPitch);
             var end = new SimPose { X=k.X+Sin(k.Heading)*range, Y=k.Y+1.6f+length*Sin(k.AimPitch), Z=k.Z+Cos(k.Heading)*range };
@@ -281,9 +297,10 @@ namespace SundayServiceKart
 
         public SimKart BadgeTarget(SimKart k)
         {
-            if (!k.Running || k.Down || k.Find < 0 || k.Find==Portal || k.Find==Spikes || k.Finished >= 0 || InSafeZone(k)) return null;
-            bool projectile=k.Find>0 && !Melee(k.Find) && k.Find!=Zap;
-            if (projectile && k.PadAiming && !k.MouseAim && Tick<k.FreeAimUntil) return null;
+            if (!k.Running || k.Down || k.Find < 0 || (Deployable(k.Find) && k.Find!=SnapHook) ||
+                k.Finished >= 0 || InSafeZone(k)) return null;
+            bool projectile=k.Find>0 && !Melee(k.Find) && k.Find!=Zap && k.Find!=SnapHook;
+            if ((projectile || k.Find==SnapHook) && k.PadAiming && !k.MouseAim && Tick<k.FreeAimUntil) return null;
             float fx = Sin(k.Heading), fz = Cos(k.Heading), best = float.PositiveInfinity;
             float reach=Reach(k.Find);
             SimKart target = null;
@@ -302,7 +319,8 @@ namespace SundayServiceKart
                     if (d2<best && InSwing(k,rival)) { target=rival; best=d2; }
                     continue;
                 }
-                if (k.Find==Zap && (!rival.Running || ahead*ahead < .79f*d2)) continue;
+                if ((k.Find==Zap || k.Find==SnapHook) && (!rival.Running || ahead*ahead < .79f*d2)) continue;
+                if (Obscured(PulseOrigin(k),PulseOrigin(rival))) continue;
                 if (k.PadAiming)
                 {
                     float dy = rival.Y - k.Y - .05f;
@@ -311,7 +329,7 @@ namespace SundayServiceKart
                     float miss = Math.Max(0, d2 + dy*dy - range*range);
                     float cone=k.Find==Sniper ? (i<0 ? .22f : .13f) : (i<0 ? .34f : .21f);
                     float body=rival.Running ? .56f : 1.13f;
-                    float radius = k.MouseAim ? body : .95f + range*(projectile ? cone : .068f);
+                    float radius = k.MouseAim ? body : .95f + range*(projectile || k.Find==SnapHook ? cone : .068f);
                     if (miss > radius*radius) continue;
                     // Favour the near body when several racers line up.
                     float gap=Math.Max(0,(float)Math.Sqrt(miss)-body);
@@ -342,6 +360,7 @@ namespace SundayServiceKart
         {
             UpdateRounds();
             UpdateTools();
+            UpdateFieldGear();
             for (int i = 0; i < Humans; i++)
             {
                 SimKart k = Karts[i];
@@ -365,7 +384,7 @@ namespace SundayServiceKart
                     f.Ready = Time + 16;
                     Say(k, FindNames[f.Kind] + "!", 1.1f);
                 }
-                if (!active || k.Hit>Time || InSafeZone(k))
+                if (!active || k.Rolling || k.Hit>Time || InSafeZone(k))
                 {
                     k.LockSeat=-1;
                     k.BurstLeft=0;
@@ -388,12 +407,13 @@ namespace SundayServiceKart
                     if ((edges & (512|64))==0 || Tick-k.LastPulseTick<BeatTicks[k.Find]) continue;
                     if (k.Find==Carbine) k.BurstLeft=2;
                 }
-                k.LastPulseTick = Tick;
                 var target = BadgeTarget(k);
+                k.LastPulseTick = Tick;
                 k.PulseAt = Time;
                 k.PulseType = k.Find;
                 k.PulseTarget = k.Find == Zap && target != null ? target.Seat : -1;
                 k.PulseX = k.X; k.PulseY = k.Y; k.PulseZ = k.Z;
+                if (FieldTool(k.PulseType)) { UseFieldTool(k,target); continue; }
                 k.PulseEnd = Lead(k,target);
                 if (k.PulseType == 0) { Say(k, "Pfft!", .32f); continue; }
                 if (Melee(k.PulseType)) { Swing(k,false); continue; }
@@ -402,6 +422,7 @@ namespace SundayServiceKart
                 if (k.PulseType == Spikes) { LayStrip(k); continue; }
                 FireRounds(k);
             }
+            UpdateHooks();
         }
 
         void Mark(SimKart k, SimKart target, int kind, int strength = 0)

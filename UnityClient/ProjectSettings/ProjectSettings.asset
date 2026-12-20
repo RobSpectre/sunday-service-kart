@@ -7,7 +7,7 @@ PlayerSettings:
   productGUID: dfeab3c7ee1f42efa5acf9355f7d5248
   companyName: Sunday Service
   productName: Sunday Service Kart
-  bundleVersion: 0.14.0
+  bundleVersion: 0.15.0
   applicationIdentifier:
     Standalone: com.sundayservice.kart
   activeInputHandler: 2

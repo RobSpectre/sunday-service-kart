@@ -43,7 +43,7 @@ Shader "Sunday Service Kart/Kart Art"
             CGPROGRAM
             #pragma target 3.0
             #pragma vertex vert
-            #pragma multi_compile_local __ KART_FINISH KART_FOLIAGE KART_WORLD KART_PICKUP KART_NEON KART_PRIZE
+            #pragma multi_compile_local __ KART_FINISH KART_FOLIAGE KART_WORLD KART_PICKUP KART_NEON KART_PRIZE KART_MATTE
             #pragma fragment frag
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_fog
@@ -66,15 +66,19 @@ Shader "Sunday Service Kart/Kart Art"
                 float4 vertex : POSITION;
                 half3 normal : NORMAL;
                 half4 color : COLOR;
-                float2 uv : TEXCOORD0;
+                #ifndef KART_MATTE
+                    float2 uv : TEXCOORD0;
+                #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Interpolator
             {
                 float4 pos : SV_POSITION;
-                float2 uv : TEXCOORD0;
                 half3 normal : TEXCOORD1;
-                float3 eye : TEXCOORD2;
+                #ifndef KART_MATTE
+                    float2 uv : TEXCOORD0;
+                    float3 eye : TEXCOORD2;
+                #endif
                 half3 color : COLOR;
                 #ifdef KART_FINISH
                     float3 model : TEXCOORD5;
@@ -94,10 +98,12 @@ Shader "Sunday Service Kart/Kart Art"
                     o.model = v.vertex.xyz;
                 #endif
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.uv = TRANSFORM_TEX(v.uv, _MainTex);
-                o.uv += _Water * float2(.015 * cos(_Time.y), .05 * _Time.y);
                 o.normal = UnityObjectToWorldNormal(v.normal);
-                o.eye = WorldSpaceViewDir(v.vertex);
+                #ifndef KART_MATTE
+                    o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+                    o.uv += _Water * float2(.015 * cos(_Time.y), .05 * _Time.y);
+                    o.eye = WorldSpaceViewDir(v.vertex);
+                #endif
                 // Instance paint in the archive is stored as sRGB bytes.
                 o.color = lerp(GammaToLinearSpace(v.color.rgb), _Color.rgb, _Solid);
                 #ifdef UNITY_COLORSPACE_GAMMA
@@ -116,17 +122,22 @@ Shader "Sunday Service Kart/Kart Art"
                     float dither = frac(52.982 * frac(dot(i.pos.xy,float2(.06711056,.00583715))));
                     clip((length(i.eye)-4.8)*.53-dither);
                 #endif
-                half3 map = tex2D(_MainTex, i.uv).rgb;
-                #ifdef UNITY_COLORSPACE_GAMMA
-                    map = lerp(GammaToLinearSpace(map), map, _LinearMap);
+                #ifdef KART_MATTE
+                    // Matte scenery uses vertex paint and the same sky fill
+                    // as the full material, with no map, reflection or glow.
+                    half3 albedo = i.color;
+                #else
+                    half3 map = tex2D(_MainTex, i.uv).rgb;
+                    #ifdef UNITY_COLORSPACE_GAMMA
+                        map = lerp(GammaToLinearSpace(map), map, _LinearMap);
+                    #endif
+                    half3 albedo = map * i.color;
                 #endif
-                half3 albedo = map * i.color;
                 half3 n = normalize(i.normal);
                 #ifndef KART_FOLIAGE
                     n *= (facing >= 0 ? 1 : -1);
                 #endif
                 half3 light = _WorldSpaceLightPos0.xyz;
-                half3 halfDir = normalize(light + normalize(i.eye));
                 half3 ambient = ShadeSH9(half4(n, 1));
                 // Sky fill keeps the dark side of the kart legible at dusk.
                 half3 fill = .29 + .12 * n.y + .32 * saturate(ambient);
@@ -135,10 +146,16 @@ Shader "Sunday Service Kart/Kart Art"
                 half3 sky = (.17 + .085 * n.y + .224 * saturate(ambient)) * half3(.82,.92,1.13);
                 half shadow = SHADOW_ATTENUATION(i);
                 half3 key = _LightColor0.rgb * shadow;
-                half3 lambert = lerp(fill,sky,_Scenic) + .47 * key * saturate(dot(n, light));
-                half shine = pow(saturate(dot(n, halfDir)), 8 + 80 * _Gloss);
-                half3 specular = shine * _Gloss * (.17 + .46 * _Metal) * key;
-                half3 lit = albedo * lambert + specular + map * _Glow;
+                half3 direct = .47 * key * saturate(dot(n, light));
+                #ifdef KART_MATTE
+                    half3 lit = albedo * (sky + direct);
+                #else
+                    half3 halfDir = normalize(light + normalize(i.eye));
+                    half3 lambert = lerp(fill,sky,_Scenic) + direct;
+                    half shine = pow(saturate(dot(n, halfDir)), 8 + 80 * _Gloss);
+                    half3 specular = shine * _Gloss * (.17 + .46 * _Metal) * key;
+                    half3 lit = albedo * lambert + specular + map * _Glow;
+                #endif
                 #ifdef KART_PRIZE
                     // A cold sky contour and a warm enamel stripe lift the
                     // silhouette off the road in either daylight or neon.

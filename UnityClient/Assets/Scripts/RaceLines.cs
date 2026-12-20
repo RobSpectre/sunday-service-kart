@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using Object=UnityEngine.Object;
 
 namespace SundayServiceKart
@@ -14,6 +15,8 @@ namespace SundayServiceKart
             readonly Mesh mesh;
             readonly Vector3[] points=new Vector3[Count*6];
             readonly Color32[] colors=new Color32[Count*6];
+            readonly float[] turns=new float[Count];
+            float first=float.NaN;
 
             public LineGuide(Transform parent,Material paint,int layer)
             {
@@ -39,15 +42,19 @@ namespace SundayServiceKart
                 root.AddComponent<MeshRenderer>().sharedMaterial=paint;
             }
 
-            void Chevron(int n,Vector3 center,Vector3 front,Vector3 right,Color paint)
+            void Chevron(int n,Vector3 center,Vector3 front,Vector3 right)
             {
                 for(int j=-1;j<=1;j++)
                 {
                     int v=n*6+(j+1)*2;
                     var tip=center+right*j*.91f+front*(j==0?.56f:-.27f);
                     points[v]=tip;points[v+1]=tip-front*.39f;
-                    colors[v]=colors[v+1]=paint;
                 }
+            }
+
+            void Paint(int n,Color32 tint)
+            {
+                for(int v=n*6;v<n*6+6;v++)colors[v]=tint;
             }
 
             void Launch(SimRace sim, SimKart k, Vector3 center, float view)
@@ -66,7 +73,8 @@ namespace SundayServiceKart
                 for(int n=0;n<3;n++)
                 {
                     color.a=.52f+.31f*k.BurnCharge+.15f*Mathf.Cos(sim.Time*12-n*1.6f);
-                    Chevron(n,center+front*(start+n*1.32f),front*1.24f,right*1.36f,color);
+                    Chevron(n,center+front*(start+n*1.32f),front*1.24f,right*1.36f);
+                    Paint(n,color);
                 }
                 System.Array.Clear(points,18,points.Length-18);
             }
@@ -78,33 +86,51 @@ namespace SundayServiceKart
                 bool visible=!rear && (k.Burnout||showLine);
                 if(visible!=root.activeSelf)root.SetActive(visible);
                 if(!visible)return;
-                if(k.Burnout)Launch(sim,k,position,view);
-                else Line(sim,k);
-                mesh.vertices=points;mesh.colors32=colors;
-                mesh.RecalculateBounds();
+                bool moved=true;
+                if(k.Burnout)
+                {
+                    first=float.NaN;
+                    Launch(sim,k,position,view);
+                }
+                else moved=Line(sim,k);
+                if(moved)
+                {
+                    mesh.vertices=points;
+                    mesh.RecalculateBounds();
+                }
+                mesh.colors32=colors;
             }
 
-            void Line(SimRace sim, SimKart k)
+            bool Line(SimRace sim, SimKart k)
             {
+                // The road is fixed between five-metre stations. Only the
+                // speed advice and the fades need to follow every frame.
                 float start=Mathf.Ceil((k.Distance+6)/5)*5;
+                bool moved=start!=first;
+                first=start;
                 for(int n=0;n<Count;n++)
                 {
                     float d=start+n*5;
-                    var p=sim.Sample(d);
-                    var ahead=sim.Sample(d+23);
-                    float turn=Mathf.Abs(Mathf.DeltaAngle(p.Yaw*Rad,ahead.Yaw*Rad))/Rad;
-                    float demand=turn*k.GroundSpeed/23;
+                    if(moved)
+                    {
+                        var p=sim.Sample(d);
+                        var ahead=sim.Sample(d+23);
+                        turns[n]=Mathf.Abs(Mathf.DeltaAngle(p.Yaw*Rad,ahead.Yaw*Rad))/Rad;
+                        var center=Point(p)+Vector3.up*.124f;
+                        var front=new Vector3(p.DX,p.Grade,p.DZ);
+                        var right=new Vector3(p.DZ,Mathf.Tan(p.Roll),-p.DX);
+                        Chevron(n,center,front,right);
+                    }
+                    float demand=turns[n]*k.GroundSpeed/23;
                     Color paint=Color.Lerp(new Color(.18f,1,.8f),new Color(1,.69f,.06f),
                         Mathf.InverseLerp(.65f,1.33f,demand));
                     paint=Color.Lerp(paint,new Color(1,.15f,.05f),Mathf.InverseLerp(1.33f,1.76f,demand));
                     float distance=d-k.Distance;
                     paint.a=Mathf.Min(Mathf.InverseLerp(6,15,distance),Mathf.InverseLerp(76,48,distance))*.68f;
                     if(k.Setup.Line==2)paint.a*=Mathf.InverseLerp(.77f,1.09f,demand);
-                    var center=Point(p)+Vector3.up*.124f;
-                    var front=new Vector3(p.DX,p.Grade,p.DZ);
-                    var right=new Vector3(p.DZ,Mathf.Tan(p.Roll),-p.DX);
-                    Chevron(n,center,front,right,paint);
+                    Paint(n,paint);
                 }
+                return moved;
             }
             public void Dispose()=>Object.Destroy(mesh);
         }
@@ -114,18 +140,24 @@ namespace SundayServiceKart
         sealed class TirePrints
         {
             const int Count=768;
+            // Each patch is written once. The vertex shader ages it using
+            // race time, so a pause freezes both the rubber and the heat.
+            struct Print
+            {
+                public Vector3 position;
+                public Vector2 contact;
+            }
+            static readonly int RaceTime=Shader.PropertyToID("_RaceTime");
             readonly Mesh mesh;
             readonly MeshRenderer marks;
-            readonly Vector3[] points=new Vector3[Count*8];
-            readonly Color32[] colors=new Color32[Count*8];
-            readonly float[] times=new float[Count], stamp=new float[SimRace.DriverCount];
-            readonly bool[] hot=new bool[Count];
+            readonly Material rubber;
+            readonly Print[] points=new Print[Count*8];
+            readonly float[] stamp=new float[SimRace.DriverCount];
             readonly Vector3[] lastWidth=new Vector3[2*SimRace.DriverCount];
             readonly Vector3[] last=new Vector3[SimRace.DriverCount], side=new Vector3[SimRace.DriverCount];
             readonly bool[] touching=new bool[SimRace.DriverCount];
-            int cursor,size;
-            bool changed;
-            float lastFade;
+            int cursor,size,pending,drawn;
+            float expires;
 
             public TirePrints(Transform parent,Material paint)
             {
@@ -133,7 +165,10 @@ namespace SundayServiceKart
                 root.transform.SetParent(parent,false);
                 mesh=new Mesh{name="Rubber"};
                 mesh.MarkDynamic();
-                mesh.vertices=points;
+                mesh.SetVertexBufferParams(points.Length,
+                    new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
+                    new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2));
+                mesh.SetVertexBufferData(points,0,0,points.Length);
                 var indices=new int[Count*12];
                 for(int i=0;i<Count*2;i++)
                 {
@@ -144,7 +179,9 @@ namespace SundayServiceKart
                 mesh.triangles=indices;
                 root.AddComponent<MeshFilter>().sharedMesh=mesh;
                 marks=root.AddComponent<MeshRenderer>();
-                marks.sharedMaterial=paint;
+                rubber=new Material(paint);
+                rubber.EnableKeyword("KART_TIRE_PRINTS");
+                marks.sharedMaterial=rubber;
                 marks.enabled=false;
             }
 
@@ -180,15 +217,16 @@ namespace SundayServiceKart
                         var previous=lastWidth[tire];
                         if(!connect||previous.sqrMagnitude<.001f)previous=axis;
                         if(Vector3.Dot(axis,previous)<0)axis=-axis;
-                        points[v]=before-previous;points[v+1]=before+previous;
-                        points[v+2]=foot+axis;points[v+3]=foot-axis;
+                        points[v].position=before-previous;points[v+1].position=before+previous;
+                        points[v+2].position=foot+axis;points[v+3].position=foot-axis;
+                        var contact=new Vector2(time,spin?1:0);
+                        for(int a=v;a<v+4;a++)points[a].contact=contact;
                         lastWidth[tire]=axis;
                     }
-                    times[cursor]=time;
-                    hot[cursor]=spin;
+                    expires=Mathf.Max(expires,time+(spin?11:6));
                     cursor=(cursor+1)%Count;
                     size=Mathf.Min(size+1,Count);
-                    changed=true;
+                    pending++;
                 }
                 else lastWidth[i*2]=lastWidth[i*2+1]=Vector3.zero;
                 touching[i]=true;last[i]=centre;side[i]=right;
@@ -196,28 +234,40 @@ namespace SundayServiceKart
 
             public void Draw(float time)
             {
-                if(size==0||(!changed&&time-lastFade<.12f))return;
-                if(changed)
+                if(size==0)return;
+                if(time>=expires)
                 {
-                    mesh.vertices=points;
+                    size=cursor=pending=0;
+                    marks.enabled=false;
+                    return;
+                }
+                rubber.SetFloat(RaceTime,time);
+                if(pending>0)
+                {
+                    int first=cursor-pending;
+                    if(first<0)
+                    {
+                        int tail=(first+Count)*8;
+                        mesh.SetVertexBufferData(points,tail,tail,-first*8);
+                        first=0;
+                    }
+                    if(first<cursor)mesh.SetVertexBufferData(points,first*8,first*8,(cursor-first)*8);
                     mesh.RecalculateBounds();
-                    marks.enabled=true;changed=false;
+                    if(size!=drawn)
+                    {
+                        mesh.SetSubMesh(0,new SubMeshDescriptor(0,size*12){vertexCount=size*8,bounds=mesh.bounds},
+                            MeshUpdateFlags.DontRecalculateBounds);
+                        drawn=size;
+                    }
+                    if(size==pending)marks.enabled=true;
+                    pending=0;
                 }
-                lastFade=time;
-                bool live=false;
-                for(int i=0;i<size;i++)
-                {
-                    float age=time-times[i];
-                    float fade=Mathf.Clamp01(((hot[i]?11:6)-age)*.45f);
-                    float heat=hot[i]?Mathf.Clamp01(1-age*3.6f):0;
-                    var color=new Color32((byte)(22+182*heat),(byte)(17+48*heat),30,(byte)(fade*(hot[i]?191:112)));
-                    live|=fade>0;
-                    for(int j=0;j<8;j++)colors[i*8+j]=color;
-                }
-                if(!live){size=cursor=0;marks.enabled=false;return;}
-                mesh.colors32=colors;
             }
-            public void Dispose()=>Object.Destroy(mesh);
+            public void Dispose()
+            {
+                Object.Destroy(rubber);
+                Object.Destroy(mesh);
+            }
         }
         readonly LineGuide[] guides=new LineGuide[4];
         TirePrints prints;

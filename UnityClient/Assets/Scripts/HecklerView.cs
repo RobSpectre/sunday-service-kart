@@ -129,6 +129,8 @@ namespace SundayServiceKart
         {
             // CrossingView provides the plant-specific uniforms and wrench animation.
             rigs=new Rig[sim.Track.Id==8?0:sim.Hecklers.Length];sound=audio;
+            if(System.Array.Exists(sim.Hecklers,h=>!h.Sheriff) && rigs.Length>0)
+                for(int i=0;i<8;i++)KartSound.PrepareClip("Hecklers/"+i);
             voice=sim.Track.Id;
             for(int i=0;i<rigs.Length;i++)
             {

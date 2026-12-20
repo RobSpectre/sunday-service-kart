@@ -55,6 +55,7 @@ namespace SundayServiceKart
 
         float MoveWithBlast(SimKart k, float dx, float dz)
         {
+            ApplyHook(k,ref dx,ref dz);
             if (k.BlastX != 0 || k.BlastZ != 0)
             {
                 dx += k.BlastX * Dt;

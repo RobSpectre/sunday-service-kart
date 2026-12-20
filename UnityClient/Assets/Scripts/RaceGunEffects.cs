@@ -6,12 +6,32 @@ namespace SundayServiceKart
     {
         ParticleSystem brass;
 
+        // An attempt consumes the cooldown even when the placement is
+        // blocked. Only release the prop if this pulse made a deployment.
+        bool FailedTool(SimKart k)
+        {
+            int i=k.Seat, tick=k.LastPulseTick;
+            switch(k.PulseType)
+            {
+                case SimRace.Portal:return sim.Portals[i]?.Created!=tick;
+                case SimRace.Spikes:return sim.Strips[i]?.Created!=tick;
+                case SimRace.SnapHook:
+                case SimRace.Grapple:return sim.Hooks[i]?.Created!=tick;
+                case SimRace.SmokeGrenade:return sim.Smokes[i]?.Created!=tick;
+                case SimRace.Claymore:return sim.Claymores[i]?.Created!=tick;
+                case SimRace.SpringPad:return sim.SpringPads[i]?.Created!=tick;
+                default:return false;
+            }
+        }
+
         // Start the impulse on the first presented frame of a shot, so a
         // slow GPU never skips the recoil. Simulation aim remains untouched.
         float Kick(SimKart k)
         {
             int kind=k.Find;
             if(kind!=k.PulseType || kind<0 || SimRace.Melee(kind) || kind==SimRace.Zap)return 0;
+            if(SimRace.FieldTool(kind) && kind!=SimRace.SnapHook && kind!=SimRace.Grapple)return 0;
+            if(SimRace.Deployable(kind) && FailedTool(k))return 0;
             float elapsed=sim.Time-bursts[k.Seat].KickAt;
             float recovery=kind==SimRace.Sniper?.36f:kind==2?.23f:kind==SimRace.RPG?.29f:
                 kind==SimRace.Lever?.27f:kind==SimRace.Plasma?.18f:kind==SimRace.Portal?.28f:
@@ -38,9 +58,27 @@ namespace SundayServiceKart
         {
             int kind=b.Equipped;
             float age=kind==k.PulseType?sim.Time-b.KickAt:100;
-            float pitch=kind==SimRace.Spikes?-17-42*(1-Curve(0,.42f,age)):k.AimPitch*Rad;
-            runners[i].GetComponent<KartArtInstance>().Carry(b.Prop,pitch,Kick(k));
-            if(kind==SimRace.Gatling)
+            float pitch=k.AimPitch*Rad;
+            bool throwSmoke=kind==SimRace.SmokeGrenade;
+            bool place=kind==SimRace.Claymore || kind==SimRace.SpringPad;
+            if((throwSmoke || place || kind==SimRace.Spikes) && FailedTool(k))age=100;
+            if(kind==SimRace.Spikes || place)pitch=-17-42*(1-Curve(0,.42f,age));
+            if(throwSmoke)pitch=14+31*(1-Curve(0,.36f,age));
+            runnerRigs[i].Carry(b.Prop,pitch,Kick(k));
+            if(kind==SimRace.SnapHook || kind==SimRace.Grapple)
+            {
+                var hook=sim.Hooks[i];
+                bool attached=hook==null || hook.Kind!=kind || sim.Tick>=hook.Expires;
+                var tip=b.Prop.GetChild(0).gameObject;
+                if(tip.activeSelf!=attached)tip.SetActive(attached);
+            }
+            else if(throwSmoke || place)
+            {
+                // Let go on release and draw the next tool during recovery.
+                float size=throwSmoke?.7f:.81f;
+                b.Prop.localScale=Vector3.one*(size*Curve(.29f,.51f,age));
+            }
+            else if(kind==SimRace.Gatling)
             {
                 float elapsed=Mathf.Clamp(sim.Time-b.SpunAt,0,.1f);
                 b.Angle=(b.Angle+elapsed*865*(1-Curve(.095f,.68f,age)))%360;
@@ -92,8 +130,7 @@ namespace SundayServiceKart
             bool sniper=kind==SimRace.Sniper,rocket=kind==SimRace.RPG;
             bool cannon=kind==SimRace.Cannon,carbine=kind==SimRace.Carbine;
             bool heavy=sniper||rocket||kind==2||cannon||kind==SimRace.Lever;
-            if((kind==SimRace.Spikes && sim.Strips[i]?.Created!=k.LastPulseTick) ||
-                (kind==SimRace.Portal && sim.Portals[i]?.Created!=k.LastPulseTick))
+            if(FailedTool(k))
             {
                 if(seat>=0)audio.Tone(0);
                 return;
@@ -123,6 +160,12 @@ namespace SundayServiceKart
                 else if(kind==SimRace.Gatling)controls.Motors(seat,.4f,.23f+.21f*(k.LastPulseTick&1),.053f);
                 else if(kind==0)controls.Motors(seat,0,.17f,.032f);
                 else controls.Motors(seat,kind==1?.15f:.29f,.48f,.038f);
+            }
+            if(SimRace.FieldTool(kind))
+            {
+                if(kind==SimRace.SnapHook || kind==SimRace.Grapple)
+                    Fleck(glints,muzzle,forward*5,BadgePaint[kind],1.55f,.16f,sim.Tick);
+                return;
             }
             if(kind==SimRace.Spikes)return;
             if(kind==SimRace.Plasma || kind==SimRace.Portal)

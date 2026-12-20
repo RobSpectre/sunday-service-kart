@@ -29,6 +29,9 @@ namespace SundayServiceKart
         {
             public Transform root, spill;
             public Action<SimActor> animate;
+            public bool visible, spilling;
+            public int stageSide;
+            public Vector3 stage;
         }
 
         // Copy each built-in primitive once. Bake the colored pieces of each
@@ -920,7 +923,9 @@ namespace SundayServiceKart
         // screen sees the same glance and duck as the nearest kart goes by.
         internal static float LookAtField(SimRace sim, Transform person, out float flinch, float x = 0)
         {
-            Vector3 origin = person.position + person.right*x, target = Vector3.zero;
+            person.GetPositionAndRotation(out var origin,out var rotation);
+            if (x != 0) origin += (rotation*Vector3.right)*x;
+            Vector3 target = Vector3.zero;
             float best = 34 * 34;
             foreach (var k in sim.Karts)
             {
@@ -930,9 +935,10 @@ namespace SundayServiceKart
                 best = distance;
                 target = delta;
             }
+            if (best == 34 * 34) { flinch = 0; return 0; }
             float gap = Mathf.Sqrt(best);
             flinch = Mathf.SmoothStep(1, 0, (gap - 2) / 7);
-            var local = Quaternion.Inverse(person.rotation) * target;
+            var local = Quaternion.Inverse(rotation) * target;
             return Mathf.Clamp(local.x / Mathf.Max(3, Mathf.Abs(local.z)), -1, 1)
                 * Mathf.SmoothStep(1, 0, (gap - 20) / 14);
         }
@@ -997,8 +1003,12 @@ namespace SundayServiceKart
             leg.localScale = new Vector3(1, 1 - lift * (.18f + .13f*running), 1);
         }
 
+        int drawnTick = int.MinValue;
         public void Draw(SimRace sim, SimKart[] local)
         {
+            // Crossing poses, glances and visibility all use physics positions.
+            if (sim.Tick == drawnTick) return;
+            drawnTick = sim.Tick;
             if (course == 8) DrawFlightLine(sim, local);
             for (int i = 0; i < views.Length; i++)
             {
@@ -1011,9 +1021,14 @@ namespace SundayServiceKart
                 // the way across and wait there before crossing back.
                 if (waiting && a.Type == 0 && sim.Time - a.Start < 8) waiting = false;
                 int side = waiting && a.Type == 0 ? -a.Side : a.Side;
-                var staging = waiting ? sim.Sample(a.Home, side * (SimRace.Pavement + (formation ? 1.8f : 2.5f))) : default;
-                var origin = waiting ? new Vector3(staging.X, staging.Y, staging.Z)
-                    : new Vector3(a.X, a.Y, a.Z);
+                // The staging station is fixed. Only the shoulder can change.
+                if (waiting && view.stageSide != side)
+                {
+                    var p = sim.Sample(a.Home, side * (SimRace.Pavement + (formation ? 1.8f : 2.5f)));
+                    view.stage = new Vector3(p.X, p.Y, p.Z);
+                    view.stageSide = side;
+                }
+                var origin = waiting ? view.stage : new Vector3(a.X, a.Y, a.Z);
                 bool show = false;
                 if (a.Active || waiting)
                     foreach (var kart in local)
@@ -1021,22 +1036,21 @@ namespace SundayServiceKart
                         float dx = kart.X - origin.x, dz = kart.Z - origin.z;
                         if (dx * dx + dz * dz < 155 * 155) { show = true; break; }
                     }
-                if (view.root.gameObject.activeSelf != show) view.root.gameObject.SetActive(show);
-                if (view.spill)
-                {
-                    view.spill.gameObject.SetActive(show && a.Spill > 0);
-                    if (show && a.Spill > 0)
-                    {
-                        var p = sim.Sample(a.Distance);
-                        view.spill.SetPositionAndRotation(new Vector3(p.X, p.Y + .064f, p.Z), Quaternion.Euler(p.Pitch * Rad, p.Yaw * Rad, p.Roll * Rad));
-                        view.spill.localScale = Vector3.one * Mathf.Clamp01(Mathf.Min(a.Spill, 2.5f - a.Spill) * 8);
-                    }
-                }
+                if (view.visible != show) view.root.gameObject.SetActive(show);
+                bool spill = show && a.Spill > 0 && view.spill;
+                if (view.spilling != spill) view.spill.gameObject.SetActive(spill);
+                view.visible = show;
+                view.spilling = spill;
                 if (!show) continue;
-                // Bank a crossing vehicle with the road underneath it, even
-                // when its heading is perpendicular to the uphill direction.
                 var road = sim.Sample(a.Distance);
                 var tilt = Quaternion.Euler(road.Pitch * Rad, road.Yaw * Rad, road.Roll * Rad);
+                if (spill)
+                {
+                    view.spill.SetPositionAndRotation(new Vector3(road.X, road.Y + .064f, road.Z), tilt);
+                    view.spill.localScale = Vector3.one * Mathf.Clamp01(Mathf.Min(a.Spill, 2.5f - a.Spill) * 8);
+                }
+                // Bank a crossing vehicle with the road underneath it, even
+                // when its heading is perpendicular to the uphill direction.
                 float heading = waiting ? side * 90 : (a.Yaw - road.Yaw) * Rad;
                 if (formation)
                     heading = 180 + side*89*Mathf.SmoothStep(1, 0, FormationProgress(a));

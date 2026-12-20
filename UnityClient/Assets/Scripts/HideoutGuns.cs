@@ -128,6 +128,8 @@ namespace SundayServiceKart
             kind==SimRace.Cannon ? V(1.03f,.19f,0) : kind==SimRace.Carbine ? V(1.34f,.15f,0) :
             kind==SimRace.Lever ? V(1.72f,.212f,0) : kind==SimRace.Plasma ? V(1.34f,.14f,0) :
             kind==SimRace.Portal ? V(1.53f,.11f,0) :
+            kind==SimRace.SnapHook || kind==SimRace.Grapple ? V(.83f,.11f,0) :
+            kind==SimRace.SmokeGrenade || kind==SimRace.Claymore || kind==SimRace.SpringPad ? Vector3.zero :
             V(kind==0?.68f:kind==1?.91f:kind==2?1.18f:1.30f,.18f,0);
     }
 }

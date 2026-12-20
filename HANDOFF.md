@@ -2,6 +2,18 @@
 
 **December 19, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
 
+## Desktop 0.15.0
+
+**D-pad left** and **Y** swap the armed on-foot camera. Run `--test-controls` in a focused player for all three gamepad layouts. The minimum-spec pass packs Performance scenery, simplifies small model details, reuses HUD text and skips redundant effect updates. Terrain queries share indexed bluff triangles across cells. Compare the [benchmark](UnityClient/README.md#benchmark-a-race) with the same view count, graphics tier, display size and CPU affinity.
+
+Solo Performance races cap Unity job workers at three while the race is open. Explicit launch overrides take priority. The desktop Mono player warms race methods during the first course load. Music and local voice clips are prepared before driving. The [course checks](UnityClient/README.md#test-course-loading) now include a solo Old Town start before the two Mall setups and all 20 four-player starts. Check `green`, frame-time tails and the next race's worker count when changing this path.
+
+For a solo baseline, compare the Min Spec and Solo previews on Sharon, Towne West Mall and Shenzhen. Two 1,500-frame runs per track on Linux used an i7-1355U with Iris Xe, four efficiency cores, Auto and a 1920 × 1080 window. Vulkan went from 121.9 to 134.8 FPS with 46 then 8 frames over 16.67 ms. OpenGL went from 141.7 to 138.4 FPS with 29 then 5 frames over 16.67 ms. Check both renderers when tuning Shenzhen. These results use the [uncapped benchmark](UnityClient/README.md#benchmark-a-race) and are specific to this machine.
+
+The [0.15.0 desktop player](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.15.0-desktop) uses [the v20 relay](HOSTING.md#unity-desktop-rooms) at `/race-v20`. Keep v19 for 0.14.0 players. [Field gear](UnityClient/README.md#on-foot-gear-and-movement) in slots 17–21 adds snaphook, grapple, smoke, claymore and spring pad. Spike strips stay in slot 13. Each armor tier adds 22 to the order. The paddock has 21 gear stands and one armor stand.
+
+`npm run test:unity -- --foot` checks movement, tools and all 720 pickups. Also run `--combat`, `--session`, `npm run test:rooms` and the [player checks](UnityClient/README.md#test-course-loading). Keep the held sprint and tap handling in sync across paired input frames. A nonzero high byte marks input sampled on foot, including a reserved value for keyboard movement without aim.
+
 ## Desktop 0.14.0
 
 The [0.14.0 desktop player](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.14.0-desktop) uses [the v19 relay](HOSTING.md#unity-desktop-rooms) at `/race-v19`. Auto selects Performance on Intel HD, UHD and Iris graphics. The race captures the model detail setting at load time. Start a new race after changing presets to compare geometry. The showroom keeps full detail.
@@ -74,7 +86,7 @@ The active game is a standalone **Unity desktop client**. The original Three.js 
 
 - Drivers are Traffas, Keegan, Rob, Jess, Brock and Curly. Players pick a driver, then a vehicle independently, then ready up before course selection. Preserve the order of IDs in `models.js` and `catalog.js`. The 20 desktop course IDs differ from cup display order.
 - Xbox menus use **B to confirm**, **A to back out**, both stick axes and the D-pad. Space or RB handles hops, charged jumps and tricks. Drifting follows a hop. View opens the guide at the title. See the [full controls](UnityClient/README.md#driving).
-- Each course has 30 on-foot pickups. Equipment stays with the driver across kart swaps. Dry land is explorable. Re-enter pavement anywhere while respecting timing gates. Test road, shortcut and bridge re-entry separately.
+- Each course has 36 on-foot pickups. Equipment stays with the driver across kart swaps. Dry land is explorable. Re-enter pavement anywhere while respecting timing gates. Test road, shortcut and bridge re-entry separately.
 
 ## Where to edit
 
@@ -86,10 +98,10 @@ Unity loads `UnityClient/Assets/Scenes/Sunday.unity` and creates most of the wor
 | Gymkhana and tire effects | `SimGymkhana.cs`, `RaceSmoke.cs`, `RaceLines.cs`, `KartArtInstance.cs`, `KartSound.cs` |
 | Garage and driving aids | `GarageTuning.cs`, `SimSetup.cs`, `KartPreview.cs`, `KartArtTuning.cs`, `RaceLines.cs` |
 | Paddock, wallets and grid | `GridShop.cs`, `PaddockView.cs`, `SimWallet.cs`, `SimPaddock.cs` |
-| On-foot weapons and tools | `SimFinds.cs`, `SimRounds.cs`, `SimTools.cs`, `RaceGunEffects.cs`, `RaceTools.cs` |
+| On-foot weapons and tools | `SimFinds.cs`, `SimRounds.cs`, `SimTools.cs`, `SimFieldGear.cs`, `RaceGunEffects.cs`, `RaceTools.cs`, `RaceFieldTools.cs`, `HideoutGadgets.cs` |
 | Damage, items and gates | `SimDamage.cs`, `SimArsenal.cs`, `SimGates.cs`, `RaceCondition.cs`, `RaceImpacts.cs`, `RaceGates.cs` |
 | Driving and race rules | `SimRace.cs`, `SimDriving.cs`, `SimTrack.cs`, `SimItems.cs`, `SimRocketChance.cs` |
-| Walking, pickups, crowd response, collision | `SimWalking.cs`, `SimFinds.cs`, `SimCrowd.cs`, `SimExploration.cs`, `SimSolids.cs` |
+| Walking, pickups, crowd response, collision | `SimWalking.cs`, `SimMovement.cs`, `SimFinds.cs`, `SimCrowd.cs`, `SimExploration.cs`, `SimSolids.cs` |
 | Visuals, cameras, opening, sound | `RaceWorld.cs`, `RaceHUD.cs`, `CourseAudience.cs`, `CourseScenery.cs`, `OpeningRide.cs`, `KartSound.cs`, `AudioOutput.cs` |
 | Online play | `NativeRoom.cs`, `ServiceKart.cs`, then root `rooms.mjs` and `server.mjs` |
 
@@ -124,7 +136,7 @@ Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local mult
 
 ## Keep multiplayer compatible
 
-The Node service relays inputs. Desktop 0.14.0 uses `/race-v19`, 0.13.0 uses `/race-v18`, 0.12.0 uses `/race-v17`, 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+The Node service relays inputs. Desktop 0.15.0 uses `/race-v20`, 0.14.0 uses `/race-v19`, 0.13.0 uses `/race-v18`, 0.12.0 uses `/race-v17`, 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
 
 If identical inputs would now produce different results, give the new client a separate route. Update `ServiceKart.RoomPath`, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). The owner allows existing rooms to close during deployments. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
 

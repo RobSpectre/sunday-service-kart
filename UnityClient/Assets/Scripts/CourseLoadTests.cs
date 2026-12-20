@@ -1,4 +1,5 @@
 using System.Collections;
+using Unity.Jobs.LowLevel.Unsafe;
 using UnityEngine;
 
 namespace SundayServiceKart
@@ -27,6 +28,16 @@ namespace SundayServiceKart
             for (int slot = 1; slot <= SimWallet.Choices; slot++)
                 BuyAtStand(new PaddockBay(), new SimWallet(), slot);
             mode = Mode.Single;
+            count = 1;
+            int workers = JobsUtility.JobWorkerCount;
+            selectedKarts[0] = 0;
+            readSetup[0,0] = true;
+            setups[0,0] = new SimSetup(0);
+            yield return CheckCourseLoad(2); // Solo timer and a course with an encore.
+            if (JobsUtility.JobWorkerCount != workers)
+                throw new System.InvalidOperationException("Solo race changed the next race's worker count");
+            Debug.Log("PASS solo race and worker restoration");
+            wallets[0] = new SimWallet();
             count = 2;
             selectedKarts[0] = 20; // C8 Z06
             selectedKarts[1] = 21; // Skyline GT-R R34
@@ -67,15 +78,35 @@ namespace SundayServiceKart
         static void BuyAtStand(PaddockBay bay, SimWallet wallet, int slot)
         {
             int index = System.Array.IndexOf(PaddockBay.Stands, slot);
-            float z = PaddockBay.StandZ(index);
+            float z = PaddockBay.StandZ(index) - bay.Position.y;
+            int expected = wallet.Offer(bay.Order,slot);
             bay.Walk(index < PaddockBay.LeftCount ? Vector2.left : Vector2.right, .25f);
             bay.Walk(z < 0 ? Vector2.down : Vector2.up, Mathf.Abs(z) / PaddockBay.WalkSpeed);
-            if (!bay.Buy(wallet) || bay.Order != slot)
+            if (bay.Nearby != index || bay.Position.y >= PaddockBay.Gate || !bay.Buy(wallet) || bay.Order != expected)
                 throw new System.InvalidOperationException($"Unreachable paddock stand {slot}");
+        }
+
+        void CheckStandTags(int seat)
+        {
+            var panel=race.PaddockPanel(seat);
+            float h=count>2?560:760, w=h*Screen.width*panel.width/(Screen.height*panel.height);
+            Rect below=default;
+            for(int j=0;j<PaddockBay.Stands.Length;j++)
+            {
+                var point=race.PricePoint(seat,j);
+                var tag=StandTag(j,point,w,h);
+                if(point.z<=0 || tag.y<49 || tag.yMax>h-78 || tag.x<0 || tag.xMax>w ||
+                   (j!=0 && j!=PaddockBay.LeftCount && tag.yMax>below.y))
+                    throw new System.InvalidOperationException($"Obscured paddock stand {j} on seat {seat}");
+                below=tag;
+            }
         }
 
         IEnumerator CheckCourseLoad(int id)
         {
+            int workers = JobsUtility.JobWorkerCount;
+            if (count == 1 && RaceGraphics.Fast && !RaceGraphics.CustomWorkers)
+                workers = Mathf.Min(workers,3);
             course = id;
             CheckRaceMusic("Ported/soundtrack/"+MusicTrack);
             Debug.Log($"Testing course {id} {roster.Courses[id].Name} with {count} players, wing {setups[0,selectedKarts[0]].Wing}");
@@ -83,14 +114,24 @@ namespace SundayServiceKart
             while (launchPending) yield return null;
             if (page != Page.Paddock || raceHUD == null || sim?.Track.Id != id || !sim.LeMans)
                 throw new System.InvalidOperationException($"Course {id} failed to launch. {error}");
+            if (sim.Finds.Length != 36)
+                throw new System.InvalidOperationException($"Course {id} has {sim.Finds.Length} on-foot pickups");
             for (int i = 0; i < count; i++)
+            {
+                CheckStandTags(i);
                 if (locals[i].Vehicle != selectedKarts[i] || locals[i].Setup.Code != setups[i,selectedKarts[i]].Code)
                     throw new System.InvalidOperationException($"Course {id}, seat {i} loaded the wrong setup");
+            }
 
             yield return null;
+            if (JobsUtility.JobWorkerCount != workers || !sound.SongQueued)
+                throw new System.InvalidOperationException("Unexpected worker count or music during paddock");
             if (sim.Tick != 0 || !sim.InSafeZone(locals[0]))
                 throw new System.InvalidOperationException("Drivers left the safe zone while buying");
             bool buy = mode == Mode.Single;
+            // Independent two-race budget for the last two Cosmo venues.
+            if (id == 18)
+                for (int i = 0; i < count; i++) wallets[i] = new SimWallet();
             int before = wallets[0].Cash;
             if (buy)
             {
@@ -112,26 +153,86 @@ namespace SundayServiceKart
                     BuyAtStand(bays[1], wallets[1], 15);
                     BuyAtStand(bays[3], wallets[3], 16);
                 }
+                if (id == 18)
+                    for (int i = 0; i < count; i++) BuyAtStand(bays[i], wallets[i], 17+i);
+                if (id == 19)
+                {
+                    BuyAtStand(bays[0], wallets[0], 21);
+                    BuyAtStand(bays[1], wallets[1], 13); // Original spike strip slot
+                    BuyAtStand(bays[2], wallets[2], 19);
+                    BuyAtStand(bays[2], wallets[2], SimWallet.Choices); // Add armor to smoke
+                }
                 buyUntil = Time.realtimeSinceStartup; // Exercise automatic checkout.
             }
             yield return null;
             if (page != Page.Race || wallets[0].Cash != before - SimWallet.Cost(bays[0].Order))
                 throw new System.InvalidOperationException($"Course {id} failed paddock checkout");
             for (int i = 0; i < count; i++)
-                if (locals[i].Find != SimWallet.Weapon(bays[i].Order))
+                if (locals[i].Find != SimWallet.Weapon(bays[i].Order) ||
+                    locals[i].Armor != SimWallet.Armor(bays[i].Order) || race.View(i).orthographic)
                     throw new System.InvalidOperationException("Wrong equipment at the start");
             yield return null; // Draw the on-foot HUD before driving to the cars.
             int[] gas = new int[count];
             for (int i = 0; i < count; i++) gas[i] = 1;
             for (int t = sim.Tick; t < 330; t++) Step(gas);
+            if (sound.SongQueued) throw new System.InvalidOperationException("Song still queued after green light");
             yield return null;
             foreach (var k in locals)
                 if (k.GridStart || k.Running)
                     throw new System.InvalidOperationException($"Course {id}, seat {k.Seat} failed to board");
             if (id == 0) yield return CheckMeleeAndRespawn();
+            if (id == 18 || id == 19) yield return CheckFieldGear(id);
             DisposeWorld();
             Go(Page.Title);
             yield return null; // Let Unity destroy the previous world.
+        }
+
+        IEnumerator CheckFieldGear(int id)
+        {
+            // Use the actual purchases and four local views. Keep the two
+            // ends of the snaphook close and the other tools in clear lanes.
+            int[] input = new int[count];
+            float[] stations = id == 18 ? new[] { 95f, 140f, 107f, 180f } : new[] { 110f, 80f, 155f, 210f };
+            for (int i = 0; i < count; i++)
+            {
+                var k = locals[i];
+                k.Distance = stations[i];
+                k.Cut = -1;
+                k.Lane = k.Speed = k.Height = k.Air = 0;
+                var p = sim.Sample(k.Distance);
+                k.X = p.X; k.Y = p.Y; k.Z = p.Z;
+                k.Heading = k.Motion = k.RoadYaw = p.Yaw;
+                input[i] = 8 << 5;
+            }
+            Step(input);
+            if (id == 18)
+            {
+                var a = locals[0];
+                var b = locals[2];
+                a.Heading = a.Motion = Mathf.Atan2(b.X-a.X,b.Z-a.Z);
+            }
+            for (int i = 0; i < count; i++) input[i] = 512 << 5;
+            Step(input);
+            int first = locals[0].Seat, second = locals[1].Seat, third = locals[2].Seat;
+            if (sim.Smokes[third] == null || (id == 18
+                    ? sim.Hooks[first]?.Target != third || sim.Hooks[second]?.Kind != SimRace.Grapple ||
+                      sim.Claymores[locals[3].Seat] == null
+                    : sim.SpringPads[first] == null || sim.Strips[second] == null))
+                throw new System.InvalidOperationException($"Equipment deployment failed on course {id}");
+            yield return null; // Tethers and grenade in flight
+            System.Array.Clear(input, 0, count);
+            for (int i = 0; i < SimRace.SmokeFlight; i++) Step(input);
+            yield return null; // Smoke bloom and armed traps
+            input[1] = SimRace.DodgeInput;
+            input[2] = 1 | SimRace.SlideInput;
+            input[3] = SimRace.SprintInput;
+            Step(input);
+            if (!locals[1].Rolling || !locals[2].Sliding || !locals[3].Sprinting)
+                throw new System.InvalidOperationException($"On-foot movement failed on course {id}");
+            input[1] = input[2] = 0;
+            for (int i = 0; i < 10; i++) Step(input);
+            yield return null;
+            Debug.Log($"PASS field gear and movement on course {id}");
         }
 
         IEnumerator CheckMeleeAndRespawn()

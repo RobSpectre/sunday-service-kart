@@ -66,7 +66,8 @@ namespace SundayServiceKart
         static float Bearing(float x, float z) { return (float)Math.Atan2(x, z); }
         static float Wrap(float x, float length)
         {
-            x %= length;
+            // Most angle differences and nearby route gaps fit inside one period.
+            if (x >= length || x <= -length) x %= length;
             return x < 0 ? x + length : x;
         }
         static float Angle(float x) { return Wrap(x + Pi, Tau) - Pi; }
@@ -116,20 +117,33 @@ namespace SundayServiceKart
 
         // Sample and projection both interpolate between the very same pairs
         // of samples. Smooth tangents keep the wheels steady on coarse curves.
-        public SimPose Sample(float distance, float lane = 0, int cut = -1)
+        SimPoint Tangent(Line line, float distance, int cut, out int i, out float t)
         {
-            Line line = lines[cut + 1];
             float d = cut < 0 ? Wrap(distance) : Gap(distance - line.Start - line.Span / 2) + line.Span / 2;
             float u = Clamp(d / line.Step, 0, line.Count);
-            int i = Math.Min((int)u, line.Count - 1);
-            float t = u - i, s = 1 - t;
-            SimPoint a = line.Path[i], b = line.Path[i + 1];
+            i = Math.Min((int)u, line.Count - 1);
+            t = u - i;
+            float s = 1 - t;
             SimPoint p = line.Tangents[i], q = line.Tangents[i + 1];
             float dx = s * p.X + t * q.X, dz = s * p.Z + t * q.Z;
             float inv = 1 / Math.Max(0.0001f, (float)Math.Sqrt(dx * dx + dz * dz));
-            dx *= inv;
-            dz *= inv;
-            float grade = s * p.Y + t * q.Y;
+            return new SimPoint { X = dx * inv, Y = s * p.Y + t * q.Y, Z = dz * inv };
+        }
+
+        // Rivals read eight headings per tick to anticipate bends. Skip
+        // height, camber and position but use the same normalized tangent.
+        float CourseYaw(float distance, int cut)
+        {
+            SimPoint p = Tangent(lines[cut + 1], distance, cut, out _, out _);
+            return Bearing(p.X, p.Z);
+        }
+
+        public SimPose Sample(float distance, float lane = 0, int cut = -1)
+        {
+            Line line = lines[cut + 1];
+            SimPoint tangent = Tangent(line, distance, cut, out int i, out float t);
+            float dx = tangent.X, dz = tangent.Z, grade = tangent.Y;
+            SimPoint a = line.Path[i], b = line.Path[i + 1];
             var result = new SimPose {
                 X = a.X + (b.X - a.X) * t + dz * lane,
                 Y = a.Y + (b.Y - a.Y) * t,

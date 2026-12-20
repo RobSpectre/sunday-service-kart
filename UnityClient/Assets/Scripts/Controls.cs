@@ -14,6 +14,7 @@ namespace SundayServiceKart
         public readonly List<int> Sources = new List<int>();
         public readonly bool[] Rear = new bool[4];
         public readonly bool[] LeftShoulder = new bool[4];
+        readonly bool[] padSprint = new bool[4];
         readonly int[] flippedFrame = { -1, -1, -1, -1 };
         public readonly int[] Zoom = new int[4];
         public readonly int[] ActiveDevice = new int[4];
@@ -39,6 +40,7 @@ namespace SundayServiceKart
             Devices[0]=Devices[1]=Devices[2]=Devices[3]=0;
             Array.Clear(ActiveDevice,0,ActiveDevice.Length);
             Array.Clear(LeftShoulder,0,LeftShoulder.Length);
+            Array.Clear(padSprint,0,padSprint.Length);
             Refresh(4);
         }
         bool keyboardFirst;
@@ -115,18 +117,20 @@ namespace SundayServiceKart
         public bool SharedKeyboard(int seat) => seat==0 && Keyboard.current!=null &&
             Array.IndexOf(Devices,Wasd)<0 && Array.IndexOf(Devices,Arrows)<0;
 
-        static int KeyboardLayout()
+        static int KeyboardLayout(bool walking)
         {
             if(Keyboard.current is Keyboard keys)
             {
                 if(keys.wKey.isPressed||keys.aKey.isPressed||keys.sKey.isPressed||keys.dKey.isPressed||
                     keys.spaceKey.isPressed||keys.fKey.isPressed||keys.gKey.isPressed||keys.rKey.isPressed||keys.qKey.isPressed||keys.vKey.isPressed||
-                    keys.eKey.isPressed||keys.leftCtrlKey.isPressed)
+                    keys.eKey.isPressed||keys.leftCtrlKey.isPressed||keys.gKey.wasPressedThisFrame||
+                    (walking&&(keys.leftShiftKey.isPressed||keys.cKey.isPressed||keys.cKey.wasPressedThisFrame)))
                     return Wasd;
                 else if(keys.upArrowKey.isPressed||keys.downArrowKey.isPressed||keys.leftArrowKey.isPressed||
                     keys.rightArrowKey.isPressed||keys.rightShiftKey.isPressed||keys.enterKey.isPressed||keys.commaKey.isPressed||
                     keys.backspaceKey.isPressed||keys.periodKey.isPressed||keys.slashKey.isPressed||
-                    keys.deleteKey.isPressed||keys.rightCtrlKey.isPressed)
+                    keys.deleteKey.isPressed||keys.rightCtrlKey.isPressed||keys.commaKey.wasPressedThisFrame||
+                    (walking&&(keys.endKey.isPressed||keys.insertKey.isPressed||keys.insertKey.wasPressedThisFrame)))
                     return Arrows;
             }
             return 0;
@@ -139,11 +143,13 @@ namespace SundayServiceKart
             foreach(var candidate in Gamepad.all)
                 if(candidate.rightTrigger.isPressed||candidate.leftTrigger.isPressed||
                     candidate.buttonEast.isPressed||candidate.buttonSouth.isPressed||
+                    candidate.buttonSouth.wasPressedThisFrame||candidate.buttonWest.wasPressedThisFrame||
                     candidate.buttonNorth.isPressed||candidate.buttonNorth.wasPressedThisFrame||candidate.buttonWest.isPressed||
                     candidate.rightShoulder.isPressed||candidate.leftShoulder.isPressed||
                     candidate.rightStickButton.wasPressedThisFrame||candidate.leftStickButton.wasPressedThisFrame||
                     candidate.selectButton.wasPressedThisFrame||candidate.leftStick.ReadValue().sqrMagnitude>.01f||
-                    candidate.dpad.ReadValue().sqrMagnitude>.01f||(badge&&candidate.rightStick.ReadValue().sqrMagnitude>.01f))
+                    candidate.dpad.ReadValue().sqrMagnitude>.01f||
+                    (badge&&(candidate.dpad.left.wasPressedThisFrame||candidate.rightStick.ReadValue().sqrMagnitude>.01f)))
                     return candidate.deviceId;
             int last=ActiveDevice[seat];
             return last>0 && Pad(last)!=null ? last : selected;
@@ -199,6 +205,8 @@ namespace SundayServiceKart
             int device=solo?SoloDevice(i,badge):Devices[i];
             int aim=0;
             bool special=false,gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,exit=false,take=false,flip=false;
+            bool sprint=false,slide=false,dodge=false;
+            if(!walking || device!=ActiveDevice[i])padSprint[i]=false;
             ActiveDevice[i]=device;
             float steer=0;
             Rear[i]=false;
@@ -209,7 +217,9 @@ namespace SundayServiceKart
                 float x=pad.leftStick.x.ReadUnprocessedValue();
                 float deflection=Mathf.InverseLerp(.085f,.95f,Mathf.Abs(x));
                 steer=Mathf.Sign(x)*deflection*(.70f+.30f*deflection);
-                if(pad.dpad.left.isPressed)steer=-1;
+                // When aiming, D-pad left swaps shoulders. Keep the stick's
+                // own strafe intact and never put the swap into a race packet.
+                if(!badge && pad.dpad.left.isPressed)steer=-1;
                 if(pad.dpad.right.isPressed)steer=1;
                 if(Layout==2)
                 {
@@ -232,7 +242,7 @@ namespace SundayServiceKart
                 brake|=pad.dpad.down.isPressed;
                 special=pad.rightStick.y.ReadValue()>.5f;
                 Rear[i]|=pad.dpad.up.isPressed;
-                flip=badge && pad.buttonNorth.wasPressedThisFrame;
+                flip=badge && (pad.buttonNorth.wasPressedThisFrame || pad.dpad.left.wasPressedThisFrame);
                 zoom=pad.leftStickButton.wasPressedThisFrame||(!badge&&Layout==2&&pad.buttonNorth.wasPressedThisFrame);
                 exit=pad.rightStickButton.wasPressedThisFrame;
                 if(!walking && !badge)take=pad.leftShoulder.wasPressedThisFrame;
@@ -240,11 +250,18 @@ namespace SundayServiceKart
                 {
                     // RT is reserved for badges on foot, even in the driving
                     // layout that assigns acceleration to the same trigger.
-                    hold=pad.rightShoulder.isPressed || (Layout==2 && pad.buttonSouth.isPressed);
-                    jump=pad.rightShoulder.wasPressedThisFrame || (Layout==2 && pad.buttonSouth.wasPressedThisFrame);
+                    hold=pad.rightShoulder.isPressed;
+                    jump=pad.rightShoulder.wasPressedThisFrame;
                     float y=pad.leftStick.y.ReadValue();
                     gas=y>.19f;
                     brake=y<-.19f;
+                    if(!gas)padSprint[i]=false;
+                    else if(pad.leftStickButton.wasPressedThisFrame)padSprint[i]=!padSprint[i];
+                    sprint=padSprint[i];
+                    dodge=pad.buttonSouth.wasPressedThisFrame;
+                    slide=pad.buttonWest.wasPressedThisFrame;
+                    Rear[i]=pad.dpad.up.isPressed;
+                    zoom=pad.dpad.down.wasPressedThisFrame;
                     take=walking && pad.buttonEast.wasPressedThisFrame;
                     if(Layout==2)item=pad.leftShoulder.wasPressedThisFrame;
                     if(badge)
@@ -259,7 +276,7 @@ namespace SundayServiceKart
                 reset=pad.selectButton.wasPressedThisFrame;
             }
             bool shared=solo||SharedKeyboard(i);
-            int layout=shared?KeyboardLayout():device;
+            int layout=shared?KeyboardLayout(walking):device;
             if(badge && shared && Keyboard.current is Keyboard keysDown)
                 flip|=keysDown.qKey.wasPressedThisFrame||keysDown.slashKey.wasPressedThisFrame;
             if(layout<0 && Keyboard.current!=null)
@@ -267,6 +284,12 @@ namespace SundayServiceKart
                 var k=Keyboard.current;
                 ActiveDevice[i]=layout;
                 bool arrows=layout==Arrows;
+                if(walking)
+                {
+                    sprint|=(arrows?k.endKey:k.leftShiftKey).isPressed;
+                    dodge|=(arrows?k.commaKey:k.gKey).wasPressedThisFrame;
+                    slide|=(arrows?k.insertKey:k.cKey).wasPressedThisFrame;
+                }
                 gas|=(arrows?k.upArrowKey:k.wKey).isPressed;
                 brake|=(arrows?k.downArrowKey:k.sKey).isPressed;
                 float keys=((arrows?k.rightArrowKey:k.dKey).isPressed?1:0)-((arrows?k.leftArrowKey:k.aKey).isPressed?1:0);
@@ -307,7 +330,14 @@ namespace SundayServiceKart
             int actions=(exit?8:0)|(take?32:0)|(item?(badge?512:64):0)|(reset?128:0);
             // Reserve the held bit in a car for physical two-pedal input. Auto gas plus brake still reverses.
             if(gas && brake && !walking && !badge && !exit)actions|=SimRace.BothPedals>>5;
-            if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0)|(special&&!walking?256:0);
+            if(walking && !reset && !exit && !take && (dodge || slide))
+                actions|=(dodge?SimRace.DodgeInput:SimRace.SlideInput)>>5;
+            else if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0)|(special&&!walking?256:0);
+            // Reserve both direction bits together exclusively for sprinting
+            // while on foot. Pressing real forward and reverse still brakes.
+            if(walking && brake)gas=false;
+            else if(walking && sprint && gas && !exit && !take)brake=true;
+            if(walking && aim==0)aim=SimRace.FootMarker;
             return ((gas||(autoGas&&!walking&&!badge&&!exit))?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
                 (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15)|aim;
         }
@@ -343,6 +373,7 @@ namespace SundayServiceKart
         public void Quiet()
         {
             CaptureMouse(-1);
+            Array.Clear(padSprint,0,padSprint.Length);
             foreach(var pad in Gamepad.all) pad.SetMotorSpeeds(0,0);
             Array.Clear(stop,0,stop.Length);
             Array.Clear(motorPad,0,motorPad.Length);

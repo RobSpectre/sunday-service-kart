@@ -26,7 +26,12 @@ namespace SundayServiceKart
         void PrepareGunshots(GameObject host)
         {
             for(int kind=0;kind<SimRace.FindNames.Length;kind++)
-                if(SimRace.SportsGear(kind))
+                if(SimRace.FieldTool(kind))
+                {
+                    gunfire[kind,0]=FieldClip(kind,false);
+                    if(kind!=SimRace.SnapHook && kind!=SimRace.Grapple)gunfire[kind,1]=FieldClip(kind,true);
+                }
+                else if(SimRace.SportsGear(kind))
                 {
                     gunfire[kind,0]=SwingClip(kind,false);
                     gunfire[kind,1]=SwingClip(kind,true);
@@ -98,7 +103,8 @@ namespace SundayServiceKart
             gain*=automatic?(kind==1?.49f:.55f):kind==0?.56f:.81f;
             for(int j=0;j<count;j++)
             {
-                var clip=gunfire[kind,take[kind]++ & (automatic?3:1)];
+                int index=SimRace.FieldTool(kind)?0:take[kind]++ & (automatic?3:1);
+                var clip=gunfire[kind,index];
                 ScheduleShot(clip,gain,now,start+j*interval);
             }
         }
@@ -117,6 +123,69 @@ namespace SundayServiceKart
         public void SportsSwing(int kind,bool connected)
         {
             if(!paused && Effects>0)fx.PlayOneShot(gunfire[kind,connected?1:0],connected?.86f:.43f);
+        }
+
+        public void FieldImpact(int kind,float gain)
+        {
+            if(!paused && Effects>0)fx.PlayOneShot(gunfire[kind,1],gain);
+        }
+
+        // Two separate cues for devices that can go off long after use.
+        // The throw, trigger and roll-off are timed by the simulation.
+        static AudioClip FieldClip(int kind,bool trigger)
+        {
+            bool reel=kind==SimRace.SnapHook, pad=kind==SimRace.SpringPad;
+            bool smoke=kind==SimRace.SmokeGrenade;
+            double seconds=trigger?(smoke?.92:pad?.54:.45):reel?.38:kind==SimRace.Grapple?.48:.24;
+            var pcm=new float[2*(int)(seconds*GunRate)];
+            if(!trigger)
+            {
+                if(reel || kind==SimRace.Grapple)
+                {
+                    // Thunk, latch and a winch accelerating across the stereo field.
+                    Strike(pcm,0,reel?166:98,.84,0,.19);
+                    Strike(pcm,.014,reel?1765:951,.57,-.19,.123);
+                    double t=.055;
+                    for(int j=0;j<12;j++,t+=(seconds-.11)*(.138-.009*j))
+                        Strike(pcm,t,(reel?820:472)+j*58,.32-j*.014,.31-j*.053,.034);
+                }
+                else
+                {
+                    Strike(pcm,0,smoke?1240:pad?218:118,.82,0,.162);
+                    Strike(pcm,.041,smoke?2480:pad?459:722,.51,.16,.094);
+                    Strike(pcm,.087,smoke?891:pad?951:432,.31,-.17,.082);
+                }
+            }
+            else if(pad)
+            {
+                // A pitch leap and a wobbling return as the spring uncoils.
+                double phase=0;
+                for(int i=0;i<pcm.Length;i+=2)
+                {
+                    double t=i/(2.0*GunRate);
+                    double hz=123+457*(1-Math.Exp(-t*20))+156*Math.Sin(t*67)*Math.Exp(-t*4);
+                    phase+=hz*TwoPi/GunRate;
+                    pcm[i]=pcm[i+1]=(float)(.73*Math.Exp(-t*7)*(Math.Sin(phase)+.27*Math.Sin(phase*2.02)));
+                }
+                Strike(pcm,0,134,.65,0,.14);
+            }
+            else
+            {
+                // Long bright hiss from the canister, short bass-heavy pop from the mine.
+                var noise=new System.Random(kind);
+                double low=0;
+                for(int i=0;i<pcm.Length;i+=2)
+                {
+                    double t=i/(2.0*GunRate), x=noise.NextDouble()*2-1;
+                    low+=.19*(x-low);
+                    double sound=smoke?.49*(x-low)*Math.Exp(-t*2.8):
+                        2.35*low*Math.Exp(-t*13)+x*Math.Exp(-t*48);
+                    pcm[i]=pcm[i+1]=(float)sound;
+                }
+                Strike(pcm,0,smoke?478:71,.89,0,smoke?.09:.33);
+                Reflection(pcm,.037,.052,.35);
+            }
+            return FinishGunClip(SimRace.FindNames[kind]+(trigger?" trigger":" deploy"),pcm);
         }
 
         // Pan the air rush across the swing. Only contact adds the iron's

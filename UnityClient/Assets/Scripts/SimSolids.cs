@@ -10,7 +10,7 @@ namespace SundayServiceKart
         // Pairs of collision index and one-based joint number in the SSK1 file.
         public int[] parts;
         public SimBluff[] bluffs;
-        [NonSerialized] internal Dictionary<long,List<SimRace.BankFace>> relief;
+        [NonSerialized] internal SimRace.BankIndex relief;
     }
 
     public sealed class SimStructure

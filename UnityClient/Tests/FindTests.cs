@@ -11,13 +11,13 @@ static partial class SimulationTests
             Check(Trial(track).Finds.Length == 0, "Finds on a solo time trial");
             int inside = 0;
             var kinds = new int[SimRace.FindNames.Length];
-            for (int i = 0; i < 30; i++)
+            for (int i = 0; i < 36; i++)
             {
                 string where = "Course " + id + " find " + i;
                 var sim = new SimRace(track, new[] {0,1,2,3,4,5}, 72);
                 var packet = new int[6];
                 for (int tick = 0; tick < 180; tick++) sim.Step(packet);
-                Check(sim.Finds.Length == 30, where + " count");
+                Check(sim.Finds.Length == 36, where + " count " + sim.Finds.Length);
                 var f = sim.Finds[i];
                 if (f.Indoor) inside++;
                 kinds[f.Kind]++;
@@ -89,7 +89,7 @@ static partial class SimulationTests
             Check(inside >= 15 && kinds[0]==2 && kinds[1]+kinds[2]+kinds[3]==8, "Unbalanced hideouts on " + id);
             for(int n=SimRace.RPG;n<kinds.Length;n++)
             {
-                int expected = n>=SimRace.GolfClub || (n>=SimRace.Slugger && n<=SimRace.Zap) ? 1 :
+                int expected = n>=SimRace.Spikes || (n>=SimRace.Slugger && n<=SimRace.Zap) ? 1 :
                     n>=SimRace.Cannon ? 0 : 2;
                 Check(kinds[n]==expected,"Pickup count for "+n+" on "+id);
             }
@@ -632,6 +632,6 @@ static partial class SimulationTests
         BadgeCover();
         StickAim();
         for (int i = 0; i <= SimRace.RPG; i++) BadgeReplay(i);
-        Console.WriteLine($"{30*SimRace.CourseCount} accessible pickups, respawn, swapping, unlimited badges, ejection and reboarding passed.");
+        Console.WriteLine($"{36*SimRace.CourseCount} accessible pickups, respawn, swapping, unlimited badges, ejection and reboarding passed.");
     }
 }

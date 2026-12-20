@@ -14,6 +14,7 @@ namespace SundayServiceKart
             var bay=Group("Starting paddock",parent);
             if(!apron)
             {
+                const float pitch=PaddockBay.Pitch;
                 Box(Ink,0,-.05f,0,5.98f,.35f,8.8f);
                 Box(Navy,0,.126f,0,5.86f,.02f,8.65f);
                 for(int j=0;j<20;j++)
@@ -27,12 +28,12 @@ namespace SundayServiceKart
                     for(int j=first;j<end;j++)
                     {
                         float z=PaddockBay.StandZ(j);
-                        Box(Ink,s*2.22f,.39f,z,1.23f,.5f,.74f);
-                        Box(Steel,s*2.22f,.63f,z,1.28f,.068f,.79f);
-                        Box(Navy,s*2.22f,.68f,z,1.16f,.05f,.73f);
-                        Box(s<0?Gold:Mint,s*1.59f,.485f,z,.05f,.11f,.61f);
+                        Box(Ink,s*2.22f,.39f,z,1.23f,.5f,pitch-.10f);
+                        Box(Steel,s*2.22f,.63f,z,1.28f,.068f,pitch-.05f);
+                        Box(Navy,s*2.22f,.68f,z,1.16f,.05f,pitch-.11f);
+                        Box(s<0?Gold:Mint,s*1.59f,.485f,z,.05f,.11f,pitch-.23f);
                         for(int r=-1;r<=1;r+=2)
-                            Box(Silver,s*2.22f,.73f,z+r*.329f,.99f,.06f,.04f);
+                            Box(Silver,s*2.22f,.73f,z+r*(pitch*.5f-.09f),.99f,.06f,.04f);
                     }
                     for(int j=0;j<3;j++)
                         Box(Mint,s*.23f,.15f,2.62f+.45f*j,.58f,.025f,.14f,0,s*32);
@@ -44,8 +45,8 @@ namespace SundayServiceKart
                 foreach(int s in Both)Box(Mint,.35f*s,.44f,0,.237f,.56f,.35f);
                 for(int j=0;j<3;j++)Box(Silver,0,.224f-.26f*j,-.21f,.84f,.164f,.1f);
                 vest=Bake("Body armor");
-                Box(Gold,0,0,0,1.38f,.08f,.84f);
-                Box(Ink,0,.044f,0,1.16f,.02f,.69f);
+                Box(Gold,0,0,0,1.38f,.08f,pitch);
+                Box(Ink,0,.044f,0,1.16f,.02f,pitch-.15f);
                 selection=Bake("Inspect");
             }
             Part(bay,apron,enamel);
@@ -79,6 +80,7 @@ namespace SundayServiceKart
             internal readonly float[] scales=new float[PaddockBay.Stands.Length];
         }
         Stall[] stalls;
+        const float DisplayHeight=1.21f;
 
         internal void BuildPaddock()
         {
@@ -89,10 +91,14 @@ namespace SundayServiceKart
                 var k=local[i];
                 stand.floor=hideouts.BuildBay(props,stand.samples,out stand.highlight);
                 stand.floor.SetPositionAndRotation(Position(k),Rotation(k.Heading));
+                // Use the guide layer already exclusive to this camera.
+                // Adjacent bays would otherwise show behind the price tags.
+                foreach(Transform part in stand.floor)part.gameObject.layer=27+i;
+                cameras[i].orthographic=true;
                 for(int j=0;j<stand.samples.Length;j++)
                 {
-                    float span=stand.samples[j].GetComponent<MeshFilter>().sharedMesh.bounds.size.x;
-                    stand.scales[j]=1/Mathf.Max(1,span*.58f);
+                    var size=stand.samples[j].GetComponent<MeshFilter>().sharedMesh.bounds.size;
+                    stand.scales[j]=1/Mathf.Max(1,Mathf.Max(size.x*.58f,size.y*1.25f));
                 }
                 // Leave the stands visible past the drivers' oversized hats.
                 runners[k.Seat].transform.localScale=Vector3.one*.72f;
@@ -123,25 +129,32 @@ namespace SundayServiceKart
                     var item=stall.samples[j];
                     var p=item.localPosition;
                     if(j==hot)stall.highlight.localPosition=new Vector3(p.x,.81f,p.z);
-                    p.y=(j==hot?1.49f:1.21f)+.046f*Mathf.Sin(j+Time.unscaledTime*3);
+                    p.y=DisplayHeight+(j==hot?.14f:0)+.04f*Mathf.Sin(j+Time.unscaledTime*3);
                     item.localPosition=p;
-                    item.localRotation=Quaternion.Euler(43,14*Mathf.Sin(Time.unscaledTime*1.7f+j),-6);
+                    item.localRotation=Quaternion.Euler(56,10*Mathf.Sin(Time.unscaledTime*1.7f+j),-4);
                     item.localScale=Vector3.one*((j==hot?.88f:.68f)*stall.scales[j]);
                 }
-                // A clear overhead sightline keeps all the stands and the
-                // exit visible even on a narrow two-player screen.
-                camera.fieldOfView=56;
-                float zoom=Mathf.Max(1.04f,1.24f/camera.aspect);
-                camera.transform.position=floor.TransformPoint(new Vector3(0,8.1f,-5.7f)*zoom);
-                camera.transform.LookAt(floor.TransformPoint(new Vector3(0,.35f,.06f)),floor.up);
+                // Equal row spacing all the way to the exit. Reserve at
+                // least 11.84 m across for the two price columns in split.
+                camera.orthographicSize=Mathf.Max(4.9f,5.92f/camera.aspect);
+                camera.transform.SetPositionAndRotation(floor.TransformPoint(new Vector3(0,9.38f,-5)),
+                    floor.rotation*Quaternion.Euler(60,0,0));
             }
         }
 
         internal Rect PaddockPanel(int i)=>panels[i];
-        internal Vector3 PricePoint(int i,int j)=>cameras[i].WorldToViewportPoint(stalls[i].samples[j].position);
+        internal Vector3 PricePoint(int i,int j)
+        {
+            // Keep prices still while the samples bob and lift for inspection.
+            var stall=stalls[i];
+            var p=stall.samples[j].localPosition;
+            p.y=DisplayHeight;
+            return cameras[i].WorldToViewportPoint(stall.floor.TransformPoint(p));
+        }
 
         internal void ClosePaddock()
         {
+            for(int i=0;i<local.Length;i++)cameras[i].orthographic=false;
             foreach(var k in local)runners[k.Seat].transform.localScale=Vector3.one;
             foreach(var stall in stalls)
             {

@@ -15,6 +15,11 @@ namespace SundayServiceKart
             public Transform prop;
         }
         readonly List<Shockwave> waves=new List<Shockwave>();
+        readonly List<MeshRenderer> wornParts=new List<MeshRenderer>(64);
+        // SetPositions copies the whole line into Unity in one call. Reuse
+        // these buffers for every wave, including overlapping explosions.
+        readonly Vector3[] wavePoints=new Vector3[65],echoPoints=new Vector3[65];
+        readonly Vector3[] stunPoints=new Vector3[19],boltPoints=new Vector3[23];
         readonly float[] nextSmoke=new float[SimRace.DriverCount];
         readonly int[] lastHull=new int[SimRace.DriverCount];
         readonly float[] lastGate=new float[SimRace.DriverCount];
@@ -31,13 +36,15 @@ namespace SundayServiceKart
             // A chassis swap changes the renderer set. Never recolor a shared
             // material, the seated pilot, or another copy of this model.
             if(!car)return;
-            foreach(var r in car.GetComponentsInChildren<MeshRenderer>(true))
+            car.GetComponentsInChildren(true,wornParts);
+            foreach(var r in wornParts)
             {
                 if(!r.sharedMaterial.IsKeywordEnabled("KART_FINISH"))continue;
                 r.GetPropertyBlock(wear);
                 wear.SetFloat(Scuffs,1-(float)hp/SimKart.MaxHull);
                 r.SetPropertyBlock(wear);
             }
+            wornParts.Clear();
         }
 
         void DrawWear(int i,SimKart k)
@@ -49,7 +56,7 @@ namespace SundayServiceKart
                 lastHull[i]=k.Hull;
             }
             if(sim.Time<0)return;
-            int index=System.Array.IndexOf(local,k);
+            int index=localSlot[i];
             if(k.GateAt>lastGate[i])
             {
                 lastGate[i]=k.GateAt;
@@ -142,12 +149,12 @@ namespace SundayServiceKart
         {
             int type=pulse.Type;
             bool electric=type==SimRace.Taser, blast=Explosive(type);
-            var line=Ribbon(props,"Impact",electric?19:65);
+            var line=Ribbon(props,"Impact",electric?stunPoints.Length:wavePoints.Length);
             var node=line.transform;
             var wave=new Shockwave{line=line,pulse=pulse};
             if(type==6 || type==SimRace.Mallet && pulse.Weapon<0)
                 wave.prop=Parent(KartArt.Item(type),node);
-            if(type==SimRace.Chaser)wave.bolt=Ribbon(node,"Cloud strike",23);
+            if(type==SimRace.Chaser)wave.bolt=Ribbon(node,"Cloud strike",boltPoints.Length);
             if(blast || type==6 || type==SimRace.Stun || type==SimRace.Chaser || electric)
                 wave.echo=Ribbon(node,electric?"Arc core":"Wave front",line.positionCount);
             if(type==SimRace.Mallet && pulse.Weapon>=0)
@@ -185,14 +192,15 @@ namespace SundayServiceKart
                 core.widthMultiplier=.39f*width;
                 core.startColor=core.endColor=Color.white;
             }
-            for(int j=0;j<line.positionCount;j++)
+            var points=core?stunPoints:boltPoints;
+            for(int j=0;j<points.Length;j++)
             {
-                float t=(float)j/(line.positionCount-1), phase=j*27.8f+(sim.Tick/3)*1.6f;
+                float t=(float)j/(points.Length-1), phase=j*27.8f+(sim.Tick/3)*1.6f;
                 var jitter=new Vector3(Mathf.Sin(phase),Mathf.Cos(phase*1.7f),Mathf.Cos(phase));
-                var at=Vector3.Lerp(from,to,t)+jitter*(wobble*Mathf.Sin(t*Mathf.PI));
-                line.SetPosition(j,at);
-                if(core)core.SetPosition(j,at);
+                points[j]=Vector3.Lerp(from,to,t)+jitter*(wobble*Mathf.Sin(t*Mathf.PI));
             }
+            line.SetPositions(points);
+            if(core)core.SetPositions(points);
         }
 
         void DrawWaves()
@@ -201,7 +209,7 @@ namespace SundayServiceKart
             lastPulse=sim.Tick;
             int target=-1;
             foreach(var o in sim.Items)
-                if(o.Type==SimRace.Chaser && o.Target>=0 && System.Array.IndexOf(local,sim.Karts[o.Target])>=0)
+                if(o.Type==SimRace.Chaser && o.Target>=0 && localSlot[o.Target]>=0)
                     target=o.Target;
             if(target>=0 && target!=lastStormTarget)audio.Prize(SimRace.Chaser);
             lastStormTarget=target;
@@ -250,17 +258,20 @@ namespace SundayServiceKart
                 float arc=melee?Mathf.Acos(SimRace.SwingCone(p.Weapon)):Mathf.PI;
                 float sweep=melee?Curve(.02f,.59f,u):1;
                 float tail=melee?Curve(.44f,1,u):0;
-                for(int j=0;j<=64;j++)
+                bool echo=w.echo;
+                for(int j=0;j<wavePoints.Length;j++)
                 {
-                    float angle=p.Yaw+arc*(1-2*Mathf.Lerp(tail,sweep,j/64f));
+                    float angle=p.Yaw+arc*(1-2*Mathf.Lerp(tail,sweep,(float)j/(wavePoints.Length-1)));
                     float h=p.Weapon==SimRace.HockeyStick?-.57f:
                         p.Weapon==SimRace.GolfClub?.18f-1.12f*Mathf.Sin(angle-p.Yaw):
                         melee?(p.Weapon==SimRace.Katana?1.27f:.27f)*Mathf.Sin(angle-p.Yaw):
                         .12f*Mathf.Sin(4*angle+u*12);
                     var v=new Vector3(Mathf.Sin(angle)*reach,h,Mathf.Cos(angle)*reach);
-                    w.line.SetPosition(j,center+v);
-                    if(w.echo)w.echo.SetPosition(j,center+v*(.92f-.25f*u)+Vector3.up*(.12f+u*.52f));
+                    wavePoints[j]=center+v;
+                    if(echo)echoPoints[j]=center+v*(.92f-.25f*u)+Vector3.up*(.12f+u*.52f);
                 }
+                w.line.SetPositions(wavePoints);
+                if(echo)w.echo.SetPositions(echoPoints);
                 if(w.prop && p.Type==6)
                 {
                     float lift=Mathf.Sin(u*Mathf.PI);

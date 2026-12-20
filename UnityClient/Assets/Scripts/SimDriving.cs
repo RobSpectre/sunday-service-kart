@@ -56,6 +56,7 @@ namespace SundayServiceKart
 
         void VehicleEvents(SimKart r)
         {
+            AdvanceMovement(r);
             if (r.Down)
             {
                 if (Tick >= r.ReviveTick) Revive(r);
@@ -76,6 +77,8 @@ namespace SundayServiceKart
             else if (r.Running)
             {
                 if (Time < Math.Max(r.ExplodedAt,r.StolenAt) + TheftDuration) return;
+                StopMovement(r);
+                r.BoardTick = Tick;
                 r.Running = r.PadAiming = false;
                 r.AimPitch = r.Strafe = 0;
                 r.StoredFind = r.Find;
@@ -113,6 +116,7 @@ namespace SundayServiceKart
 
         void Reset(SimKart r, bool recover = true)
         {
+            StopMovement(r);
             // Rejoin this ribbon of road. Jumping sideways to the main route
             // halfway along a shortcut could move the kart an entire block.
             if (recover && r.MissedGate)
@@ -153,6 +157,14 @@ namespace SundayServiceKart
 
         void Drive(SimKart r, int input)
         {
+            // The relay can still deliver on-foot samples for several steps
+            // after a mount. A paired sample can carry a slide tap alone.
+            if (!r.CPU && !r.Running)
+            {
+                if ((r.BoardTick == Tick || input >> 23 != 0) && (input & 3) == SprintInput)
+                    input &= ~(2 | BothPedals);
+                if ((input & (7 << 5)) == SlideInput) input &= ~SlideInput;
+            }
             if (r.Down)
             {
                 bool forward = r.CPU || (input & 1) != 0;
@@ -569,6 +581,7 @@ namespace SundayServiceKart
 
         void Takeoff(SimKart r, SimPose road, bool hop, int tier = 0)
         {
+            if (r.Running) StopMovement(r);
             if (!r.Rail) r.Grind = 0;
             r.Rail = r.OnRamp = false;
             r.Hopping = hop;

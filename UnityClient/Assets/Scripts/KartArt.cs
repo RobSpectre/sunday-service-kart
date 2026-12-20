@@ -13,7 +13,7 @@ namespace SundayServiceKart
 {
     // Counterpart to tools/unity-art.mjs. Archives contain the source geometry
     // once, then affine transforms grouped by material, pose joint and world tile.
-    public static class KartArt
+    public static partial class KartArt
     {
         public static GameObject Course(int id) => Load("course" + id, RaceGraphics.Fast);
         public static GameObject Vehicle(int id) => Vehicle(id, id);
@@ -146,11 +146,23 @@ namespace SundayServiceKart
             public Vector2 uv;
         }
 
-        sealed class Shape
+        // Untextured scenery needs no UVs or fine specular normals. A packed
+        // normal leaves the world positions at full precision in a 20 B stride.
+        [StructLayout(LayoutKind.Sequential)]
+        struct MatteVertex
+        {
+            public Vector3 position;
+            public sbyte nx, ny, nz, pad;
+            public Color32 color;
+        }
+
+        sealed partial class Shape
         {
             public readonly SourceVertex[] vertices;
             public readonly int[] triangles;
             Shape reduced;
+            Shape xPanel, zPanel, slimDetail;
+            public bool UniformFaces { get; private set; }
 
             public Shape(BinaryReader r)
             {
@@ -178,11 +190,75 @@ namespace SundayServiceKart
                 triangles = indices;
             }
 
+            public Shape ForScenery(Matrix4x4 matrix)
+            {
+                // The scenery-parts.js unit spheres cover tiny bulbs as well
+                // as blimps. Keep the full outline of the large landmarks.
+                int n = vertices.Length;
+                if (n == 24) return Panel(matrix);
+                bool ball = n == 17*12 && triangles.Length == 16*10*6;
+                bool tube = n == 6*24+4 && triangles.Length == 24*12;
+                const float slim = .55f * .55f;
+                if ((tube || ball && matrix.GetColumn(1).sqrMagnitude < slim) &&
+                    matrix.GetColumn(0).sqrMagnitude < slim && matrix.GetColumn(2).sqrMagnitude < slim)
+                {
+                    // A tall lamp post only needs the same number of sides
+                    // as a short one of the same radius.
+                    if (slimDetail == null) slimDetail = RaceDetail(true) ?? this;
+                    return slimDetail;
+                }
+                return ForRace(matrix);
+            }
+
+            // Tall window panes are exported as thin boxes. Retain both
+            // broad faces at their original depths (centering would flicker
+            // against the wall). Leave the kerbs and breakables alone.
+            Shape Panel(Matrix4x4 matrix)
+            {
+                if (xPanel == null)
+                {
+                    xPanel = zPanel = this;
+                    if (triangles.Length != 36) return this;
+                    // Only recognize the exporter's six independent quads,
+                    // paired along X, Y and Z in that order.
+                    for (int face = 0; face < 6; face++)
+                    {
+                        int a = face * 4, i = face * 6;
+                        if (triangles[i] != a || triangles[i+1] != a+2 || triangles[i+2] != a+1 ||
+                            triangles[i+3] != a+2 || triangles[i+4] != a+3 || triangles[i+5] != a+1) return this;
+                        var axis = face < 2 ? Vector3.right : face < 4 ? Vector3.up : Vector3.forward;
+                        if ((face & 1) != 0) axis = -axis;
+                        for (int j = a; j < a+4; j++)
+                        {
+                            var v = vertices[j];
+                            if (v.rgb != 0xffffff || (v.normal - axis).sqrMagnitude > 1e-9f ||
+                                Mathf.Abs(v.position.x) != .5f || Mathf.Abs(v.position.y) != .5f ||
+                                Mathf.Abs(v.position.z) != .5f) return this;
+                        }
+                    }
+                    var indices = new int[12];
+                    Array.Copy(triangles, indices, 12);
+                    Shape Pair(int start)
+                    {
+                        var points = new SourceVertex[8];
+                        Array.Copy(vertices, start, points, 0, 8);
+                        return new Shape(points, indices);
+                    }
+                    xPanel = Pair(0);
+                    zPanel = Pair(16);
+                    UniformFaces = xPanel.UniformFaces = zPanel.UniformFaces = true;
+                }
+                if (xPanel == this || matrix.GetColumn(1).sqrMagnitude < 1) return this;
+                float x = matrix.GetColumn(0).sqrMagnitude, z = matrix.GetColumn(2).sqrMagnitude;
+                const float thin = .21f * .21f;
+                return x < thin && z > 1 ? xPanel : z < thin && x > 1 ? zPanel : this;
+            }
+
             // The exporter shares these untextured shapes across thousands of
             // props. Collapse alternate rings once, before expanding the tiles.
             // Match the full index layout so custom geometry passes through if
             // the exporter changes. Keep authored colors, normals and winding.
-            Shape RaceDetail()
+            Shape RaceDetail(bool small = false)
             {
                 int size = vertices.Length;
                 if (triangles.Length < 3) return null;
@@ -251,7 +327,7 @@ namespace SundayServiceKart
                     start += stride * (rows + 1);
                     return true;
                 }
-                if (ball && !Sphere(columns, rows, columns / 2, Mathf.Max(6, rows / 2))) return null;
+                if (ball && !Sphere(columns, rows, columns / 2, small ? 4 : Mathf.Max(6, rows / 2))) return null;
                 if (grid)
                 {
                     // Wheel treads, rims and trim. Keep the entire cross-section
@@ -284,11 +360,12 @@ namespace SundayServiceKart
                 {
                     // Keep the cap normals separate from the curved walls.
                     int stride = sides+1, top = 2*stride, bottom = top+sides+stride;
+                    int step = small && sides == 24 ? 3 : 2;
                     foreach (int ring in new[] { 0, stride, top+sides, bottom+sides })
                     {
                         int first = points.Count;
-                        for (int i = 0; i < sides; i += 2) points.Add(vertices[ring + i]);
-                        for (int i = 0; i <= sides; ++i) map[ring + i] = first + i % sides / 2;
+                        for (int i = 0; i < sides; i += step) points.Add(vertices[ring + i]);
+                        for (int i = 0; i <= sides; ++i) map[ring + i] = first + i % sides / step;
                     }
                     foreach (int center in new[] { top, bottom })
                     {
@@ -300,7 +377,11 @@ namespace SundayServiceKart
                     for (int i = top; i < top+sides; ++i) if (!Face(i+sides, i+sides+1, i)) return null;
                     for (int i = bottom; i < bottom+sides; ++i) if (!Face(i+sides+1, i+sides, i)) return null;
                 }
-                return new Shape(points.ToArray(), indices.ToArray());
+                var result = new Shape(points.ToArray(), indices.ToArray());
+                // Record the ring layout while its topology is known.
+                if (ball) result.sphereWidth = columns / 2;
+                if (tube) result.ringWidth = (points.Count - 2) / 4;
+                return result;
             }
 
             // RoundedBoxGeometry exports six non-indexed grids. Sample the
@@ -330,18 +411,19 @@ namespace SundayServiceKart
                     indices[write++] = i;   indices[write++] = i+4; indices[write++] = i+1;
                     indices[write++] = i+4; indices[write++] = i+5; indices[write++] = i+1;
                 }
-                return new Shape(points, indices);
+                return new Shape(points, indices) { roundedBox = true };
             }
         }
 
-        sealed class Builder
+        sealed partial class Builder
         {
-            readonly bool light;
+            readonly bool light, actor, canPack;
             readonly List<Object> resources;
             readonly List<Mesh> tiles = new List<Mesh>();
             readonly Shape[] shapes;
             Instance[] instances = Array.Empty<Instance>();
             Vertex[] vertices = Array.Empty<Vertex>();
+            MatteVertex[] matte = Array.Empty<MatteVertex>();
             int[] triangles = Array.Empty<int>();
             static readonly VertexAttributeDescriptor[] Layout = {
                 new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
@@ -349,19 +431,33 @@ namespace SundayServiceKart
                 new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2)
             };
+            static readonly VertexAttributeDescriptor[] MatteLayout = {
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4)
+            };
 
-            public Builder(BinaryReader r, bool light, List<Object> resources)
+            public Builder(BinaryReader r, bool light, bool actor, List<Object> resources)
             {
                 this.resources = resources;
                 this.light = light;
+                this.actor = actor;
+                canPack = light && !actor && SystemInfo.SupportsVertexAttributeFormat(VertexAttributeFormat.SNorm8, 4);
                 shapes = new Shape[r.ReadInt32()];
                 for (int i = 0; i < shapes.Length; ++i) shapes[i] = new Shape(r);
             }
 
-            public List<Mesh> Build(BinaryReader r, string name, bool plain, bool split)
+            public List<Mesh> Build(BinaryReader r, string name, bool plain, bool split, bool scenery)
             {
                 int nv = r.ReadInt32(), ni = r.ReadInt32(), count = r.ReadInt32();
-                if (nv > vertices.Length) vertices = new Vertex[Mathf.NextPowerOfTwo(nv)];
+                bool pack = scenery && canPack;
+                bool detail = actor && ni >= DetailThreshold;
+                if (detail && nv > remap.Length) remap = new int[Mathf.NextPowerOfTwo(nv)];
+                if (pack)
+                {
+                    if (nv > matte.Length) matte = new MatteVertex[Mathf.NextPowerOfTwo(nv)];
+                }
+                else if (nv > vertices.Length) vertices = new Vertex[Mathf.NextPowerOfTwo(nv)];
                 if (ni > triangles.Length) triangles = new int[Mathf.NextPowerOfTwo(ni)];
                 if (count > instances.Length) instances = new Instance[Mathf.NextPowerOfTwo(count)];
                 ReadBlock(r, instances.AsSpan(0, count), 56);
@@ -373,7 +469,10 @@ namespace SundayServiceKart
                     var matrix = instances[k].Matrix();
                     sourceVertices += shape.vertices.Length;
                     sourceIndices += shape.triangles.Length;
-                    if (light && plain) shape = shape.ForRace(matrix);
+                    if (scenery) shape = shape.ForScenery(matrix);
+                    else if (light && actor) shape = shape.ForDriver(matrix,plain);
+                    else if (light && plain) shape = shape.ForRace(matrix);
+                    if (detail) shape.MapDistance(remap, v, matrix);
                     var normal = matrix.inverse.transpose;
                     // World uses (x,y,-z). Karts reflect X instead so local +Z is
                     // forward. Compensate winding once, including mirrored parts.
@@ -385,23 +484,46 @@ namespace SundayServiceKart
                         triangles[t++] = v + indices[i + (flip ? 2 : 1)];
                         triangles[t++] = v + indices[i + (flip ? 1 : 2)];
                     }
-                    foreach (var source in shape.vertices)
+                    var points = shape.vertices;
+                    // All four corners of an exported box face share the
+                    // same paint and transformed normal.
+                    int stride = pack && shape.UniformFaces ? 4 : 1;
+                    for (int i = 0; i < points.Length; i += stride)
                     {
-                        var c = Tint(source.rgb);
-                        vertices[v].position = matrix.MultiplyPoint3x4(source.position);
-                        vertices[v].normal = normal.MultiplyVector(source.normal).normalized;
-                        vertices[v].uv = source.uv;
-                        vertices[v].color = new Color32(
-                            (byte)((c.r * tint.r + 127) / 255),
-                            (byte)((c.g * tint.g + 127) / 255),
-                            (byte)((c.b * tint.b + 127) / 255), 255);
-                        ++v;
+                        ref readonly var source = ref points[i];
+                        var color = tint;
+                        if (source.rgb != 0xffffff)
+                        {
+                            var c = Tint(source.rgb);
+                            color = new Color32(
+                                (byte)((c.r * tint.r + 127) / 255),
+                                (byte)((c.g * tint.g + 127) / 255),
+                                (byte)((c.b * tint.b + 127) / 255), 255);
+                        }
+                        var n = normal.MultiplyVector(source.normal).normalized;
+                        if (pack)
+                        {
+                            var vertex = new MatteVertex { color=color, nx=(sbyte)(n.x*127.5f),
+                                ny=(sbyte)(n.y*127.5f), nz=(sbyte)(n.z*127.5f) };
+                            for (int j = i; j < i+stride; j++)
+                            {
+                                vertex.position = matrix.MultiplyPoint3x4(points[j].position);
+                                matte[v++] = vertex;
+                            }
+                        }
+                        else
+                        {
+                            vertices[v].position = matrix.MultiplyPoint3x4(source.position);
+                            vertices[v].normal = n;
+                            vertices[v].uv = source.uv;
+                            vertices[v++].color = color;
+                        }
                     }
                 }
                 if (sourceVertices != nv || sourceIndices != ni) throw new InvalidDataException("Invalid KartArt mesh " + name);
                 tiles.Clear();
                 if (split && t > 4000*3) UploadRoad(name, v, t);
-                else Upload(name, 0, v, 0, t);
+                else Upload(name, 0, v, 0, t, pack, detail ? DistantIndices(t) : 0);
                 return tiles;
             }
 
@@ -432,25 +554,27 @@ namespace SundayServiceKart
                 }
             }
 
-            void Upload(string name, int vertexStart, int nv, int indexStart, int ni)
+            void Upload(string name, int vertexStart, int nv, int indexStart, int ni, bool pack = false, int distant = 0)
             {
                 // Model.Free also runs if this upload or a later tile fails.
                 var mesh = new Mesh();
                 resources.Add(mesh);
                 mesh.name = name;
-                mesh.SetVertexBufferParams(nv, Layout);
-                mesh.SetVertexBufferData(vertices, vertexStart, 0, nv);
+                mesh.SetVertexBufferParams(nv, pack ? MatteLayout : Layout);
+                if (pack) mesh.SetVertexBufferData(matte, vertexStart, 0, nv);
+                else mesh.SetVertexBufferData(vertices, vertexStart, 0, nv);
                 mesh.indexFormat = nv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
-                mesh.SetIndices(triangles, indexStart, ni, MeshTopology.Triangles, 0, false);
+                mesh.SetIndices(triangles, indexStart, ni+distant, MeshTopology.Triangles, 0, false);
                 // World tiles store absolute coordinates in the interleaved buffer.
                 // Cull using each tile's true extent, independent of the root transform.
-                Vector3 low=vertices[vertexStart].position,high=low;
+                Vector3 low=pack ? matte[vertexStart].position : vertices[vertexStart].position,high=low;
                 for(int i=vertexStart+1;i<vertexStart+nv;i++)
                 {
-                    var p=vertices[i].position;
+                    var p=pack ? matte[i].position : vertices[i].position;
                     low=Vector3.Min(low,p);high=Vector3.Max(high,p);
                 }
                 mesh.bounds=new Bounds((low+high)*.5f,high-low+Vector3.one*.05f);
+                if (distant > 0) SetDistance(mesh, ni, distant);
                 mesh.UploadMeshData(true);
                 tiles.Add(mesh);
             }
@@ -502,9 +626,13 @@ namespace SundayServiceKart
                             }
                             var materials = new Material[r.ReadInt32()];
                             var plain = new bool[materials.Length];
-                            for (int i = 0; i < materials.Length; ++i) materials[i] = Paint(shader, r, out plain[i]);
-                            var builder = new Builder(r, light, resources);
+                            var matte = new bool[materials.Length];
+                            for (int i = 0; i < materials.Length; ++i)
+                                materials[i] = Paint(shader, r, out plain[i], out matte[i]);
                             bool course = light && key.StartsWith("course", StringComparison.Ordinal);
+                            bool actor = light && (key.StartsWith("driver", StringComparison.Ordinal) ||
+                                key.StartsWith("vehicle", StringComparison.Ordinal));
+                            var builder = new Builder(r, light, actor, resources);
                             int blocks = r.ReadInt32();
                             parts = new List<Part>(blocks);
                             for (int i = 0; i < blocks; ++i)
@@ -513,7 +641,7 @@ namespace SundayServiceKart
                                 var material = materials[paint];
                                 int joint = r.ReadInt32();
                                 bool split = course && joint == 0 && !plain[paint] && material.GetFloat("_Water") == 0;
-                                foreach (var mesh in builder.Build(r, key + " " + i, plain[paint], split))
+                                foreach (var mesh in builder.Build(r, key + " " + i, plain[paint], split, joint == 0 && matte[paint]))
                                     parts.Add(new Part { material = material, joint = joint, mesh = mesh });
                             }
                             if (stream.ReadByte() != -1)
@@ -548,7 +676,7 @@ namespace SundayServiceKart
 
             bool IsPickup => key=="item13" || key=="item15";
 
-            Material Paint(Shader shader, BinaryReader r, out bool plain)
+            Material Paint(Shader shader, BinaryReader r, out bool plain, out bool matte)
             {
                 string texture = Text(r);
                 plain = texture.Length == 0;
@@ -560,7 +688,8 @@ namespace SundayServiceKart
                 if(IsPickup) mat.EnableKeyword("KART_PICKUP");
                 else if(key!="item14" && key.StartsWith("item",StringComparison.Ordinal)) mat.EnableKeyword("KART_PRIZE");
                 mat.mainTextureScale = new Vector2(r.ReadSingle(), r.ReadSingle());
-                mat.SetFloat("_Gloss", r.ReadSingle());
+                float gloss = r.ReadSingle();
+                mat.SetFloat("_Gloss", gloss);
                 if(key.StartsWith("vehicle", StringComparison.Ordinal))
                 {
                     mat.EnableKeyword("KART_FINISH");
@@ -569,6 +698,8 @@ namespace SundayServiceKart
                 }
                 mat.SetFloat("_Metal", r.ReadSingle());
                 Vector3 glow = Vec(r);
+                matte = light && course && plain && (flags & ~1) == 0 && gloss == 0 && glow.sqrMagnitude == 0;
+                if (matte) mat.EnableKeyword("KART_MATTE");
                 mat.SetVector("_Glow", new Vector4(glow.x, glow.y, glow.z, 0));
                 mat.SetFloat("_Unlit", flags & 1);
                 mat.SetInt("_Cull", (int)((flags & 2) != 0 ? CullMode.Off : CullMode.Back));

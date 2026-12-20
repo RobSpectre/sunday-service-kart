@@ -77,18 +77,23 @@ namespace SundayServiceKart
         readonly Transform[] teeth=new Transform[SimRace.DriverCount];
         Mesh violetIris, mintIris, stripMesh;
         int toolsDrawn;
+        bool hadCloud;
 
         void DisposeTools()
         {
             if(violetIris)Object.Destroy(violetIris);
             if(mintIris)Object.Destroy(mintIris);
             if(stripMesh)Object.Destroy(stripMesh);
+            if(coneMesh)Object.Destroy(coneMesh);
         }
 
         void DrawTools()
         {
             for(int i=0;i<sim.Humans;i++)
             {
+                // Only the cables track interpolated poses between ticks.
+                if(sim.Hooks[i]!=null)DrawHook(i,sim.Hooks[i]);
+                if(sim.Tick==toolsDrawn)continue;
                 var pair=sim.Portals[i];
                 if(pair!=null)
                 {
@@ -107,7 +112,14 @@ namespace SundayServiceKart
                 }
                 var strip=sim.Strips[i];
                 if(strip!=null)DrawStrip(i,strip);
+                if(sim.Smokes[i]!=null)DrawCanister(i,sim.Smokes[i]);
+                if(sim.Claymores[i]!=null)DrawTrap(i,sim.Claymores[i],true);
+                if(sim.SpringPads[i]!=null)DrawTrap(i,sim.SpringPads[i],false);
             }
+            if(sim.Tick==toolsDrawn)return;
+            if(cloudCount>0 || hadCloud)cloudLayer.SetParticles(clouds,cloudCount);
+            hadCloud=cloudCount>0;
+            cloudCount=0;
             toolsDrawn=sim.Tick;
         }
 

@@ -42,6 +42,8 @@ namespace SundayServiceKart
             return line;
         }
 
+        readonly Vector3[] boundary=new Vector3[40];
+
         // Cache all articulations on creation. No scene searches per frame.
         sealed class PrizeFigure
         {
@@ -65,8 +67,8 @@ namespace SundayServiceKart
                 if(held || type>=13 && type<SimRace.Mallet)return;
                 if(type==SimRace.Mine || type==SimRace.Chaser || type==SimRace.Barrel || type==SimRace.Stun)
                 {
-                    warning=race.Hoop(root,"Hazard boundary");
-                    warning.useWorldSpace=true;
+                    warning=race.Ribbon(root,"Hazard boundary",race.boundary.Length);
+                    warning.loop=true;
                 }
                 if(type==SimRace.Mine || type==1)return;
 
@@ -131,12 +133,14 @@ namespace SundayServiceKart
                 if(mine)radius*=item.Ignited?Mathf.Lerp(SimRace.MineRadius/SimRace.MineTrigger,1,item.Life/.17f):
                     Mathf.Clamp01(age/SimRace.MineArming);
                 // A ring of four little chevrons points into the active radius.
-                for(int j=0;j<warning.positionCount;j++)
+                var points=race.boundary;
+                for(int j=0;j<points.Length;j++)
                 {
-                    float a=j*(Mathf.PI*2/warning.positionCount)+age*(storm?-1.7f:.66f);
+                    float a=j*(Mathf.PI*2/points.Length)+age*(storm?-1.7f:.66f);
                     float r=(j%10==0?.79f:1)*radius;
-                    warning.SetPosition(j,center+new Vector3(Mathf.Cos(a)*r,.17f,Mathf.Sin(a)*r));
+                    points[j]=center+new Vector3(Mathf.Cos(a)*r,.17f,Mathf.Sin(a)*r);
                 }
+                warning.SetPositions(points);
             }
 
             public void Fly(RaceWorld race,SimItem o)
@@ -203,7 +207,7 @@ namespace SundayServiceKart
                 drops[i]=k.DroppedAt;
                 var tail=pos+Rotation(k.Heading)*new Vector3(-.8f,.78f,-2.1f);
                 Scatter(tail,PrizePaint(k.DroppedItem),17,.85f);
-                if(System.Array.IndexOf(local,k)>=0)audio.Tone(1);
+                if(localSlot[i]>=0)audio.Tone(1);
             }
             if(heldId[i]!=id)
             {
@@ -213,7 +217,7 @@ namespace SundayServiceKart
                 if(id>=0)
                 {
                     Scatter(pos+Rotation(k.Heading)*new Vector3(-1.92f,1.56f,-.69f),PrizePaint(id),17,.75f);
-                    if(System.Array.IndexOf(local,k)>=0 && t>.1f)audio.Tone(4);
+                    if(localSlot[i]>=0 && t>.1f)audio.Tone(4);
                 }
             }
             var mount=Rotation(k.Heading);
@@ -238,7 +242,7 @@ namespace SundayServiceKart
                 uses[i]=k.UsedAt;
                 int type=k.UsedItem;
                 ActivatePrize(k,pos,mount);
-                int index=System.Array.IndexOf(local,k);
+                int index=localSlot[i];
                 if(index>=0)
                 {
                     if(type!=SimRace.Taser && type!=SimRace.Mallet && type!=6 && type!=SimRace.Kit)

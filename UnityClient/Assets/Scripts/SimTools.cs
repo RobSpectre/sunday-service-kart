@@ -9,6 +9,7 @@ namespace SundayServiceKart
         public float Start, End, Lane;
         public SimPose A, B;
         public int Created, Expires, Triggered = -1;
+        public int Kind, Target = -1;
     }
 
     public sealed partial class SimRace

@@ -49,7 +49,7 @@ namespace SundayServiceKart
         public bool PadAiming;
         public float AimPitch;
         internal float Strafe, Ceiling;
-        internal int LastPulseTick = -100;
+        internal int LastPulseTick = -1000;
         public float GroundSpeed { get { return Speed * (Running ? SimRace.FootScale : SimRace.PaceScale); } }
         public int TurboLevel;
         internal float TurboDuration;

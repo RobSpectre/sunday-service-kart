@@ -7,12 +7,14 @@ import { WebSocketServer } from "ws";
 const garageShop = "/race-v17";
 const garagePrices = [0, 200, 350, 450, 650, 800];
 const paddockPrices = [...garagePrices, 550, 950, 400, 600, 500, 700, 850, 300];
+const meleePrices = [...paddockPrices, 250, 300, 400];
 // Each version's slot count also determines its armor offset. Keep the
 // released tables intact when appending new choices to SimWallet.
 const shopPrices = new Map([
   [garageShop, garagePrices],
   ["/race-v18", paddockPrices],
-  ["/race-v19", [...paddockPrices, 250, 300, 400]], // Golf club, hockey stick, barbed-wire bat
+  ["/race-v19", meleePrices],
+  ["/race-v20", [...meleePrices, 450, 500, 300, 450, 350]], // Hook, grapple, smoke, claymore, spring pad
 ]);
 const hasShop = protocol => shopPrices.has(protocol);
 const hasPaddock = protocol => hasShop(protocol) && protocol !== garageShop;

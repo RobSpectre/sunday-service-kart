@@ -18,7 +18,26 @@ namespace SundayServiceKart
         {
             public float X,Y,Z, UX,UZ, VX,VZ, DY1,DY2;
         }
-        Dictionary<long,List<BankFace>> hills = new Dictionary<long,List<BankFace>>();
+        // Store a triangle once, even when its bounds span many cells.
+        // Loaded meshes are immutable and shared by races on one track.
+        internal sealed class BankIndex
+        {
+            internal readonly Dictionary<long,List<int>> Cells;
+            internal readonly List<BankFace> Faces = new List<BankFace>();
+            internal readonly BankIndex Source;
+            internal readonly int Base;
+
+            internal BankIndex(BankIndex source = null)
+            {
+                Source = source;
+                Base = source?.Faces.Count ?? 0;
+                Cells = source==null ? new Dictionary<long,List<int>>() :
+                    new Dictionary<long,List<int>>(source.Cells);
+            }
+
+            internal BankFace Face(int index) => index<Base ? Source.Faces[index] : Faces[index-Base];
+        }
+        BankIndex hills = new BankIndex();
         const int BankStep = 8;
         static int BankCell(float x) => (int)Math.Floor(x/BankStep);
 
@@ -27,14 +46,20 @@ namespace SundayServiceKart
             var meshes=scenery.bluffs;
             if (meshes==null || meshes.Length==0) return;
             if (scenery.relief!=null) { hills=scenery.relief; return; }
+            int total=0;
+            foreach (var mesh in meshes)
+            {
+                if (mesh.sides<3 || mesh.xyz.Length%(3*mesh.sides)!=0 || mesh.matrices.Length%12!=0)
+                    throw new ArgumentException("Bad bluff mesh");
+                total+=2*Math.Max(0,mesh.xyz.Length/3-mesh.sides)*(mesh.matrices.Length/12);
+            }
+            hills.Faces.Capacity=total;
             foreach (var mesh in meshes)
             {
                 // Reuse the exact loft winding, ring profiles and shear of
                 // the rendered mesas, including the little toes at the base.
                 int n=mesh.sides;
                 float[] xyz=mesh.xyz, m=mesh.matrices;
-                if (n<3 || xyz.Length%(3*n)!=0 || m.Length%12!=0)
-                    throw new ArgumentException("Bad bluff mesh");
                 var p=new SimPose[xyz.Length/3];
                 for (int k=0;k<m.Length;k+=12)
                 {
@@ -64,27 +89,33 @@ namespace SundayServiceKart
             float det=x1*z2-z1*x2;
             if (Math.Abs(det)<.00001f) return;
             var shared=Track.Scenery?.relief;
-            if (shared==hills) hills=new Dictionary<long,List<BankFace>>(shared);
+            if (shared==hills) hills=new BankIndex(shared);
             var face=new BankFace { X=a.X,Y=a.Y,Z=a.Z, UX=z2/det, UZ=-x2/det,
                 VX=-z1/det,VZ=x1/det,DY1=b.Y-a.Y,DY2=c.Y-a.Y };
             int right=BankCell(Math.Max(a.X,Math.Max(b.X,c.X)));
             int end=BankCell(Math.Max(a.Z,Math.Max(b.Z,c.Z)));
-            for (int x=BankCell(Math.Min(a.X,Math.Min(b.X,c.X)));x<=right;x++)
-                for (int z=BankCell(Math.Min(a.Z,Math.Min(b.Z,c.Z)));z<=end;z++)
+            int left=BankCell(Math.Min(a.X,Math.Min(b.X,c.X)));
+            int start=BankCell(Math.Min(a.Z,Math.Min(b.Z,c.Z)));
+            int id=(hills.Base+hills.Faces.Count)<<2;
+            hills.Faces.Add(face);
+            for (int x=left;x<=right;x++)
+                for (int z=start;z<=end;z++)
                 {
                     long key=Key(x,z);
-                    if (!hills.TryGetValue(key,out var faces)) hills[key]=faces=new List<BankFace>();
-                    else if (shared!=null && shared.TryGetValue(key,out var baked) && faces==baked)
-                        hills[key]=faces=new List<BankFace>(baked);
-                    faces.Add(face);
+                    if (!hills.Cells.TryGetValue(key,out var faces)) hills.Cells[key]=faces=new List<int>();
+                    else if (shared!=null && shared.Cells.TryGetValue(key,out var baked) && faces==baked)
+                        hills.Cells[key]=faces=new List<int>(baked);
+                    // Low bits mark copies also present in the previous column or row.
+                    faces.Add(id | (x>left ? 1 : 0) | (z>start ? 2 : 0));
                 }
         }
 
         float BankHeight(float x,float z,float height)
         {
-            if (!hills.TryGetValue(Key(BankCell(x),BankCell(z)),out var faces)) return height;
-            foreach (var f in faces)
+            if (!hills.Cells.TryGetValue(Key(BankCell(x),BankCell(z)),out var faces)) return height;
+            foreach (int entry in faces)
             {
+                var f=hills.Face(entry>>2);
                 float dx=x-f.X,dz=z-f.Z;
                 float u=dx*f.UX+dz*f.UZ,v=dx*f.VX+dz*f.VZ;
                 if (u>=-.00001f && v>=-.00001f && u+v<=1.00001f)
@@ -107,15 +138,21 @@ namespace SundayServiceKart
 
         float SweepBank(SimPose from,SimPose to,float limit,bool body,ref float nx,ref float nz)
         {
-            if (hills.Count==0) return limit;
+            if (hills.Cells.Count==0) return limit;
             int right=BankCell(Math.Max(from.X,to.X)),end=BankCell(Math.Max(from.Z,to.Z));
             float dx=to.X-from.X,dz=to.Z-from.Z,dy=to.Y-from.Y;
-            for (int i=BankCell(Math.Min(from.X,to.X));i<=right;i++)
-                for (int j=BankCell(Math.Min(from.Z,to.Z));j<=end;j++)
+            int left=BankCell(Math.Min(from.X,to.X)),start=BankCell(Math.Min(from.Z,to.Z));
+            for (int i=left;i<=right;i++)
+                for (int j=start;j<=end;j++)
                 {
-                    if (!hills.TryGetValue(Key(i,j),out var cell)) continue;
-                    foreach (var f in cell)
+                    if (!hills.Cells.TryGetValue(Key(i,j),out var cell)) continue;
+                    // Keep the first occurrence of each triangle in the swept
+                    // rectangle. The clipping limit can only shrink thereafter.
+                    int seen=(i>left ? 1 : 0) | (j>start ? 2 : 0);
+                    foreach (int entry in cell)
                     {
+                        if ((entry & seen)!=0) continue;
+                        var f=hills.Face(entry>>2);
                         float x=from.X-f.X,z=from.Z-f.Z;
                         float u=x*f.UX+z*f.UZ,v=x*f.VX+z*f.VZ;
                         float du=dx*f.UX+dz*f.UZ,dv=dx*f.VX+dz*f.VZ;
@@ -143,7 +180,7 @@ namespace SundayServiceKart
 
         float CliffContact(SimPose a,SimPose b,float radius,float length,float yaw,float limit,ref float nx,ref float nz)
         {
-            if (hills.Count==0) return limit;
+            if (hills.Cells.Count==0) return limit;
             float dx=b.X-a.X,dz=b.Z-a.Z;
             float travel=(float)Math.Sqrt(dx*dx+dz*dz);
             if (travel<.000001f) return limit;

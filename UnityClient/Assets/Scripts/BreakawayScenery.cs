@@ -8,12 +8,14 @@ namespace SundayServiceKart
     // stay anchored until the fixed-step simulation breaks their hull.
     sealed partial class BreakawayScenery : IDisposable
     {
+        const float SkidEnd=1.56f, PanelLifetime=3.15f, FadeTime=.48f;
+
         sealed class Panel
         {
             public Transform Model;
             public Vector3 Home, Half, Right, Along;
             public string Kind;
-            public bool Loose, Shaking;
+            public bool Loose, Shaking, Settled;
             public float Start, Flight, Spin, Twist;
             public Vector3 Kick;
             public SimStructure Hull;
@@ -24,6 +26,15 @@ namespace SundayServiceKart
         readonly SimKart[] listeners;
         readonly KartSound audio;
         readonly Dictionary<Vector2Int,List<Panel>> grid=new Dictionary<Vector2Int,List<Panel>>();
+        // A moving kart usually sweeps the same cells for several frames.
+        // Cache the candidate list per seat. Loose panels stay in the grid
+        // and are checked below, so a strike never invalidates another seat.
+        sealed class Neighbours
+        {
+            public int left,right=-1,bottom,top;
+            public readonly List<Panel> panels=new List<Panel>(32);
+        }
+        readonly Neighbours[] neighbours;
         readonly List<Panel> active=new List<Panel>(64);
         readonly Vector3[] previous;
         readonly bool[] driving;
@@ -37,6 +48,8 @@ namespace SundayServiceKart
             sim=race; listeners=local; audio=sound;
             previous=new Vector3[sim.Karts.Length];
             driving=new bool[sim.Karts.Length];
+            neighbours=new Neighbours[sim.Karts.Length];
+            for(int i=0;i<neighbours.Length;i++)neighbours[i]=new Neighbours();
             var joints=new Dictionary<int,SimStructure>();
             foreach(var part in race.Structures)joints.Add(part.Joint,part);
             foreach(Transform node in scene)
@@ -84,24 +97,28 @@ namespace SundayServiceKart
             if(forward.sqrMagnitude<.5f)return;
             float size=kart.Vehicle==0?1.38f:kart.Vehicle==4?.71f:.96f;
             from+=Vector3.up*.74f;
-            to+=Vector3.up*.74f;
             var step=travel+forward*.64f;
+            int loX=Cell(Mathf.Min(from.x,to.x)-reach),loZ=Cell(Mathf.Min(from.z,to.z)-reach);
             int hiX=Cell(Mathf.Max(from.x,to.x)+reach),hiZ=Cell(Mathf.Max(from.z,to.z)+reach);
-            for(int x=Cell(Mathf.Min(from.x,to.x)-reach);x<=hiX;x++)
-                for(int z=Cell(Mathf.Min(from.z,to.z)-reach);z<=hiZ;z++)
-                {
-                    if(!grid.TryGetValue(new Vector2Int(x,z),out var list))continue;
-                    foreach(var p in list)
-                    {
-                        if(p.Loose)continue;
-                        Vector3 a=from-p.Home;
-                        float first=0,last=1;
-                        if(!Slab(a.y,travel.y,p.Half.y+.66f,ref first,ref last) ||
-                           !Slab(Vector3.Dot(a,p.Right),Vector3.Dot(step,p.Right),p.Half.x+size,ref first,ref last) ||
-                           !Slab(Vector3.Dot(a,p.Along),Vector3.Dot(step,p.Along),p.Half.z+size,ref first,ref last))continue;
-                        Strike(p,a+first*step,forward,Mathf.Abs(kart.GroundSpeed));
-                    }
-                }
+            var cells=neighbours[kart.Seat];
+            if(loX!=cells.left || hiX!=cells.right || loZ!=cells.bottom || hiZ!=cells.top)
+            {
+                cells.left=loX;cells.right=hiX;cells.bottom=loZ;cells.top=hiZ;
+                cells.panels.Clear();
+                for(int x=loX;x<=hiX;x++)
+                    for(int z=loZ;z<=hiZ;z++)
+                        if(grid.TryGetValue(new Vector2Int(x,z),out var list))cells.panels.AddRange(list);
+            }
+            foreach(var p in cells.panels)
+            {
+                if(p.Loose)continue;
+                Vector3 a=from-p.Home;
+                float first=0,last=1;
+                if(!Slab(a.y,travel.y,p.Half.y+.66f,ref first,ref last) ||
+                   !Slab(Vector3.Dot(a,p.Right),Vector3.Dot(step,p.Right),p.Half.x+size,ref first,ref last) ||
+                   !Slab(Vector3.Dot(a,p.Along),Vector3.Dot(step,p.Along),p.Half.z+size,ref first,ref last))continue;
+                Strike(p,a+first*step,forward,Mathf.Abs(kart.GroundSpeed));
+            }
         }
 
         void Strike(Panel p,Vector3 touch,Vector3 forward,float speed)
@@ -130,18 +147,21 @@ namespace SundayServiceKart
 
         void Scatter(Panel p,float age)
         {
+            // Once the skid has ended the pose is constant until the fade.
+            if(p.Settled && age<PanelLifetime-FadeTime)return;
             float t=age/p.Flight;
+            p.Settled=t>=SkidEnd;
             // A first arc under gravity, then one short rebound, a skid and rest.
             float bounce=t<1?t:Mathf.Clamp01((t-1)/.3f);
             float lift=14*p.Flight*p.Flight*bounce*(1-bounce)*(t<1?1:.09f);
             float turn=Mathf.Clamp01(t/1.3f);
-            float drift=1-Mathf.Pow(1-Mathf.Clamp01(t/1.56f),2);
+            float drift=1-Mathf.Pow(1-Mathf.Clamp01(t/SkidEnd),2);
             var where=p.Home+p.Kick*drift;
             float ground=Mathf.Lerp(p.Home.y-p.Half.y,sim.Track.Ground(where.x,where.z),drift);
             float angle=p.Spin*(turn+.17f*Mathf.Sin(turn*Mathf.PI));
             float radians=angle*Mathf.Deg2Rad;
             float rest=Mathf.Abs(Mathf.Cos(radians))*p.Half.y+Mathf.Abs(Mathf.Sin(radians))*p.Half.x;
-            float size=Mathf.Clamp01((3.15f-age)/.48f);
+            float size=Mathf.Clamp01((PanelLifetime-age)/FadeTime);
             where.y=ground+lift+rest*size;
             var rot=Quaternion.AngleAxis(p.Twist*drift,Vector3.up)*Quaternion.AngleAxis(angle,p.Along);
             p.Model.SetPositionAndRotation(where,rot);
@@ -170,7 +190,7 @@ namespace SundayServiceKart
             {
                 var p=active[i];
                 float age=sim.Time-p.Start;
-                if(age<3.15f)Scatter(p,age);
+                if(age<PanelLifetime)Scatter(p,age);
                 else
                 {
                     p.Model.gameObject.SetActive(false);

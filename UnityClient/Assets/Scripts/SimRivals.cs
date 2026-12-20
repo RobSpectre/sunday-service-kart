@@ -101,7 +101,7 @@ namespace SundayServiceKart
                 float d = far * j / 4;
                 float a = r.Distance + d * Ratio(r.Cut);
                 float b = a + 23 * Ratio(r.Cut);
-                float diff = Math.Abs(Angle(Sample(b, 0, r.Cut).Yaw - Sample(a, 0, r.Cut).Yaw));
+                float diff = Math.Abs(Angle(CourseYaw(b, r.Cut) - CourseYaw(a, r.Cut)));
                 if (diff < 0.25f) continue;
                 float limit = Math.Max(13, 24 / diff) / PaceScale;
                 float allowed = (float)Math.Sqrt(limit * limit + 1.7f * braking * d / PaceScale);

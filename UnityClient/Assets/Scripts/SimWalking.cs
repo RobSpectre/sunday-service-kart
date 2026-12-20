@@ -42,8 +42,11 @@ namespace SundayServiceKart
             {
                 SimKart k = Karts[i];
                 if (k.CPU || k.Down || k.HijackedAt == Time || Time < k.TossedAt + TossDuration || Time < k.SeizedAt + GrabDuration) continue;
-                int edges = Read(controls, i) >> 5;
+                int input = Read(controls, i);
+                int edges = input >> 5;
                 if ((edges & 128) != 0) continue;
+                if (k.Rolling || k.Sliding) continue;
+                if (k.Running && (edges & (8 | 32)) == 0) BeginMovement(k, input);
                 // The same button bit is a grab on foot. Resolve it before
                 // boarding so one press cannot both enter and discard.
                 if (!k.Running && (edges & (8|32)) == 32 && k.Finished < 0 && k.Item >= 0)
@@ -88,7 +91,8 @@ namespace SundayServiceKart
 
         bool CanBoard(SimKart k)
         {
-            return !k.Down && (k.Walking || (UsesPaddock(k) && k.Running)) && k.Hit <= Time && k.Air <= 0 &&
+            return !k.Down && (k.GridStart || (!k.Rolling && !k.Sliding)) &&
+                (k.Walking || (UsesPaddock(k) && k.Running)) && k.Hit <= Time && k.Air <= 0 &&
                 k.Finished < 0 && !Complete && Time >= k.HijackedAt + .55f && Time >= k.TossedAt + TossDuration;
         }
 
@@ -174,6 +178,8 @@ namespace SundayServiceKart
 
         void Board(SimKart k)
         {
+            StopMovement(k);
+            k.BoardTick = Tick;
             k.Parked = null;
             k.GridStart = false;
             k.StoredFind = k.Find;
@@ -271,7 +277,34 @@ namespace SundayServiceKart
         void Walk(SimKart k, bool forward, bool reverse, float steer, int edges, bool held)
         {
             SimPose road = Underfoot(k);
+            float startX = k.X, startZ = k.Z;
+            if ((k.Rolling || k.Sliding) && !CanManeuver(k)) StopMovement(k);
+            float travel = k.Rolling || k.Sliding ? Evade(k) : Stride(k, road, forward, reverse, steer, edges, held);
+            k.Travel += travel;
+
+            road = FollowGround(k, k.Distance, travel, startX, startZ);
+            road.Y += CrossRise(road, k.Lane, k.Cut);
+            SurfaceContact(k,ref road);
+            if (k.Air > 0)
+            {
+                StopMovement(k);
+                Flight(k, road, false, 0);
+            }
+            if (Rescue(k)) return;
+            k.Offroad = !k.OnRoad;
+            k.Y = road.Y + k.Height;
+            k.RoadYaw = road.Yaw;
+            k.RoadRoll = k.Pitch = 0;
+        }
+
+        float Stride(SimKart k, SimPose road, bool forward, bool reverse, float steer, int edges, bool held)
+        {
+            // A slide on cooldown is still a slide command, never a hop.
+            if ((edges & 7) == 6) edges &= ~7;
             if (!k.Down) HandleJump(k, road, edges, held, steer);
+            bool sprint = forward && reverse;
+            if (sprint) reverse = false;
+            k.Sprinting = sprint && CanManeuver(k) && !k.ChargingJump;
             if (k.Hit > Time) { forward = reverse = false; steer = 0; }
             k.Braking = reverse;
             k.Turn = Ease(k.Turn, steer, 26);
@@ -281,28 +314,18 @@ namespace SundayServiceKart
                 k.Strafe = 0;
                 k.Heading = k.Motion = Angle(k.Heading + 3.85f * k.Turn * Dt);
             }
-            float target = k.Down ? (reverse ? -CrawlSpeed*.62f : forward ? CrawlSpeed : 0) : reverse ? -14 : forward ? (k.Boost > Time ? k.BoostSpeed : RunSpeed) : 0;
+            float pace = k.Sprinting ? SprintSpeed : RunSpeed;
+            float target = k.Down ? (reverse ? -CrawlSpeed*.62f : forward ? CrawlSpeed : 0) :
+                reverse ? -14 : forward ? (k.Boost > Time ? Math.Max(k.BoostSpeed, pace) : pace) : 0;
             float speed = k.Reversing ? -k.Speed : k.Speed;
-            float step = (target == 0 || speed * target < 0 ? 92 : 56) * Dt;
+            float step = (target == 0 || speed * target < 0 ? 92 : k.Sprinting ? 79 : 56) * Dt;
             speed += Clamp(target - speed, -step, step);
             k.Reversing = speed < 0;
             k.Speed = Math.Abs(speed);
             float move = (float)Math.Sqrt(speed*speed + k.Strafe*k.Strafe);
             float scale = FootScale * Dt * Math.Min(1,Math.Max(RunSpeed,k.Speed)/Math.Max(.001f,move));
-            float startX = k.X, startZ = k.Z;
-            float travel = MoveWithBlast(k,(Sin(k.Heading)*speed + Cos(k.Heading)*k.Strafe)*scale,
+            return MoveWithBlast(k,(Sin(k.Heading)*speed + Cos(k.Heading)*k.Strafe)*scale,
                 (Cos(k.Heading)*speed - Sin(k.Heading)*k.Strafe)*scale);
-            k.Travel += travel;
-
-            road = FollowGround(k, k.Distance, travel, startX, startZ);
-            road.Y += CrossRise(road, k.Lane, k.Cut);
-            SurfaceContact(k,ref road);
-            if (k.Air > 0) Flight(k, road, false, 0);
-            if (Rescue(k)) return;
-            k.Offroad = !k.OnRoad;
-            k.Y = road.Y + k.Height;
-            k.RoadYaw = road.Yaw;
-            k.RoadRoll = k.Pitch = 0;
         }
     }
 }

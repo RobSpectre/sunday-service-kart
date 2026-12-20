@@ -55,6 +55,7 @@ namespace SundayServiceKart
             }
             if (k.Health > 0 && (k.Running || k.Hull > 0)) return;
             bool wreck = !k.Running && k.Hull == 0;
+            StopMovement(k);
             k.Health = k.Damage = 0;
             // Crawling still uses the physical road position for loot and
             // collisions. The old lap stops counting as soon as the KO lands.

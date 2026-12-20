@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Unity.Jobs.LowLevel.Unsafe;
 using Object = UnityEngine.Object;
 
 namespace SundayServiceKart
@@ -12,6 +13,7 @@ namespace SundayServiceKart
         static readonly string[] Names = { "Auto", "Performance", "Balanced", "Quality" };
         static int selected, detected;
         internal static bool Stats { get; private set; }
+        internal static bool CustomWorkers { get; private set; }
         internal static int Tier => selected == 0 ? detected : selected;
         internal static bool Fast => Tier == 1;
         internal static string Label => selected == 0 ? "Auto · " + Names[Tier] : Names[Tier];
@@ -40,6 +42,7 @@ namespace SundayServiceKart
             selected = Mathf.Clamp(PlayerPrefs.GetInt(SaveKey,0),0,Names.Length-1);
             var args = Environment.GetCommandLineArgs();
             Stats = Array.IndexOf(args,"--race-stats") >= 0;
+            CustomWorkers = Array.IndexOf(args,"-job-worker-count") >= 0;
             if (Stats)
                 Debug.Log($"System {SystemInfo.graphicsDeviceType} • {SystemInfo.processorCount} logical CPUs • " +
                     $"{SystemInfo.systemMemorySize} MB RAM • {SystemInfo.graphicsMemorySize} MB reported graphics memory");
@@ -79,6 +82,7 @@ namespace SundayServiceKart
         readonly RaceSight[] sights = new RaceSight[4];
         int appliedTier, renderedWidth, renderedHeight, viewCount;
         Camera clearScreen;
+        int savedWorkers;
         float statsTime, longestFrame;
         bool sampled;
         int statsFrames, peakPuffs, slowFrames, collections;
@@ -88,6 +92,26 @@ namespace SundayServiceKart
             bool armed=k.Running && !k.Down && k.Find>=0 && !controls.Rear[i] &&
                 k.Finished<0 && !sim.Complete;
             sights[i].SetReach(armed ? SimRace.Reach(k.Find) : 0);
+        }
+
+        void ConfigureWorkers(int views)
+        {
+            // With one lightweight view a large pool competes with the
+            // simulation and render threads for short batches. Never raise
+            // the worker count or override an explicit launch setting.
+            if(views==1 && RaceGraphics.Fast && !RaceGraphics.CustomWorkers)
+            {
+                if(savedWorkers==0 && JobsUtility.JobWorkerCount>3)
+                {
+                    savedWorkers=JobsUtility.JobWorkerCount;
+                    JobsUtility.JobWorkerCount=3;
+                }
+            }
+            else if(savedWorkers>0)
+            {
+                JobsUtility.JobWorkerCount=savedWorkers;
+                savedWorkers=0;
+            }
         }
 
         void ReleasePanels()
@@ -113,6 +137,7 @@ namespace SundayServiceKart
             int sw=Screen.width, sh=Screen.height;
             if (appliedTier==RaceGraphics.Tier && renderedWidth==sw && renderedHeight==sh && viewCount==n) return;
             ReleasePanels();
+            ConfigureWorkers(n);
             renderedWidth=sw; renderedHeight=sh; viewCount=n; appliedTier=RaceGraphics.Tier;
             int cols=n>2 || (n==2 && sw>=sh*1.4f) ? 2 : 1;
             int rows=(n+cols-1)/cols;
@@ -160,7 +185,7 @@ namespace SundayServiceKart
                 sights[i].Configure(camera,range);
             }
             if(RaceGraphics.Stats)
-                Debug.Log($"Graphics {RaceGraphics.Label} • {n} views • {cameras[0].pixelWidth}×{cameras[0].pixelHeight} each • {range} m");
+                Debug.Log($"Graphics {RaceGraphics.Label} • {n} views • {cameras[0].pixelWidth}×{cameras[0].pixelHeight} each • {range} m • {JobsUtility.JobWorkerCount} job workers");
         }
 
         // Called before the native-resolution HUD, including over pause

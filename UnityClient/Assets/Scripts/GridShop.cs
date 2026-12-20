@@ -8,14 +8,15 @@ namespace SundayServiceKart
     // Local movement stops at the exit. All drivers start the sprint together.
     sealed class PaddockBay
     {
-        public const float Pitch = .84f, Gate = 3.9f, WalkSpeed = 4.6f;
+        public const float Pitch = .68f, Gate = 3.9f, WalkSpeed = 4.6f;
         public const int LeftCount = (SimWallet.Choices+1)/2;
+        // Physical order is independent of wire IDs. The hook and smoke
+        // grenade flank the starting point. Armor stays in the back right.
         public static readonly int[] Stands = new int[SimWallet.Choices] {
-            16, 15, 14, 1, 2, 6, 11, 7, 5,
-            SimWallet.Choices, 13, 8, 3, 9, 10, 4, 12
+            16, 15, 14, 1, 18, 17, 2, 6, 11, 7, 5,
+            SimWallet.Choices, 13, 20, 21, 12, 19, 8, 3, 9, 10, 4
         };
-        // Center each bank separately so the odd number of stands never
-        // creates a blank or unreachable slot at the end of the aisle.
+        // Center the banks separately, even when they have different lengths.
         static float Middle(bool left) => ((left?LeftCount:Stands.Length-LeftCount)-1)*.5f;
         public static float StandZ(int index) => index<LeftCount?
             (index-Middle(true))*Pitch:(index-LeftCount-Middle(false))*Pitch;
@@ -172,9 +173,17 @@ namespace SundayServiceKart
             return walk;
         }
 
-        // All seats share the same 17 prices and SET labels. Only the tag's
-        // position and highlight change as the sample floats over its stand.
+        // Share the prices and SET labels across all four views.
         readonly string[,] standLabels=new string[SimWallet.Choices,2];
+
+        static Rect StandTag(int j,Vector3 p,float w,float h)
+        {
+            float tw=Mathf.Min(w*.227f,h*.245f);
+            float gap=Mathf.Abs(p.x-.5f)*w*.39f;
+            float x=j<PaddockBay.LeftCount?p.x*w-tw-gap:p.x*w+gap;
+            float th=Mathf.Min(h*.038f,w*.043f);
+            return new Rect(Mathf.Clamp(x,6,w-tw-6),(1-p.y)*h-th*.5f,tw,th);
+        }
 
         void DrawStandLabel(int j,bool bought,Rect tag,Color color)
         {
@@ -215,19 +224,14 @@ namespace SundayServiceKart
                     bool armor=slot==SimWallet.Choices;
                     bool bought=armor?SimWallet.Armor(order)>0:order%SimWallet.Choices==slot;
                     bool hot=!ready&&near==j;
-                    Vector3 p=race.PricePoint(i,j);
-                    float tw=Mathf.Min(w*.227f,h*.245f);
-                    float gap=Mathf.Abs(p.x-.5f)*w*.39f;
-                    float x=j<PaddockBay.LeftCount?p.x*w-tw-gap:(p.x*w+gap);
-                    float th=count>2?20:26;
-                    var tag=new Rect(Mathf.Clamp(x,6,w-tw-6),(1-p.y)*h-th*.5f,tw,th);
+                    var tag=StandTag(j,race.PricePoint(i,j),w,h);
                     Box(tag,hot?Sun:bought?Teal:Panel,7);
                     DrawStandLabel(j,bought,tag,hot||bought?Ink:Foam);
                 }
                 string selected=(weapon<0?"Unarmed":SimRace.FindNames[weapon])+"   /   "+SimWallet.Armor(order)+" armor";
                 string action="Walk to a stand to buy";
                 bool arrows=input.Devices[i]==Controls.Arrows;
-                string use=count==1?"B / Enter":arrows?"Enter":input.Devices[i]>0?"B":"Space";
+                string use=count==1?"B / Space / Enter":arrows?"Enter":input.Devices[i]>0?"B":"Space";
                 if(near>=0)
                 {
                     int slot=PaddockBay.Stands[near], next=wallets[i].Offer(order,slot);
@@ -239,11 +243,16 @@ namespace SundayServiceKart
                         gear==SimRace.GolfClub?"Golf club   /   Launch rivals   6 m":
                         gear==SimRace.HockeyStick?"Hockey stick   /   Wide sweep   7.4 m":
                         gear==SimRace.WireBat?"Barbed-wire bat   /   Heavy hit   4.4 m":
+                        gear==SimRace.SnapHook?"Snaphook   /   Reel in a runner":
+                        gear==SimRace.Grapple?"Grapple hook   /   Zip to your aim point":
+                        gear==SimRace.SmokeGrenade?"Smoke grenade   /   Break target lock":
+                        gear==SimRace.Claymore?"Claymore   /   Trap runners in front":
+                        gear==SimRace.SpringPad?"Spring pad   /   Launch runners and karts":
                         "Buy "+SimRace.FindNames[gear]+"  "+SimRace.Reach(gear)+" m";
                     if(!wallets[i].CanBuy(next))action="Need $"+(SimWallet.Cost(next)-wallets[i].Cash);
                     else action=use+"   "+action;
                 }
-                string go=count==1?"Y / R":arrows?"R Shift":input.Devices[i]>0?"Y":"R";
+                string go=count==1?"Y / R / R Shift":arrows?"R Shift":input.Devices[i]>0?"Y":"R";
                 if(ready)action="Ready   /   Waiting for drivers";
                 else if(buyUntil==0)action="Waiting for drivers to load";
                 else action+="      "+go+"   Ready";

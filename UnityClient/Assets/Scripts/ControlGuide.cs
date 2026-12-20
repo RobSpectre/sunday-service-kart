@@ -9,7 +9,7 @@ namespace SundayServiceKart
         // lobby membership, the pause state and each menu's focus intact.
         bool helpOpen;
         int helpPage;
-        static readonly string[] GuideTabs={"Racing","Tricks","On foot","Survival","Setup","Menus","Gymkhana","Weapons","Free inputs"};
+        static readonly string[] GuideTabs={"Racing","Tricks","On foot","Survival","Setup","Menus","Gymkhana","Weapons","Tools","Free inputs"};
         static readonly string[] RearKey={"Y / D-pad up","X / D-pad up","X / D-pad up"};
         static readonly string[] CameraKey={"L3","L3","Y / L3"};
         static readonly string[] RaceActions={"Accelerate","Brake / reverse","Steer","Jump / drift / trick","Use / drop item","Look back","Exit / get in","Camera","Recover","Pause","Music"};
@@ -92,10 +92,10 @@ namespace SundayServiceKart
         }
         void Tip(int row,string key,string move,Color c)
         {
-            float y=228+74*row;
-            Box(new Rect(left+48,y,1304,68),row%2==0?Tile:Panel,12);
-            Text(key,new Rect(left+72,y,383,66),34,c,display,TextAnchor.MiddleLeft);
-            Text(move,new Rect(left+468,y,847,66),31,Foam,body,TextAnchor.MiddleLeft);
+            float y=220+68*row;
+            Box(new Rect(left+48,y,1304,64),row%2==0?Tile:Panel,12);
+            Text(key,new Rect(left+72,y,383,64),34,c,display,TextAnchor.MiddleLeft);
+            Text(move,new Rect(left+468,y,847,64),31,Foam,body,TextAnchor.MiddleLeft);
         }
         void TrickGuide()
         {
@@ -111,14 +111,15 @@ namespace SundayServiceKart
         }
         void FootGuide()
         {
-            Tip(0,"Jump out","Click the right stick (R3), press E or press Delete on the arrow layout.",Sun);
-            Tip(1,"Walk / jump","Left stick, WASD or arrows. Jump with RB, Space or Right Shift.",Teal);
-            Tip(2,"Get back in","Walk to your parked kart and click R3 or press the exit key again.",Teal);
-            Tip(3,"Carjack a rival","Get close, then tap B, Left Ctrl or Right Ctrl on the arrow layout.",Sun);
-            Tip(4,"Pick up / swap","Follow the gun icon. Walk over another color to swap. Keep it between karts.",Teal);
-            Tip(5,"Use equipment","Aim with mouse or right stick. Hold left click, RT, LB, F or Enter.",Sun);
-            Tip(6,"Six marks","Green RPG ejects nearby drivers. Get back in to finish.",Teal);
-            Tip(7,"Roam freely","Water and map edges reset you. View, R or Backspace returns to the road.",Frost);
+            Tip(0,"Get out / back in","Tap R3, E or Delete beside a car. Cross the finish in a kart.",Sun);
+            Tip(1,"Run / jump","Left stick, WASD or arrows. Jump with RB, Space or Right Shift.",Teal);
+            Tip(2,"Sprint","Tap L3 while running to sprint until you stop. Hold Left Shift or End.",Sun);
+            Tip(3,"Slide","Move and tap X, C or Insert to slide feet first.",Teal);
+            Tip(4,"Dodge roll","Aim your movement and tap A, G or Comma for a brief guard.",Sun);
+            Tip(5,"Carjack a rival","Get close, then tap B, Left Ctrl or Right Ctrl on the arrow layout.",Teal);
+            Tip(6,"Pick up / swap","Follow the gun icon. Walk over another color to swap.",Sun);
+            Tip(7,"Use equipment","Aim with mouse or right stick. Fire with left click, RT, LB, F or Enter.",Teal);
+            Tip(8,"Back to the road","Water and map edges reset you. Press View, R or Backspace to recover.",Frost);
         }
         void SurvivalGuide()
         {
@@ -142,7 +143,19 @@ namespace SundayServiceKart
             Tip(5,"Boom barrel","Fire ahead. Impacts throw everyone within 14 m, including you.",Sun);
             Tip(6,"Land mine","Drop behind you. It arms in 0.6 s. Jump it or stay 16 m clear.",Teal);
             Tip(7,"Cover","A wall blocks a blast. A weak shop or freight car may break.",Sun);
-            Tip(8,"Ranged fire","RT tracks a target. Y, Q or Slash swaps shoulders. V / L3 zooms.",Teal);
+            Tip(8,"Ranged fire","Swap shoulders with D-pad left, Y, Q or Slash. Zoom with D-pad down, V or Period.",Teal);
+        }
+        void ToolGuide()
+        {
+            Tip(0,"Use on foot","Leave the safe zone. Tap RT, left click, F or Enter.",Teal);
+            Tip(1,"Snaphook","Pull a runner up to 24 m away toward you. Roll to escape.",Sun);
+            Tip(2,"Grapple hook","Pull yourself up to 32 m. Aim lower for a shorter pull.",Teal);
+            Tip(3,"Smoke grenade","Lob a cloud to break aim locks for 5 s. Bullets still pass through.",Sun);
+            Tip(4,"Claymore","Face the threat. The mine hits runners in the marked arc.",Teal);
+            Tip(5,"Spike strip","Lay it on the main road. It catches the first vulnerable kart.",Sun);
+            Tip(6,"Spring pad","Set it ahead of you. The first runner or kart gets a jump.",Teal);
+            Tip(7,"Portal gun","Link two points along a clear stretch of the main road.",Sun);
+            Tip(8,"Find more gear","Buy in the paddock or walk over a roadside pickup to swap.",Teal);
         }
         void SetupGuide()
         {
@@ -171,10 +184,10 @@ namespace SundayServiceKart
         void Unused()
         {
             Tip(0,"Xbox in all race layouts","Right stick tilt is free in the kart and aims a blaster on foot.",Teal);
-            Tip(1,"Left stick","Click (L3) changes camera. Up and down move you on foot.",Teal);
+            Tip(1,"Left stick","Click L3 for kart camera or sprint. D-pad up looks back on foot.",Teal);
             Tip(2,"Right stick","Click (R3) to get out or get in. With a blaster, strafe on the left stick.",Frost);
             Tip(3,"View / Select","Opens this guide in menus. Recovers your kart during a race.",Frost);
-            Tip(4,"Free race letters","B   C   H   I   J   K   L   N   O   T   U   X   Y   Z",Sun);
+            Tip(4,"Free race letters","B   H   I   J   K   L   N   O   T   U   X   Y   Z",Sun);
             Tip(5,"Free across all screens","H   I   J   K   N   O   U   X   Y   Z",Sun);
             Tip(6,"Number row","0 through 9 are free in races. The lobby uses them for room codes.",Frost);
             Tip(7,"Online courses","Tab or X switches between Single race and Grand Prix for the host.",Teal);
@@ -186,10 +199,10 @@ namespace SundayServiceKart
             Banner("Controls",room!=null&&sim!=null?"RACE STILL LIVE":"XBOX   /   "+Pads[input.Layout].ToUpperInvariant());
             for(int i=0;i<GuideTabs.Length;i++)
             {
-                var tab=new Rect(left+45+i*146,142,138,60);
+                var tab=new Rect(left+45+i*131,142,125,60);
                 if(ClickHelp(tab)){helpPage=i;sound.Tone(1);return;}
                 Box(tab,i==helpPage?Sun:Tile,13);
-                Text(GuideTabs[i],tab,26,i==helpPage?Ink:Foam);
+                Text(GuideTabs[i],tab,24,i==helpPage?Ink:Foam);
             }
             if(helpPage==1)TrickGuide();
             else if(helpPage==2)FootGuide();
@@ -197,7 +210,8 @@ namespace SundayServiceKart
             else if(helpPage==4)SetupGuide();
             else if(helpPage==6)GymkhanaGuide();
             else if(helpPage==7)WeaponGuide();
-            else if(helpPage==8)Unused();
+            else if(helpPage==8)ToolGuide();
+            else if(helpPage==9)Unused();
             else
             {
                 float x=left+58;

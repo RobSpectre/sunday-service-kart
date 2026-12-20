@@ -12,13 +12,31 @@ namespace SundayServiceKart
         readonly List<Vector3> fxVertices=new List<Vector3>(2048);
         readonly List<Color32> fxColors=new List<Color32>(2048);
         readonly List<int> fxIndices=new List<int>(3072);
+        readonly Plane[] effectPlanes=new Plane[6];
+        bool planesReady;
 
-        void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color front,Color back)
+        // Every ribbon is reconstructed from simulation time, so skipping a
+        // hidden ribbon never leaves a gap when the player looks back.
+        bool VisibleEffect(Vector3 center,float radius)
+        {
+            if(cameras.Length!=1)return true;
+            if(!planesReady)
+            {
+                GeometryUtility.CalculateFrustumPlanes(cameras[0],effectPlanes);
+                planesReady=true;
+            }
+            return GeometryUtility.TestPlanesAABB(effectPlanes,new Bounds(center,Vector3.one*(radius*2)));
+        }
+
+        void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color32 front,Color32 back)
         {
             int i=fxVertices.Count;
             if(i>=65530)return;
             fxVertices.Add(a);fxVertices.Add(b);fxVertices.Add(c);fxVertices.Add(d);
             fxColors.Add(front);fxColors.Add(front);fxColors.Add(back);fxColors.Add(back);
+            // Every quad uses the same winding. Grow the index list only
+            // when this frame has more effects than any previous one.
+            if(i/4*6<fxIndices.Count)return;
             fxIndices.Add(i);fxIndices.Add(i+1);fxIndices.Add(i+2);
             fxIndices.Add(i);fxIndices.Add(i+2);fxIndices.Add(i+3);
         }
@@ -77,6 +95,8 @@ namespace SundayServiceKart
 
         void TrailMarks(SimItem o,Vector3 at)
         {
+            // The longest feather starts 5.1 m back, plus swirl and tip.
+            if(!VisibleEffect(at,9))return;
             float age=o.Age;
             if(o.Type==8)
             {
@@ -186,6 +206,9 @@ namespace SundayServiceKart
         {
             if(k.Down || k.Finished>=0)return;
             var pos=shown[k.Seat];
+            if(k.Boost<=time && k.Shield<=time && k.StunnedUntil<=time &&
+                (k.Running || time-k.RepairedAt>=1.12f))return;
+            if(!VisibleEffect(pos,8))return;
             var mount=Rotation(k.Heading);
             if(!k.Running && time-k.RepairedAt<1.12f)
                 for(int j=0;j<7;j++)
@@ -234,7 +257,7 @@ namespace SundayServiceKart
             }
             fxVertices.Clear();
             fxColors.Clear();
-            fxIndices.Clear();
+            planesReady=false;
             foreach(var pair in projectiles)TrailMarks(pair.Key,pair.Value.root.position);
             foreach(var w in waves)Scatter(w.pulse);
             if(sim.Time>=0)foreach(var k in sim.Karts)PowerMarks(k,sim.Time);
@@ -243,7 +266,7 @@ namespace SundayServiceKart
             if(fxVertices.Count==0)return;
             prizeMesh.SetVertices(fxVertices);
             prizeMesh.SetColors(fxColors);
-            prizeMesh.SetTriangles(fxIndices,0);
+            prizeMesh.SetTriangles(fxIndices,0,fxVertices.Count/4*6,0);
         }
     }
 }

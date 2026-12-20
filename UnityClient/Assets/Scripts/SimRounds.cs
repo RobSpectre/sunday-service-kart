@@ -45,7 +45,7 @@ namespace SundayServiceKart
         // freely after release, so braking, swerving or diving can still dodge it.
         internal SimPose Lead(SimKart k, SimKart rival)
         {
-            if (rival == null || k.Find == 0 || Melee(k.Find) || k.Find == Zap) return AimPoint(k,rival);
+            if (rival == null || k.Find == 0 || Melee(k.Find) || k.Find == Zap || k.Find == SnapHook) return AimPoint(k,rival);
             if (k.MouseAim)
             {
                 // The mouse fires down the barrel. Show the point on that
@@ -126,7 +126,7 @@ namespace SundayServiceKart
         static float BodyEntry(SimPose a, SimPose b, SimPose prev, SimKart r)
         {
             float width = r.Running ? .58f*r.Driver.Width : 1.19f;
-            float height = r.Running ? 1.14f*r.Driver.Height : 1.31f;
+            float height = r.Running ? (r.Sliding ? .61f : 1.14f)*r.Driver.Height : 1.31f;
             float ox = r.X-prev.X, oy = r.Y-prev.Y, oz = r.Z-prev.Z;
             // Ignore teleports from a reset or returning through a door.
             if (ox*ox+oy*oy+oz*oz > 9) { ox=oy=oz=0; }

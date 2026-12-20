@@ -28,6 +28,15 @@ namespace SundayServiceKart
             public bool ghost, visible, far;
         }
         readonly List<Performer> cast = new List<Performer>();
+        // Exported spectators arrive in rows. Keep consecutive neighbours
+        // together so distant stands cost one range test per local player.
+        const float RowRadius=32;
+        sealed class Row
+        {
+            public int first,end;
+            public bool nearby;
+        }
+        readonly List<Row> rows=new List<Row>();
         static readonly int[] Jerseys={0x993ffc,Coral,0x08a56f,Gold,0x008aff,Pink,0x0ab8c8,0xf52847};
         static readonly int[] Complexions={0xffc27d,0x99513a,0xffb89a,0x7d4130,0xe29052};
 
@@ -87,6 +96,14 @@ namespace SundayServiceKart
                 actor.left=PlaceMesh(outfit.other?outfit.other:outfit.hand,torso,shoulder);
                 feet.gameObject.SetActive(false);
                 cast.Add(actor);
+            }
+            for(int first=0;first<cast.Count;)
+            {
+                int end=first+1;
+                while(end<cast.Count && (cast[end].centre-cast[first].centre).sqrMagnitude<=RowRadius*RowRadius)
+                    end++;
+                rows.Add(new Row{first=first,end=end});
+                first=end;
             }
         }
 
@@ -276,6 +293,7 @@ namespace SundayServiceKart
         readonly Vector3[] viewpoints=new Vector3[6];
         void AnimateAudience(SimKart[] local,float time)
         {
+            if(cast.Count==0)return;
             AlertAudience();
             for(int i=0;i<local.Length;i++)
             {
@@ -288,18 +306,35 @@ namespace SundayServiceKart
                 }
             }
             float radius=RaceGraphics.Fast?93:RaceGraphics.Tier==2?162:225;
-            foreach(var actor in cast)
+            float reach=radius+RowRadius+1;
+            foreach(var row in rows)
             {
-                float best=radius*radius;
-                Vector3 delta=Vector3.zero;
+                var centre=cast[row.first].centre;
+                bool nearby=false;
                 for(int i=0;i<local.Length;i++)
+                    if((viewpoints[i]-centre).sqrMagnitude<reach*reach){nearby=true;break;}
+                // Process once on exit to hide anyone still visible.
+                if(nearby || row.nearby)AnimateRow(row,local.Length,time,radius*radius);
+                row.nearby=nearby;
+            }
+        }
+
+        void AnimateRow(Row row,int seats,float time,float range)
+        {
+            for(int index=row.first;index<row.end;index++)
+            {
+                var actor=cast[index];
+                float best=range;
+                Vector3 delta=Vector3.zero;
+                for(int i=0;i<seats;i++)
                 {
                     var dir=viewpoints[i]-actor.centre;
-                    if(dir.sqrMagnitude>=best)continue;
-                    best=dir.sqrMagnitude;
+                    float distanceSquared=dir.sqrMagnitude;
+                    if(distanceSquared>=best)continue;
+                    best=distanceSquared;
                     delta=dir;
                 }
-                bool visible=best<radius*radius;
+                bool visible=best<range;
                 if(!visible && !actor.visible)continue;
                 // Use the nearest seat, with a gap between the two thresholds
                 // so cars hovering near a crowd don't keep swapping the rig.
@@ -342,8 +377,8 @@ namespace SundayServiceKart
                     // Both musicians play to the same 155 bpm as the festival LED wall.
                     float beat=time*155*Tau/60;
                     int hand=actor.guitar;
-                    actor.body.localPosition=V(0,.72f+.065f*Mathf.Sin(beat),0);
-                    actor.body.localRotation=Quaternion.Euler(5,0,8*Mathf.Sin(.5f*beat+hand));
+                    actor.body.SetLocalPositionAndRotation(V(0,.72f+.065f*Mathf.Sin(beat),0),
+                        Quaternion.Euler(5,0,8*Mathf.Sin(.5f*beat+hand)));
                     actor.head.localRotation=Quaternion.Euler(15*Mathf.Sin(beat),12*Mathf.Cos(beat*.25f),0);
                     var pick=Quaternion.Euler(26*Mathf.Cos(beat),0,hand*23*Mathf.Sin(beat));
                     var slide=Quaternion.Euler(0,hand*11*Mathf.Sin(.5f*beat),3);
@@ -360,8 +395,8 @@ namespace SundayServiceKart
                 float wave=Mathf.Sin(cycle),pump=Mathf.Cos(cycle);
                 float lift=Mathf.Max(0,pump)*excitement;
                 actor.feet.localPosition=actor.centre+actor.facing*V(0,lift*lift*.348f,-recoil*.721f);
-                actor.body.localPosition=V(0,.719f+.054f*pump-.141f*recoil,0);
-                actor.body.localRotation=Quaternion.Euler(-18*recoil,11*pump,6*wave);
+                actor.body.SetLocalPositionAndRotation(V(0,.719f+.054f*pump-.141f*recoil,0),
+                    Quaternion.Euler(-18*recoil,11*pump,6*wave));
                 actor.head.localRotation=Quaternion.Euler(6*pump,turn*excitement,7*wave);
                 float raised=15+14*wave;
                 if(actor.routine==0)

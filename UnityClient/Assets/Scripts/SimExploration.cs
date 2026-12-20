@@ -19,7 +19,7 @@ namespace SundayServiceKart
             Track.Id == 4 ? 2420 : Track.Id == 5 ? 525 : -100;
         HashSet<long> tiles;
         Dictionary<long, Cell> cells;
-        static long Key(int x, int z) => ((long)x << 32) | (uint)z;
+        static long Key(int x, int z) => unchecked(((long)(x * 73856093) << 32) | ((uint)z * 19349663u));
         static int CellOf(float value) => (int)Math.Floor(value / CellSize);
         Cell AddCell(int x, int z)
         {

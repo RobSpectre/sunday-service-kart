@@ -17,15 +17,18 @@ namespace SundayServiceKart
         static readonly int[] Power=new int[SimRace.WeaponCount] {
             Ivory,0x24c7ff,0xff8b26,0xb368ff,0x49f88c,0xff5995,0xff4733,0x22e6ff,
             Mint,0xff4070,0xa440fb,Amber,0x42ffd0,0xff5c26,0xff398e,0xd1ff36,
-            0xffcb60,0x34eaff,0xa158ff,0xff7200,0x8def43,0x50bcff,0xff5963 };
+            0xffcb60,0x34eaff,0xa158ff,0xff7200,0x8def43,0x50bcff,0xff5963,
+            0xff9d35,0x37f6e3,0xbdc2ff,0xff5737,0xffdc24 };
         static readonly int[] Light=new int[SimRace.WeaponCount] {
             0xffffff,0xaaefff,0xffde74,0xf6b8ff,0xd8ffae,0xffbbec,0xffe291,0xc3fcff,
             Lemon,Pearl,0xff86be,Ivory,0xcfffff,0xffe18c,0xffd5eb,0xf5ffc4,
-            0xffefb1,0xc3fffa,0xeacbff,0xffcc8a,0xf2ffcb,0xdfffff,0xffddd2 };
+            0xffefb1,0xc3fffa,0xeacbff,0xffcc8a,0xf2ffcb,0xdfffff,0xffddd2,
+            0xffed9e,0xc3fffc,0xfff5ff,0xffd0a0,0xfffbc1 };
         static readonly int[] Shade=new int[SimRace.WeaponCount] {
             0x98b4cc,0x1149a5,0xcb3e16,0x5c27ad,0x138150,0xae1651,0xa62720,0x234acf,
             Jade,Silk,0x451f98,Ash,0x04655a,0x761b39,0x9e164f,0x3e6336,
-            0x7b3425,0x273391,0x4c1286,0x9a2818,0x237648,0x1848a6,0x7b2338 };
+            0x7b3425,0x273391,0x4c1286,0x9a2818,0x237648,0x1848a6,0x7b2338,
+            0xb32e27,0x086484,0x51469b,0x822537,0xd53153 };
         readonly SimRace sim;
         readonly SimKart[] players;
         readonly Transform root;
@@ -37,6 +40,8 @@ namespace SundayServiceKart
         sealed class View
         {
             public Transform site, canopy, left, right, active, badge, rays, twinkles;
+            public bool roofVisible=true,leftVisible=true,rightVisible=true,live=true;
+            public float pop=1;
         }
 
         public HideoutView(Transform props, SimRace simulation, SimKart[] local)
@@ -110,52 +115,47 @@ namespace SundayServiceKart
             {
                 var p=sim.Finds[i];
                 var v=views[i];
-                if(v.canopy)
+                bool live=false,roof=true,left=true,right=true;
+                for(int seat=0;seat<players.Length;seat++)
                 {
-                    // Keep the sides of the building visible through the
-                    // doorway. Only cut away a wall between a camera and driver.
-                    bool roof=true,left=true,right=true;
-                    for(int seat=0;seat<players.Length;seat++)
+                    var k=players[seat];
+                    float dx=k.X-p.X,dz=k.Z-p.Z,range=dx*dx+dz*dz;
+                    if(range<235*235 && sim.Time>=p.Ready)live=true;
+                    // The yawed 17 m half-extent square fits inside 25 m.
+                    // Only nearby seats need the precise wall cutaway test.
+                    if(range>25*25 || !p.Indoor || cameras==null)continue;
+                    var at=v.site.InverseTransformPoint(V(k.X,k.Y,k.Z));
+                    if(Mathf.Abs(at.x)>17||Mathf.Abs(at.z)>17)continue;
+                    var eye=v.site.InverseTransformPoint(cameras[seat].transform.position);
+                    for(int j=0;j<=8;j++)
                     {
-                        var k=players[seat];
-                        var at=v.site.InverseTransformPoint(V(k.X,k.Y,k.Z));
-                        if(Mathf.Abs(at.x)>17||Mathf.Abs(at.z)>17||cameras==null)continue;
-                        var eye=v.site.InverseTransformPoint(cameras[seat].transform.position);
-                        for(int j=0;j<=8;j++)
-                        {
-                            var q=Vector3.Lerp(at,eye,j*.125f);
-                            if(Mathf.Abs(q.x)>4.25f||Mathf.Abs(q.z)>3.75f)continue;
-                            roof=false;
-                            if(q.x< -2.85f)left=false;
-                            if(q.x>2.85f)right=false;
-                        }
+                        var q=Vector3.Lerp(at,eye,j*.125f);
+                        if(Mathf.Abs(q.x)>4.25f||Mathf.Abs(q.z)>3.75f)continue;
+                        roof=false;
+                        if(q.x< -2.85f)left=false;
+                        if(q.x>2.85f)right=false;
                     }
-                    if(v.canopy.gameObject.activeSelf!=roof)v.canopy.gameObject.SetActive(roof);
-                    if(v.left.gameObject.activeSelf!=left)v.left.gameObject.SetActive(left);
-                    if(v.right.gameObject.activeSelf!=right)v.right.gameObject.SetActive(right);
                 }
-                // Keep the shelter in the landscape, but animate its three
-                // small prize meshes only near a local camera.
-                bool live=false;
-                if(sim.Time>=p.Ready)
-                    foreach(var k in players)
-                    {
-                        float dx=k.X-p.X, dz=k.Z-p.Z;
-                        if(dx*dx+dz*dz<235*235){live=true;break;}
-                    }
-                if(v.active.gameObject.activeSelf!=live)v.active.gameObject.SetActive(live);
+                if(v.roofVisible!=roof)v.canopy.gameObject.SetActive(roof);
+                if(v.leftVisible!=left)v.left.gameObject.SetActive(left);
+                if(v.rightVisible!=right)v.right.gameObject.SetActive(right);
+                if(v.live!=live)v.active.gameObject.SetActive(live);
+                v.roofVisible=roof;v.leftVisible=left;v.rightVisible=right;v.live=live;
                 if(!live)continue;
                 float time=sim.Time+i*1.419f;
                 float hop=Mathf.Sin(time*3.1f);
                 float turn=1.28f*time;
                 // Linger on each face, then pass quickly through the thin edge.
                 float angle=(turn-.31f*Mathf.Sin(2*turn))*Mathf.Rad2Deg;
-                v.badge.localPosition=V(0,1.67f+hop*.16f,0);
-                v.badge.localRotation=Quaternion.Euler(4*hop,angle,Mathf.Cos(time*2.4f)*7);
+                var position=V(0,1.67f+hop*.16f,0);
+                v.badge.SetLocalPositionAndRotation(position,Quaternion.Euler(4*hop,angle,Mathf.Cos(time*2.4f)*7));
                 float pop=Mathf.Clamp01((sim.Time-p.Ready)*3.5f);
-                v.badge.localScale=Vector3.one*(pop+.25f*Mathf.Sin(Mathf.PI*pop));
-                v.twinkles.localPosition=v.badge.localPosition;
-                v.twinkles.localRotation=Quaternion.Euler(12*hop,-time*67,9);
+                if(v.pop!=pop)
+                {
+                    v.pop=pop;
+                    v.badge.localScale=Vector3.one*(pop+.25f*Mathf.Sin(Mathf.PI*pop));
+                }
+                v.twinkles.SetLocalPositionAndRotation(position,Quaternion.Euler(12*hop,-time*67,9));
                 v.twinkles.localScale=Vector3.one*(1+.13f*Mathf.Cos(time*4.3f));
                 v.rays.localRotation=Quaternion.Euler(0,time*46,0);
                 v.rays.localScale=V(1,1+hop*.12f,1);
@@ -270,6 +270,7 @@ namespace SundayServiceKart
             if(kind==SimRace.Sword || kind==SimRace.Nunchucks) return MartialGrip(kind,parent);
             if(kind==SimRace.Gatling) return EquipGatling(parent);
             if(kind==SimRace.Lever) return EquipLever(parent);
+            if(kind==SimRace.SnapHook || kind==SimRace.Grapple)return EquipHook(kind,parent);
             if(!icons[kind])
             {
                 Blaster(kind,1,Vector3.zero);
@@ -314,6 +315,15 @@ namespace SundayServiceKart
             }
             if(kind==SimRace.Portal){PortalGun(center,scale);return;}
             if(kind==SimRace.Spikes){SpikeStrip(center,scale);return;}
+            if(kind==SimRace.SnapHook || kind==SimRace.Grapple)
+            {
+                Winch(kind,center,scale);
+                HookModel(kind,center+Muzzle(kind)*scale,scale);
+                return;
+            }
+            if(kind==SimRace.SmokeGrenade){Canister(center,scale);return;}
+            if(kind==SimRace.Claymore){Claymore(center,scale);return;}
+            if(kind==SimRace.SpringPad){SpringPad(center,scale);return;}
             if(SimRace.SportsGear(kind))
             {
                 SportModel(kind,center,scale);

@@ -11,6 +11,8 @@
     <Compile Include="TheftTests.cs" />
     <Compile Include="FindTests.cs" />
     <Compile Include="ToolsTests.cs" />
+    <Compile Include="FieldGearTests.cs" />
+    <Compile Include="MovementTests.cs" />
     <Compile Include="CrowdTests.cs" />
     <Compile Include="SceneryTests.cs" />
     <Compile Include="DestructionTests.cs" />

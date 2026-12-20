@@ -1299,8 +1299,10 @@ static partial class SimulationTests
         CoinRewards();
         var weapons = new[] { -1, SimRace.Zap, 1, 2, SimRace.Sniper, SimRace.Gatling, 3, SimRace.RPG,
             SimRace.Cannon, SimRace.Carbine, SimRace.Lever, SimRace.Plasma, SimRace.Portal, SimRace.Spikes,
-            SimRace.GolfClub, SimRace.HockeyStick, SimRace.WireBat };
-        var prices = new[] { 0, 200, 350, 450, 650, 800, 550, 950, 400, 600, 500, 700, 850, 300, 250, 300, 400 };
+            SimRace.GolfClub, SimRace.HockeyStick, SimRace.WireBat,
+            SimRace.SnapHook, SimRace.Grapple, SimRace.SmokeGrenade, SimRace.Claymore, SimRace.SpringPad };
+        var prices = new[] { 0, 200, 350, 450, 650, 800, 550, 950, 400, 600, 500, 700, 850, 300,
+            250, 300, 400, 450, 500, 300, 450, 350 };
         var seats = new[] { new SimWallet(), new SimWallet() };
         Check(SimWallet.Choices == weapons.Length && seats[0].Cash == 1000 && seats[0].Prize == 0, "Starting wallet");
         var loadout = new SimRace(Runway(), new[] { 5, 2, 0, 4 });
@@ -1651,11 +1653,16 @@ static partial class SimulationTests
             UpdateTests(); DestructionTests(); SceneryContact();
             return;
         }
+        if (Array.IndexOf(args, "--foot") >= 0)
+        {
+            FieldGearTests(); MovementTests(); FindLocations();
+            return;
+        }
         if (Array.IndexOf(args, "--combat") >= 0)
         {
             DriverBags(); CrateClocks(); TwoSlots(); Swings(); StunAndRepair(); GrenadeBurst(); ChaseLeader();
             OrdnanceTests(); DamageTests(); KnockoutTests(); WorldItems(); Pickups(); UnlimitedBadges(); Ballistics();
-            ToolTests();
+            ToolTests(); FieldGearTests(); MovementTests();
             return;
         }
         if (Array.IndexOf(args, "--balance") >= 0 || Array.IndexOf(args, "--balance-all") >= 0)
@@ -1702,7 +1709,7 @@ static partial class SimulationTests
         Walking();
         CarSwaps();
         Ballistics();
-        ToolTests();
+        ToolTests(); FieldGearTests(); MovementTests();
         Finds();
         CrowdReactions();
         SceneryContact();

@@ -142,10 +142,24 @@ static partial class SimulationTests
         }
         Check(trains==79 && buildings>500,"Missing train or building groups");
 
-        sim=Trial(Runway());
+        // A baked bluff spans multiple cells. Adding a steeper face to
+        // one race must preserve the original surface for the next start.
+        var hills=Runway();
+        hills.Scenery=new SimScenery {
+            boxes=new float[0],
+            bluffs=new[] { new SimBluff {
+                sides=3,
+                xyz=new float[] {16,2,20, 48,2,20, 16,2,52, 24,2,28, 24,2,28, 24,2,28},
+                matrices=new float[] {1,0,0,0, 0,1,0,0, 0,0,1,0}
+            }}
+        };
+        sim=Trial(hills);
+        Check(sim.TerrainPose(26,25,0).Y==2,"Baked bluff missing");
         sim.AddBank(new SimPose{X=16,Y=0,Z=20},new SimPose{X=38,Y=11,Z=20},new SimPose{X=16,Y=0,Z=50});
         var hillside=sim.TerrainPose(26,25,1.57f);
         Check(Math.Abs(hillside.Y-5)<.01f && hillside.Grade>.45f,"Terrain surface ignored");
+        Check(sim.TerrainPose(17,25,0).Y==2 && Trial(hills).TerrainPose(26,25,0).Y==2,
+            "Runtime bank replaced or leaked into shared scenery");
         Console.WriteLine("Solid buildings, train cars, underpass, hillside, dismount, camera, slide and reverse passed.");
     }
 }

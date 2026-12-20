@@ -13,6 +13,8 @@ namespace SundayServiceKart
         Vector3[] axles;
         MeshRenderer lamps;
         MaterialPropertyBlock stop;
+        static readonly int Glow=Shader.PropertyToID("_Glow");
+        bool glowSet;
         float load, previousSpeed, lateral, lift, brakeGlow, wheelspin;
 
         // Rear contact patches in the vehicle frame, including fitted wheels.
@@ -59,29 +61,36 @@ namespace SundayServiceKart
             lateral=Mathf.Lerp(lateral,turn*Mathf.Clamp01(v/17),ease);
             load=Mathf.Lerp(load,decel*.0017f,ease);
             lift=Mathf.Lerp(lift,k.Air>0?.055f:0,ease);
-            transform.localRotation=Quaternion.Euler((load+bump*.016f*Mathf.Cos(k.Travel*2))*Mathf.Rad2Deg*springTravel,
-                0,(lateral+bump*.028f*Mathf.Sin(k.Travel*1.7f))*Mathf.Rad2Deg*springTravel);
-            float compression=k.JumpCharge*(.167f+.016f*Mathf.Sin(time*53));
+            var tilt=Quaternion.Euler((load+(rough?bump*.016f*Mathf.Cos(k.Travel*2):0))*Mathf.Rad2Deg*springTravel,
+                0,(lateral+(rough?bump*.028f*Mathf.Sin(k.Travel*1.7f):0))*Mathf.Rad2Deg*springTravel);
+            float compression=k.ChargingJump?k.JumpCharge*(.167f+.016f*Mathf.Sin(time*53)):0;
             if(k.Burnout)compression+=.045f+.013f*Mathf.Sin(time*69);
-            transform.localPosition=new Vector3(0,springTravel*(lift-compression-.144f*hit+.054f*bump*Mathf.Abs(Mathf.Sin(k.Travel*2.4f))),0);
-            var untilt=Quaternion.Inverse(transform.localRotation);
+            float bounce=rough?.054f*bump*Mathf.Abs(Mathf.Sin(k.Travel*2.4f)):0;
+            var offset=new Vector3(0,springTravel*(lift-compression-.144f*hit+bounce),0);
+            transform.SetLocalPositionAndRotation(offset,tilt);
+            var untilt=Quaternion.Inverse(tilt);
             for(int i=0;i<count;i++)
             {
                 var rest=WheelRest(i);
-                float ripple=bump*.026f*Mathf.Sin((k.Travel+rest.z)*3+rest.x);
-                wheels[i].localPosition=untilt*(rest-transform.localPosition+Vector3.up*ripple);
+                float ripple=rough?bump*.026f*Mathf.Sin((k.Travel+rest.z)*3+rest.x):0;
+                wheels[i].localPosition=untilt*(rest-offset+Vector3.up*ripple);
             }
-            if(lamps)
+            float target=k.Braking?1:0;
+            if(lamps && (!glowSet || brakeGlow!=target))
             {
-                brakeGlow=Mathf.MoveTowards(brakeGlow,k.Braking?1:0,dt*16);
-                stop.SetVector("_Glow",new Vector4(.35f+brakeGlow*1.8f,.004f+.31f*brakeGlow,.01f+.11f*brakeGlow,0));
+                // Damage can share this renderer. Preserve its current wear
+                // and only resend the block while the brakes change.
+                glowSet=true;
+                brakeGlow=Mathf.MoveTowards(brakeGlow,target,dt*16);
+                lamps.GetPropertyBlock(stop);
+                stop.SetVector(Glow,new Vector4(.35f+brakeGlow*1.8f,.004f+.31f*brakeGlow,.01f+.11f*brakeGlow,0));
                 lamps.SetPropertyBlock(stop);
             }
         }
         Vector3 neck;
         Limb left, right;
         bool running;
-        float reach;
+        float reach, previousCheer=-1;
 
         struct Limb
         {
@@ -97,22 +106,31 @@ namespace SundayServiceKart
                 thigh.gameObject.SetActive(runner);
             }
 
-            public void Stride(float s, float c, float pace, float lean, float cheer)
+            public void Stride(float s, float c, float pace, float lean, float cheer, float sprint)
             {
                 // Mid-stance, push-off, heel recovery, then reach. Knees flex
                 // hardest on recovery and the shoe rolls up after toe-off.
                 float lift = Mathf.Max(0, .7071f * (s - c));
-                float hip = (43 * s - 11) * pace;
-                float knee = (18 + 83 * lift * lift) * pace;
+                float hip = ((43 + 12*sprint) * s - 11) * pace;
+                float knee = (18 + (83 + 12*sprint) * lift * lift) * pace;
                 float toe = Mathf.Clamp(hip + knee - 12 * pace, -12, 74);
                 thigh.localRotation = Quaternion.Euler(hip - lean, 0, 0);
                 shin.localRotation = Quaternion.Euler(knee, 0, 0);
                 shoe.localRotation = Quaternion.Euler(toe - hip - knee, 0, 0);
 
                 // Counter-swing the arm opposite its corresponding foot.
-                float swing = 80 - 47 * pace * s;
+                float swing = 80 - (47 + 16*sprint) * pace * s;
                 arm.localRotation = Quaternion.Euler(Mathf.Lerp(swing, -41, cheer), 33 * cheer, 0);
                 elbow.localRotation = Quaternion.Euler((-19 - 62 * pace + 9 * s * pace) * (1 - cheer), 0, 0);
+            }
+
+            public void Fold(float amount, float hip, float knee, float ankle, Vector3 shoulder, float bend)
+            {
+                thigh.localRotation = Quaternion.Slerp(thigh.localRotation, Quaternion.Euler(hip, 0, 0), amount);
+                shin.localRotation = Quaternion.Slerp(shin.localRotation, Quaternion.Euler(knee, 0, 0), amount);
+                shoe.localRotation = Quaternion.Slerp(shoe.localRotation, Quaternion.Euler(ankle, 0, 0), amount);
+                arm.localRotation = Quaternion.Slerp(arm.localRotation, Quaternion.Euler(shoulder), amount);
+                elbow.localRotation = Quaternion.Slerp(elbow.localRotation, Quaternion.Euler(bend, 0, 0), amount);
             }
         }
 
@@ -137,6 +155,7 @@ namespace SundayServiceKart
 
         internal void Attach(GameObject actor, Transform seat, bool runner, bool combine)
         {
+            Seat=seat;
             driver = actor.GetComponent<KartArtInstance>();
             driver.running = runner;
             driver.reach = combine ? .95f : 1;
@@ -150,7 +169,8 @@ namespace SundayServiceKart
 
         internal void Carry(Transform prop,float pitch,float pop)
         {
-            driver.right.arm.localRotation=Quaternion.Euler(13,49,0);
+            // Keep the grip aligned with the reticle when leaning or sliding.
+            driver.right.arm.localRotation=Quaternion.Inverse(driver.transform.localRotation)*Quaternion.Euler(13,49,0);
             driver.right.elbow.localRotation=Quaternion.Euler(-13-pitch-6*pop,-49,0);
             var hand=driver.right.elbow;
             prop.SetPositionAndRotation(hand.TransformPoint(-.078f,.215f,.54f-.065f*pop),
@@ -223,7 +243,7 @@ namespace SundayServiceKart
             d.head.localRotation=Quaternion.Euler(-18*pose,0,0);
         }
 
-        internal Transform Seat => driver.transform.parent;
+        internal Transform Seat { get; private set; }
         bool staged;
 
         // Stage both actors in world space after suspension and steering.
@@ -246,7 +266,53 @@ namespace SundayServiceKart
             d.head.localRotation=Quaternion.Euler(20*reach-30*flail,6*flail,12*flail);
         }
 
-        void Animate(float steer, float spin, float cheer, float pace)
+        internal void RunPose(SimKart k, float moveAge, float cheer)
+        {
+            var d = driver;
+            float pace = Mathf.Clamp01(Mathf.Max(k.Speed, Mathf.Abs(k.Strafe))/7);
+            float sprint = k.Sprinting ? Mathf.InverseLerp(8, 38, k.Speed) : 0;
+            d.Animate(k.Turn, k.Travel * (k.Reversing ? -45 : 45), cheer, pace, sprint);
+            if (!k.Rolling && !k.Sliding) return;
+
+            // Rebuild from the current stride every frame so all split views,
+            // slow frames and pauses see the same part of the move.
+            var body = d.transform;
+            float u = Mathf.Clamp01(moveAge / (k.Rolling ? SimRace.RollTicks : SimRace.SlideTicks));
+            float tuck = Mathf.SmoothStep(0, 1, Mathf.Min(u, 1-u)*6);
+            float yaw = Mathf.DeltaAngle(k.Yaw*Mathf.Rad2Deg, k.MoveYaw*Mathf.Rad2Deg);
+            Quaternion direction = Quaternion.Euler(0, yaw, 0);
+            if (k.Rolling)
+            {
+                // Turn through a full circle around the tucked centre of
+                // mass. Lead with one shoulder, bringing the feet under it.
+                float turn = 360 * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.07f, .93f, u));
+                float shoulder = Mathf.Sin(u*Mathf.PI);
+                body.localRotation = Quaternion.Euler(0, yaw*tuck, 0) *
+                    Quaternion.Euler(turn, 0, -23*shoulder) *
+                    Quaternion.Slerp(body.localRotation, Quaternion.identity, tuck);
+                Vector3 centre = Vector3.up * (1.19f + .10f*shoulder);
+                body.localPosition = Vector3.Lerp(body.localPosition,
+                    centre + body.localRotation * new Vector3(0, .45f, -.09f), tuck);
+                d.head.localPosition = Vector3.Lerp(d.head.localPosition, d.neck + new Vector3(0,-.2f,.1f), tuck);
+                d.head.localRotation = Quaternion.Slerp(d.head.localRotation, Quaternion.Euler(28, 0, -12), tuck);
+                d.left.Fold(tuck, -116, 133, -23, new Vector3(14, 45, -14), -81);
+                d.right.Fold(tuck, -102, 125, -21, new Vector3(3, -38, 20), -70);
+            }
+            else
+            {
+                // Lead with the heel, keep one knee up and brace on the
+                // free hand. The firing arm is posed separately in Carry.
+                body.localRotation = Quaternion.Slerp(body.localRotation,
+                    direction * Quaternion.Euler(-47, 0, 8), tuck);
+                body.localPosition = Vector3.Lerp(body.localPosition, direction * new Vector3(0, 1.01f, -.38f), tuck);
+                d.head.localRotation = Quaternion.Slerp(d.head.localRotation,
+                    Quaternion.Euler(39, Mathf.Clamp(-yaw, -60, 60), -8), tuck);
+                d.left.Fold(tuck, -97, 104, 27, new Vector3(148, -18, -24), -12);
+                d.right.Fold(tuck, -37, 5, 45, new Vector3(64, 28, 5), -55);
+            }
+        }
+
+        void Animate(float steer, float spin, float cheer, float pace, float sprint = 0)
         {
             if(staged)
             {
@@ -256,35 +322,41 @@ namespace SundayServiceKart
                 right.thigh.gameObject.SetActive(running);
                 left.arm.localScale=right.arm.localScale=Vector3.one;
                 left.elbow.localRotation=Quaternion.identity;
+                previousCheer=-1;
                 staged=false;
             }
             float beat = Time.time * 6f + neck.y;
-            float wave = Mathf.Sin(beat * 1.8f);
-            float nod = 3f * Mathf.Sin(beat) - 14f * cheer;
+            float wave = cheer!=0 ? Mathf.Sin(beat * 1.8f) : 0;
+            float bob = Mathf.Sin(beat);
+            float nod = 3f * bob - 14f * cheer;
             float tilt = -12f * steer + 10f * cheer * wave;
             float yaw = 26f * steer + 5f * Mathf.Sin(beat * .58f) + 63f * cheer;
-            head.localPosition = neck + new Vector3(.1f * steer, .025f * Mathf.Sin(beat) + .1f * cheer, 0);
+            var at = neck + new Vector3(.1f * steer, .025f * bob + .1f * cheer, 0);
             if (running)
             {
                 float phase = spin * Mathf.Deg2Rad;
                 float s = Mathf.Sin(phase), c = Mathf.Cos(phase);
-                float lean = 10 * pace;
-                float bounce = pace * (.119f * s * s - .028f);
-                transform.localPosition = new Vector3(.038f * c * pace, 1.957f + bounce, .17f * pace);
-                transform.localRotation = Quaternion.Euler(lean, -7 * s * pace, -6 * steer * pace);
-                head.localRotation = Quaternion.Euler(nod - lean + 4 * s * s * pace, yaw + 5 * s * pace, tilt);
-                left.Stride(s, c, pace, lean, 0);
-                right.Stride(-s, -c, pace, lean, cheer);
+                float lean = (10 + 11*sprint) * pace;
+                float bounce = pace * ((.119f + .063f*sprint) * s * s - .028f);
+                transform.SetLocalPositionAndRotation(new Vector3(.038f * c * pace, 1.957f + bounce - .05f*sprint,
+                    (.17f + .18f*sprint) * pace), Quaternion.Euler(lean, -(7 + 4*sprint) * s * pace, -6 * steer * pace));
+                head.SetLocalPositionAndRotation(at,Quaternion.Euler(nod - lean + 4 * s * s * pace, yaw + 5 * s * pace, tilt));
+                left.Stride(s, c, pace, lean, 0, sprint);
+                right.Stride(-s, -c, pace, lean, cheer, sprint);
             }
             else
             {
-                head.localRotation = Quaternion.Euler(nod, yaw, tilt);
+                head.SetLocalPositionAndRotation(at,Quaternion.Euler(nod, yaw, tilt));
                 left.arm.localRotation = Quaternion.Euler(12f * steer, 0, 0);
                 right.arm.localRotation = Quaternion.Euler(-52f * cheer - 12f * steer,
                     (74f + 14f * wave) * cheer, 39f * cheer);
-                right.elbow.localRotation = Quaternion.Euler(-39 * cheer, 0, 0);
-                left.arm.localScale = new Vector3(1, 1, reach);
-                right.arm.localScale = new Vector3(1, 1, reach + .54f * cheer);
+                if(cheer!=previousCheer)
+                {
+                    previousCheer=cheer;
+                    right.elbow.localRotation = Quaternion.Euler(-39 * cheer, 0, 0);
+                    left.arm.localScale = new Vector3(1, 1, reach);
+                    right.arm.localScale = new Vector3(1, 1, reach + .54f * cheer);
+                }
             }
         }
 
