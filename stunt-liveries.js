@@ -14,6 +14,38 @@ export const zDecals = {
   lamp: [1423, 113, "#ffdb59", "CIBIÉ"]
 };
 
+// The Granada carries a bank of purple clouds up over each rear wheel.
+// The visible door area is roughly x = -250..250, y = -100..140.
+function purpleClouds(c) {
+  const bank = new Path2D("M-770 146 V-26 Q-655 -91 -575 -35 Q-545 -88 -470 -71 " +
+    "Q-412 -133 -339 -67 Q-261 -89 -217 -25 Q-174 -57 -123 -31 " +
+    "C-129 -97 -51 -117 -14 -75 Q50 -110 81 -56 Q126 -81 170 -65 " +
+    "C186 -129 268 -160 331 -107 Q372 -158 440 -122 Q541 -181 581 -97 " +
+    "Q655 -137 705 -72 L770 -59 V200 H-770Z");
+  c.lineJoin = "round";
+  c.fillStyle = "#6d33b9"; c.strokeStyle = "#45225f"; c.lineWidth = 12;
+  c.stroke(bank); c.fill(bank);
+  c.save(); c.clip(bank);
+  c.lineWidth = 15; c.strokeStyle = "#fff1ff"; c.stroke(bank);
+  c.translate(2,24); c.fillStyle="#c181ff"; c.fill(bank);
+  c.fillStyle = "#9054df";
+  c.fill(new Path2D("M-740 73 V-5 Q-468 -94 -252 56 Q-201 4 -133 33 " +
+    "Q-118 -13 -73 7 C-100 46 -48 45 -41 11 C-38 -10 -56 -13 -66 -17 " +
+    "C10 -44 8 51 65 26 Q110 -26 177 -11 Q205 -79 302 -55 Q382 -143 506 -76 " +
+    "L800 -48 V211 H-740Z"));
+  c.fillStyle = "#582a9d";
+  c.fill(new Path2D("M-749 144 V32 C-573 16 -354 -15 -242 74 Q-192 33 -153 80 " +
+    "C-105 37 -58 119 17 65 Q56 27 102 58 Q151 -1 213 28 " +
+    "C261 47 262 -23 222 -10 Q263 -74 340 -37 L780 -26 V184 H-750Z"));
+  c.restore();
+  for(const [x,y,r] of [[-227,41,18],[6,-23,13],[71,87,23],[180,33,9],[218,-79,17],[580,-63,14]]) {
+    c.fillStyle="#fff4ed";
+    c.save(); c.translate(x,y); c.scale(r,r);
+    c.fill(new Path2D("M0 -1.44 Q.13 -.18 .98 0 Q.13 .18 0 1.44 Q-.13 .18 -.98 0 Q-.13 -.18 0 -1.44"));
+    c.restore();
+  }
+}
+
 export function wrap(spec) {
   const {id, paint, plate} = spec;
   const bg = "#" + paint.toString(16).padStart(6, "0");
@@ -218,6 +250,26 @@ export function wrap(spec) {
         path("#60dcff",[-689,115,35,32,202,74,550,-100,217,92,27,51]);
         blocks(118,-116,24,69,blue,blue,blue);
         break;
+      case 22: {
+        // A five-colour ribbon curves around the wheel cutouts.
+        const stripe = new Path2D("M-777 -98 H-475 C-220 -98 -270 43 -65 43 H24 C236 43 180 -108 418 -108 H765");
+        c.lineWidth=26;
+        for(const [i,color] of ["#fff0bb","#ffbd1f","#ff781b","#f1482e","#a8234b"].entries()) {
+          c.save(); c.translate(0,-39+i*22);
+          c.strokeStyle=color; c.stroke(stripe);
+          c.restore();
+        }
+        break;
+      }
+      case 23:
+        purpleClouds(c);
+        break;
+      case 24:
+        c.fillStyle="#f6c373";
+        for(const y of [-110,-101])c.fillRect(-776,y,1552,4);
+        c.fillStyle="#530922"; c.fillRect(-776,98,1552,104);
+        c.fillStyle="#dfb687"; c.fillRect(-776,98,1552,6);
+        break;
       case 15:
         for(const [i,color] of [gold,"#ff8624","#ef2827","#941832",ink].entries()){
           const y=-98+i*55;
@@ -264,7 +316,7 @@ export function wrap(spec) {
     }
     if(id===20) title(ink,"Z06",-146*side,-32,43,137);
     if(id===21) title(ink,"34",-62*side,-42,103,130,-.23);
-    if(id>=10 && id!==19){
+    if(id>=10 && id!==19 && !spec.classic){
       title(white,"SSK",(-643)*side,-19,32,91);
       title(white,"RACING",(-643)*side,10,17,96);
     }
@@ -285,6 +337,17 @@ export function wrap(spec) {
     const badge = id===7 ? white : ink;
     c.fillStyle=badge; c.fillRect(0,904,544,120);
     title(id===7?ink:white,plate,272,965,86,498,0);
+    if(spec.van) {
+      // Both side signs sample the same strip in reading order.
+      c.save(); c.translate(1040,964); c.transform(1,0,-.13,1,0,0);
+      c.font='400 121px "Alfa Slab One", sans-serif';
+      c.textAlign="center"; c.textBaseline="middle";
+      for(const [color,d] of [["#811638",15],["#f44e21",10],["#ffab15",5],["#fff1b4",0]]) {
+        c.fillStyle=color;
+        c.fillText("Funk Wagon",-d,-6+d,874);
+      }
+      c.restore();
+    }
   }
   const map=new T.CanvasTexture(sheet);
   map.colorSpace=T.SRGBColorSpace;

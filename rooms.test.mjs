@@ -608,7 +608,7 @@ async function checkPaddock(protocol, slots) {
 
 // Buy each new stand at each armor tier with exactly enough money
 // and again with one dollar less. Seat order differs from sorted grid order.
-const paddockSlots = new Map([["/race-v18", 14], ["/race-v19", 17], ["/race-v20", 22]]);
+const paddockSlots = new Map([["/race-v18", 14], ["/race-v19", 17], ["/race-v20", 22], ["/race-v21", 22]]);
 async function checkPrices(protocol, tier, stands) {
   const host = await open(undefined, protocol, paddockServer);
   const guest = await open(undefined, protocol, paddockServer);
@@ -639,11 +639,13 @@ try {
   const melee = [[14, 250], [15, 300], [16, 400]];
   for (const tier of [0, 1, 2]) {
     await checkPrices("/race-v19", tier, melee);
-    await checkPrices("/race-v20", tier, melee);
-    await checkPrices("/race-v20", tier, [[17, 450], [18, 500], [19, 300]]);
-    await checkPrices("/race-v20", tier, [[13, 300], [20, 450], [21, 350]]);
+    for (const protocol of ["/race-v20", "/race-v21"]) {
+      await checkPrices(protocol, tier, melee);
+      await checkPrices(protocol, tier, [[17, 450], [18, 500], [19, 300]]);
+      await checkPrices(protocol, tier, [[13, 300], [20, 450], [21, 350]]);
+    }
   }
-  console.log("v19 and v20 melee, tool prices and armor tiers passed.");
+  console.log("v19–v21 melee, tool prices and armor tiers passed.");
 } finally {
   for (const p of peers) p.terminate();
   stopPaddock();
@@ -651,12 +653,15 @@ try {
 }
 
 // All cup protocols keep each computer's seat order while the race grid is sorted by driver.
-for (let version = 11; version <= 20; version++) {
+for (let version = 11; version <= 21; version++) {
   const protocol = "/race-v" + version, previous = "/race-v" + (version - 1);
   const paddock = version >= 18;
   const shop = protocol === "/race-v17" || paddock;
   const cosmo = shop || protocol === "/race-v16";
   const stunt = cosmo || protocol === "/race-v15";
+  const classics = version >= 21;
+  const lastKart = classics ? 24 : shop ? 21 : cosmo ? 19 : stunt ? 15 : version === 14 ? 6 : 5;
+  const vehicles = [lastKart, 1, 2, classics ? 22 : shop ? 20 : cosmo ? 17 : stunt ? 11 : 3, classics ? 23 : 4, 5];
   const cupServer = createServer();
   const stopCup = attachRooms(cupServer, { exclusive: true });
   cupServer.listen(0, "127.0.0.1");
@@ -680,16 +685,16 @@ for (let version = 11; version <= 20; version++) {
     for (const [i, s] of [host, guest].entries())
       for (const index of groups[i].keys())
         for (const stage of [0, 1]) {
-          if (stage === 1 && groups[i][index] === 0)
+          const driver = groups[i][index];
+          if (stage === 1 && driver === 0)
             send(s, "cycle", {index, stage, dir:-1});
-          if (stunt && stage === 1 && groups[i][index] === 3) {
-            send(s, "kart", {index, stage, dir:shop?20:cosmo?17:11});
-            send(s, "kart", {index, stage, dir:shop?22:cosmo?20:16});
-            send(s, "confirm", {index, stage, vehicle:3, setup:72});
+          if (stunt && stage === 1 && (driver === 3 || (classics && driver === 4))) {
+            send(s, "kart", {index, stage, dir:vehicles[driver]});
+            send(s, "kart", {index, stage, dir:lastKart+1}); // Out of range for this client.
+            send(s, "confirm", {index, stage, vehicle:driver, setup:72}); // Stale turntable.
           }
-          const setup = [1265624, -1, "22", 1265625, 224, 693][groups[i][index]];
-          const vehicle = [shop?21:cosmo?19:15,1,2,shop?20:cosmo?17:11,4,5][groups[i][index]];
-          send(s, "confirm", {index, stage, setup, vehicle});
+          const setup = [1265624, -1, "22", 1265625, 224, 693][driver];
+          send(s, "confirm", {index, stage, setup, vehicle:vehicles[driver]});
         }
     await ready;
     send(guest, "course", {id:9, grand:true, cc:100});
@@ -719,7 +724,7 @@ for (let version = 11; version <= 20; version++) {
         assert.equal(m.grand,true);
         assert.equal(m.seed,starts[0].seed);
         assert.equal(m.cc,stunt ? 200 : undefined);
-        assert.deepEqual(m.vehicles,[shop ? 21 : cosmo ? 19 : stunt ? 15 : protocol === "/race-v14" ? 6 : 5,1,2,shop ? 20 : cosmo ? 17 : stunt ? 11 : 3,4,5]);
+        assert.deepEqual(m.vehicles,vehicles);
         assert.deepEqual(m.setups,stunt || protocol === "/race-v14" ? [1265624,0,0,0,224,693] : undefined);
       }
       const times = [];

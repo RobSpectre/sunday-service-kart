@@ -1,12 +1,12 @@
 # Sunday Service Kart for desktop
 
-## Desktop 0.15.0
+## Desktop 0.16.0
 
-[Download desktop 0.15.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.15.0-desktop) for Windows, macOS or Linux. Race **20 courses** with **six drivers and 22 karts**. Play solo or split-screen offline without a Unity account. Choose **Online** to [host or join a room](#get-on-the-grid) on the public server. Everyone in the room needs the same desktop version.
+[Download desktop 0.16.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.16.0-desktop) for Windows, macOS or Linux. Race **20 courses** with **six drivers and 25 karts**. Play solo or split-screen offline without a Unity account. Choose **Online** to [host or join a room](#get-on-the-grid) on the public server. Everyone in the room needs the same desktop version.
 
-Try the new [on-foot gear and movement](#on-foot-gear-and-movement). Sprint across the grid, slide under a shot or roll to escape a snaphook. Buy a grapple, smoke grenade, claymore or spring pad in the [paddock](#paddock-and-le-mans-start) or find one beside the track. Press **D-pad left** or **Y** to swap shoulders while armed.
-
-A [knockout or wreck](#driver-and-kart-damage) sends you back to the starting line on foot with all laps to race again. On integrated graphics, try the updated [Performance preset](#hardware).
+* **Three new rides.** Look for the [Funk Wagon, Ford Granada and Delta 88 Brougham](#cars-and-circuits) at the end of the garage.
+* **Screen selection.** Open [Options → Screen](#hardware) from the title or pause menu to move the game to another monitor.
+* **On-foot camera.** Tap [D-pad left, Z or Home](#on-foot-gear-and-movement) to change camera distance. Use **Y**, **Q** or **Slash** to switch shoulders while armed.
 
 Race the **Cosmo Cup** in Grand Prix, or pick any of its five rounds in Single race and Time trial.
 
@@ -26,19 +26,21 @@ The city layouts compress real places into racing circuits. See the [course note
 
 Quit all running copies before updating. The title and pause screens show which version you’re running. For a portable copy, extract the entire archive and keep the data folder beside the executable.
 
-* On Linux, extract the [Linux archive](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.15.0-desktop/Sunday-Service-Kart-Linux.tar.gz). Run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
-* On Windows, run [Sunday-Service-Kart-Setup.exe](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.15.0-desktop/Sunday-Service-Kart-Setup.exe) to install for your account. Launch from Start or the desktop shortcut for automatic updates. For a portable copy, run `SundayServiceKart.exe` inside the extracted [Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.15.0-desktop/Sunday-Service-Kart-Windows.zip).
-* On macOS, open [Sunday-Service-Kart-macOS.dmg](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.15.0-desktop/Sunday-Service-Kart-macOS.dmg). Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. Alternatively, extract the [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.15.0-desktop/Sunday-Service-Kart-macOS.zip) and move the app to Applications. The universal app supports Intel and Apple silicon.
+* On Linux, extract the [Linux archive](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.16.0-desktop/Sunday-Service-Kart-Linux.tar.gz). Run **`./sunday-service-kart`** for automatic updates or `./SundayServiceKart.x86_64` to start the player directly.
+* On Windows, run [Sunday-Service-Kart-Setup.exe](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.16.0-desktop/Sunday-Service-Kart-Setup.exe) to install for your account. Launch from Start or the desktop shortcut for automatic updates. For a portable copy, run `SundayServiceKart.exe` inside the extracted [Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.16.0-desktop/Sunday-Service-Kart-Windows.zip).
+* On macOS, open [Sunday-Service-Kart-macOS.dmg](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.16.0-desktop/Sunday-Service-Kart-macOS.dmg). Drag **Sunday Service Kart** onto the **Applications** shortcut, then eject the disk and open the game from Applications. Alternatively, extract the [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.16.0-desktop/Sunday-Service-Kart-macOS.zip) and move the app to Applications. The universal app supports Intel and Apple silicon.
 
 The Windows portable ZIP and macOS app require manual updates. Windows Setup has no publisher certificate and the macOS app has no Apple notarization. Your operating system may warn you or block installation.
 
 ## Windows startup updates
 
-If you installed the original 0.8.0 or an older version, run the [0.15.0 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.15.0-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy to keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
+If you installed the original 0.8.0 or an older version, run the [0.16.0 installer](https://github.com/RobSpectre/sunday-service-kart/releases/download/v0.16.0-desktop/Sunday-Service-Kart-Setup.exe) once over your existing copy to keep your saves and settings. Use the new Start menu or desktop shortcut. Old pins pointing to `SundayServiceKart.exe` bypass updates.
 
 The shortcuts run `SundayServiceKartLauncher.exe`. It checks GitHub for newer desktop releases, including previews, and verifies the Ed25519 signature, download size and SHA-256 before running Setup. If the check fails or you're offline, it starts the installed game. See `%LOCALAPPDATA%\Sunday Service Kart\launcher.log` for the latest check. Use `--no-update` to skip one check, `--update-only` to update without playing, or set `SSK_AUTO_UPDATE=0` to disable automatic checks.
 
 ## Hardware
+
+Open **Options → Screen** from the title or pause menu. Use the left and right controls or click either side of the row to move the whole game, including all split-screen views. The row shows the screen number and resolution. The footer shows the display name. The game saves a successful selection and uses an available screen if your usual one is disconnected. Launch with `-monitor` and the screen number to override your choice for one session.
 
 Choose **Options → Graphics** from the title or pause screen. Try **Performance** on an older laptop or mini PC. **Auto** selects Performance on Intel HD, UHD and Iris graphics even when the driver reports several gigabytes of shared memory. A preset you picked manually stays selected until you change it.
 
@@ -71,7 +73,7 @@ Select **? Controls**, press **F1** or **?**, or use **View / Select** at the ti
 ## Get on the grid
 
 1. Choose **Race** or **Online**. In race setup, use up and down to select a row and left and right to change the mode, local player count, engine class or assigned controls. Confirm the mode to continue. **Enter**, **Space** or Xbox **B** selects. **Esc** or Xbox **A** goes back.
-2. Each player locks in a unique driver, then picks a kart. Six drivers and 22 karts give you 132 combinations. In solo selection, move up or down to jump between rows or click a vehicle thumbnail. Two drivers can take the same model. The chassis sets top speed. **Rob** is the largest driver, with better braking, grip and resistance to knockback. **Curly** is the smallest, with quicker acceleration and tighter steering. These traits stay with the driver during a kart swap.
+2. Each player locks in a unique driver, then picks a kart. Six drivers and 25 karts give you 150 combinations. In solo selection, move up or down to jump between rows or click a vehicle thumbnail. Two drivers can take the same model. The chassis sets top speed. **Rob** is the largest driver, with better braking, grip and resistance to knockback. **Curly** is the smallest, with quicker acceleration and tighter steering. These traits stay with the driver during a kart swap.
 3. Confirm the kart to ready up, or open [Setup](#kart-setup) first. Once everyone is ready, choose a cup with left or right and a track with up or down. All 20 course portraits are in the gallery. Confirm again to race.
 
 The full-body portraits show how the drivers compare. Traffas has broad shoulders, Keegan is tall and lean, Rob has a heavy build, Jess has a light frame, Brock is stocky and Curly is the featherweight. Their new looks carry over to the cockpit and the track. The handling bonuses stay the same.
@@ -85,7 +87,7 @@ On a shared keyboard the WASD player chooses with **W/A/S/D**, confirms with **S
 
 Online races continue during pause. The last lap shows live positions without changing the gaps. You must be driving a kart to finish. Once anyone crosses first, including a CPU, the remaining drivers have at most **20 seconds**. Results appear earlier if all human players finish. Anyone still racing at the cutoff gets a DNF, zero points and no finishing purse. On results, confirm or go back to advance, or wait 15 seconds. Each device keeps its seats and controller assignments. The next round starts when all connected groups advance. Single races and completed cups return you to course selection with the same room code, drivers and karts. Back unlocks a kart. Click **Leave**, press **L** in selection, or choose **Leave room** during pause to disconnect. If the host leaves, the next connected computer takes over.
 
-Desktop 0.15.0 connects to `wss://sunday-service-kart.onrender.com/race-v20` by default. Browser players and earlier desktop versions use separate rooms. For a [private server](../HOSTING.md#unity-desktop-rooms), launch with `--server ws://127.0.0.1:8080` on the host. Use the host’s LAN address on other computers. The game adds the room path automatically.
+Desktop 0.16.0 connects to `wss://sunday-service-kart.onrender.com/race-v21` by default. Desktop 0.15.0 stays on `/race-v20`. Browser players and earlier desktop versions use separate rooms. For a [private server](../HOSTING.md#unity-desktop-rooms), launch with `--server ws://127.0.0.1:8080` on the host. Use the host’s LAN address on other computers. The game adds the room path automatically.
 
 ## Paddock and Le Mans start
 
@@ -148,7 +150,10 @@ Use **sprint, slide and dodge roll** to reach a spare kart or escape another dri
 | Dodge roll | A | G | Comma |
 | Jump | RB | Space | Right Shift |
 | Zoom on foot | D-pad down | V | Period |
-| Switch shoulders while armed | D-pad left or Y | Q | Slash |
+| Camera distance on foot | D-pad left | Z | Home |
+| Switch shoulders while armed | Y | Q | Slash |
+
+Tap **D-pad left** on foot to cycle **Standard → Far → Close → Standard** with or without a weapon. Each local player can pick a distance independently. The camera eases between views and moves in when a wall blocks the shot. Use the left stick to move or strafe.
 
 Sprint ends when you stop pushing forward. Slide feet first to duck under high shots. Pick a direction before rolling. The first 0.15 seconds of a roll protect you from hits and a roll breaks a snaphook. A slide recharges in 1.2 seconds and a roll in 1.4 seconds.
 
@@ -176,6 +181,12 @@ Pick **Engine** in Race setup, click a class on the course screen, or cycle with
 The classes are arcade pace settings for every vehicle, including the electric cars and rockets. The garage and gear chart show the selected class before coin bonuses.
 
 ## Cars and circuits
+
+From the first kart, move left once for the Delta 88, twice for the Granada or three times for the Funk Wagon.
+
+* The **Funk Wagon** is a 1972 Chevy G20 van with rainbow stripes, a quick launch and strong traction on dirt.
+* The **1972 Ford Granada** takes the European Mk I shape, with purple clouds down both sides and quick turn-in.
+* The **Oldsmobile Delta 88 Brougham** has strong brakes and a 62 cm chrome tow ball. The oversized hitch is cosmetic.
 
 * Try the **Gymkhana Cossie**, **Audi Sport quattro S1** (Group B), **Subaru BRZ** or **1985 Nissan Fairlady Z 300ZX**. Use **T** at kart selection to tune tires, wing, suspension and gearing.
 * The Fairlady wears the red, white and blue No. 23 livery of the [1985 All Japan Rally champion in Nissan’s Heritage Collection](https://www.nissan-global.com/EN/HERITAGE_COLLECTION/fairlady_z_300zx_100.html). Look for its raised headlights, twin rally lamps and mesh wheels.
@@ -235,7 +246,8 @@ Carry **two items**. The large icon is active. The smaller **NEXT** icon shows t
 | Walk and turn | WASD | Arrow keys | Left stick |
 | Loot or carjack on foot | Left Ctrl | Right Ctrl | B |
 | Use equipment on foot | Hold F | Hold Enter | Hold RT or LB |
-| Switch shoulders while armed | Q | Slash | D-pad left or Y |
+| Camera distance on foot | Z | Home | D-pad left |
+| Switch shoulders while armed | Q | Slash | Y |
 | Aim on foot | Turn with A/D | Turn with Left/Right | Right stick |
 | Recover | R | Backspace | View |
 | Pause | Esc or P | Esc or P | Menu |
@@ -304,7 +316,7 @@ The **Master Sword & Shield** briefly guards you during a swing. Aim a **Katana*
 
 Each course has **36 pickups**, including the [six field tools](#on-foot-gear-and-movement), sniper rifle, Gatling gun, Slugger, Fair mallet and Taser. Most are in open barns and service bays. The others are outdoors. Each spot restocks after 16 seconds. The infinity symbol means unlimited shots. Walk onto a different color to switch. Your driver keeps the equipment through kart changes and equips it again the next time you step out. Your kart item stays separate.
 
-Move and strafe on the left stick and aim on the right. Aim near a visible driver to lock on. Hold the trigger and release the right stick to track their movement. Move the stick firmly to break lock. The mint brackets show the driver and range. The sight shows where to lead the shot. The mouse stays manual. Tap **D-pad left** or **Y** to swap shoulders while armed, including when zoomed. Use the left stick to strafe left while armed. D-pad left still turns the kart, moves an unarmed runner and navigates menus. Use **D-pad up** to look back.
+Move and strafe on the left stick and aim on the right. Aim near a visible driver to lock on. Hold the trigger and release the right stick to track their movement. Move the stick firmly to break lock. The mint brackets show the driver and range. The sight shows where to lead the shot. The mouse stays manual. Tap **Y** to swap shoulders while armed, including when zoomed. **D-pad left** sets camera distance on foot, steers in a kart and navigates menus. Use **D-pad up** to look back.
 
 The shotgun reaches 90 metres, SMG 160, RPG 180, Gatling gun 210, assault rifle 280 and sniper rifle 550. Rounds travel over time with weapon-specific speed, spread and gravity. Cover can stop them. The shotgun fires three pellets, the sniper rifle has a narrow aim window and the Gatling gun sustains rapid fire. The [reticle](../docs/desktop-aim.jpg) turns mint when lined up, flashes gold on a hit, blue on an armor break or red on a knockout or ejection. It disappears when you get back in. Hold **RT** or **LB** for a continuous burst, and use **RB** to hop. Hold **F** or **Enter** on the keyboard to fire forward with assisted targeting. You can also fire into open space. The portrait shows who is selected. White pickups are a prank. The blue, orange and purple blasters add one, three and two marks respectively. A hit jolts a moving kart toward the shoulder. Six marks pop the driver out and leave the kart parked. Get back in after landing, or grab someone else's ride. A shield blocks marks. The green RPG immediately ejects vulnerable drivers within six metres of the impact. Solid scenery blocks the effect. You can reboard after landing.
 
@@ -349,7 +361,9 @@ python3 tools/unity-package.py linux
 
 ### Test course loading
 
-Run the focused desktop player with `--test-controls` to check all three layouts using a virtual gamepad. It tests shoulder swaps, steering, strafing, zoom and movement. Look for `PASS desktop controls`.
+Run the focused desktop player with `--test-controls` to check all three layouts using a virtual gamepad. It tests camera distance, shoulder swaps, steering, strafing, zoom and movement. It also checks Z and Home on the keyboard. Look for `PASS desktop controls`.
+
+With two displays attached, use **Options → Screen** to move the game both ways in windowed and fullscreen modes. Check the pause menu during a race and resume on the other screen. Relaunch to verify the selected screen, then disconnect it and check that the game opens on the remaining screen.
 
 Run the built player with `--test-course-loads` on a graphical display. On Linux with Xvfb, run this from the repository root.
 
@@ -357,7 +371,7 @@ Run the built player with `--test-course-loads` on a graphical display. On Linux
 timeout 300s xvfb-run -a UnityClient/Builds/Linux/SundayServiceKart.x86_64 -force-glcore -screen-fullscreen 0 --graphics performance --test-course-loads -logFile -
 ```
 
-Require exit code 0 and the final `PASS course loads` log line. The test walks both rows of paddock stands, starts a solo race in Old Town, starts Towne West Mall twice with upgraded rear wings on the Corvette and Skyline, then loads every cup course with four local players. The Mall tests also equip the new weapons and tools. In Sharon it exercises all three sports weapons, knocks a driver out on lap three and checks the on-foot restart. Look for `PASS melee and on-foot restart`. In Shenzhen and Tokyo the test deploys all six tools and draws the slide, sprint and dodge roll in split-screen. Look for two `PASS field gear and movement` lines. The test uses in-memory setups and wallets.
+Require exit code 0 and the final `PASS course loads` log line. The test walks both rows of paddock stands, starts a solo race in Old Town, starts Towne West Mall twice with upgraded rear wings on the Corvette and Skyline, runs the three new vehicles together at the Mall with upgrades, then loads every cup course with four local players. Look for `PASS Funk Wagon, Granada and Delta 88 with upgrades` and two `PASS on-foot views` lines covering solo and split-screen cameras. The Mall tests also equip the new weapons and tools. In Sharon it exercises all three sports weapons, knocks a driver out on lap three and checks the on-foot restart. Look for `PASS melee and on-foot restart`. In Shenzhen and Tokyo the test deploys all six tools and draws the slide, sprint and dodge roll in split-screen. Look for two `PASS field gear and movement` lines. The test uses in-memory setups and wallets.
 
 Look for `PASS solo race and worker restoration` to confirm that the game handed the worker pool back after the solo race. Each course checks that music stayed queued in the paddock and started at the green light. The test also checks automatic graphics selection and verifies that the race music and encores are compressed in memory. This prevents a full song decode at the green light. Look for `PASS graphics presets`.
 
@@ -378,7 +392,7 @@ For a solo comparison on an Intel mini PC, run the same command with `--benchmar
 
 ### Simulation checks and packaging
 
-For a driving comparison, run `npm run test:unity -- --handling` from the repository root. It runs one lap per course with two keyboard sampling intervals and an analog profile. It reports steering changes, lap time, off-road time, mean lateral offset and recoveries. Run `npm run test:unity -- --classes` to cover all 22 cars, 20 courses, three engine classes and three input profiles (3,960 laps). Run `npm run test:unity -- --rivals` to check 960 CPU finishes at 50cc and 200cc across four starting seeds. Run `npm run test:unity -- --balance-all` for 7,920 laps comparing all 132 stock pairings in each class. This uses the same scripted inputs and normalizes times by course average.
+For a driving comparison, run `npm run test:unity -- --handling` from the repository root. It runs one lap per course with two keyboard sampling intervals and an analog profile. It reports steering changes, lap time, off-road time, mean lateral offset and recoveries. Run `npm run test:unity -- --classes` to cover all 25 cars, 20 courses, three engine classes and three input profiles (4,500 laps). Run `npm run test:unity -- --rivals` to check 960 CPU finishes at 50cc and 200cc across four starting seeds. Run `npm run test:unity -- --balance-all` for 9,000 laps comparing all 150 stock pairings in each class. This uses the same scripted inputs and normalizes times by course average.
 
 For Windows and macOS use `Win64` and `OSXUniversal` respectively. Package with `windows`, `mac` or `source`. The package script writes to `Builds/Release` by default. The simulation suite runs independently of the editor with .NET 8 using `dotnet run -c Release --project Tests/Simulation.csproj` from this directory.
 

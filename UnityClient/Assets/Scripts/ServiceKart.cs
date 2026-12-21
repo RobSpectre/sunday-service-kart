@@ -54,8 +54,9 @@ namespace SundayServiceKart
         RaceWorld race;
         KartSound sound;
         AudioOutput audioOutput;
+        readonly DisplayOutput displayOutput = new DisplayOutput();
         Ghost ghost;
-        internal const string RoomPath="/race-v20";
+        internal const string RoomPath="/race-v21";
         public const string PublicServer="wss://sunday-service-kart.onrender.com"+RoomPath;
         SimInputBuffer frames;
         float lastReport;
@@ -109,6 +110,7 @@ namespace SundayServiceKart
                 StartCoroutine(TestCourseLoads());
                 return;
             }
+            displayOutput.Restore(args);
             if(Array.IndexOf(args,"--skip-intro")>=0) ShowTitle(false);
             else BeginOpening();
         }
@@ -156,6 +158,7 @@ namespace SundayServiceKart
         void OpenSettings()
         {
             audioOutput.Refresh();
+            displayOutput.Refresh();
             optionsFrom=page;Go(Page.Settings);
         }
         void Connect(string joinCode)
@@ -392,6 +395,7 @@ namespace SundayServiceKart
         void Update()
         {
             if(benchmark!=null){RunBenchmark();return;}
+            displayOutput.Update(page==Page.Settings);
             input.ReadMenu();
             if(page==Page.Tour){TourInput();return;}
             if(page==Page.Opening){AdvanceOpening();return;}

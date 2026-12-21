@@ -12,7 +12,7 @@ namespace SundayServiceKart
         internal const int PickupLayer = 26;
         Camera view;
         float normalRange, weaponRange, fadeStart, fadeEnd, previousStart, previousEnd;
-        bool applied;
+        bool applied, farView;
 
         internal void Configure(Camera camera,float range)
         {
@@ -23,18 +23,20 @@ namespace SundayServiceKart
             if(RaceGraphics.Fast)distances[PickupLayer]=range;
             view.layerCullDistances=distances;
             weaponRange=0;
+            farView=false;
             enabled=false;
         }
 
-        internal void SetReach(float reach)
+        internal void SetReach(float reach,bool farCamera=false)
         {
-            if(reach==weaponRange)return;
+            if(reach==weaponRange && farView==farCamera)return;
             Restore();
             weaponRange=reach;
+            farView=farCamera;
             float near=RenderSettings.fogStartDistance, far=RenderSettings.fogEndDistance;
             // Reach starts at the muzzle. Allow for the longest shoulder
             // camera offset, including the extra setback in portrait panes.
-            float sight=reach+15;
+            float sight=reach+(farView?21:15);
             bool extend=reach>0 && sight>Mathf.Lerp(near,far,.25f);
             if(extend)
             {

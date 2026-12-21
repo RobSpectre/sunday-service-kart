@@ -221,7 +221,7 @@ export async function driverPortraits(id){
 }
 export async function portrait(root, id, series='Kart') {
   // Oversample the transparent sprite so badges and thin spokes hold up on
-  // the small garage tiles. A fixed angle makes silhouettes easy to compare.
+  // the small garage tiles. The customs show their side paint or tow ball.
   if (!renderer) {
     renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setSize(1280, 1280, false);
@@ -241,6 +241,8 @@ export async function portrait(root, id, series='Kart') {
   if(series==='Driver') camera.position.set(id===0?5.45:2.68,1.12,9.9);
   else if(series==='Build') camera.position.set(2.1,.64,9.9);
   else if(series==='Car')camera.position.set(-6.5,4.3,9.9);
+  else if(series==='Kart' && id===24)camera.position.set(9,3.7,-7.3);
+  else if(series==='Kart' && (id===22 || id===23))camera.position.set(9,4.1,7.1);
   else camera.position.set(7.7, 4.6, 8.3);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();

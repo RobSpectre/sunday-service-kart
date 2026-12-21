@@ -2,6 +2,7 @@ import * as T from "three";
 import { group, box, cyl } from "./models.js";
 import { wrap } from "./stunt-liveries.js";
 import { detail } from "./stunt-details.js";
+import { vanCab, classicTrim, classicRim } from "./stunt-classics.js";
 
 const ink=0x111828, carbon=0x202939, alloy=0xc7d3e0, white=0xf8fbff, bronze=0xd6933b;
 
@@ -135,6 +136,32 @@ const cars = [
       [-1.196,1.029,1.009,.98],[-.874,.982,1.013,.955],[-.617,.931,.998,.923],
       [.67,.928,.969,.914],[.873,.994,.944,.914],[1.119,1.016,.927,.943],
       [1.651,.966,.862,.87],[1.876,.914,.818,.795],[1.944,.822,.771,.771]]
+  },
+  { // 1972 Chevrolet G20. Short nose, slab cargo panels and raised driving position.
+    classic:true, van:true, plate:"FUNK 72",paint:0x086369,accent:0xffb128,rims:alloy,spokes:5,
+    axles:[-1.303,1.289,.924,.41],bed:1.068,
+    body:[[-2.035,.925,1.117,1.094],[-1.963,.994,1.128,1.099],
+      [-1.305,1.012,1.126,1.1],[-.851,1.001,1.124,1.1],[-.452,1,1.122,1.1],
+      [.709,.993,1.12,1.095],[1.312,1.013,1.116,1.084],[1.87,.983,1.077,1.048],
+      [2.035,.942,1.034,1.028]]
+  },
+  { // 1972 Ford Granada Mk I. Reverse rake at the grille and a kicked-up rear haunch.
+    classic:true, plate:"GRANADA",paint:0xd9d4ff,accent:0x9558ef,rims:alloy,spokes:8,
+    axles:[-1.17,1.19,.886,.368],bed:.909,vinyl:0x472760,
+    cab:[-1.51,-.976,1.424,.712],
+    body:[[-1.997,.854,.932,.946],[-1.85,.937,.973,.991],[-1.339,1.004,1.034,1.055],
+      [-1.121,.996,1.049,1.064],[-.613,.946,1.029,.999],[-.228,.935,1.008,.969],
+      [.665,.935,1.002,.967],[1.15,.99,.941,.96],[1.744,.956,.901,.931],
+      [1.928,.921,.911,.913],[1.998,.857,.904,.886]]
+  },
+  { // Oldsmobile Delta 88 Brougham. Padded landau roof and long squared-off boot.
+    classic:true, plate:"BIG 88",paint:0x871637,accent:0xeeb960,rims:bronze,spokes:14,
+    axles:[-1.255,1.21,.92,.385],bed:.959,vinyl:0xf6d5a4,
+    cab:[-1.499,-1.231,1.522,.773],
+    body:[[-2.13,.967,1.019,1.019],[-2.018,1.022,1.027,1.042],[-1.405,1.056,1.054,1.067],
+      [-.848,1.025,1.062,1.058],[-.458,.993,1.068,1.045],
+      [.566,.992,1.071,1.042],[1.248,1.037,1.049,1.021],
+      [1.95,1.011,1.025,1.01],[2.13,.906,1.011,.995]]
   }
 ];
 export const vehicleCount = 7 + cars.length;
@@ -224,7 +251,7 @@ function buildBody(root,spec,material) {
         arch.push([[w*.982,y+.042,at+.039*c],[w+.025,y+.025,at+.029*c],
           [w+.03,y-.022,at-.017*c],[w*.963,y-.05,at-.042*c]]);
         liner.push([[w-.017,y-.023,at-.016*c],[.684,y-.023,at-.016*c]]);
-        if(id>=10 && id!==19 && i%5===0)bolts.push([side*(w+.033),y+.001,at]);
+        if(id>=10 && id!==19 && !spec.classic && i%5===0)bolts.push([side*(w+.033),y+.001,at]);
       }
       // Liner faces into the wheel well.
       skin(root,lipColor,arch,side);
@@ -233,7 +260,7 @@ function buildBody(root,spec,material) {
     }
     const sill = (back+front)*.5;
     box(root,ink,side*.894,.205,sill,.202,.112,front-back-2*r-.028,.025);
-    if(id!==19)box(root,id===7?alloy:spec.accent,side*.984,.212,sill,.029,.027,front-back-2*r-.099,.01);
+    if(id!==19)box(root,id===7||spec.classic?alloy:spec.accent,side*.984,.212,sill,.029,.027,front-back-2*r-.099,.01);
     const mirror=group(root,side*.933,samples[Math.round(count*.6)].h+.108,.745);
     box(mirror,ink,side*.026,-.036,0,.279,.048,.077,.021).rotation.z=side*.259;
     box(mirror,id===7||id===19?ink:paint,side*.153,.027,0,.201,.116,.161,.054);
@@ -243,7 +270,7 @@ function buildBody(root,spec,material) {
     if(id===19) {
       box(root,ink,side*breadth(-.388),.864,-.388,.018,.085,.127,.008);
       box(root,0x515762,side*(breadth(-.388)+.012),.879,-.388,.017,.023,.096,.006);
-    } else if(id<=10||id>=13)
+    } else if(!spec.classic&&(id<=10||id>=13))
       box(root,id===7?ink:alloy,side*(breadth(-.367)*.993),bed-.048,-.367,.024,.042,.154,.011);
   }
   // Match the actual crown of the deck at both bulkheads.
@@ -269,7 +296,7 @@ function buildBody(root,spec,material) {
     for(let i=0;i<uv.count;i++)uv.setXY(i,(uv.getX(i)*532+6)/1536,(uv.getY(i)*112+4)/1024);
     const plate=mesh(root,badge,material);
     plate.rotation.y=Math.PI;
-    plate.position.set(0,id===7?.583:.513,rear-.09);
+    plate.position.set(0,id===7?.583:spec.classic?.686:.513,rear-.09);
     box(root,id===7?ink:alloy,0,plate.position.y,rear-.058,id===7?.946:.657,id===7?.231:.171,.056,.025);
   }
   // Sample the same panels as the body so race stripes stay just above
@@ -288,14 +315,14 @@ function buildBody(root,spec,material) {
     };
     return T.MathUtils.lerp(height(a),height(b),(z-a.z)/(b.z-a.z));
   }
-  return {rear,nose,deckY,material};
+  return {rear,nose,deckY,breadth,material};
 }
 
 function glasshouse(root,spec,deckY) {
   const {cab:[base,top,h,rim],paint,id,bed,upright}=spec;
   const low=bed+.064;
   // Crown follows a curved fastback, or a near-vertical tailgate.
-  const roofColor=id===8||id===9||id===12||id===20?ink:paint;
+  const roofColor=spec.vinyl ?? (id===8||id===9||id===12||id===20?ink:paint);
   const coating=new T.MeshStandardMaterial({vertexColors:true,metalness:.16,roughness:.165});
   const marine=new T.Color(0x12213b), sky=new T.Color(0x70aece);
   const glass=(rows)=>{
@@ -388,6 +415,9 @@ function glasshouse(root,spec,deckY) {
     }
     box(root,ink,0,h+.014,top-.033,1.66,.084,.197,.035);
   }
+}
+
+function steering(root,bed) {
   // Exposed dash, steering rim, shift lights and the cockpit padding.
   const hub=mesh(root,new T.TorusGeometry(.384,.058,9,44),ink);
   hub.position.set(0,bed+.345,.72); hub.rotation.x=-.73;
@@ -405,6 +435,7 @@ function wheel(root,spec,s,z) {
     [1,.101],[.966,.144],[.847,.174],[.717,.177],[.65,.157]];
   const rubber=new T.LatheGeometry(profile.map(([u,v])=>new T.Vector2(u*r,v)),48);
   mesh(a,rubber,0x131a24).rotation.z=-Math.PI/2;
+  if(spec.classic)return classicRim(a,spec,s,r,mesh);
   function ring(color,rad,d,t) {
     mesh(a,new T.TorusGeometry(r*rad,t,6,44),color)
       .translateX(s*d).rotation.y=Math.PI/2;
@@ -461,9 +492,12 @@ export function stuntCar(id) {
   seat.name="seat";
   const material=new T.MeshStandardMaterial({map:wrap(spec),roughness:.284,metalness:.147});
   const shell=buildBody(root,spec,material);
-  glasshouse(root,spec,shell.deckY);
+  if(spec.van)vanCab(root,spec,material,mesh);
+  else glasshouse(root,spec,shell.deckY);
+  steering(root,spec.bed);
   for(const s of [-1,1])for(const z of spec.axles.slice(0,2))wheel(root,spec,s,z);
-  detail(root,{...spec,...shell},mesh,tube);
+  const trim=spec.classic ? classicTrim : detail;
+  trim(root,{...spec,...shell},mesh,tube);
   // The archive stores one copy per geometry object. All repeated fasteners,
   // spokes and blades transform their mesh, never their primitive's vertices.
   const shared=new Map();

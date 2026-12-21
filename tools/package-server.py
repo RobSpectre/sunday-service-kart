@@ -28,8 +28,8 @@ run these commands in the extracted directory.
 npm install
 npm start
 
-For desktop rooms, use matching desktop players. Desktop 0.15.0
-uses /race-v20. Desktop 0.14.0 uses
+For desktop rooms, use matching desktop players. Desktop 0.16.0
+uses /race-v21. Desktop 0.15.0 uses /race-v20, desktop 0.14.0 uses
 /race-v19, desktop 0.13.0 uses /race-v18 and desktop 0.12.0 uses
 /race-v17. Each version has separate rooms.
 Launch the player on the host with --server ws://127.0.0.1:8080

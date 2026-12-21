@@ -32,7 +32,7 @@ function Assert-KartInstallation([string]$ExpectedVersion) {
         if ($expanded -and !(Test-Path "$data\KartArt\course$course.kart")) { throw "Missing scenery for course $course" }
     }
     if ($expanded) {
-        $lastVehicle = if ($tokyo) { 21 } elseif ($cosmo) { 19 } else { 15 }
+        $lastVehicle = if ([version]$ExpectedVersion -gt [version]'0.15.0') { 24 } elseif ($tokyo) { 21 } elseif ($cosmo) { 19 } else { 15 }
         foreach ($vehicle in 0..$lastVehicle) {
             if (!(Test-Path "$data\KartArt\vehicle$vehicle.kart")) { throw "Missing vehicle $vehicle" }
         }

@@ -117,7 +117,7 @@ namespace SundayServiceKart
             Tip(3,"Slide","Move and tap X, C or Insert to slide feet first.",Teal);
             Tip(4,"Dodge roll","Aim your movement and tap A, G or Comma for a brief guard.",Sun);
             Tip(5,"Carjack a rival","Get close, then tap B, Left Ctrl or Right Ctrl on the arrow layout.",Teal);
-            Tip(6,"Pick up / swap","Follow the gun icon. Walk over another color to swap.",Sun);
+            Tip(6,"Camera distance","Tap D-pad left, Z or Home for Standard, Far or Close.",Sun);
             Tip(7,"Use equipment","Aim with mouse or right stick. Fire with left click, RT, LB, F or Enter.",Teal);
             Tip(8,"Back to the road","Water and map edges reset you. Press View, R or Backspace to recover.",Frost);
         }
@@ -143,7 +143,7 @@ namespace SundayServiceKart
             Tip(5,"Boom barrel","Fire ahead. Impacts throw everyone within 14 m, including you.",Sun);
             Tip(6,"Land mine","Drop behind you. It arms in 0.6 s. Jump it or stay 16 m clear.",Teal);
             Tip(7,"Cover","A wall blocks a blast. A weak shop or freight car may break.",Sun);
-            Tip(8,"Ranged fire","Swap shoulders with D-pad left, Y, Q or Slash. Zoom with D-pad down, V or Period.",Teal);
+            Tip(8,"Swap shoulders","Tap Y, Q or Slash. Zoom with D-pad down, V or Period.",Teal);
         }
         void ToolGuide()
         {
@@ -155,7 +155,7 @@ namespace SundayServiceKart
             Tip(5,"Spike strip","Lay it on the main road. It catches the first vulnerable kart.",Sun);
             Tip(6,"Spring pad","Set it ahead of you. The first runner or kart gets a jump.",Teal);
             Tip(7,"Portal gun","Link two points along a clear stretch of the main road.",Sun);
-            Tip(8,"Find more gear","Buy in the paddock or walk over a roadside pickup to swap.",Teal);
+            Tip(8,"Find more gear","Follow the gun icon. Walk over another color to swap.",Teal);
         }
         void SetupGuide()
         {
@@ -187,8 +187,8 @@ namespace SundayServiceKart
             Tip(1,"Left stick","Click L3 for kart camera or sprint. D-pad up looks back on foot.",Teal);
             Tip(2,"Right stick","Click (R3) to get out or get in. With a blaster, strafe on the left stick.",Frost);
             Tip(3,"View / Select","Opens this guide in menus. Recovers your kart during a race.",Frost);
-            Tip(4,"Free race letters","B   H   I   J   K   L   N   O   T   U   X   Y   Z",Sun);
-            Tip(5,"Free across all screens","H   I   J   K   N   O   U   X   Y   Z",Sun);
+            Tip(4,"Free race letters","B   H   I   J   K   L   N   O   T   U   X   Y",Sun);
+            Tip(5,"Free across all screens","H   I   J   K   N   O   U   X   Y",Sun);
             Tip(6,"Number row","0 through 9 are free in races. The lobby uses them for room codes.",Frost);
             Tip(7,"Online courses","Tab or X switches between Single race and Grand Prix for the host.",Teal);
         }

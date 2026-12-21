@@ -98,19 +98,27 @@ namespace SundayServiceKart
 
         // Grid order is stable from countdown to podium. Ranking is a separate
         // list of seat indices, never a permutation of the network input slots.
-        public const int DriverCount = 6, NewGlenn = 6, VehicleCount = 22, CourseCount = 20, Tokyo = 19, DriftGoal = 60;
+        public const int DriverCount = 6, CourseCount = 20, Tokyo = 19, DriftGoal = 60;
+        public const int NewGlenn = 6, FunkWagon = 22, Granada = 23, Delta88 = 24, VehicleCount = 25;
         public readonly int EngineCC;
         public static int NormalizeClass(int cc) => cc == 50 || cc == 200 ? cc : 100;
         public static float ClassSpeed(int cc) => cc == 50 ? .68f : cc == 200 ? 1.20f : 1;
         public static float ClassLaunch(int cc) => cc == 50 ? .75f : cc == 200 ? 1.14f : 1;
         // Arcade ratings. Faster cars trade launch or corner speed for their
         // advantage on straights. Preserve vehicle IDs in saves and ghosts.
-        // 16..19 are Cossie, Sport quattro S1, BRZ and Fairlady Z.
-        internal static readonly int[] Mph = { 181,181,186,180,184,182,185,181,182,183,186,181,182,180,180,182,181,184,180,182,186,183 };
-        internal static readonly int[] Accel = { 22,22,19,24,23,23,22,22,26,21,21,21,25,21,22,23,23,22,23,22,21,23 };
-        internal static readonly int[] Steering = { 13,15,12,16,12,14,11,14,13,14,11,16,13,16,15,13,14,12,17,13,16,15 };
-        internal static readonly int[] Brakes = { 46,44,41,45,41,46,40,48,41,44,40,43,40,42,45,44,43,42,45,46,46,44 };
-        static readonly float[] DirtPenalty = { .063f,.102f,.15f,.14f,.15f,.117f,.144f,.088f,.139f,.15f,.147f,.142f,.138f,.096f,.088f,.072f,.087f,.096f,.148f,.088f,.15f,.132f };
+        // The G20 pulls hard off the line and on dirt, the Granada is nimble,
+        // and the longer Delta 88 trades turn-in for speed and braking.
+        internal static readonly int[] Mph = new int[VehicleCount] {
+            181,181,186,180,184,182,185,181,182,183,186,181,182,180,180,182,181,184,180,182,186,183,180,181,185 };
+        internal static readonly int[] Accel = new int[VehicleCount] {
+            22,22,19,24,23,23,22,22,26,21,21,21,25,21,22,23,23,22,23,22,21,23,24,22,20 };
+        internal static readonly int[] Steering = new int[VehicleCount] {
+            13,15,12,16,12,14,11,14,13,14,11,16,13,16,15,13,14,12,17,13,16,15,14,16,13 };
+        internal static readonly int[] Brakes = new int[VehicleCount] {
+            46,44,41,45,41,46,40,48,41,44,40,43,40,42,45,44,43,42,45,46,46,44,47,45,48 };
+        static readonly float[] DirtPenalty = new float[VehicleCount] {
+            .063f,.102f,.15f,.14f,.15f,.117f,.144f,.088f,.139f,.15f,.147f,.142f,.138f,.096f,.088f,.072f,
+            .087f,.096f,.148f,.088f,.15f,.132f,.079f,.101f,.137f };
         readonly uint seed;
         readonly int rocketSeat;
         readonly float rocketDistance;

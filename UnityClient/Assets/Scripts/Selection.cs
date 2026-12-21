@@ -14,16 +14,25 @@ namespace SundayServiceKart
         readonly Texture2D[] kartIcons = new Texture2D[SimRace.VehicleCount];
         readonly Texture2D[] standingDrivers = new Texture2D[SimRace.DriverCount];
         readonly string[] nicknames={"Traffas","Keegan","Rob","Jess","Brock","Curly"};
-        static readonly string[] vehicleNames={"Combine","Outback","E63 AMG","Prius","New Shepard","Pacifica","New Glenn",
+        static readonly string[] vehicleNames=new string[SimRace.VehicleCount] {
+            "Combine","Outback","E63 AMG","Prius","New Shepard","Pacifica","New Glenn",
             "Explorer Interceptor","Model 3 Plaid","R8","Hoonicorn","Hoonipig","Hoonitron","Airslayer","Family Huckster","BRATAROO",
-            "Gymkhana Cossie","S1 · Group B","BRZ","Fairlady Z 300ZX","C8 Z06","Skyline GT-R R34"};
-        static readonly string[] brands={"Massey Ferguson","Subaru","Mercedes-Benz","Toyota","Blue Origin","Chrysler","Blue Origin",
+            "Gymkhana Cossie","S1 · Group B","BRZ","Fairlady Z 300ZX","C8 Z06","Skyline GT-R R34",
+            "Funk Wagon","Granada","Delta 88 Brougham"};
+        static readonly string[] brands=new string[SimRace.VehicleCount] {
+            "Massey Ferguson","Subaru","Mercedes-Benz","Toyota","Blue Origin","Chrysler","Blue Origin",
             "Ford Police","Tesla · Custom","Audi","Ford Mustang","Porsche · Hoonipigasus","Audi","Subaru","Subaru","Subaru",
-            "Ford Escort RS Cosworth","Audi Sport quattro","Subaru","1985 Nissan · HZ31 #23","Chevrolet Corvette","Nissan · Silver & blue"};
-        static readonly string[] newTraits={"All-terrain patrol","Instant torque","V10 precision","Drag specialist",
+            "Ford Escort RS Cosworth","Audi Sport quattro","Subaru","1985 Nissan · HZ31 #23","Chevrolet Corvette","Nissan · Silver & blue",
+            "1972 Chevrolet G20","1972 Ford","Oldsmobile"};
+        static readonly string[] newTraits=new string[SimRace.VehicleCount-7] {
+            "All-terrain patrol","Instant torque","V10 precision","Drag specialist",
             "Apex hunter","Electric launch","Rally turn-in","Gravel grip","Dirt specialist",
-            "Gravel sprinter","Turbo charge","Quickest turn-in","Rally brakes","Mid-engine grip","Drift specialist"};
-        const int KartColumns=SimRace.VehicleCount/2;
+            "Gravel sprinter","Turbo charge","Quickest turn-in","Rally brakes","Mid-engine grip","Drift specialist",
+            "Off-road launch","Agile cornering","High-speed braking"};
+        const int KartColumns=(SimRace.VehicleCount+1)/2;
+        // With an odd field the lower row ends one slot early.
+        static int OtherKartRow(int kart) => kart>=KartColumns ? kart-KartColumns :
+            Math.Min(kart+KartColumns,SimRace.VehicleCount-1);
         static readonly string[] chapters={"DRIVER","KART","COURSE"};
         bool Selecting=>page==Page.Drivers||page==Page.Karts||page==Page.Ready||page==Page.Courses;
         int formatFocus = -1; // -1 for the track grid, 0 for Single, 1 for Grand Prix
@@ -100,7 +109,7 @@ namespace SundayServiceKart
             var k=Keyboard.current;
             if(count==1)
             {
-                // Portraits are three across. A vertical kart move swaps rows in the 11 x 2 grid.
+                // Portraits are three across. Vertical movement swaps rows on the kart grid.
                 dir=input.X!=0?input.X:input.Y*(tuning[seat]?2:page==Page.Drivers?3:KartColumns);
                 confirm=input.Accept;cancel=input.Back;return;
             }
@@ -263,7 +272,7 @@ namespace SundayServiceKart
                 if(back){SelectionBack(i);return;}
                 if(stages[i]>step||input.Devices[i]==0)continue;
                 if(ok)Pick(i,"confirm",step);
-                else if(step==1 && Math.Abs(dir)==KartColumns)Pick(i,"kart",step,Mod(selectedKarts[i]+dir,SimRace.VehicleCount));
+                else if(step==1 && Math.Abs(dir)==KartColumns)Pick(i,"kart",step,OtherKartRow(selectedKarts[i]));
                 else if(Math.Abs(dir)==3)
                 {
                     // Online cycle accepts one step. Use the same direct choice as
@@ -477,12 +486,14 @@ namespace SundayServiceKart
                     if(!locked)Hit(60+i,button);
                     if(count==1)
                     {
+                        float pitch=624f/KartColumns;
                         for(int j=0;j<kartIcons.Length;j++)
                         {
-                            float px=hero+(j%KartColumns-(KartColumns-1)*.5f)*60,py=608+(j/KartColumns)*60;
-                            var slot=new Rect(px-28,py-28,56,55);
+                            int row=j/KartColumns, slots=Math.Min(KartColumns,kartIcons.Length-row*KartColumns);
+                            float px=hero+(j%KartColumns-(slots-1)*.5f)*pitch,py=608+row*60;
+                            var slot=new Rect(px-pitch*.5f+2,py-28,pitch-4,55);
                             Box(slot,j==kart?Sun:Tile,9);
-                            Picture(kartIcons[j],px,py,j==kart?59:54);
+                            Picture(kartIcons[j],px,py,j==kart?pitch:pitch-4);
                             if(!locked)Hit(200+j,slot);
                         }
                         Text(p.Name+"    /    "+(kart+1).ToString("00")+" OF "+kartIcons.Length,

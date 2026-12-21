@@ -16,7 +16,7 @@ import zipfile
 
 
 PROJECT = Path(__file__).resolve().parents[1] / "UnityClient"
-VEHICLES = 22
+VEHICLES = 25
 COURSES = 20
 ITEM_MODELS = 23  # Model slots include non-box items and legacy artwork.
 ARCHIVES = {

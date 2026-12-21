@@ -24,7 +24,7 @@ namespace SundayServiceKart
             {
                 case Page.Title:return 4;
                 case Page.Garage:return LaunchButton+1;
-                case Page.Settings:return 8;
+                case Page.Settings:return 9;
                 case Page.Pause:return 3;
                 case Page.Finish:return room==null?2:1;
                 default:return 1;
@@ -38,7 +38,7 @@ namespace SundayServiceKart
                 case Page.Pause: Resume();break;
                 case Page.Finish:if(room!=null||NextRound)Repeat();else Leave(Page.Garage);break;
                 case Page.Settings: PlayerPrefs.Save();Go(optionsFrom,optionsFrom==Page.Title?2:1);break;
-                case Page.Credits:Go(Page.Settings,6);break;
+                case Page.Credits:Go(Page.Settings,7);break;
                 case Page.Title:focus=3;break;
                 case Page.Garage:Go(Page.Title,mode>=Mode.Host?1:0);break;
                 case Page.Join:Go(Page.Garage);break;
@@ -109,7 +109,8 @@ namespace SundayServiceKart
                     else if(focus==3){autoGas=!autoGas;PlayerPrefs.SetInt("autoGas",autoGas?1:0);}
                     else if(focus==4){audioOutput.Cycle(dir);sound.Tone(4);}
                     else if(focus==5)RaceGraphics.Cycle(dir);
-                    else if(press){if(focus==6)Go(Page.Credits);else Back();}
+                    else if(focus==6)displayOutput.Cycle(dir);
+                    else if(press){if(focus==7)Go(Page.Credits);else Back();}
                     break;
                 case Page.Pause:
                     if(!press)return;
@@ -305,10 +306,10 @@ namespace SundayServiceKart
         {
             Banner("Options");
             float x=left+55;
-            string[] labels={"Music","Effects","Gamepad","Auto gas","Audio out","Graphics"};
-            string[] values={Mathf.RoundToInt(100*sound.Music)+"%",Mathf.RoundToInt(100*sound.Effects)+"%",Pads[input.Layout],autoGas?"Local only":"Off",audioOutput.Label,RaceGraphics.Label};
-            for(int i=0;i<labels.Length;i++)Bar(i,new Rect(x,173+i*79,583,64),labels[i],values[i]);
-            Bar(6,new Rect(x,647,583,64),"Credits");Bar(7,new Rect(x,726,583,64),"Back");
+            string[] labels={"Music","Effects","Gamepad","Auto gas","Audio out","Graphics","Screen"};
+            string[] values={Mathf.RoundToInt(100*sound.Music)+"%",Mathf.RoundToInt(100*sound.Effects)+"%",Pads[input.Layout],autoGas?"Local only":"Off",audioOutput.Label,RaceGraphics.Label,displayOutput.Label};
+            for(int i=0;i<labels.Length;i++)Bar(i,new Rect(x,171+i*70,583,59),labels[i],values[i]);
+            Bar(7,new Rect(x,661,583,59),"Credits");Bar(8,new Rect(x,731,583,59),"Back");
             string[] actions={"DRIVE","BRAKE","STEER","HOP","USE / DROP","REAR","CAMERA","RESET"};
             string[] keys={"W","S","A / D","Space","F / G","Q","V","R"};
             string[] alt={"Up","Down","Left / Right","Right Shift","Enter / ,","Slash","Period","Backspace"};
@@ -323,8 +324,8 @@ namespace SundayServiceKart
                 for(int i=0;i<8;i++)
                     Text(col[i],new Rect(x+166*j,256+53*i,166,53),j==0?21:28,j==0?Frost:Foam,j==0?block:body);
             }
-            Text(focus==5?RaceGraphics.Hint:"Hold hop through a turn, then release to boost.",new Rect(x,715,665,49),29,Teal,body);
-            Footer(focus==5?"New scenery detail applies next race":"Tap hop in midair to trick");
+            Text(focus==5?RaceGraphics.Hint:focus==6?displayOutput.Hint:"Hold hop through a turn, then release to boost.",new Rect(x,715,665,49),29,Teal,body);
+            Footer(focus==5?"New scenery detail applies next race":focus==6?displayOutput.Name:"Tap hop in midair to trick");
         }
         void Credits()
         {

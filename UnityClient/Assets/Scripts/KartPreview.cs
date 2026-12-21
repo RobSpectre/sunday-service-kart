@@ -48,13 +48,16 @@ namespace SundayServiceKart
 
         public void Show(int id,int model,SimSetup setup,int row)
         {
+            // Lead with the painted flanks of the van and Granada. A rear
+            // three-quarter view keeps the Delta's hitch clear of the bumper.
+            float hero=model==SimRace.Delta88?127:model==SimRace.Granada?69:model==SimRace.FunkWagon?58:43;
             if(driver!=id||vehicle!=model)
             {
                 if(rig){rig.gameObject.SetActive(false);Object.Destroy(rig.gameObject);}
                 rig=KartArt.Vehicle(id,model,showroom:true).GetComponent<KartArtInstance>();
                 driver=id;vehicle=model;parts=-1;
                 rig.Pose(-.4f,0,0,0);
-                angle=42;
+                angle=hero;
             }
             if(parts!=setup.Code%27)
             {
@@ -68,7 +71,7 @@ namespace SundayServiceKart
                 camera.orthographicSize=Mathf.Max(.389f*span,.494f*bounds.size.y+.128f*span);
                 pool.transform.localScale=new Vector3(bounds.size.x*.46f,1,bounds.size.z*.345f);
             }
-            float target=row==1?132:row==2?76:row<0?43:54;
+            float target=row==1?132:row==2?76:row<0?hero:54;
             angle=Mathf.LerpAngle(angle,target+Mathf.Sin(Time.unscaledTime*.64f)*10,
                 1-Mathf.Exp(-Time.unscaledDeltaTime*7));
             var rotation=Quaternion.Euler(row==2?9:17,180+angle,0);

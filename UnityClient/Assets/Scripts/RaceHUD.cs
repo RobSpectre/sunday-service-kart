@@ -1068,7 +1068,13 @@ namespace SundayServiceKart
                     k.GridStart?"RUN TO KART":k.Walking?"ON FOOT":k.Running?"FIND A RIDE":"OFF ROAD";
                 float baseline=bottom-(sim.Trial?0:119)*s;
                 Tag(right-225*s,baseline-153*s,224*s,44*s,Ink);
-                Label(block,status,right-113*s,baseline-131*s,22*s,k.Running?Gold:RGB(0xff9854));
+                if(k.Running && Time.unscaledTime<controls.DistanceNoticeUntil[index])
+                {
+                    var view=controls.FootDistance[index];
+                    Label(condensed,view==FootView.Far?"CAMERA  FAR":view==FootView.Close?"CAMERA  CLOSE":"CAMERA  STANDARD",
+                        right-113*s,baseline-131*s,26*s,Mint);
+                }
+                else Label(block,status,right-113*s,baseline-131*s,22*s,k.Running?Gold:RGB(0xff9854));
             }
             if(k.Damage>0)DamagePips(right-221*s,bottom-(k.Running||k.Offroad?301:251)*s,s,k.Damage);
             if(k.Running)

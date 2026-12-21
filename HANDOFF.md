@@ -1,6 +1,12 @@
 # Sunday Service Kart · Agent handoff
 
-**December 19, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
+**December 20, 2026** · Start in the repository root. Run `git status -sb` and `git log -3 --oneline` before editing. Preserve any newer work. Use the owner's next request to set scope.
+
+## Desktop 0.16.0
+
+The [desktop guide](UnityClient/README.md#hardware) covers **Options → Screen** and independent on-foot camera distances. D-pad left, Z or Home cycles Standard, Far and Close. Y, Q or Slash swaps shoulders while armed. Check `--test-controls` and `--test-course-loads` before shipping.
+
+The Funk Wagon, Granada and Delta 88 use IDs 22–24. Run `npm run unity:prepare` on a fresh checkout. To regenerate just these models after editing the art, run `node tools/unity-art.mjs vehicle22 vehicle23 vehicle24`. [Desktop 0.16.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/v0.16.0-desktop) uses the [v21 server](HOSTING.md#unity-desktop-rooms). Keep the public 0.15.0 rooms on v20.
 
 ## Desktop 0.15.0
 
@@ -136,7 +142,7 @@ Run `UnityClient/Builds/Linux/SundayServiceKart.x86_64` directly. For local mult
 
 ## Keep multiplayer compatible
 
-The Node service relays inputs. Desktop 0.15.0 uses `/race-v20`, 0.14.0 uses `/race-v19`, 0.13.0 uses `/race-v18`, 0.12.0 uses `/race-v17`, 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
+The Node service relays inputs. Desktop 0.16.0 uses `/race-v21`. Desktop 0.15.0 uses `/race-v20`, 0.14.0 uses `/race-v19`, 0.13.0 uses `/race-v18`, 0.12.0 uses `/race-v17`, 0.11.0 uses `/race-v16`, 0.10.0 uses `/race-v15`, 0.9.0 uses `/race-v14`, 0.8.4 uses `/race-v13`, 0.8.3 uses `/race-v12` and 0.8.1 uses `/race-v11`, with 120 Hz input pairs merged into one deterministic 60 Hz step. 0.8.0 uses `/race-v10` with one step per 60 Hz packet. Earlier desktop releases run two steps per 30 Hz packet. Keep presentation effects separate from simulation state. Browser rooms use `/race`, desktop 0.7.0 uses `/race-v9`, and older clients have separate routes.
 
 If identical inputs would now produce different results, give the new client a separate route. Update `ServiceKart.RoomPath`, the route set and input limits in `rooms.mjs`, `rooms.test.mjs` and [HOSTING.md](HOSTING.md). The owner allows existing rooms to close during deployments. Test a four-plus-two lobby, a rematch and version isolation. A healthy HTTP endpoint alone cannot verify room compatibility.
 

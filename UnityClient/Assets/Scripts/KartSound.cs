@@ -204,7 +204,7 @@ namespace SundayServiceKart
             {
                 case 0: return Engine.Diesel;
                 case 1: case 11: case 13: case 14: case 15: case 18: return Engine.Boxer;
-                case 2: case 10: case 20: return Engine.V8;
+                case 2: case 10: case 20: case SimRace.FunkWagon: case SimRace.Delta88: return Engine.V8;
                 case 4: case 6: return Engine.Rocket;
                 case 8: return Engine.Electric;
                 case 9: return Engine.V10;

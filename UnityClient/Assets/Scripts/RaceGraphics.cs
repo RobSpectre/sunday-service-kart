@@ -91,7 +91,7 @@ namespace SundayServiceKart
         {
             bool armed=k.Running && !k.Down && k.Find>=0 && !controls.Rear[i] &&
                 k.Finished<0 && !sim.Complete;
-            sights[i].SetReach(armed ? SimRace.Reach(k.Find) : 0);
+            sights[i].SetReach(armed ? SimRace.Reach(k.Find) : 0,armed && footBoom[i]>1);
         }
 
         void ConfigureWorkers(int views)

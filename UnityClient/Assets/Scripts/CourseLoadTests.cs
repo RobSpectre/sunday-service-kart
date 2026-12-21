@@ -21,6 +21,16 @@ namespace SundayServiceKart
                RaceGraphics.Detect("llvmpipe",32768,8192,16)!=1)
                 throw new System.Exception("Unexpected automatic graphics preset");
             Debug.Log("PASS graphics presets");
+            for (int id = 0; id < SimRace.VehicleCount; id++)
+            {
+                int other = OtherKartRow(id);
+                if (!kartIcons[id] || other < 0 || other >= SimRace.VehicleCount ||
+                    other / KartColumns == id / KartColumns ||
+                    (other % KartColumns != id % KartColumns &&
+                     (id + KartColumns < SimRace.VehicleCount || other != SimRace.VehicleCount-1)))
+                    throw new System.Exception("Missing preview or unreachable kart row for vehicle " + id);
+            }
+            Debug.Log($"PASS garage rows and {SimRace.VehicleCount} kart previews");
             foreach(int track in new[] { 2, 6, 7, 8 }) CheckRaceMusic("Encores/"+track);
             autoGas = false;
             // Walk both rows, including the ends. No stand may be missing
@@ -52,6 +62,19 @@ namespace SundayServiceKart
                 yield return CheckCourseLoad(7); // Towne West Mall
             }
 
+            // Load all three new models together, including their fitted tires,
+            // suspension and wings. Keep the two published Mall repros above.
+            count = 3;
+            int[] classics = { SimRace.FunkWagon, SimRace.Granada, SimRace.Delta88 };
+            for (int seat = 0; seat < count; seat++)
+            {
+                int vehicle = selectedKarts[seat] = classics[seat];
+                wallets[seat] = new SimWallet();
+                readSetup[seat,vehicle] = true;
+                setups[seat,vehicle] = new SimSetup(0).Part(0,2).Part(1,seat==1?1:2).Part(2,1);
+            }
+            yield return CheckCourseLoad(7);
+            Debug.Log("PASS Funk Wagon, Granada and Delta 88 with upgrades");
             mode = Mode.Cup;
             count = 4;
             for (int seat = 0; seat < count; seat++)
@@ -172,6 +195,8 @@ namespace SundayServiceKart
                     locals[i].Armor != SimWallet.Armor(bays[i].Order) || race.View(i).orthographic)
                     throw new System.InvalidOperationException("Wrong equipment at the start");
             yield return null; // Draw the on-foot HUD before driving to the cars.
+            if (count == 1 || (count == 4 && id == 0))
+                yield return ControlsCheck.CheckFootViews(race, input, locals);
             int[] gas = new int[count];
             for (int i = 0; i < count; i++) gas[i] = 1;
             for (int t = sim.Tick; t < 330; t++) Step(gas);

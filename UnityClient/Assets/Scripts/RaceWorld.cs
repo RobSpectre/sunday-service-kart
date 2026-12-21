@@ -633,9 +633,21 @@ namespace SundayServiceKart
         }
 
         readonly float[] shoulder = new float[4];
+        readonly float[] footBoom = { 1, 1, 1, 1 };
+
+        // Scale the whole offset about the driver so a closer view keeps
+        // the same shoulder framing. Zoom and the sniper scope stay separate.
+        void FollowDistance(int i,float dt)
+        {
+            var view=controls.FootDistance[i];
+            float target=view==FootView.Far?1.45f:view==FootView.Close?.65f:1;
+            footBoom[i]=dt<=0?target:Mathf.MoveTowards(footBoom[i],target,dt*3);
+        }
+
         void Follow(int i,SimKart k,float dt)
         {
             var camera=cameras[i];
+            if(k.Running)FollowDistance(i,dt);
             UpdateSight(i,k);
             float speed=Mathf.Clamp01(k.Speed/81);
             float facing=Mathf.LerpAngle(k.RoadYaw*Rad,k.Motion*Rad,.72f);
@@ -672,7 +684,7 @@ namespace SundayServiceKart
                 // simulation unchanged, including in split-screen and online.
                 float side=controls.LeftShoulder[i]?-1:1;
                 shoulder[i]=dt<=0?side:Mathf.MoveTowards(shoulder[i],side,dt*12);
-                var offset=aim*new Vector3(3.04f*shoulder[i],2.63f,-8.95f-.8f*zoom-(camera.aspect<1?1.1f:0));
+                var offset=aim*new Vector3(3.04f*shoulder[i],2.63f,-8.95f-.8f*zoom-(camera.aspect<1?1.1f:0))*footBoom[i];
                 offset.y=Mathf.Max(offset.y,-.61f);
                 camera.transform.position=CameraEye(i,sight,sight+offset,dt);
                 camera.transform.LookAt(sight+aim*Vector3.forward*(sniper?230:65));
@@ -699,6 +711,11 @@ namespace SundayServiceKart
             camera.transform.position=pos-f*(back*sign)+Vector3.up*((k.Down?4.68f:k.Running?6.16f:5.35f+tall*1.55f)-speed*.37f+.35f*zoom-slope*sign*back-bob)
                 -right*(k.Turn*.55f);
             camera.transform.position+=Vector3.up*(3.25f*spinView[i]);
+            // Pull the unarmed camera toward the same anchor used by the
+            // obstruction test. Keep rear and driving views at their own range.
+            var anchor=shown[k.Seat]+Vector3.up*(k.Down?.95f:k.Running?1.84f:3.45f+tall+1.85f*k.ChristPose);
+            if(k.Running && sign>0 && footBoom[i]!=1)
+                camera.transform.position=Vector3.LerpUnclamped(anchor,camera.transform.position,footBoom[i]);
             float look=6-5*spinView[i];
             float skyline=sim.Track.Id>=15 && !k.Running && sign>0 ? .84f*(1-spinView[i]) : 0;
             camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Running||k.Exploring?0:k.Lane*.13f));
@@ -710,7 +727,6 @@ namespace SundayServiceKart
             camera.fieldOfView=(k.Running?64:camera.aspect<1?74:67)+speed*5+surge[i]*6+impact*8;
             StuntCamera(k,camera,f,right,sign);
             // A fully obstructed view must end above the driver, never inside the head.
-            var anchor=shown[k.Seat]+Vector3.up*(k.Down?.95f:k.Running?1.84f:3.45f+tall+1.85f*k.ChristPose);
             camera.transform.position=CameraEye(i,anchor,camera.transform.position,dt);
         }
 

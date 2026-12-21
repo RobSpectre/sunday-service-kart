@@ -413,6 +413,28 @@ static partial class SimulationTests
 
     static void VehicleChoice()
     {
+        // Use one driver on all three stock chassis to isolate the handling
+        // differences from driver weight, setup parts and track conditions.
+        var van = Trial(Runway(), vehicle: SimRace.FunkWagon);
+        var ford = Trial(Runway(), vehicle: SimRace.Granada);
+        var olds = Trial(Runway(), vehicle: SimRace.Delta88);
+        foreach (var race in new[] { van, ford, olds })
+        {
+            foreach (var coin in race.Coins) coin.Lane = -8;
+            Step(race, 1, 60);
+        }
+        Check(van.Karts[0].Speed > ford.Karts[0].Speed && ford.Karts[0].Speed > olds.Karts[0].Speed,
+            "Funk Wagon lost its launch advantage");
+        Check(olds.Karts[0].TopSpeed > ford.Karts[0].TopSpeed && olds.Karts[0].TopSpeed > van.Karts[0].TopSpeed,
+            "Delta 88 lost its straight-line advantage");
+        foreach (var race in new[] { van, ford, olds })
+        {
+            Warp(race, race.Karts[0], 100, 0, 40);
+            Step(race, 1 | 8, 18);
+        }
+        Check(ford.Karts[0].Heading > van.Karts[0].Heading && ford.Karts[0].Heading > olds.Karts[0].Heading,
+            "Granada lost its tighter turn-in");
+
         for (int vehicle = 0; vehicle < SimRace.VehicleCount; vehicle++)
         {
             int driver = (vehicle + 2) % 6;

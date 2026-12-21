@@ -5,6 +5,8 @@ using UnityEngine.InputSystem;
 
 namespace SundayServiceKart
 {
+    enum FootView { Standard, Far, Close }
+
     // A seat keeps the Input System device ID, even if a different gamepad drops out.
     sealed class Controls
     {
@@ -14,8 +16,10 @@ namespace SundayServiceKart
         public readonly List<int> Sources = new List<int>();
         public readonly bool[] Rear = new bool[4];
         public readonly bool[] LeftShoulder = new bool[4];
+        public readonly FootView[] FootDistance = new FootView[4];
+        public readonly float[] DistanceNoticeUntil = new float[4];
         readonly bool[] padSprint = new bool[4];
-        readonly int[] flippedFrame = { -1, -1, -1, -1 };
+        readonly int[] cameraFrame = { -1, -1, -1, -1 };
         public readonly int[] Zoom = new int[4];
         public readonly int[] ActiveDevice = new int[4];
         readonly float[] stop = new float[4];
@@ -40,6 +44,8 @@ namespace SundayServiceKart
             Devices[0]=Devices[1]=Devices[2]=Devices[3]=0;
             Array.Clear(ActiveDevice,0,ActiveDevice.Length);
             Array.Clear(LeftShoulder,0,LeftShoulder.Length);
+            Array.Clear(FootDistance,0,FootDistance.Length);
+            Array.Clear(DistanceNoticeUntil,0,DistanceNoticeUntil.Length);
             Array.Clear(padSprint,0,padSprint.Length);
             Refresh(4);
         }
@@ -149,7 +155,7 @@ namespace SundayServiceKart
                     candidate.rightStickButton.wasPressedThisFrame||candidate.leftStickButton.wasPressedThisFrame||
                     candidate.selectButton.wasPressedThisFrame||candidate.leftStick.ReadValue().sqrMagnitude>.01f||
                     candidate.dpad.ReadValue().sqrMagnitude>.01f||
-                    (badge&&(candidate.dpad.left.wasPressedThisFrame||candidate.rightStick.ReadValue().sqrMagnitude>.01f)))
+                    candidate.dpad.left.wasPressedThisFrame||(badge&&candidate.rightStick.ReadValue().sqrMagnitude>.01f))
                     return candidate.deviceId;
             int last=ActiveDevice[seat];
             return last>0 && Pad(last)!=null ? last : selected;
@@ -205,7 +211,7 @@ namespace SundayServiceKart
             int device=solo?SoloDevice(i,badge):Devices[i];
             int aim=0;
             bool special=false,gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,exit=false,take=false,flip=false;
-            bool sprint=false,slide=false,dodge=false;
+            bool sprint=false,slide=false,dodge=false,distance=false;
             if(!walking || device!=ActiveDevice[i])padSprint[i]=false;
             ActiveDevice[i]=device;
             float steer=0;
@@ -217,9 +223,9 @@ namespace SundayServiceKart
                 float x=pad.leftStick.x.ReadUnprocessedValue();
                 float deflection=Mathf.InverseLerp(.085f,.95f,Mathf.Abs(x));
                 steer=Mathf.Sign(x)*deflection*(.70f+.30f*deflection);
-                // When aiming, D-pad left swaps shoulders. Keep the stick's
-                // own strafe intact and never put the swap into a race packet.
-                if(!badge && pad.dpad.left.isPressed)steer=-1;
+                // The distance control is local. Leave the stick's full
+                // movement intact, whether the runner has a weapon or not.
+                if(!walking && pad.dpad.left.isPressed)steer=-1;
                 if(pad.dpad.right.isPressed)steer=1;
                 if(Layout==2)
                 {
@@ -242,7 +248,8 @@ namespace SundayServiceKart
                 brake|=pad.dpad.down.isPressed;
                 special=pad.rightStick.y.ReadValue()>.5f;
                 Rear[i]|=pad.dpad.up.isPressed;
-                flip=badge && (pad.buttonNorth.wasPressedThisFrame || pad.dpad.left.wasPressedThisFrame);
+                flip=badge && pad.buttonNorth.wasPressedThisFrame;
+                distance=walking && pad.dpad.left.wasPressedThisFrame;
                 zoom=pad.leftStickButton.wasPressedThisFrame||(!badge&&Layout==2&&pad.buttonNorth.wasPressedThisFrame);
                 exit=pad.rightStickButton.wasPressedThisFrame;
                 if(!walking && !badge)take=pad.leftShoulder.wasPressedThisFrame;
@@ -277,8 +284,13 @@ namespace SundayServiceKart
             }
             bool shared=solo||SharedKeyboard(i);
             int layout=shared?KeyboardLayout(walking):device;
-            if(badge && shared && Keyboard.current is Keyboard keysDown)
-                flip|=keysDown.qKey.wasPressedThisFrame||keysDown.slashKey.wasPressedThisFrame;
+            if(walking && shared && Keyboard.current is Keyboard keysDown)
+            {
+                // Read these independently of KeyboardLayout so a camera
+                // command can never steal an active movement key from P1.
+                distance|=keysDown.zKey.wasPressedThisFrame||keysDown.homeKey.wasPressedThisFrame;
+                if(badge)flip|=keysDown.qKey.wasPressedThisFrame||keysDown.slashKey.wasPressedThisFrame;
+            }
             if(layout<0 && Keyboard.current!=null)
             {
                 var k=Keyboard.current;
@@ -286,6 +298,7 @@ namespace SundayServiceKart
                 bool arrows=layout==Arrows;
                 if(walking)
                 {
+                    if(!shared)distance|=(arrows?k.homeKey:k.zKey).wasPressedThisFrame;
                     sprint|=(arrows?k.endKey:k.leftShiftKey).isPressed;
                     dodge|=(arrows?k.commaKey:k.gKey).wasPressedThisFrame;
                     slide|=(arrows?k.insertKey:k.cKey).wasPressedThisFrame;
@@ -320,12 +333,20 @@ namespace SundayServiceKart
                 Rear[i]|=pointer.rightButton.isPressed;
                 zoom|=pointer.middleButton.wasPressedThisFrame;
             }
-            if(flip && flippedFrame[i]!=Time.frameCount)
+            // Re-reading this frame for another simulation step must not
+            // advance the local camera twice. All three controls can combine.
+            if((flip||distance||zoom) && cameraFrame[i]!=Time.frameCount)
             {
-                LeftShoulder[i]=!LeftShoulder[i];
-                flippedFrame[i]=Time.frameCount;
+                if(flip)LeftShoulder[i]=!LeftShoulder[i];
+                if(zoom)Zoom[i]=(Zoom[i]+1)%3;
+                if(distance)
+                {
+                    FootDistance[i]=FootDistance[i]==FootView.Standard?FootView.Far:
+                        FootDistance[i]==FootView.Far?FootView.Close:FootView.Standard;
+                    DistanceNoticeUntil[i]=Time.unscaledTime+1.35f;
+                }
+                cameraFrame[i]=Time.frameCount;
             }
-            if(zoom)Zoom[i]=(Zoom[i]+1)%3;
             int side=steer<-.018f?-1:steer>.018f?1:0;
             int actions=(exit?8:0)|(take?32:0)|(item?(badge?512:64):0)|(reset?128:0);
             // Reserve the held bit in a car for physical two-pedal input. Auto gas plus brake still reverses.

@@ -5,16 +5,19 @@ import { WebSocketServer } from "ws";
 // Per-device balances follow local seats. As with finishing order, the game
 // reports its local results. The relay validates prices and locks orders once.
 const garageShop = "/race-v17";
+const classicRoom = "/race-v21";
 const garagePrices = [0, 200, 350, 450, 650, 800];
 const paddockPrices = [...garagePrices, 550, 950, 400, 600, 500, 700, 850, 300];
 const meleePrices = [...paddockPrices, 250, 300, 400];
+const fieldPrices = [...meleePrices, 450, 500, 300, 450, 350]; // Hook, grapple, smoke, claymore, spring pad
 // Each version's slot count also determines its armor offset. Keep the
 // released tables intact when appending new choices to SimWallet.
 const shopPrices = new Map([
   [garageShop, garagePrices],
   ["/race-v18", paddockPrices],
   ["/race-v19", meleePrices],
-  ["/race-v20", [...meleePrices, 450, 500, 300, 450, 350]], // Hook, grapple, smoke, claymore, spring pad
+  ["/race-v20", fieldPrices],
+  [classicRoom, fieldPrices],
 ]);
 const hasShop = protocol => shopPrices.has(protocol);
 const hasPaddock = protocol => hasShop(protocol) && protocol !== garageShop;
@@ -30,7 +33,8 @@ const cosmoVenues = desktopVenues.slice(0, 19);
 const cosmoCups = desktopCups.map(c => ({ ...c, tracks: c.tracks.filter(id => id < 19) }));
 const cosmoRoom = "/race-v16";
 const hasClasses = protocol => protocol === "/race-v15" || protocol === cosmoRoom || hasShop(protocol);
-const vehicleCount = protocol => hasShop(protocol) ? 22 : protocol === cosmoRoom ? 20 : protocol === "/race-v15" ? 16 : protocol === "/race-v14" ? 7 : 6;
+const vehicleCount = protocol => protocol === classicRoom ? 25 : hasShop(protocol) ? 22 :
+  protocol === cosmoRoom ? 20 : protocol === "/race-v15" ? 16 : protocol === "/race-v14" ? 7 : 6;
 // Appending tracks to the catalogue must not expose new IDs to older players.
 const stuntVenues = desktopVenues.slice(0, 15);
 const stuntCups = desktopCups.slice(0, 3);
