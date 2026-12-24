@@ -2,6 +2,7 @@ import * as T from "three";
 import { vehicle, driver, group, ball, cyl, box, suitColor, racingGlove } from "../models.js";
 import { newGlenn } from "../new-glenn.js";
 import { stuntCar } from "../stunt-cars.js";
+import { costume } from "../costumes.js";
 import { frames } from "../driver-details.js";
 
 // models.js places a character, two arms and a wheel in the car. Keep the
@@ -149,10 +150,11 @@ export function character(id, standing=false) {
   const root = driver(id);
   const { shoulders, sleeve, leg } = frames[id];
   const top = suitColor(id);
-  const pants = [0x315580, 0x18213e, 0x222234, 0x100f18, 0x224270, 0x087e91][id];
-  const sneaker = [0xb65726, 0xdb2135, 0x146cef, 0x201d2c, 0xe0631c, 0xeafbf7][id];
-  const stripe = id === 3 ? 0xa898b8 : id === 5 ? top : cream;
-  const glove = id === 3 ? 0x292433 : cream;
+  const outfit = costume(id);
+  const pants = outfit?.pants ?? [0x315580, 0x18213e, 0x222234, 0x100f18, 0x224270, 0x087e91][id];
+  const sneaker = outfit?.shoe ?? [0xb65726, 0xdb2135, 0x146cef, 0x201d2c, 0xe0631c, 0xeafbf7][id];
+  const stripe = outfit?.trim ?? (id === 3 ? 0xa898b8 : id === 5 ? top : cream);
+  const glove = outfit?.glove ?? (id === 3 ? 0x292433 : cream);
   const joint = (name, x, y, z = 0) => {
     const node = group(root, x, y, z);
     node.name = name;
@@ -167,7 +169,7 @@ export function character(id, standing=false) {
     cyl(arm, top, 0, 0, 0.292, 0.17*sleeve, 0.082, "z");
     cyl(arm, stripe, 0, 0, 0.303, 0.172*sleeve, 0.028, "z");
     const elbow = joint("elbow", x, -0.56, 0.34);
-    ball(elbow, top, -s * 0.034, 0, 0.112, 0.149*sleeve, 0.148*sleeve, 0.224);
+    ball(elbow, outfit?.sleeve ?? top, -s * 0.034, 0, 0.112, 0.149*sleeve, 0.148*sleeve, 0.224);
     const grip = group(elbow, -s * 0.078, 0.045, 0.317);
     racingGlove(grip, id, s);
 
@@ -181,8 +183,14 @@ export function character(id, standing=false) {
     ball(knee, pants, 0, -0.037, 0, 0.167, 0.208, 0.169);
     box(knee, ink, 0,-.038,.144,.223,.16,.062,.03);
     box(knee, top, 0,-.038,.177,.176,.104,.026,.012);
-    cyl(knee, glove, 0, -0.23, 0, 0.119, 0.243, "y", 0.149);
-    for (const y of [-0.16, -0.212]) cyl(knee, top, 0, y, 0, 0.149, 0.027);
+    if (outfit?.boots) {
+      cyl(knee, sneaker, 0, -.215, 0, .164, .345, "y", .203);
+      cyl(knee, sneaker, 0, -.083, 0, .215, .102, "y", .224);
+      box(knee, trim, 0, -.085, .216, .092, .065, .026, .01);
+    } else {
+      cyl(knee, glove, 0, -0.23, 0, 0.119, 0.243, "y", 0.149);
+      for (const y of [-0.16, -0.212]) cyl(knee, top, 0, y, 0, 0.149, 0.027);
+    }
     const ankle = joint("shoe", stance, -1.776);
     ankle.scale.set(leg,1,.5+.5*leg);
     box(ankle, ink, 0, -0.134, 0.082, 0.388, 0.094, 0.625, 0.046);

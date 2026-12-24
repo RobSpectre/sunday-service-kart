@@ -123,6 +123,10 @@ export const frames = [
   { shoulders:.98,  waist:.84,  depth:.88,  sleeve:.87,  leg:.91,  head:.95 }, // Jess, light
   { shoulders:1.16, waist:1.12, depth:1.07, sleeve:1.12, leg:1.16, head:.95 }, // Brock, stocky
   { shoulders:.81,  waist:.71,  depth:.77,  sleeve:.74,  leg:.75,  head:.86 }, // Curly, feather
+  { shoulders:.99,  waist:.85,  depth:.89,  sleeve:.86,  leg:.89,  head:.94 }, // Callan
+  { shoulders:.95,  waist:.84,  depth:.89,  sleeve:.86,  leg:.87,  head:.95 }, // Gavin
+  { shoulders:.88,  waist:.79,  depth:.84,  sleeve:.80,  leg:.82,  head:.98 }, // Brian
+  { shoulders:1.02, waist:.91,  depth:.96,  sleeve:.91,  leg:.93,  head:.93 }, // Nolan
 ];
 
 function jacketWidth(id,y) {

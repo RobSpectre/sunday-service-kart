@@ -69,7 +69,6 @@ namespace SundayServiceKart
         }
         void Reserve()
         {
-            foreach(var f in sim.Finds)Mark(reserved,f.X,f.Z,6);
             foreach(var p in sim.Track.Path)Mark(reserved,p.X,p.Z,15.2f);
             foreach(var cut in sim.Track.Cuts)foreach(var p in cut.Path)Mark(reserved,p.X,p.Z,10);
             // Leave an uninterrupted view of the Keeper and its fire bowls

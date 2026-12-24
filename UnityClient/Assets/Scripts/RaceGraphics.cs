@@ -79,20 +79,12 @@ namespace SundayServiceKart
     {
         readonly RenderTexture[] targets = new RenderTexture[4];
         readonly Rect[] panels = new Rect[4];
-        readonly RaceSight[] sights = new RaceSight[4];
         int appliedTier, renderedWidth, renderedHeight, viewCount;
         Camera clearScreen;
         int savedWorkers;
         float statsTime, longestFrame;
         bool sampled;
         int statsFrames, peakPuffs, slowFrames, collections;
-
-        void UpdateSight(int i,SimKart k)
-        {
-            bool armed=k.Running && !k.Down && k.Find>=0 && !controls.Rear[i] &&
-                k.Finished<0 && !sim.Complete;
-            sights[i].SetReach(armed ? SimRace.Reach(k.Find) : 0,armed && footBoom[i]>1);
-        }
 
         void ConfigureWorkers(int views)
         {
@@ -129,11 +121,9 @@ namespace SundayServiceKart
 
         // Cap the combined pixel count across all views. Unity renders
         // targetTexture cameras into the entire texture regardless of rect.
-        // Separate targets keep each seat's viewport and aiming ray intact.
+        // Separate targets keep each seat's viewport and aspect ratio intact.
         void ArrangeViews(int n)
         {
-            // The solo podium reuses camera zero without calling Follow.
-            if(sim.Complete && sights[0])sights[0].SetReach(0);
             int sw=Screen.width, sh=Screen.height;
             if (appliedTier==RaceGraphics.Tier && renderedWidth==sw && renderedHeight==sh && viewCount==n) return;
             ReleasePanels();
@@ -181,8 +171,7 @@ namespace SundayServiceKart
                 camera.targetTexture=targets[i];
                 camera.rect=scaled ? new Rect(0,0,1,1) : new Rect(x,1-y-1f/rows,1f/cols,1f/rows);
                 camera.aspect=(float)sw*rows/Mathf.Max(1,sh*cols);
-                if(!sights[i])sights[i]=camera.gameObject.AddComponent<RaceSight>();
-                sights[i].Configure(camera,range);
+                camera.farClipPlane=range;
             }
             if(RaceGraphics.Stats)
                 Debug.Log($"Graphics {RaceGraphics.Label} • {n} views • {cameras[0].pixelWidth}×{cameras[0].pixelHeight} each • {range} m • {JobsUtility.JobWorkerCount} job workers");

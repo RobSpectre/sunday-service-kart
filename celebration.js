@@ -1,6 +1,5 @@
 import * as T from "three";
 import { clock as formatTime } from "./championship.js";
-import { venues } from "./catalog.js";
 import { pose } from "./motion.js";
 import { paceScale } from "./dynamics.js";
 import { names, colors } from "./models.js";
@@ -20,48 +19,28 @@ export function parade({
   time,
   start,
   home,
-  track,
-  cup,
   best,
-  trial,
 }) {
   const split = players.length > 1;
-  const final = cup?.complete;
-  const standings = cup?.standings.map((row) =>
-    order.find((r) => r.id === row.id),
-  );
-  if (final) order = standings;
   const winner = order[0],
     rank = order.indexOf(me) + 1;
   const root = $("#race"),
     card = $("#podium");
   root.className = "parade";
-  const record = !best || time < best;
-  const title = trial
-    ? record
-      ? "New record!"
-      : "Finish!"
-    : final
-      ? names[winner.id] + " takes the cup!"
-      : names[winner.id] + " wins!";
-  const subtitle = cup
-    ? cup.name +
-      " Cup · " +
-      (final ? "Final standings" : "Race " + (cup.round + 1) + " / 4")
-    : trial
-      ? "Time trial"
-      : "Sunday Service Kart";
-  const rows = (standings ?? order)
-    .map(
-      (r, j) =>
-        `<span class="${players.includes(r) ? "you" : ""}" style="--livery:#${colors[r.id].toString(16).padStart(6, "0")}"><i>${j + 1}</i> ${names[r.id]}${split && players.includes(r) ? "<small> P" + (players.indexOf(r) + 1) + (r.finished == null ? " · DNF" : "") + "</small>" : ""}${cup ? "<small> +" + cup.standings[j].gain + " · " + cup.standings[j].total + " pts</small>" : ""}</span>`,
-    )
-    .join("");
-  const newBest = record && !trial && best ? " · NEW PB" : "";
-  card.innerHTML = `<div class="laurels"><small>★ &nbsp;${subtitle}&nbsp; ★</small><b>${title}</b></div>
-  <div class="finishing"><div class="result">${split ? players.length + " players" : trial ? (best ? "PB " + formatTime(best) : "First run") : ordinal(rank) + (final ? " overall" : " place")} <i>◆</i> ${formatTime(time)}${newBest} <span>♫ ${track}</span></div>
-  <div class="standings">${trial ? "" : rows}</div>
-  <div class="again"><button id="rematch">${cup ? (final ? "Race cup again" : "Next › " + venues[cup.tracks[cup.round + 1]]) : "Race again"}</button><button id="select">Change setup</button></div></div>`;
+  const rows = order.map((r, j) => {
+    const seat = players.indexOf(r);
+    const color = colors[r.id].toString(16).padStart(6, "0");
+    const score = split && seat >= 0 ? `<small>P${seat + 1} · ★ ${r.tags}</small>` : "";
+    return `<span class="${seat >= 0 ? "you" : ""}" style="--livery:#${color}"><i>${j + 1}</i> ${names[r.id]}${score}</span>`;
+  }).join("");
+  const newBest = best && time < best ? " · New best!" : "";
+  const summary = split
+    ? `${players.length} players <i>◆</i> ★ ${players.reduce((sum, r) => sum + r.tags, 0)} paint tags`
+    : `${ordinal(rank)} place <i>◆</i> ${formatTime(time)}${newBest} <span>★ ${me.tags} paint tags</span>`;
+  card.innerHTML = `<div class="laurels"><small>★ &nbsp;Paintball Party&nbsp; ★</small><b>${names[winner.id]} wins!</b></div>
+  <div class="finishing"><div class="result">${summary}</div>
+  <div class="standings">${rows}</div>
+  <div class="again"><button id="rematch">Race again</button><button id="select">Pick a driver</button></div></div>`;
   $("#rematch").onclick = start;
   $("#select").onclick = home;
   const bits = new T.InstancedMesh(
@@ -104,7 +83,6 @@ export function parade({
       cheer: -10,
     });
     r.base.visible = true;
-    r.aura.visible = false;
     r.base.traverse((o) => {
       if (o.isInstancedMesh) o.visible = false;
     });

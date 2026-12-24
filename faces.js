@@ -5,7 +5,7 @@ import * as T from "three";
 export function faceGeometry(id) {
   const geo = new T.SphereGeometry(1, 88, 60);
   const { position: p, uv } = geo.attributes;
-  const jaw = [.067, .091, .046, .029, .058, .035][id];
+  const jaw = [.067, .091, .046, .029, .058, .035, null, .041, .052][id];
   for (let i = 0; i < p.count; i++) {
     const u = Math.abs((uv.getX(i) - .25) * 2048);
     const v = (.5 - uv.getY(i)) * 1024;
@@ -77,6 +77,9 @@ export function face(id, skin, hair) {
     "#21ad97",
     "#4ea6d1",
     "#a5502e",
+    null,
+    "#399dd9",
+    "#699471",
   ][id];
   for (const side of [-1, 1]) {
     c.save();
@@ -95,7 +98,7 @@ export function face(id, skin, hair) {
       ])
         oval(x, y, 6, 6, "#b45133");
     c.translate(116, -30);
-    c.rotate([0.09, 0.18, 0.11, -0.05, 0.01, -0.12][id]);
+    c.rotate([0.09, 0.18, 0.11, -0.05, 0.01, -0.12, 0, .01, .088][id]);
     if (id === 3) {
       c.scale(1.04, 0.93);
       oval(5, -20, 92, 113, gradient(-135, 224, "#281332", "#64406d", "#4f234500"), 0.17);
@@ -127,7 +130,7 @@ export function face(id, skin, hair) {
         "M-80 -16 C-75 -106 -7 -149 54 -97 C78 -77 108 -82 146 -115 C133 -74 113 -46 82 -32 L79 12 C67 -85 -20 -145 -80 -16Z",
         "#190e29",
       );
-    c.rotate([0.15, 0.18, 0.16, -0.12, 0.02, 0.04][id]);
+    c.rotate([0.15, 0.18, 0.16, -0.12, 0.02, 0.04, 0, .03, .139][id]);
     const brow = girl
       ? "M-72 -130Q-5 -189 82 -135Q2 -163 -72 -114Z"
       : "M-82 -156Q19 -184 90 -133Q33 -146 -65 -110Q-82 -110 -82 -156";
@@ -138,11 +141,11 @@ export function face(id, skin, hair) {
   oval(0, 72, girl ? 38 : 56, 20, "#7b33233b");
   if (!beard) oval(0, id === 3 ? 250 : 246, 31, 7, "#fff1c080");
   c.save();
-  c.translate(0, [154, 156, 162, 145, 154, 152][id]);
-  c.rotate([-0.075, 0.072, -0.14, 0, -0.1, 0.06][id]);
+  c.translate(0, [154, 156, 162, 145, 154, 152, 0, 148, 149][id]);
+  c.rotate([-0.075, 0.072, -0.14, 0, -0.1, 0.06, 0, -.02, -.15][id]);
   c.scale(
-    [1.08, 1.23, 1.06, 1.08, 1, 1.07][id],
-    [1, 0.89, 0.62, 1.2, 0.78, 1][id],
+    [1.08, 1.23, 1.06, 1.08, 1, 1.07, 0, .95, .87][id],
+    [1, 0.89, 0.62, 1.2, 0.78, 1, 0, .83, .65][id],
   );
   const mouth = shape(
     "M-125 -30Q-119 -43 -85 -32Q0 -10 98 -39Q136 -52 121 -19Q75 82 0 82Q-79 82 -125 -30",

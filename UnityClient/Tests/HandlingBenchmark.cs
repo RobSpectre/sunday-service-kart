@@ -37,12 +37,6 @@ static partial class SimulationTests
                         int pressure = analog ? (int)Math.Clamp(Math.Abs(error)*640, 1, 255) : 255;
                         int pedal = Math.Abs(error) > .5 && k.Speed > 29 ? 2 : 1;
                         packet[0] = pedal | direction | (pressure << 15);
-                        if (k.MissedGate || k.Exploring)
-                        {
-                            packet[0] = 128 << 5;
-                            if(allClasses) Console.WriteLine("Recovery on {0} in kart {1} at {2:F0} m",id,vehicle,k.Distance);
-                            recoveries++;
-                        }
                     }
                     sim.Step(packet);
                     if (sim.Time <= 0) continue;
@@ -52,6 +46,7 @@ static partial class SimulationTests
                 }
                 Check(k.RaceDistance >= sim.Length, "Handling benchmark did not complete course " + id);
                 seconds += sim.Time;
+                recoveries += k.Recoveries;
             }
             Console.WriteLine(cc + "cc, {0} every {1} ticks, {2:F1}s, {3} changes, {4:F2}% off road, {5:F2}m mean offset, {6} recoveries",
                 analog ? "Analog" : "Keys", frames, seconds, changes, 100.0 * off / samples, lane / samples, recoveries);

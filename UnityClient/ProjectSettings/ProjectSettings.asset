@@ -6,10 +6,10 @@ PlayerSettings:
   serializedVersion: 28
   productGUID: dfeab3c7ee1f42efa5acf9355f7d5248
   companyName: Sunday Service
-  productName: Sunday Service Kart
+  productName: Sunday Service Kart Paintball
   bundleVersion: 0.16.0
   applicationIdentifier:
-    Standalone: com.sundayservice.kart
+    Standalone: com.sundayservice.kart.paintball
   activeInputHandler: 2
   defaultScreenWidth: 1600
   defaultScreenHeight: 900

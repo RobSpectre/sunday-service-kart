@@ -14,8 +14,7 @@ namespace SundayServiceKart
             readonly List<GUIContent> lines = new List<GUIContent>(32);
             public int Cursor;
             public string Finish;
-            public Counter Cash, Reverse, Active, Reserve, Trick, Chain, Donut, Angle;
-            public Counter Target, Pickup, Needle, Shortcut, Deadline;
+            public Counter Shortcut;
 
             public GUIContent Next(string text)
             {
@@ -26,8 +25,7 @@ namespace SundayServiceKart
             }
         }
 
-        // A counter keeps just its last value, including for unbounded
-        // distances, earnings and combo scores.
+        // Cache the last rounded distance until the shortcut gets nearer.
         struct Counter
         {
             int number;
@@ -47,7 +45,6 @@ namespace SundayServiceKart
 
         readonly Captions[] panes = new Captions[4];
         Captions captions;
-        string engineLabel;
 
         void BeginCaptions(int index)
         {
@@ -68,22 +65,8 @@ namespace SundayServiceKart
         static string Number(int n) => (uint)n < Numbers.Length ? Numbers[n] : n.ToString();
         static readonly string[] Digits = Series(100, i => i.ToString("00"));
         static readonly string[] ClockSeconds = Series(60, i => ":" + Digits[i] + ".");
-        static readonly string[] CoinBonuses = Series(SimKart.CoinLimit+1,
-            i => "+" + (100*SimKart.CoinBonus(i)).ToString("0.##") + "%");
-        static readonly string[] DriftProgress = Series(SimRace.DriftGoal+1,
-            i => "DRIFT   " + i + " / " + SimRace.DriftGoal + " m");
-        static readonly string[] WeaponLabels = Array.ConvertAll(SimRace.FindNames,n => n.ToUpperInvariant());
-        static readonly string[] ReachLabels = Series(SimRace.WeaponCount, i => SimRace.Reach(i) + " M");
         static readonly string[] Players = { "P1", "P2", "P3", "P4" };
-        static readonly string[] Gears = { "D1", "D2", "D3", "D4", "D5" };
-        static readonly string[] Tap = { "TAP LMB", "TAP RT", "TAP ENTER", "TAP F" };
-        static readonly string[] Hold = { "HOLD LMB", "HOLD RT", "HOLD ENTER", "HOLD F" };
-        static readonly string[] Board = { "R3   GET IN", "DEL   GET IN", "E   GET IN" };
-        static readonly string[] TakeSpare = { "R3   TAKE SPARE", "DEL   TAKE SPARE", "E   TAKE SPARE" };
         readonly string[] driverNames = new string[SimRace.DriverCount];
-        readonly string[] lootPrompts = new string[SimRace.DriverCount];
-        readonly string[] stealPrompts = new string[SimRace.DriverCount];
-
         // Avoid a new IMGUI text layout for every clock, speed, color and
         // animated size. Reuse Unity's font atlas and generator, emitting
         // the outline and face from the same vertices in one pass.
@@ -153,9 +136,6 @@ namespace SundayServiceKart
             layouts.Add(key,run);
             return true;
         }
-
-        internal bool DrawPrice(string text, Rect tag, float size, Color color) =>
-            DrawGlyphs(condensed,text,tag.center.x,tag.center.y,size,color,0,tag.width-12);
 
         // The solo timer changes every physics tick. Assemble its digits
         // directly so one-off timestamps never evict the rest of the HUD.

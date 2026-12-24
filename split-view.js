@@ -2,7 +2,6 @@ import { MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from "three";
 import { colors, names, MPS_PER_MPH } from "./models.js";
 import { driftMeter } from "./driving.js";
 import { turboPulse } from "./dynamics.js";
-import { itemReel } from "./pickups.js";
 import { clock } from "./championship.js";
 
 const { clamp, damp } = MathUtils;
@@ -114,11 +113,7 @@ function updateCharge(el, r, time) {
   let label = "",
     level = 1,
     fill = 0;
-  if (time >= -1 && time < 0) {
-    label = r.armed ? "Ready!" : r.pedalAt != null ? "Tap gas" : "Gas now!";
-    level = r.armed ? 4 : 1;
-    fill = r.armed ? 1 : 1 + time;
-  } else if (r.slide) {
+  if (r.slide) {
     label = r.level === 4 ? "Release!" : "Drift";
     level = r.level;
     fill = driftMeter(r.charge);
@@ -139,7 +134,7 @@ function updateCharge(el, r, time) {
   }
 }
 
-function playerHUD(root, r, index, route, cue) {
+function playerHUD(root, r, index, route) {
   const pane = document.createElement("section");
   pane.className = "sv-pane";
   pane.style.setProperty("--paint", paint(r));
@@ -167,11 +162,11 @@ function playerHUD(root, r, index, route, cue) {
   const charge = find(".sv-charge"),
     call = find(".sv-call"),
     guide = find(".sv-guide");
-  const reel = itemReel(find(".sv-item"), cue);
-  return (ground, time, place, deadline, waiting) => {
+  const marker = find(".sv-item");
+  return (ground, time, place) => {
     text(rank, String(place));
     text(ordinal, suffix[place]);
-    text(lap, "Lap " + clamp(Math.floor(r.d / route.length) + 1, 1, 3) + "/3");
+    text(lap, "Lap 1/1");
     text(coins, String(r.coins).padStart(2, "0"));
     text(speed, String(Math.round(r.v / MPS_PER_MPH)));
     pane.classList.toggle("leading", place === 1);
@@ -180,28 +175,14 @@ function playerHUD(root, r, index, route, cue) {
       "offroad",
       !r.air && Math.abs(r.x) > (r.cut ? 3.35 : 6.65),
     );
-    reel(r, time, false, r.itemKey ?? "", r.dropKey);
+    text(marker, `Paint · ${r.itemKey}   ★ ${r.tags}`);
     updateGuide(guide, r, route, time, ground);
-    if (waiting || r.finished != null) text(charge, "");
+    if (r.finished != null) text(charge, "");
     else updateCharge(charge, r, time);
-    const seconds = Number.isFinite(deadline)
-      ? Math.max(0, Math.ceil(deadline - time))
-      : null;
-    call.classList.toggle("start", !waiting && time < 0.72);
-    text(
-      call,
-      waiting
-        ? "Waiting for racers…"
-        : time < 0
-          ? String(Math.ceil(-time))
-          : time < 0.72
-            ? "Go!"
-            : r.finished != null
-              ? "Finish! " + clock(r.finished)
-              : seconds != null
-                ? "Final sprint · " + seconds + "s"
-                : "",
-    );
+    call.classList.toggle("start", time < 0.72);
+    text(call, time < 0 ? String(Math.ceil(-time))
+      : time < 0.72 ? "Go!"
+      : r.finished != null ? "Finish! " + clock(r.finished) : "");
   };
 }
 
@@ -241,21 +222,15 @@ export function splitView({
   ranking,
   radar,
   drawCrates,
-  itemCue,
 }) {
   const race = document.querySelector("#race");
   const map = race.querySelector("#map");
   const root = document.createElement("div");
   root.className = "sv-deck";
-  // Reuse the inline art from the solo item reel for every independent roll.
-  const art = race.querySelector("#item").style;
-  for (const key of art)
-    if (key.startsWith("--loot"))
-      root.style.setProperty(key, art.getPropertyValue(key));
   const views = players.map((r, i) => ({
     racer: r,
     aim: chaseCamera(),
-    hud: playerHUD(root, r, i, route, !i && itemCue ? itemCue : () => {}),
+    hud: playerHUD(root, r, i, route),
   }));
   const board =
     players.length === 3 ? standings(root, racers, players, map) : null;
@@ -270,7 +245,7 @@ export function splitView({
   const shadows = renderer.shadowMap.enabled;
   renderer.shadowMap.enabled = false;
   return {
-    draw(dt, time, deadline, waiting = false) {
+    draw(dt, time) {
       renderer.getSize(size);
       const cols = players.length > 2 || size.x >= 1.4 * size.y ? 2 : 1;
       const rows = players.length > 2 || cols === 1 ? 2 : 1;
@@ -289,7 +264,7 @@ export function splitView({
           const r = view.racer;
           const ground = route.frame(r.d, r.x, r.cut);
           const cam = view.aim(r, route, ground, width / height, dt, time);
-          view.hud(ground, time, order.indexOf(r) + 1, deadline, waiting);
+          view.hud(ground, time, order.indexOf(r) + 1);
           if (!i && board) radar?.draw(dt, ground.f);
           const x = (i % cols) * width;
           const y = (rows - 1 - Math.floor(i / cols)) * height;

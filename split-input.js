@@ -84,7 +84,7 @@ function take(seat) {
       (side < 0 ? 4 : side > 0 ? 8 : 0) |
       (hold ? 16 : 0),
     pressure: side ? Math.round(seat.pressure * 255) : 0,
-    actions: seat.actions,
+    actions: seat.actions | (keys.has("KeyF") ? 64 : 0),
     rear: keys.has("KeyQ"),
     view: seat.view,
   };

@@ -89,8 +89,8 @@ export const cupRoutes = {
       ],
     },
     marks: [
-      [0, 0.48, "Buster’s Saloon", 1],
-      [0, 0.48, "Velvet Rose", -1],
+      [0, 0.48, "Buster’s Diner", 1],
+      [0, 0.48, "Rose Bakery", -1],
       [2, 0.26, "River Road", 1],
       [4, 0.6, "Gypsum Hills", 1],
       [7, 0.5, "Cattle Guard", -1],

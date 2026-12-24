@@ -124,7 +124,7 @@ function waterTower(a, sign) {
   cyl(a, red, 0, 25.07, 0, 5.31, 3, "y", 0.17);
   sign(a, "KIOWA", 0, 21, -4.9, 8, 2, "#b92e27");
 }
-function saloon(a, s, sign) {
+function diner(a, s, sign) {
   hitchingRail(a, s);
   stripe(a, 0x975127, 0, 3.6, 0, 12, 7.2, 20, "boards");
   box(a, 0x793225, 0, 7.25, 0, 13, 0.53, 21);
@@ -140,7 +140,7 @@ function saloon(a, s, sign) {
   box(a, 0xcb6538, s * 7.62, 4.45, 0, 4, 0.48, 21).rotation.z = -s * 0.16;
   sign(
     a,
-    "BUSTER’S SALOON",
+    "BUSTER’S DINER",
     s * 6.76,
     8.47,
     0,
@@ -240,7 +240,7 @@ function mall(a, s, i, sign) {
   if (i % 2 === 0)
     sign(
       a,
-      ["LAST SALE", "CLOSED", "24 HR VIDEO", "ARCADE", "VACANT"][(i / 2) % 5],
+      ["LAST SALE", "CLOSED", "COMICS", "ARCADE", "VACANT"][(i / 2) % 5],
       s * 4.91,
       8.42,
       0,
@@ -251,13 +251,13 @@ function mall(a, s, i, sign) {
     );
 }
 function marquee(c, text) {
-  const punk = text === "HOT TOPIC";
-  c.fillStyle = punk ? "#140e1a" : "#32155b";
+  const racing = text === "PIT STOP";
+  c.fillStyle = racing ? "#140e1a" : "#32155b";
   c.fillRect(0, 0, 512, 128);
   c.textAlign = "center";
   c.textBaseline = "middle";
   c.lineJoin = "round";
-  if (punk) {
+  if (racing) {
     // Two staggered checker strips and a torn red stripe behind the type.
     for (let i = 0; i < 32; i++)
       for (let j = 0; j < 2; j++) {
@@ -324,12 +324,12 @@ function marquee(c, text) {
 }
 // The two shops still have power. The deep windows face the road, but the
 // projecting marquees turn towards the approaching pack under the rafters.
-function mallShop(a, s, goth, sign) {
+function mallShop(a, s, racing, sign) {
   const face = group(a, s * 4.5, 0, 0);
   face.rotation.y = (-s * Math.PI) / 2;
-  const neon = goth ? 0xff1842 : 0xff9127,
-    trim = goth ? 0x2d1228 : 0x482055;
-  const glow = goth ? 0xff4899 : 0x7b42ff;
+  const neon = racing ? 0xff1842 : 0xff9127,
+    trim = racing ? 0x2d1228 : 0x482055;
+  const glow = racing ? 0xff4899 : 0x7b42ff;
   box(face, trim, 0, 6.7, 4.5, 20.1, 13.4, 9);
   box(face, 0x0f0a20, 0, 3, -0.04, 19.6, 6, 0.14);
   for (const h of [0.4, 5.95, 10.75]) {
@@ -348,8 +348,8 @@ function mallShop(a, s, goth, sign) {
   for (const wing of sides) {
     const window = group(face, 6 * wing, 0, -0.34);
     box(window, trim, 0, 3, 0.12, 6.24, 5.34, 0.12);
-    if (goth) {
-      // Band shirts with bold stripes and a grinning skull in each window.
+    if (racing) {
+      // Racing shirts with bold stripes and a smiling mascot in each window.
       for (let j = -1; j <= 1; j++) {
         const tee = group(window, j * 2.05, 2.25, 0);
         const tint = j === 0 ? 0x15101a : 0x5c1c40;
@@ -360,12 +360,12 @@ function mallShop(a, s, goth, sign) {
         for (const y of [-0.65, -0.39])
           light(tee, j ? neon : chalk, 0, y, -0.15, 1.33, 0.081, 0.038);
       }
-      lamp(window, 0, 4.45, -0.35, chalk, 1.08);
-      light(window, chalk, 0, 3.72, -0.64, 1.13, 0.77, 0.74);
+      lamp(window, 0, 4.45, -0.35, gold, 1.08);
       for (const eye of sides)
-        ball(window, black, 0.42 * eye, 4.43, -1.24, 0.314, 0.32, 0.16);
-      for (const x of [-0.26, 0, 0.26])
-        box(window, black, x, 3.53, -1.04, 0.09, 0.37, 0.08);
+        ball(window, black, .39 * eye, 4.59, -1.35, .127, .227, .112);
+      for (let j = -2; j <= 2; j++)
+        box(window, black, .205*j, 3.98 + .049*j*j, -1.304, .222, .116, .129)
+          .rotation.z = .383*j;
       for (const band of [-1, 1])
         for (let j = 0; j < 8; j++)
           light(
@@ -413,13 +413,13 @@ function mallShop(a, s, goth, sign) {
   }
   sign(
     blade,
-    goth ? "HOT TOPIC" : "SPENCER'S GIFTS",
+    racing ? "PIT STOP" : "GLOW GIFTS",
     0,
     0,
     -0.322,
     11.38,
     2.82,
-    goth ? "#94132a" : "#652080",
+    racing ? "#94132a" : "#652080",
     0,
     marquee,
   );
@@ -851,16 +851,16 @@ function landmark(a, s, name, sign, i, poster) {
     case "Railroad Avenue":
       mill(a);
       return;
-    case "Velvet Rose": {
-      const wine = 0x851736, rose = 0xd53450, gilt = 0xffcf79;
-      stripe(a, wine, 0, 4.6, 0, 12, 9.2, 20, "boards");
+    case "Rose Bakery": {
+      const cherry = 0xa6383e, rose = 0xf98e87, gilt = 0xffde9f;
+      stripe(a, cherry, 0, 4.6, 0, 12, 9.2, 20, "boards");
       for (const y of [4.2, 9.2]) {
         box(a, timber, 1.5 * s, y, 0, 16, 0.46, 21);
         box(a, gilt, 9.5 * s, y, 0, 0.2, 0.21, 21);
       }
       for (let z = -10; z <= 10; z += 4) {
         box(a, rose, s * 9, 4.6, z, 0.3, 9.2, 0.3);
-        lamp(a, s * 9, 3.4, z, 0xff3156, 0.42);
+        lamp(a, s * 9, 3.4, z, 0xffde74, 0.42);
       }
       for (let z = -8; z <= 8; z += 4) {
         for (const y of [2, 6.7]) {
@@ -873,14 +873,14 @@ function landmark(a, s, name, sign, i, poster) {
       for (let z = -10; z <= 10; z += 0.5)
         box(a, gilt, s * 9, 5, z, 0.12, 1.3, 0.12);
       box(a, rose, s * 9, 5.7, 0, 0.3, 0.26, 20.4);
-      box(a, wine, s * 7, 10.8, 0, 0.6, 3.6, 17);
+      box(a, cherry, s * 7, 10.8, 0, 0.6, 3.6, 17);
       box(a, gilt, s * 7, 12.65, 0, 0.84, 0.25, 17.4);
-      sign(a, "VELVET ROSE", s * 7.4, 10.8, 0, 16, 3, "#941435", -s * 1.57);
-      sign(a, "BROTHEL", 0, 6.5, -10.1, 11, 3, "#941435");
+      sign(a, "ROSE BAKERY", s * 7.4, 10.8, 0, 16, 3, "#941435", -s * 1.57);
+      sign(a, "CUPCAKES", 0, 6.5, -10.1, 11, 3, "#941435");
       return;
     }
-    case "Buster’s Saloon":
-      saloon(a, s, sign);
+    case "Buster’s Diner":
+      diner(a, s, sign);
       return;
     case "River Road":
       windmill(a);
@@ -1304,7 +1304,7 @@ export function landscapeTrack({ route, id, at, world, sign, block }) {
                   t,
                   6 + (t % 3) * 3,
                   t % 4 === 0
-                    ? ["FEED & SEED", "DRUGS", "SODA", "HARDWARE"][
+                    ? ["FEED & SEED", "BOOKS", "SODA", "HARDWARE"][
                         Math.floor(t / 4) % 4
                       ]
                     : null,

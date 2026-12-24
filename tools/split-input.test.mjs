@@ -176,7 +176,7 @@ key("KeyF");
 key("Comma");
 second.press(6);
 assert.deepEqual(game.poll().map((s) => s.actions), [64, 256, 64, 0]);
-assert.deepEqual(game.poll().map((s) => s.actions), [0, 0, 0, 0]);
+assert.deepEqual(game.poll().map((s) => s.actions), [64, 0, 64, 0], "Held paint repeats independently on keyboard and pad");
 up("KeyF");
 up("Comma");
 second.press();

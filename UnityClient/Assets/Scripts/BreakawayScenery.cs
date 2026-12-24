@@ -4,9 +4,8 @@ using UnityEngine;
 
 namespace SundayServiceKart
 {
-    // Loose track furniture can tumble on contact. Structural sections
-    // stay anchored until the fixed-step simulation breaks their hull.
-    sealed partial class BreakawayScenery : IDisposable
+    // Loose track furniture can tumble on contact. Buildings stay anchored.
+    sealed class BreakawayScenery
     {
         const float SkidEnd=1.56f, PanelLifetime=3.15f, FadeTime=.48f;
 
@@ -15,11 +14,9 @@ namespace SundayServiceKart
             public Transform Model;
             public Vector3 Home, Half, Right, Along;
             public string Kind;
-            public bool Loose, Shaking, Settled;
+            public bool Loose, Settled;
             public float Start, Flight, Spin, Twist;
             public Vector3 Kick;
-            public SimStructure Hull;
-            public int Seen=-999;
         }
 
         readonly SimRace sim;
@@ -50,8 +47,8 @@ namespace SundayServiceKart
             driving=new bool[sim.Karts.Length];
             neighbours=new Neighbours[sim.Karts.Length];
             for(int i=0;i<neighbours.Length;i++)neighbours[i]=new Neighbours();
-            var joints=new Dictionary<int,SimStructure>();
-            foreach(var part in race.Structures)joints.Add(part.Joint,part);
+            var buildings=new HashSet<int>();
+            foreach(var part in race.Structures)buildings.Add(part.Joint);
             foreach(Transform node in scene)
             {
                 string name=node.name;
@@ -65,18 +62,12 @@ namespace SundayServiceKart
                     Right=new Vector3(Mathf.Cos(yaw),0,-Mathf.Sin(yaw)),
                     Along=new Vector3(Mathf.Sin(yaw),0,Mathf.Cos(yaw))
                 };
-                if(joints.TryGetValue(node.GetSiblingIndex()+1,out var hull))
-                {
-                    piece.Hull=hull;
-                    buildings.Add(piece);
-                    continue;
-                }
+                if(buildings.Contains(node.GetSiblingIndex()+1))continue;
                 var key=new Vector2Int(Cell(piece.Home.x),Cell(piece.Home.z));
                 if(!grid.TryGetValue(key,out var list))grid.Add(key,list=new List<Panel>());
                 list.Add(piece);
                 reach=Mathf.Max(reach,piece.Half.magnitude+2);
             }
-            if(buildings.Count!=joints.Count)throw new InvalidOperationException("Scenery and collision joints differ");
         }
 
         // Clip the whole travel segment against the expanded panel, including
@@ -173,13 +164,11 @@ namespace SundayServiceKart
             if(sim.Tick==tick)return;
             float dt=(sim.Tick-tick)*SimRace.Dt;
             tick=sim.Tick;
-            DrawStructures();
             for(int i=0;i<sim.Karts.Length;i++)
             {
                 var k=sim.Karts[i];
                 var pos=new Vector3(k.X,k.Y,k.Z);
-                bool now=sim.Time>=0 && !k.Running && k.Finished<0 && !k.Rail &&
-                    sim.Time>=k.SeizedAt+SimRace.GrabDuration;
+                bool now=sim.Time>=0 && k.Finished<0 && !k.Rail;
                 // Ignore teleports, recovery and car changes.
                 float speed=Mathf.Abs(k.GroundSpeed), reachThisFrame=2.2f+dt*(speed+12);
                 if(driving[i] && now && speed>1 && (pos-previous[i]).sqrMagnitude<reachThisFrame*reachThisFrame)

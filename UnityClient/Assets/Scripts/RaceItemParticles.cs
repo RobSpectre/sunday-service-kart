@@ -17,7 +17,7 @@ namespace SundayServiceKart
             var shader=Resources.Load<Shader>("PrizeSpark");
             glintPaint=new Material(shader);
             chipPaint=new Material(shader);
-            chipPaint.SetFloat("_Chip",1);
+            chipPaint.SetFloat("_Shape",1);
             glints=ItemLayer(glintPaint,false);
             fragments=ItemLayer(chipPaint,true);
         }
@@ -93,14 +93,14 @@ namespace SundayServiceKart
         {
             int type=k.UsedItem;
             Color tint=PrizePaint(type);
-            if(type==3 || type==9)
+            if(type==3)
             {
                 for(int sign=-1;sign<=1;sign+=2)
                     Scatter(at+mount*new Vector3(sign*.91f,.55f,-1.6f),tint,14);
             }
-            else if(type==5 || type==6 || type==10)
+            else
             {
-                // The magnet pulls inward. Shield and cowbell expand outward.
+                // The magnet pulls inward. The lucky shoe expands outward.
                 if(!NearPlayer(at,90))return;
                 int count=RaceGraphics.Fast?12:24;
                 for(int j=0;j<count;j++)
@@ -109,35 +109,6 @@ namespace SundayServiceKart
                     Fleck(glints,at+Vector3.up+d*(type==10?4.5f:1.1f),
                         d*(type==10?-8:10)+Vector3.up*(j%3),tint,1.04f,.53f,j);
                 }
-            }
-            else Scatter(at+mount*new Vector3(-1.41f,1.31f,-.49f),tint,27);
-        }
-
-        void ItemWake(SimItem item,Vector3 at)
-        {
-            if(!emitWake || !NearPlayer(at,RaceGraphics.Fast?72:115))return;
-            int type=item.Type;
-            var tint=PrizePaint(type);
-            int seed=prizeStep+item.Owner;
-            var d=Rotation(seed*2.4f)*Vector3.forward;
-            if(type==8 || type==SimRace.Chaser)
-            {
-                // Flecks climb and curl around the twister or storm cloud.
-                var tangent=Vector3.Cross(Vector3.up,d);
-                Fleck(glints,at+d*1.42f,tangent*4+Vector3.up*5,tint,1.42f,.46f,seed);
-                Fleck(fragments,at-d,-tangent*3+Vector3.up*8,tint,.49f,.58f,seed);
-            }
-            else if(type==SimRace.Mine || type==SimRace.Barrel || type==SimRace.Stun)
-            {
-                if(type!=SimRace.Mine || item.Ignited || emitTwinkle)
-                    Fleck(glints,at+Vector3.up*.52f,d*1.7f+Vector3.up*2.3f,item.Ignited?Color.white:tint,.81f,.31f,seed);
-            }
-            else
-            {
-                bool loose=type==1 || type==2 || type==4 || type==7 || type==11 || type==12;
-                var color=type==1?new Color(.51f,.26f,.1f):type==4?Color.white:tint;
-                Fleck(loose?fragments:glints,at+d*.39f,d*1.68f+Vector3.up*(loose?3.1f:1),
-                    color,loose?.42f:.86f,loose?.53f:.31f,seed);
             }
         }
     }

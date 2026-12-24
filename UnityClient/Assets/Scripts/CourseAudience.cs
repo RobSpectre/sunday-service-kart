@@ -20,7 +20,6 @@ namespace SundayServiceKart
         sealed class Performer
         {
             public Transform feet, body, head, left, right, leftLeg, rightLeg, mic, distant;
-            public CrowdRetreat retreat;
             public Vector3 centre;
             public Quaternion facing;
             public float phase, scale, nextSway;
@@ -206,7 +205,7 @@ namespace SundayServiceKart
         }
 
         // Bake one pose per outfit for the back rows. Keep the same hat,
-        // colors, face and flags. Only the close-up and retreat poses need
+        // colors, face and flags. Only close-up poses need
         // six independently drawn pieces. Musicians always play live.
         void BakeFan(Costume kit,int routine)
         {
@@ -237,73 +236,15 @@ namespace SundayServiceKart
             return new Costume{body=form,hand=FinishMesh("Spectral hand")};
         }
 
-        float lastAudienceTick=-1;
-
-        // A single retreat per actor, shared by all cameras. The microphone
-        // stays on the stage when the performers step back from it.
-        void AlertAudience()
-        {
-            foreach(var k in sim.Karts)
-            {
-                if(k.PulseAt<=lastAudienceTick)continue;
-                foreach(var actor in cast)
-                {
-                    if(actor.ghost)continue;
-                    var c=actor.centre;
-                    var home=new SimPose{X=c.x,Y=c.y,Z=c.z};
-                    if(!SimRace.Startles(k,home))continue;
-                    var from=actor.retreat.Active?sim.RetreatPose(ref actor.retreat):home;
-                    float away=actor.facing.eulerAngles.y*Mathf.Deg2Rad+Mathf.PI;
-                    sim.Scatter(ref actor.retreat,from,home,away,actor.phase,actor.guitar!=0);
-                }
-            }
-            lastAudienceTick=sim.Time;
-        }
-
-        bool RunForCover(Performer actor,float t)
-        {
-            if(!actor.retreat.Active)return false;
-            var p=sim.RetreatPose(ref actor.retreat);
-            float sprint=actor.retreat.Run;
-            float stride=Mathf.Sin(t*16+actor.phase)*sprint;
-            actor.feet.localRotation=Quaternion.Slerp(actor.facing,
-                Quaternion.Euler(0,actor.retreat.Facing*Mathf.Rad2Deg,0),Mathf.Min(1,1.5f*sprint));
-            actor.feet.localPosition=V(p.X,p.Y+.17f*Mathf.Abs(stride),p.Z);
-            actor.leftLeg.localRotation=Quaternion.Euler(39*stride,0,0);
-            actor.rightLeg.localRotation=Quaternion.Euler(-39*stride,0,0);
-            if(!actor.retreat.Active)return false;
-            actor.body.localPosition=V(0,.61f+.11f*sprint,0);
-            actor.body.localRotation=Quaternion.Euler(8+13*sprint,0,8*stride);
-            actor.head.localRotation=Quaternion.Euler(-18,32*Mathf.Sin(5*t+actor.phase),0);
-            if(actor.guitar==0)
-            {
-                actor.left.localRotation=Quaternion.Euler(12+32*stride,0,31);
-                actor.right.localRotation=Quaternion.Euler(12-32*stride,0,-31);
-            }
-            else
-            {
-                actor.left.localRotation=Quaternion.identity;
-                actor.right.localRotation=Quaternion.identity;
-            }
-            return true;
-        }
-
-        // Advance a single pose per character for all cameras. The intro's
-        // picture cars animate by station and do not have a live world pose.
-        readonly Vector3[] viewpoints=new Vector3[6];
+        // Advance a single pose per character for all cameras.
+        readonly Vector3[] viewpoints=new Vector3[SimRace.GridSize];
         void AnimateAudience(SimKart[] local,float time)
         {
             if(cast.Count==0)return;
-            AlertAudience();
             for(int i=0;i<local.Length;i++)
             {
                 var k=local[i];
-                if(k.Exploring)viewpoints[i]=V(k.X,k.Y,k.Z);
-                else
-                {
-                    var p=sim.Sample(k.Distance,k.Lane,k.Cut);
-                    viewpoints[i]=V(p.X,p.Y,p.Z);
-                }
+                viewpoints[i]=V(k.X,k.Y,k.Z);
             }
             float radius=RaceGraphics.Fast?93:RaceGraphics.Tier==2?162:225;
             float reach=radius+RowRadius+1;
@@ -338,7 +279,7 @@ namespace SundayServiceKart
                 if(!visible && !actor.visible)continue;
                 // Use the nearest seat, with a gap between the two thresholds
                 // so cars hovering near a crowd don't keep swapping the rig.
-                bool far=visible && actor.distant && !actor.retreat.Active &&
+                bool far=visible && actor.distant &&
                     best>(actor.far?36*36:42*42);
                 if(actor.visible!=visible || actor.far!=far)
                 {
@@ -360,7 +301,6 @@ namespace SundayServiceKart
                     }
                     continue;
                 }
-                if(RunForCover(actor,time))continue;
                 float phase=actor.phase;
                 if(actor.ghost)
                 {

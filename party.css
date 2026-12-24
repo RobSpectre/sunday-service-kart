@@ -1,0 +1,181 @@
+/* Keep the drivers on the same horizon from the title art to the grid. */
+main[hidden], #drivers[hidden], #loading[hidden] { display: none }
+main[data-screen="party"] {
+  display: grid;
+  grid-template-rows: 26% 44% 10% 20%;
+  justify-items: center;
+  background: linear-gradient(0deg, #081537 0%, #081537bb 19%, transparent 49%),
+    url("./sunset.webp?inline") center / cover;
+}
+.party-head {
+  position: relative;
+  width: min(62vh, 64vw);
+  transform: rotate(-3deg);
+}
+.party-head img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+h1.party-title {
+  position: absolute;
+  inset: auto 5% 2% auto;
+  margin: 0;
+  width: auto;
+  font: 400 min(4vh,4.3vw)/1 "Luckiest Guy",sans-serif;
+  letter-spacing: .035em;
+  color: white;
+  transform: rotate(-4deg) skew(-9deg);
+  background: #ed2b60;
+  border: .12em solid var(--ink);
+  box-shadow: 0 .1em var(--ink);
+  padding: .18em .48em .05em;
+  animation: none;
+}
+.corner {
+  position: absolute;
+  top: 2.8vmin;
+  right: 3vmin;
+  display: flex;
+  gap: 1.3vmin;
+}
+.corner button, .switch button {
+  font: 400 clamp(16px, 2.7vmin, 25px)/1 var(--type);
+  padding: .5em 1.1em;
+  background: #10234e;
+  border: 2px solid #ffffffb0;
+  border-radius: 10px;
+  box-shadow: 0 4px 0 #051330;
+}
+#controller { padding: 0; min-width: 42px; min-height: 42px; border-radius: 50%; width: 2.2em }
+.lineup {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  width: min(95vw,134vh);
+  gap: 1vw;
+  padding-top: 1.5vh;
+}
+.lineup button {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: grid;
+  grid-template-rows: 82% 18%;
+  justify-items: center;
+  align-items: end;
+  isolation: isolate;
+}
+.lineup button::before {
+  content: "";
+  position: absolute;
+  inset: 8% 4% 6%;
+  border-radius: 6%;
+  transform: skew(-7deg);
+  background: radial-gradient(#fff3 15%,transparent 17%) 0 0 / 12px 12px, linear-gradient(transparent 28%,#0b143899), var(--paint);
+  box-shadow: 0 7px 0 var(--ink);
+  border: .65vmin solid var(--ink);
+  z-index: -1;
+}
+.lineup button[aria-pressed="true"]::before {
+  border-color: var(--sun);
+  box-shadow: 0 0 0 .55vmin var(--ink),0 1.3vmin 0 var(--ink);
+}
+.lineup button img {
+  display: block;
+  width: 141%;
+  height: 108%;
+  object-fit: contain;
+  max-width: none;
+  pointer-events: none;
+  filter: drop-shadow(0 1.2vmin .45vmin #06132b77);
+  transform-origin: center bottom;
+  transition: transform .2s ease-out;
+}
+.lineup button[aria-pressed="true"] img { transform: scale(1.09) }
+.lineup button:hover img { transform: scale(1.07) }
+.lineup button span {
+  display: block;
+  width: 95%;
+  font: 400 min(4.35vh,3.3vw)/1 var(--type);
+  background: var(--ink);
+  padding: .18em .15em .24em;
+  transform: skew(-10deg);
+  border-bottom: .14em solid var(--paint);
+}
+.lineup button[aria-pressed="true"] span { background: var(--sun); color: var(--ink); border-color: var(--ink) }
+.lineup button[aria-pressed="true"] span::before { content: "✓ "; font-family: sans-serif; font-weight: 900 }
+.switch, .go, .course { display:flex; align-items:center; justify-content:center; }
+.switch { gap: 2.1vw }
+.go { align-self: center; gap: 3vw; width: min(96vw, 113vh); padding-bottom: 2vh; }
+.course, #start {
+  height: min(11.8vh,104px);
+  border-radius: 14px;
+  border: .55vmin solid var(--ink);
+  box-shadow: 0 .6vmin 0 #03091d;
+  transform: skew(-7deg);
+}
+.course {
+  flex: 1;
+  min-width: 0;
+  background: #12346f;
+  overflow: hidden;
+}
+.course .shot { width: 27%; height: 90%; border-radius: 6px }
+.course span { flex: 1; line-height: 1; padding: 0 3% }
+.course small { display: block; font: 400 min(2vh,2.3vw)/1.1 Bungee; color: #7ceaff }
+.course b { font: 900 min(3.7vh,3.6vw)/1 var(--face) }
+.course button { width: 12%; height: 100%; font: 800 min(7vh,7vw)/1 Barlow; padding-bottom: .15em }
+.course button:hover { background: #2156aa }
+.course button:focus-visible { outline-offset: -4px }
+#start {
+  width: 36%;
+  font: 400 min(7vh,6vw)/1 var(--type);
+  color: var(--ink);
+  background: linear-gradient(#fff583,#ffdc16 45%,#ffb800);
+}
+#start i { font: 800 .62em/1 sans-serif; vertical-align: .08em }
+#race #actions #item, #race .sv-item {
+  background: #12d9e4;
+  color: #071638;
+  border: .16em solid #061735;
+  border-radius: .55em;
+  font: 400 clamp(14px,3vmin,28px)/1.15 var(--type);
+  padding: .52em .82em;
+  width: auto;
+  height: auto;
+  white-space: nowrap;
+  text-shadow: none;
+  touch-action: none;
+}
+#race #actions #item:active { background: var(--sun) }
+#race .sv-item { font-size: clamp(11px,3.3cqh,22px); }
+#crew .crew-go { display:flex; justify-content:center }
+#crew #localRace { width: min(100%,380px) }
+@media (max-aspect-ratio: 1/1) {
+  main[data-screen="party"] { grid-template-rows: 20% 56% 10% 14% }
+  .party-head { width: min(50vh, 68vw); margin-top: min(3vh,7vw) }
+  .corner { top: 1vh; right: 1.5vw }
+  .corner button { font-size: 14px; padding: .5em }
+  #controller { font-size: 18px }
+  .lineup { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows: minmax(0,1fr); gap: 2.2vh 2vw; width: min(90vw,62vh) }
+  .lineup:has(:nth-child(5)) { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .lineup button span { font-size: min(4.8vw, 2.6vh) }
+  .course, #start { height: 9vh }
+  .course b { font-size: 4.5vw }
+  .course small { font-size: 3vw }
+  .course .shot { display:none }
+  .course button { width: 20%; font-size: 8vw }
+  #start { width: 33%; font-size: 7.6vw }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .switch button, .corner button { font-size: 15px; padding: .32em .8em }
+  .course small { display:none }
+  .course b { font-size: 4.4vh }
+  .switch { padding-top: 1.8vh }
+  .go { padding-bottom: 0 }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lineup button img { transition: none }
+}

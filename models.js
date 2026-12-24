@@ -3,7 +3,9 @@ import { face, faceGeometry } from "./faces.js";
 import { coiffure, lock, bun, band, visor, raceSuit, frames } from "./driver-details.js";
 import { baseballCap } from "./caps.js";
 import * as T from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { group, part, box, ball, cyl, ring, line } from "./model-parts.js";
+import { costume, costumes, dress } from "./costumes.js";
+export { group, box, ball, cyl };
 export const names = ["Traffas", "Keegan", "Rob", "Jess", "Brock", "Curly"];
 export const cars = [
   "Massey Ferguson Combine",
@@ -26,67 +28,25 @@ export const handling = [
 export const colors = [
   0x27a34c, 0xee3523, 0x2782ec, 0xb79ad8, 0xff8e11, 0x8942e6,
 ];
+// Browser drivers come with a kart. Desktop keeps its own independent
+// chassis list, so a costume driver can sit in any of the 25 vehicles.
+export const regulars = names.map((_, id) => id);
+export const crew = costumes.map((_, i) => regulars.length + i);
+for (const outfit of costumes) {
+  names.push(outfit.name);
+  cars.push(cars[outfit.kart]);
+  colors.push(outfit.color);
+  handling.push(handling[outfit.kart]);
+}
+export function startingGrid(seats) {
+  return [...new Set([...seats, ...crew, ...regulars])].slice(0, 6);
+}
 const black = 0x182037,
   white = 0xfff8e8,
   gold = 0xffbf0e,
   steel = 0xc3d5e3;
-export function group(parent, x = 0, y = 0, z = 0) {
-  let g = new T.Group();
-  parent?.add(g);
-  g.position.set(x, y, z);
-  return g;
-}
-const mats = new Map();
-function part(g, c, geo, x, y, z) {
-  if (!mats.has(c))
-    mats.set(c, new T.MeshStandardMaterial({ color: c, roughness: 0.58 }));
-  let m = new T.Mesh(geo, mats.get(c));
-  g.add(m);
-  m.position.set(x, y, z);
-  return m;
-}
-export function box(g, c, x, y, z, w, h, d, r = 0) {
-  return part(
-    g,
-    c,
-    r
-      ? new RoundedBoxGeometry(w, h, d, r < 0.035 ? 1 : 3, r)
-      : new T.BoxGeometry(w, h, d),
-    x,
-    y,
-    z,
-  );
-}
-export function ball(g, c, x, y, z, w, h = w, d = w) {
-  let m = part(
-    g,
-    c,
-    new T.SphereGeometry(1, w < 0.18 ? 16 : 32, w < 0.18 ? 10 : 22),
-    x,
-    y,
-    z,
-  );
-  m.scale.set(w, h, d);
-  return m;
-}
-export function cyl(g, c, x, y, z, r, h, axis = "y", top = r) {
-  let m = part(
-    g,
-    c,
-    new T.CylinderGeometry(top, r, h, r < 0.09 ? 12 : 32),
-    x,
-    y,
-    z,
-  );
-  if (axis === "x") m.rotation.z = Math.PI / 2;
-  if (axis === "z") m.rotation.x = Math.PI / 2;
-  return m;
-}
-function ring(g, c, x, y, z, r, t) {
-  return part(g, c, new T.TorusGeometry(r, t, 8, 32), x, y, z);
-}
 export function suitColor(i) {
-  return i === 3 ? 0x16131f : i === 5 ? 0x099baf : colors[i];
+  return costume(i)?.top ?? (i === 3 ? 0x16131f : i === 5 ? 0x099baf : colors[i]);
 }
 
 // The head pivots independently for the menu pose and racing posture.
@@ -97,6 +57,10 @@ export function driver(i) {
   head.scale.setScalar(frame.head);
   g.scale.z=frame.depth;
   neck.name = "head";
+  if (costume(i)) {
+    dress(g, head, i, costume(i));
+    return root;
+  }
   const skin = [0xffbb86, 0xf9ae7b, 0xf5ad82, 0xffc19a, 0xffc393, 0xffbf9b][i],
     hair = [0x663114, 0x482323, 0x2c1820, 0x100d19, 0x9a4316, 0x482032][i],
     col = suitColor(i),
@@ -329,8 +293,8 @@ export function driver(i) {
 // stripe and thumb share the hand's pivot in both the browser and Unity rigs.
 export function racingGlove(grip, id, side) {
   grip.scale.setScalar(.62+.38*frames[id].sleeve);
-  const glove = id === 3 ? 0x292433 : white;
-  const stripe = id === 3 ? 0xccaccf : suitColor(id);
+  const glove = costume(id)?.glove ?? (id === 3 ? 0x292433 : white);
+  const stripe = costume(id)?.trim ?? (id === 3 ? 0xccaccf : suitColor(id));
   const geo = new T.SphereGeometry(1, 32, 32);
   const p = geo.attributes.position;
   for (let j = 0; j < p.count; j++) {
@@ -348,9 +312,10 @@ export function racingGlove(grip, id, side) {
   box(grip,stripe,side*.186,.006,.002,.023,.108,.086,.011).rotation.x = .28;
 }
 
-export function vehicle(i) {
+export function vehicle(id) {
+  const outfit = costume(id), i = outfit?.kart ?? id;
   let g = group(),
-    c = [0xda1826, 0x168787, 0x686b70, 0x10101a, 0xff8e11, 0x8942e6][i],
+    c = outfit?.paint ?? [0xda1826, 0x168787, 0x686b70, 0x10101a, 0xff8e11, 0x8942e6][i],
     farm = i === 0,
     van = i === 5;
   // Rear badging stays visible in the chase camera.
@@ -402,19 +367,19 @@ export function vehicle(i) {
     }
   }
   const y = farm ? 2.295 : i === 4 ? 2.13 : van ? 1.813 : 1.717;
-  let d = driver(i);
+  let d = driver(id);
   d.position.set(0, y, farm ? 0.42 : 0.08);
   g.add(d);
   for (let s of [-1, 1]) {
-    const {sleeve,shoulders}=frames[i];
+    const {sleeve,shoulders}=frames[id];
     const x=.471*shoulders;
     const arm = group(g, s*x, y - 0.56, farm ? 0.44 : 0.08);
     arm.name = "arm";
     const bend=s*(.393-x), reach=farm?.608:.657;
-    ball(arm,suitColor(i),bend*.5,0,.33,.17*sleeve,.164*sleeve,.406)
+    ball(arm,suitColor(id),bend*.5,0,.33,.17*sleeve,.164*sleeve,.406)
       .rotation.set(.025,Math.atan2(bend,reach),0);
     const grip = group(arm, bend, 0.045, reach);
-    racingGlove(grip, i, s);
+    racingGlove(grip, id, s);
   }
   ring(g, black, 0, y - .558, farm ? 1.02 : 0.72, 0.384, 0.058).rotation.x = farm
     ? -0.39
@@ -578,17 +543,6 @@ export function vehicle(i) {
   return g;
 }
 
-function line(g, color, r, points) {
-  const path = new T.CatmullRomCurve3(points.map((v) => new T.Vector3(...v)));
-  return part(
-    g,
-    color,
-    new T.TubeGeometry(path, points.length * 4, r, 8),
-    0,
-    0,
-    0,
-  );
-}
 // Horizontal sections [height, half width, rear, nose, squareness].
 // Varying both overhangs independently lets the glass sweep into the deck.
 function shell(g, color, sections, roughness = 0.29, glass = false) {

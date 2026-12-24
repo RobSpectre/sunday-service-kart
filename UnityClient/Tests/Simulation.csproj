@@ -8,25 +8,11 @@
   <ItemGroup>
     <Compile Include="../Assets/Scripts/Sim*.cs" />
     <Compile Include="SimulationTests.cs" />
-    <Compile Include="TheftTests.cs" />
-    <Compile Include="FindTests.cs" />
-    <Compile Include="ToolsTests.cs" />
-    <Compile Include="FieldGearTests.cs" />
-    <Compile Include="MovementTests.cs" />
-    <Compile Include="CrowdTests.cs" />
     <Compile Include="SceneryTests.cs" />
-    <Compile Include="DestructionTests.cs" />
-    <Compile Include="UpdateTests.cs" />
-    <Compile Include="DamageTests.cs" />
-    <Compile Include="KnockoutTests.cs" />
-    <Compile Include="ArsenalTests.cs" />
-    <Compile Include="OrdnanceTests.cs" />
     <Compile Include="SetupTests.cs" />
-    <Compile Include="GymkhanaTests.cs" />
     <Compile Include="EngineTests.cs" />
     <Compile Include="HandlingBenchmark.cs" />
     <Compile Include="BalanceTests.cs" />
-    <Compile Include="RecoveryTests.cs" />
     <Content Include="../Assets/StreamingAssets/KartArt/solids*.json"
              Link="KartArt/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Assets/StreamingAssets/Routes/*.json"

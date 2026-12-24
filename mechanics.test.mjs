@@ -22,9 +22,7 @@ import {
   takeoff,
   perform,
 } from "./driving.js";
-import { renderSong, songs } from "./music.js";
 import { Group, Vector3 } from "three";
-import { roadside } from "./roadside.js";
 import assert from "node:assert/strict";
 const noop = () => {};
 assert.equal(progressSpeed({ v: 50, x: 0, lateral: 0 }, 0), 45);
@@ -338,49 +336,7 @@ for (let city = 0; city < 4; city++) {
     );
     assert.equal(inside.x, cut.lane);
   }
-  const events = roadside(
-    new Group(),
-    city,
-    {
-      length: 500,
-      frame: () => ({ pos: new Vector3(), yaw: 0 }),
-      streets: [
-        { start: 0, end: 200 },
-        { start: 200, end: 400 },
-      ],
-    },
-    [r],
-    noop,
-  );
-  r.d = city === 3 ? 116.5 : 114;
-  r.shield = 6;
-  for (let i = 0; i < 500; i++) events.tick(i * 0.01);
-  assert.equal(r.hit, 0);
-  r.shield = 0;
-  r.cut = route.cuts[0];
-  for (let i = 0; i < 500; i++) events.tick(i * 0.01);
-  assert.equal(r.hit, 0);
-  r.cut = null;
-  for (let i = 0; i < 500; i++) events.tick(i * 0.01);
-  assert.ok(r.hit > 0, "No event collision in city " + city);
-  if (city === 2) {
-    r.d = 314;
-    r.hit = 0;
-    r.x = 4;
-    events.tick(6);
-    assert.ok(r.hit > 6);
-  }
-  events.dispose();
-  const victory = renderSong(city, true);
-  assert.ok(victory.every(Number.isFinite) && victory.length > 22050 * 20);
-  const data = renderSong(city);
-  assert.ok(data.every(Number.isFinite) && data.length > 22050 * 45);
-  for (let offset = 0; offset < data.length; offset += 22050) {
-    assert.ok(
-      data.subarray(offset, offset + 22050).some((v) => Math.abs(v) > 0.1),
-    );
-  }
-  console.log(songs[city].title, (data.length / 22050).toFixed(1) + "s");
+
 }
 
 for (const car of handling) {

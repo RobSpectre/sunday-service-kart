@@ -9,7 +9,7 @@ namespace SundayServiceKart
         public int Kind, Step;
         public float Distance, Lane;
         public SimPose Pose;
-        internal readonly int[] Crossed = new int[SimRace.DriverCount];
+        internal readonly int[] Crossed = new int[SimRace.GridSize];
     }
 
     public sealed partial class SimKart
@@ -87,8 +87,7 @@ namespace SundayServiceKart
 
         void PassGates(SimKart k, float old)
         {
-            if (k.Cut>=0 || k.Running || k.Rail || k.Reversing || k.OnRamp ||
-                k.Hit>Time || k.Speed<7 || k.MissedGate || k.Distance-old>4) return;
+            if (k.Cut>=0 || k.Rail || k.OnRamp || k.Speed<7 || k.Distance-old>4) return;
             for (int i=0; i<Gates.Count; i++)
             {
                 var g=Gates[i];

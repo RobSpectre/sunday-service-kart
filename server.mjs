@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
-import { attachRooms } from "./rooms.mjs";
 
 const page = readFileSync(
   new URL("./Sunday Service Kart.html", import.meta.url),
@@ -34,7 +33,7 @@ const http = createServer(
     }
 
     // The whole game is one large asset. Compress once at startup and let
-    // repeat visits validate the build without transferring the album again.
+    // repeat visits validate the build without transferring the game again.
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Vary", "Accept-Encoding");
     res.setHeader("ETag", etag);
@@ -60,16 +59,8 @@ const http = createServer(
 );
 http.maxConnections = 512;
 http.setTimeout(60_000);
-const stopRooms = attachRooms(http, {
-  exclusive: true,
-  log: (event, stats) => console.log(event, JSON.stringify(stats)),
-  gameOrigin:
-    process.env.GAME_ORIGIN && new URL(process.env.GAME_ORIGIN).origin,
-});
-
 function shutdown() {
   http.close();
-  stopRooms();
   setTimeout(() => http.closeAllConnections(), 5000).unref();
 }
 process.once("SIGINT", shutdown);

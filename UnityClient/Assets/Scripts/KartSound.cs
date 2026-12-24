@@ -3,31 +3,24 @@ using UnityEngine;
 
 namespace SundayServiceKart
 {
-    sealed partial class KartSound
+    sealed class KartSound
     {
-        readonly AudioSource jukebox, fx, call, skid, gravel, soles, production, drive;
+        readonly AudioSource fx, skid, gravel;
         readonly AudioSource[] motors=new AudioSource[4];
         readonly float[] gains=new float[4], pitches=new float[4], pans=new float[4];
         enum Engine { Touring, Boxer, V8, V10, Electric, RallyElectric, Diesel, Rocket, Count }
         readonly AudioClip[] engines=new AudioClip[(int)Engine.Count];
-        readonly AudioClip blast, theft, chime, clang, crack;
-        float roughness, stride;
-        SurfaceLoop tireMix, gravelMix, stepMix;
-        readonly AudioClip[] prizes=new AudioClip[16];
+        readonly AudioClip clang, crack;
+        float roughness;
+        SurfaceLoop tireMix, gravelMix;
         readonly AudioClip[] notes = new AudioClip[8];
         readonly AudioClip[] spring = new AudioClip[4];
-        float nextVoice=-10;
-        string playing;
-        internal bool SongQueued { get; private set; }
-        AudioClip encore, main;
         bool paused;
-        public float Music = PlayerPrefs.GetFloat("music",.62f);
         public float Effects = PlayerPrefs.GetFloat("effects",.8f);
 
         public KartSound(GameObject host)
         {
-            jukebox=Source(host,true);fx=Source(host,false);call=Source(host,false);
-            production=Source(host,false);drive=Source(host,false);
+            fx=Source(host,false);
             skid=Source(host,true);
             for(int i=0;i<motors.Length;i++)
             {
@@ -35,15 +28,12 @@ namespace SundayServiceKart
                 motors[i].volume=0;
             }
             for(int i=0;i<engines.Length;i++)engines[i]=EngineTone((Engine)i);
-            gravel=Source(host,true);soles=Source(host,true);
-            gravel.clip=SurfaceSound(0);soles.clip=SurfaceSound(1);
-            blast=SurfaceSound(2);theft=SurfaceSound(3);chime=SurfaceSound(4);
+            gravel=Source(host,true);
+            gravel.clip=SurfaceSound(0);
             clang=SurfaceSound(5);crack=SurfaceSound(6);
             skid.clip=Synth(1,100,1);
             for(int i=0;i<notes.Length;i++)notes[i]=Synth(i==6?.37f:.14f,190+i*95,2+i);
-            for(int i=0;i<prizes.Length;i++)prizes[i]=PrizeSound(i);
             for(int i=0;i<spring.Length;i++)spring[i]=SpringNote(i);
-            PrepareGunshots(host);
             Apply();
         }
         // The surface loops use a band of tyre roar, irregular stone strikes
@@ -51,7 +41,7 @@ namespace SundayServiceKart
         static AudioClip SurfaceSound(int kind)
         {
             const int rate=32000;
-            float span=new[]{2f,1f,1.24f,.65f,.78f,.55f,.38f}[kind];
+            float span=kind==0?2f:kind==5?.55f:.38f;
             float[] samples=new float[(int)(span*rate)];
             var dice=new System.Random(315+kind);
             float low=0,mid=0,crunch=0,rattle=0,pulse=0;
@@ -68,28 +58,13 @@ namespace SundayServiceKart
                     pulse+=Mathf.PI*2*(55+4*Mathf.Sin(31*t)+rattle*6)/rate;
                     sound=low*.91f+mid*crunch*.62f+.34f*rattle*Mathf.Sin(pulse)+.11f*rattle*Mathf.Sin(2*pulse);
                 }
-                else if(kind==1)
-                {
-                    float beat=t*4,u=beat-Mathf.Floor(beat);
-                    sound=Mathf.Exp(-9*u)*(1.3f*low+.44f*mid+.35f*Mathf.Sin(109*u))*(i%(rate/2)<rate/4?1:.78f);
-                }
-                else if(kind==2)
-                {
-                    pulse+=Mathf.PI*2*(33+168*Mathf.Exp(-14*t))/rate;
-                    sound=Mathf.Exp(-3.7f*t)*(.64f*Mathf.Sin(pulse)+1.53f*low+.73f*mid)+n*.71f*Mathf.Exp(-41*t);
-                }
-                else if(kind==3)
-                {
-                    pulse+=Mathf.PI*2*(t<.18f?480:324-191*t)/rate;
-                    sound=(.44f*Mathf.Sin(pulse)+.21f*Mathf.Sin(1.5f*pulse))*Mathf.Exp(-2*t);
-                }
                 else if(kind==5)
                 {
                     // An inharmonic metallic ring with a very short impact.
                     sound=.55f*n*Mathf.Exp(-106*t)+.37f*Mathf.Sin(4153*t)*Mathf.Exp(-10*t)
                         +.25f*Mathf.Sin(10463*t)*Mathf.Exp(-15*t)+.2f*Mathf.Sin(17330*t)*Mathf.Exp(-18*t);
                 }
-                else if(kind==6)
+                else
                 {
                     // A short split, hollow knock and two lighter bits rattling away.
                     pulse+=Mathf.PI*2*(82+162*Mathf.Exp(-68*t))/rate;
@@ -97,102 +72,11 @@ namespace SundayServiceKart
                     sound=(.52f*Mathf.Sin(pulse)+1.33f*low)*Mathf.Exp(-15*t)
                         +n*.64f*Mathf.Exp(-85*t)+chips*(.52f*mid+.15f*Mathf.Sin(3053*t));
                 }
-                else
-                {
-                    // A bright plucked chord for the busker's Encore pad.
-                    sound=0;
-                    for(int j=0;j<4;j++)
-                    {
-                        float elapsed=t-.045f*j;
-                        if(elapsed<0)continue;
-                        float a=elapsed*2*Mathf.PI*(j==0?196:j==1?294:j==2?392:494);
-                        sound+=(.26f*Mathf.Sin(a)+.09f*Mathf.Sin(2.003f*a))*Mathf.Exp(-6*elapsed);
-                    }
-                }
                 samples[i]=Mathf.Clamp(sound,-.96f,.96f)*Mathf.Min(1,Mathf.Min(t*900,(span-t)*220));
             }
             var clip=AudioClip.Create("Surface "+kind,samples.Length,1,rate,false);
             clip.SetData(samples,0);return clip;
         }
-        static AudioClip PrizeSound(int kind)
-        {
-            const int rate=32000;
-            float span=kind==3?.73f:kind==2?.49f:kind==4?.87f:kind==5?.55f:kind==6?.33f:
-                kind==10?.47f:kind==12?.66f:kind==13?.52f:kind==14?.8f:.31f;
-            var samples=new float[(int)(rate*span)];
-            float phase=0,noise=0;
-            var rand=new System.Random(180+kind);
-            for(int i=0;i<samples.Length;i++)
-            {
-                float t=(float)i/rate,u=t/span;
-                float hz=kind==0?68+140*Mathf.Exp(-30*t):kind==1?420+155*Mathf.Sin(86*t):
-                    kind==2?1130-855*u:481+275*Mathf.Sin(19*t);
-                if(kind==10)hz=440+274*Mathf.Sin(12*t)+130*u;
-                if(kind==12)hz=287+160*Mathf.Sin(19*t);
-                if(kind==13)hz=114+637*u;
-                phase+=2*Mathf.PI*hz/rate;
-                noise+=((float)rand.NextDouble()*2-1-noise)*.29f;
-                float tone=kind==0?.72f*Mathf.Sin(phase)+noise:
-                    kind==1?Mathf.Sign(Mathf.Sin(phase))*.25f+noise*.72f:
-                    kind==2?.37f*Mathf.Sin(phase)+noise*.86f:
-                    .31f*Mathf.Sin(phase)+.18f*Mathf.Sin(phase*1.5f);
-                if(kind==4)
-                {
-                    // Resonant bell partials with a brief metal impact.
-                    float baseNote = 2*Mathf.PI*518*t;
-                    tone=.48f*Mathf.Sin(baseNote)+.3f*Mathf.Sin(baseNote*1.48f)+
-                        .19f*Mathf.Sin(baseNote*2.61f)+noise*Mathf.Exp(-t*75);
-                }
-                if(kind==5) tone= (.19f*Mathf.Sin(t*2200)+.26f*Mathf.Sin(t*3300)+noise*.47f)*
-                    (.25f+.75f*Mathf.Abs(Mathf.Sin(21*t)));
-                if(kind==6) tone= (.43f*Mathf.Sin(t*(3400+4700*t))+noise*.19f)*(.45f+.55f*Mathf.Sin(t*48));
-                if(kind==7) tone= noise*.83f*Mathf.Sin(Mathf.PI*u)+.31f*Mathf.Sin(t*(820+1550*u));
-                // Straw crackle, liquid drops and a pair of rooster syllables.
-                if(kind==8)tone=noise*(.54f+.71f*Mathf.Abs(Mathf.Sin(213*t)))+.3f*Mathf.Sin(530*t);
-                if(kind==9)tone=noise*.75f+.37f*Mathf.Sin(t*(540+350*u)+Mathf.Sin(91*t)*4);
-                if(kind==10)tone=(.31f*Mathf.Sin(phase)+.13f*Mathf.Sin(phase*2.01f)+noise*.2f)*
-                    Mathf.Abs(Mathf.Sin(22*t));
-                if(kind==11)
-                {
-                    // Three distinct kernels leave the cannon.
-                    float bite=Mathf.Repeat(t,.062f);
-                    tone=(.69f*Mathf.Sin(bite*2450)+noise*.81f)*Mathf.Exp(-bite*93);
-                }
-                if(kind==12)tone=noise*.61f+.2f*Mathf.Sin(phase)*Mathf.Sin(23*t);
-                if(kind==13)tone=noise*.72f+.31f*Mathf.Sin(phase)+.19f*Mathf.Sin(phase*2);
-                if(kind==14)tone=.3f*Mathf.Sin(4918*t)+.22f*Mathf.Sin(7377*t)+.17f*Mathf.Sin(9836*t);
-                if(kind==15)tone=.59f*Mathf.Sin(915*t-123*u*u)+.32f*noise;
-                samples[i]=Mathf.Clamp(tone,-1,1)*Mathf.Min(1,t*390)*(1-u)*(1-u);
-            }
-            var clip=AudioClip.Create("Prize "+kind,samples.Length,1,rate,false);
-            clip.SetData(samples,0);
-            return clip;
-        }
-        public void Prize(int type)
-        {
-            int clip = type==6 ? 4 : type==10 ? 5 : type==SimRace.Mine ? 6 :
-                type>=SimRace.Mallet && type<=SimRace.Chaser ? type-SimRace.Mallet :
-                type==0 || type==2 ? 8 : type==1 ? 9 : type==4 ? 10 : type==7 ? 11 :
-                type==8 ? 12 : type==3 || type==9 ? 13 : type==5 ? 14 : type==11 || type==12 ? 15 : 7;
-            fx.PlayOneShot(prizes[clip],clip>=5 ? .55f : .78f);
-        }
-        public void Impact(bool rocket){fx.PlayOneShot(rocket?blast:theft,.98f);}
-        public void Encore(){fx.PlayOneShot(chime);}
-        static readonly string[] Protests = {"Plant/Wells","Plant/Whose","Plant/Farms","Plant/Water"};
-        int chant;
-        public void PrepareChants(int course)
-        {
-            if(course==0)foreach(var key in Protests)PrepareClip(key);
-            if(course==8)PrepareClip("Plant/Scab");
-        }
-        public bool Chant(bool sharon)
-        {
-            if(!sharon)return Voice("Plant/Scab",true);
-            if(!Voice(Protests[chant],true))return false;
-            chant=(chant+1)%Protests.Length;
-            return true;
-        }
-        public void Clang(){fx.PlayOneShot(clang);}
         public void Breakaway(bool metal,float volume)
         {
             fx.PlayOneShot(crack,volume);
@@ -295,10 +179,9 @@ namespace SundayServiceKart
         }
         public void Apply()
         {
-            jukebox.volume=Music;fx.volume=Effects;call.volume=Effects;
-            for(int i=0;i<delayed.Length;i++)delayed[i].volume=gunGains[i]*Effects;
+            fx.volume=Effects;
             for(int i=0;i<motors.Length;i++)motors[i].volume=gains[i]*Effects;
-            PlayerPrefs.SetFloat("music",Music);PlayerPrefs.SetFloat("effects",Effects);
+            PlayerPrefs.SetFloat("effects",Effects);
         }
         public void Tone(int n) {fx.PlayOneShot(notes[n]);}
         static AudioClip SpringNote(int level)
@@ -318,87 +201,6 @@ namespace SundayServiceKart
             clip.SetData(samples,0);return clip;
         }
         public void JumpTone(int tier) => fx.PlayOneShot(spring[tier]);
-        // Schedule all stems from one sample clock. The menu keeps the music
-        // running across the cut, even if the player skips mid-sentence.
-        public double Opening()
-        {
-            Stop();
-            playing="intro";
-            jukebox.clip=Resources.Load<AudioClip>("Ported/intro");
-            jukebox.loop=true;
-            call.clip=Resources.Load<AudioClip>("Opening/Call");
-            production.clip=Resources.Load<AudioClip>("Opening/Credit");
-            drive.clip=Resources.Load<AudioClip>("Opening/Drive");
-            call.volume=production.volume=Effects*.90f;
-            drive.volume=Effects*.81f;
-            OpeningVolume(0);
-            double start=AudioSettings.dspTime+.12;
-            if(jukebox.clip)jukebox.PlayScheduled(start);
-            if(production.clip)production.PlayScheduled(start+.63);
-            if(drive.clip)drive.PlayScheduled(start);
-            if(call.clip)call.PlayScheduled(start+OpeningRide.Reveal);
-            return start;
-        }
-        public void OpeningVolume(float t)
-        {
-            float easeIn=Mathf.SmoothStep(0,1,(t-4.76f)/.8f);
-            float easeOut=Mathf.SmoothStep(0,1,(t-12.84f)/.56f);
-            float rise=Mathf.SmoothStep(0,1,(t-15.94f)/1.14f);
-            jukebox.volume=Music*(.48f+.32f*easeIn*(1-easeOut)+.52f*rise);
-        }
-        public void EndOpening()
-        {
-            production.Stop();drive.Stop();call.Stop();
-            production.clip=drive.clip=call.clip=null;
-            call.volume=Effects;
-            jukebox.volume=Music;
-            Song("intro");
-        }
-        public void Song(string key)
-        {
-            if(key==playing && jukebox.isPlaying)return;
-            QueueSong(key);
-            StartSong();
-        }
-        // Resolve the compressed clips while the course is loading. The
-        // green light only needs to start playback on the prepared source.
-        public void QueueSong(string key)
-        {
-            SongQueued=true;
-            playing=key;jukebox.Stop();
-            paused=false;
-            encore=null;
-            main=PrepareClip("Ported/"+key);
-            if(key=="soundtrack/2"||key=="soundtrack/6"||key=="soundtrack/7"||key=="soundtrack/8")
-                encore=PrepareClip("Encores/"+key.Substring(11));
-            jukebox.clip=encore?encore:main;
-            jukebox.loop=!encore;
-        }
-        public void StartSong()
-        {
-            if(!SongQueued)return;
-            SongQueued=false;
-            if(jukebox.clip)jukebox.Play();
-        }
-        // Resolving a resource with preloadAudioData off leaves the audio
-        // bytes to load on Play. Only prepare clips used on this course.
-        internal static AudioClip PrepareClip(string key)
-        {
-            var clip=Resources.Load<AudioClip>(key);
-            if(clip && clip.loadState==AudioDataLoadState.Unloaded)clip.LoadAudioData();
-            return clip;
-        }
-        public bool Voice(string key,bool force=false)
-        {
-            if(!force && Time.unscaledTime<nextVoice)return false;
-            var clip=Resources.Load<AudioClip>(key);
-            if(!clip)return false;
-            nextVoice=Time.unscaledTime+(force?2:12);
-            call.Stop();call.clip=clip;call.Play();return true;
-        }
-        // Leave a short silent tail over gaps in the gravel or a running
-        // stride. Release the voice on long straights without restarting
-        // the loop on every tiny break in contact.
         struct SurfaceLoop
         {
             public float Gain;
@@ -420,30 +222,15 @@ namespace SundayServiceKart
             }
         }
 
-        void MixEngine(int seat,SimKart kart,float divisor,float pan,float spin,float time,float dt)
+        void MixEngine(int seat,SimKart kart,float divisor,float pan,float dt)
         {
             var source=motors[seat];
             var type=Profile(kart.Vehicle);
             var clip=engines[(int)type];
-            // During a seat swap let the previous engine fall silent before
-            // replacing its loop. A dismounted racer leaves the motor behind.
-            if(kart.Running || source.clip!=clip)
-            {
-                if(gains[seat]>0)
-                {
-                    gains[seat]=Mathf.MoveTowards(gains[seat],0,dt*4);
-                    source.volume=Effects*gains[seat];
-                    if(gains[seat]>0)return;
-                }
-                if(source.isPlaying)source.Stop();
-                if(kart.Running)return;
-                source.clip=clip;
-            }
+            if(source.clip!=clip)source.clip=clip;
             bool electric=type==Engine.Electric||type==Engine.RallyElectric;
             float speed=Mathf.Clamp01(kart.Speed/kart.TopSpeed);
-            float limiter=spin>0?.75f+.25f*Mathf.Sin(time*39+seat):0;
             float pitch=electric?.64f+speed*1.91f:.91f+speed*1.07f+.79f*kart.Revs;
-            if(spin>0)pitch=Mathf.Max(pitch,.97f+spin*(1.42f+.54f*limiter));
             if(kart.Offroad&&kart.Air<=0)pitch*=.93f;
             if(pans[seat]!=pan)source.panStereo=pans[seat]=pan;
             if(!source.isPlaying)
@@ -458,7 +245,7 @@ namespace SundayServiceKart
                 float next=Mathf.Lerp(pitches[seat],pitch,dt*12);
                 if(next!=pitches[seat])source.pitch=pitches[seat]=next;
             }
-            float gain=(electric?.014f+.14f*speed:.078f+.106f*speed)+.14f*spin*limiter;
+            float gain=(electric?.014f+.14f*speed:.078f+.106f*speed);
             float volume=Mathf.MoveTowards(gains[seat],gain/divisor,dt*2);
             if(volume!=gains[seat])
             {
@@ -469,13 +256,6 @@ namespace SundayServiceKart
         public void Engines(SimKart[] local,float time,float scrub)
         {
             if(paused)return;
-            // Switch only at the end of a full arrangement. Preserve pause
-            // position, including when the online race runs behind a menu.
-            if(!SongQueued && encore && !jukebox.isPlaying)
-            {
-                jukebox.clip=jukebox.clip==main?encore:main;
-                jukebox.Play();
-            }
             float dt=Time.unscaledDeltaTime;
             // Only a two-player layout depends on the screen aspect.
             int count=local.Length;
@@ -483,55 +263,43 @@ namespace SundayServiceKart
             float divisor=count==1?1:Mathf.Sqrt(count);
             // Let the same tire load that draws smoke drive the quiet
             // scrub under braking before a full slide takes over.
-            float sliding=.34f*scrub*scrub,rough=0,feet=0,spin=0;
+            float sliding=.34f*scrub*scrub,rough=0;
             for(int i=0;i<local.Length;i++)
             {
                 var r=local[i];
-                float slip=r.Burnout?.71f+.29f*r.BurnCharge:r.ReverseEntry?Mathf.Clamp01(r.EntryAngle/117):0;
-                MixEngine(i,r,divisor,i%2==0?-pan:pan,slip,time,dt);
-                if(r.Running)
-                {
-                    if(r.Air<=0)feet=Mathf.Max(feet,Mathf.Clamp01(r.Speed/24));
-                    continue;
-                }
-                spin=Mathf.Max(spin,slip);
+                MixEngine(i,r,divisor,i%2==0?-pan:pan,dt);
                 if(r.Offroad && r.Air<=0 && r.Speed>1)
                     rough=Mathf.Max(rough,Mathf.Clamp01(r.Speed/20));
                 else if(r.Slide!=0 && r.Air<=0)sliding=Mathf.Max(sliding,.35f+r.Level*.1f);
             }
             roughness=Mathf.MoveTowards(roughness,rough,dt*8);
-            stride=Mathf.MoveTowards(stride,feet,dt*14);
-            float target=Effects*Mathf.Max(sliding,spin*.82f);
+            float target=Effects*sliding;
             float level=Mathf.Lerp(tireMix.Gain,target,dt*14);
             // The exponential fade approaches silence without reaching zero.
             if(target==0 && level<.00001f)level=0;
-            tireMix.Mix(skid,level,spin>0?1+spin*(.19f+.13f*Mathf.Sin(17*time)):1,dt);
+            tireMix.Mix(skid,level,1,dt);
             gravelMix.Mix(gravel,Effects*.28f*roughness,
                 roughness>0?.68f+roughness*.37f+.09f*Mathf.Sin(time*21):0,dt);
-            stepMix.Mix(soles,Effects*.8f*stride,.62f+stride*.76f,dt);
         }
         public void Pause(bool value)
         {
             paused=value;
-            if(value)StopGunshots();
             foreach(var s in motors)
                 if(value)s.Pause();else s.UnPause();
-            foreach(var s in new[]{jukebox,skid,call,gravel,soles,fx})
+            foreach(var s in new[]{skid,gravel,fx})
                 if(value)s.Pause();else s.UnPause();
         }
         public void Stop()
         {
-            encore=null;main=null;paused=SongQueued=false;
-            StopGunshots();
-            gravel.Stop();soles.Stop();fx.Stop();stride=roughness=0;
-            tireMix=gravelMix=stepMix=default;
+            paused=false;
+            gravel.Stop();fx.Stop();roughness=0;
+            tireMix=gravelMix=default;
             for(int i=0;i<motors.Length;i++)
             {
                 motors[i].Stop();
                 motors[i].volume=gains[i]=0;
             }
-            skid.Stop();call.Stop();jukebox.Stop();nextVoice=-10;
-            production.Stop();drive.Stop();
+            skid.Stop();
         }
     }
 }

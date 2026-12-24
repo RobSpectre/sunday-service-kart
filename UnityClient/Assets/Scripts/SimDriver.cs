@@ -26,7 +26,11 @@ namespace SundayServiceKart
             new SimDriver("Heavy",    1.21f,  1.15f, 1.16f,  1f),
             new SimDriver("Light",     .91f,   .96f,  .93f,  -.61f),
             new SimDriver("Stocky",   1.09f,   .94f, 1.12f,   .16f),
-            new SimDriver("Feather",   .80f,   .85f,  .83f, -1f)
+            new SimDriver("Feather",   .80f,   .85f,  .83f, -1f),
+            new SimDriver("Pixel glider", .93f, .93f, .92f, -.5f),
+            new SimDriver("Star wizard",  .89f, .91f, .90f, -.5f),
+            new SimDriver("Forest scout", .82f, .85f, .85f, -.5f),
+            new SimDriver("Neon pilot",   .98f, 1.02f, .98f, -.5f)
         };
         public static SimDriver For(int id) => Profiles[id];
     }

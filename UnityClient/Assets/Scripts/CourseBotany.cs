@@ -352,7 +352,6 @@ namespace SundayServiceKart
             var exclusion=new Dictionary<Vector2Int,List<Vector3>>();
             foreach(var p in sim.Track.Path)Mark(exclusion,p.X,p.Z,10.25f);
             foreach(var cut in sim.Track.Cuts)foreach(var p in cut.Path)Mark(exclusion,p.X,p.Z,5.4f);
-            foreach(var f in sim.Finds)Mark(exclusion,f.X,f.Z,5);
             foreach(var actor in cast)Mark(exclusion,actor.centre.x,actor.centre.z,1.45f);
             for(int branch=-1;branch<sim.Track.Cuts.Length;branch++)
             {

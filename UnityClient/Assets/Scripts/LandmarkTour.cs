@@ -27,11 +27,11 @@ namespace SundayServiceKart
         void TourTile(float dx)
         {
             var tile=new Rect(dx+4,722,164,62);
-            Box(tile,room==null?Teal:Tile,10);
-            Color color=room==null?Ink:Foam;
+            Box(tile,Teal,10);
+            Color color=Ink;
             Text("City tour",new Rect(dx+9,723,154,32),25,color);
             Text("T   /   LB",new Rect(dx+9,754,154,27),17,color,block);
-            if(room==null)Hit(86,tile);
+            Hit(86,tile);
         }
 
         void CloseTour()

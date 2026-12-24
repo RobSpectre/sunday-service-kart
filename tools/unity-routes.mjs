@@ -1,5 +1,5 @@
 // Bake the same three-dimensional racing lines and pad locations used by the browser.
-import { writeFileSync, mkdirSync, copyFileSync, readdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { courseCurve } from '../routes.js';
 import { relief, roadSections } from './unity-relief.js';
@@ -148,10 +148,10 @@ const Menu={
   Cups:cups.map(c=>({Name:c.name,Tracks:c.tracks})),
 };
 writeFileSync(assets+'Catalog.json',JSON.stringify(Menu));
-for(const folder of ['soundtrack','temperance']){
-  mkdirSync(assets+folder,{recursive:true});
-  for(const file of readdirSync(folder).filter(f=>f.endsWith('.mp3')))
-    copyFileSync(folder+'/'+file, assets+folder+'/'+file);
+// Unity includes everything in Resources. Clear generated audio left by
+// an earlier export when someone switches branches in an existing checkout.
+for (const name of ['soundtrack', 'temperance', 'intro.mp3', 'announcer.mp3']) {
+  rmSync(assets+name,{recursive:true,force:true});
+  rmSync(assets+name+'.meta',{force:true});
 }
-for (const file of ['intro.mp3','announcer.mp3']) copyFileSync(file,assets+file);
 copyFileSync('public/credits.txt',root+'StreamingAssets/credits.txt');

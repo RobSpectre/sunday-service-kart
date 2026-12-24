@@ -1,8 +1,6 @@
 import * as T from "three";
 import { character, chassis, portrait, driverPortraits } from "./unity-art-drivers.js";
 import { circuit } from "../courses.js";
-import { prize } from "./unity-prizes.js";
-import { itemModels } from "../item-models.js";
 import { crateEffects } from "../crate-effects.js";
 import { rewards } from "../rewards.js";
 import { surface } from "../detail.js";
@@ -34,30 +32,20 @@ export async function prepare() {
   );
 }
 
-let pickupArt;
 function item(id) {
-  if (id === 0 || id >= 16) return prize(id);
-  if (id === 13 || id === 15) {
-    // The production crate and coin factories construct one instanced batch.
-    // Extract the original prototype before any animation is applied.
-    const scene = new T.Scene();
-    const route = {
-      pads: [{ type: "crate", d: 0 }],
-      frame: () => ({ pos: new T.Vector3(), yaw: 0 }),
-      length: 0,
-      cuts: [],
-    };
-    if (id === 13) crateEffects(scene, route, {});
-    else rewards(scene, route, {}, () => {});
-    const { geometry, material } = scene.children[0];
-    return new T.Mesh(geometry, material);
-  }
-  pickupArt ??= itemModels(false);
-  const prop = pickupArt.model(id === 14 ? "puddle" : id);
-  if (id === 4)
-    for (const wing of prop.children)
-      wing.name = wing.userData.side > 0 ? "wingR" : "wingL";
-  return prop;
+  // Extract one instance of the browser game's question crate or coin.
+  const scene = new T.Scene();
+  const route = {
+    pads: [{ type: "crate", d: 0 }],
+    frame: () => ({ pos: new T.Vector3(), yaw: 0 }),
+    length: 0,
+    cuts: [],
+  };
+  if (id === 13) crateEffects(scene, route, {});
+  else if (id === 15) rewards(scene, route, {}, () => {});
+  else throw Error("Unknown pickup " + id);
+  const { geometry, material } = scene.children[0];
+  return new T.Mesh(geometry, material);
 }
 
 const maps = new WeakMap();
@@ -318,13 +306,6 @@ export async function convert(kind, id) {
   for (let i = 0; i < raw.length; i += 1048576)
     await window.sendArtBytes(base64(raw.subarray(i, i + 1048576)));
   if (car) await portrait(root, id);
-  if (kind === "item" && (id < 13 || id >= 16)) {
-    // The original sculptures face the chase camera in Three (-Z), whereas
-    // the export reflects Z for Unity and the portrait camera sees +Z.
-    root.rotation.y = id > 0 && id < 13 && id !== 4 ? Math.PI + .43 : .43;
-    if (id === 22) root.rotation.x = .34;
-    await portrait(root, id, "Loot");
-  }
   if (driver) await driverPortraits(id);
   return {
     joints: origins.length,

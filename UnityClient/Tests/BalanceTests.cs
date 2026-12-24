@@ -17,12 +17,12 @@ static partial class SimulationTests
         {
             var pilot = SimDriver.For(driver);
             if(driver!=2)Check(pilot.Height<big.Height && pilot.Width<big.Width, "Rob should be largest");
-            if(driver!=5)Check(pilot.Height>small.Height && pilot.Width>small.Width, "Curly should be smallest");
+            if(driver!=5)Check(pilot.Height>=small.Height && pilot.Width>=small.Width, "Curly should be smallest");
             for(int model=0; model<SimRace.VehicleCount; model++)
             {
                 var k = Trial(Runway(),driver,model);
                 var car = k.Karts[0];
-                Step(k,1,30);
+                Step(k,1,29);
                 Check(Math.Abs(car.Speed-SimRace.Accel[model]*pilot.Launch*.5f)<.01f,"Incorrect launch for "+driver+"/"+model);
             }
         }

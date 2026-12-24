@@ -4,25 +4,30 @@
 // physical GPU, Unity installation or network access is needed.
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { writeSolids } from "./unity-solids.mjs";
 import { desktopCircuits } from "../catalog.js";
+import { names } from "../models.js";
 import { vehicleCount } from "../stunt-cars.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const output = resolve(root, "UnityClient/Assets/StreamingAssets/KartArt");
 const portraits = resolve(root, "UnityClient/Assets/Resources/UI");
+// Only the question crate and coin are physical pickups. Power-ups apply
+// as soon as the kart collects a crate.
+const pickups = [13,15];
 const jobs = [
-  ["driver", 6],
+  ["driver", names.length],
   ["vehicle", vehicleCount],
-  ["item", 23],
+  ["item", pickups],
   ["course", desktopCircuits.length],
 ].flatMap(([kind, n]) =>
-  Array.from({ length: n }, (_, id) => ({ kind, id, name: kind + id })),
+  (Array.isArray(n) ? n : Array.from({ length: n }, (_, i) => i))
+    .map(id => ({ kind, id, name: kind + id })),
 );
 const args = process.argv.slice(2);
 if (args.some((a) => !jobs.some((j) => j.name === a || j.kind === a)))
@@ -92,8 +97,9 @@ try {
     return filename;
   });
   await page.exposeFunction("saveKartPortrait", async (id, data, series) => {
-    if (!["Kart","Driver","Build","Car","Loot"].includes(series)) throw Error("Bad series");
-    if (!Number.isInteger(id) || id < 0 || id >= (series === "Loot" ? 23 : series === "Kart" ? vehicleCount : 6)) throw Error("Unknown kart portrait");
+    if (!["Kart","Driver","Build","Car"].includes(series)) throw Error("Bad series");
+    const count = series === "Kart" ? vehicleCount : names.length;
+    if (!Number.isInteger(id) || id < 0 || id >= count) throw Error("Unknown kart portrait");
     await writeFile(resolve(portraits, series + id + ".png"), Buffer.from(data, "base64"));
   });
   let parts = [];
@@ -124,6 +130,18 @@ try {
     await writeFile(resolve(output, name + ".kart"), encoded);
     total += encoded.length;
     console.log(name, (encoded.length / 1048576).toFixed(2) + " MiB", stats);
+  }
+  // An older desktop checkout may have left generated item models in this
+  // ignored folder. Unity ships all of StreamingAssets, including stale files.
+  if (!args.length || args.includes("item")) {
+    for (const file of await readdir(output)) {
+      const match = /^item(\d+)\.kart(?:\.meta)?$/.exec(file);
+      if (match && !pickups.includes(Number(match[1]))) await unlink(resolve(output,file));
+      // Only a full export knows every live texture. Keep old storefront
+      // signs out of builds even after switching from another branch.
+      const texture = /^([a-f0-9]{24}\.(?:png|jpg))(?:\.meta)?$/.exec(file);
+      if (!args.length && texture && !textures.has(texture[1])) await unlink(resolve(output,file));
+    }
   }
   console.log(
     picks.length +

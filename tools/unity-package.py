@@ -18,7 +18,7 @@ import zipfile
 PROJECT = Path(__file__).resolve().parents[1] / "UnityClient"
 VEHICLES = 25
 COURSES = 20
-ITEM_MODELS = 23  # Model slots include non-box items and legacy artwork.
+DRIVERS = 10
 ARCHIVES = {
     "linux": "Linux.tar.gz",
     "windows": "Windows.zip",
@@ -77,9 +77,16 @@ def check_bindings(course, path, scenery):
 def check_streaming(streaming):
     # A stale player built before the kart/driver split would otherwise look
     # complete. Also require edge elevations on the main road and both forks.
-    for kind, count in (("course", COURSES), ("vehicle", VEHICLES), ("driver", 6), ("item", ITEM_MODELS)):
+    for kind, count in (("course", COURSES), ("vehicle", VEHICLES), ("driver", DRIVERS)):
         for i in range(count):
             require(streaming / "KartArt" / f"{kind}{i}.kart")
+    # Unity ships all of StreamingAssets. An export from another branch may
+    # otherwise pass the required-file checks and still include retired items.
+    pickups = {streaming / "KartArt" / f"item{i}.kart" for i in (13, 15)}
+    for path in pickups:
+        require(path)
+    if set((streaming / "KartArt").glob("item*.kart")) != pickups:
+        raise ValueError("Unexpected pickup models. Run npm run unity:prepare and rebuild.")
     for i in range(COURSES):
         audience = streaming / "KartArt" / f"audience{i}.json"
         require(audience)
@@ -131,22 +138,17 @@ def check_source(project):
         require(project / name)
     # The generated files are ignored by git. A fresh checkout alone is incomplete.
     assets = project / "Assets"
-    for stem in ("Call", "Credit", "Drive"):
-        require(assets / "Resources/Opening" / f"{stem}.wav")
-    for stem in ("Scab", "Water", "Wells", "Whose", "Farms"):
-        require(assets / "Resources/Plant" / f"{stem}.wav")
-    for i in (2, 6, 7, 8):
-        require(assets / "Resources/Encores" / f"{i}.mp3")
     check_streaming(assets / "StreamingAssets")
     resources = assets / "Resources"
-    for i in range(12):
-        require(resources / "Ported/soundtrack" / f"{i}.mp3")
     for i in range(VEHICLES):
         require(resources / "UI" / f"Kart{i}.png")
-    for i in range(16, ITEM_MODELS):
-        require(resources / "UI" / f"Loot{i}.png")
-    for name in ("Catalog.json", "announcer.mp3", "intro.mp3", "soundtrack/ny-finish.mp3"):
-        require(resources / "Ported" / name)
+    catalog = resources / "Ported/Catalog.json"
+    require(catalog)
+    if len(json.loads(catalog.read_text())["Drivers"]) != DRIVERS:
+        raise ValueError("Run npm run unity:prepare to refresh the driver catalog")
+    for i in range(DRIVERS):
+        for kind in ("Driver", "Build"):
+            require(resources / "UI" / f"{kind}{i}.png")
     require(resources / "UI/Logo.png")
     require(resources / "UI/Finales.png")
     require(resources / "UI/Cosmo.png")
@@ -180,9 +182,9 @@ def tree(root, path, name):
 
 
 def contents(project, target):
-    top = "UnityClient" if target == "source" else "Sunday Service Kart"
+    top = "UnityClient" if target == "source" else "Sunday Service Kart Paintball"
     yield project, top
-    for path in (project / "README.md", project / "ENCORES.txt", project.parent / "public/credits.txt"):
+    for path in (project / "README.md", project.parent / "public/credits.txt"):
         require(path)
         yield path, f"{top}/{path.name}"
 
@@ -200,16 +202,11 @@ def contents(project, target):
         return
 
     folder, executable = PLAYERS[target]
-    base = project / "Builds" / folder
+    base = project / "Builds/Paintball" / folder
     require(base / "version.txt")
     version = (base / "version.txt").read_text().strip()
     if f"  bundleVersion: {version}" not in (project / "ProjectSettings/ProjectSettings.asset").read_text().splitlines():
         raise ValueError(f"Rebuild stale {target} version {version}")
-    if target == "linux":
-        launcher = project.parent / "tools/linux-launcher.py"
-        require(launcher)
-        yield launcher, f"{top}/sunday-service-kart"
-        yield project / "Assets/Resources/UI/Car2.png", f"{top}/kart.png"
     player = base / executable
     if target == "mac":
         yield base / "version.txt", f"{top}/version.txt"
@@ -282,9 +279,9 @@ def write_tar(output, entries, epoch):
 
 def package(project, target, epoch, output_dir=None):
     entries = list(contents(project, target))
-    release = output_dir or project / "Builds/Release"
+    release = output_dir or project / "Builds/Paintball/Release"
     release.mkdir(parents=True, exist_ok=True)
-    destination = release / ("Sunday-Service-Kart-" + ARCHIVES[target])
+    destination = release / ("Sunday-Service-Kart-Paintball-" + ARCHIVES[target])
     # Replace a previous release only after successfully writing the entire archive.
     with tempfile.TemporaryDirectory(dir=release) as work:
         stage = Path(work) / destination.name
@@ -297,7 +294,7 @@ def package(project, target, epoch, output_dir=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, help="Write previews here without replacing Builds/Release.")
+    parser.add_argument("--output-dir", type=Path, help="Write previews here without replacing Builds/Paintball/Release.")
     parser.add_argument("targets", nargs="*", metavar="TARGET",
                         help="linux, windows, mac, source, or all (default)")
     args = parser.parse_args()

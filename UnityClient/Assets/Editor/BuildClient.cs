@@ -25,7 +25,7 @@ namespace SundayServiceKart
                 default: throw new BuildFailedException("Select a desktop build target.");
             }
             Validate();
-            var destination = Path.GetFullPath(Path.Combine("Builds", file));
+            var destination = Path.GetFullPath(Path.Combine("Builds", "Paintball", file));
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
             var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 target = target, scenes = new [] { "Assets/Scenes/Sunday.unity" },
@@ -106,12 +106,9 @@ namespace SundayServiceKart
         public static void Validate()
         {
             string assets = Application.streamingAssetsPath;
-            foreach (string stem in new [] { "Call", "Credit", "Drive" })
-                RequireFile(Path.Combine(Application.dataPath, "Resources", "Opening", stem + ".wav"));
-            foreach (string stem in new [] { "Scab", "Water", "Wells", "Whose", "Farms" })
-                RequireFile(Path.Combine(Application.dataPath, "Resources", "Plant", stem + ".wav"));
-            foreach (int course in new [] { 2, 6, 7, 8 })
-                RequireFile(Path.Combine(Application.dataPath, "Resources", "Encores", course + ".mp3"));
+            var catalog = JsonUtility.FromJson<Roster>(File.ReadAllText(Path.Combine(Application.dataPath, "Resources", "Ported", "Catalog.json")));
+            if (catalog.Drivers.Length != SimRace.DriverCount)
+                throw new BuildFailedException("Outdated drivers. Run npm run unity:prepare.");
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Finales.png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Cosmo.png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Tokyo.png"));
@@ -119,7 +116,7 @@ namespace SundayServiceKart
             for (int i = 0; i < SimRace.DriverCount; ++i)
             {
                 RequireFile(Path.Combine(art, "driver" + i + ".kart"));
-                foreach(string panel in new [] { "Build", "Driver", "Car" })
+                foreach(string panel in new [] { "Build", "Driver" })
                     RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", panel + i + ".png"));
             }
             for (int i = 0; i < SimRace.VehicleCount; ++i)
@@ -127,11 +124,8 @@ namespace SundayServiceKart
                 RequireFile(Path.Combine(art, "vehicle" + i + ".kart"));
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Kart" + i + ".png"));
             }
-            for (int i = 0; i < SimRace.ItemNames.Length; ++i)
-            {
-                RequireFile(Path.Combine(art, "item" + i + ".kart"));
-                if (i>=16) RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Loot" + i + ".png"));
-            }
+            RequireFile(Path.Combine(art, "item13.kart")); // Crate
+            RequireFile(Path.Combine(art, "item15.kart")); // Coin
             for (int i = 0; i < SimRace.CourseCount; i++)
             {
                 var path = Path.Combine(assets, "Routes", i + ".json");
@@ -154,7 +148,7 @@ namespace SundayServiceKart
                 RequireFile(Path.Combine(art, "course" + i + ".kart"));
                 RequireFile(Path.Combine(art, "audience" + i + ".json"));
                 track.Scenery = CheckScenery(art, i);
-                var sim = new SimRace(track, new [] { 0, 1, 2, 3 });
+                var sim = new SimRace(track, new [] { 6, 7, 8, 9 });
                 var controls = new [] {1,1,1,1};
                 for(int t=0;t<360;t++) sim.Step(controls);
                 if (!(sim.Karts[0].Distance > 0)) throw new BuildFailedException("Grid stalled on course " + i);

@@ -82,14 +82,7 @@ namespace SundayServiceKart
                 QualitySettings.vSyncCount=0;
                 Application.targetFrameRate=-1;
             }
-            engineCC=100;
-            mode=Mode.Single;
-            for(int i=0;i<count;i++)
-            {
-                selectedKarts[i]=i;
-                readSetup[i,i]=true;
-                setups[i,i]=new SimSetup(0);
-            }
+            for(int i=0;i<count;i++)selectedKarts[i]=i;
             benchmark=new Benchmark { intervals=new double[frames] };
             Load(raceSeed:42);
             return true;
@@ -103,10 +96,8 @@ namespace SundayServiceKart
                 double start=Time.realtimeSinceStartupAsDouble;
                 Launch();
                 benchmark.launch=Time.realtimeSinceStartupAsDouble-start;
-                if(page!=Page.Paddock) { Application.Quit(1); return; }
-                CommitGrid(new int[count]);
-                // The music starts at tick 180. Report that step separately
-                // so a hitch there cannot hide in the unmeasured warm-up.
+                if(page!=Page.Race) { Application.Quit(1); return; }
+                // Report the green light separately from the warm-up.
                 while(sim.Tick<179)Step(null);
                 start=Time.realtimeSinceStartupAsDouble;
                 Step(null);

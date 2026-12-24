@@ -82,39 +82,6 @@
   align-items: center;
   gap: clamp(14px, 2.5vmin, 30px);
 }
-#race #actions #item[data-state="empty"] {
-  display: none;
-}
-#race #actions #item .loot-name {
-  position: absolute;
-  height: 1px;
-  width: 1px;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  overflow: hidden;
-}
-#race #actions #item:not([data-binding=""])::after,
-#race #actions #item:not([data-count=""])::before {
-  display: block;
-  position: absolute;
-  inset: auto -0.57em -0.27em auto;
-  z-index: 4;
-  content: attr(data-binding);
-  font: 400 0.83em/1 var(--block);
-  padding: 0.28em 0.38em;
-  color: #061338;
-  text-shadow: none;
-  background: #ffde25;
-  border: 2px solid #fff;
-  border-radius: 0.38em;
-  box-shadow: 0 0 0 2px #09132a;
-}
-#race #actions #item:not([data-count=""])::before {
-  content: attr(data-count);
-  inset: -0.28em auto auto -0.52em;
-  color: white;
-  background: #142b53;
-}
 #race #actions #hop {
   color: #ffffff;
   display: flex;

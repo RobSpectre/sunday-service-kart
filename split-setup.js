@@ -29,9 +29,9 @@ export function courseOptions(where) {
 
 const hint = (id) =>
   id === "wasd"
-    ? "Space · Hop   F · Use   E · Drop"
+    ? "A / D · Steer   F · Paint"
     : id === "arrows"
-      ? "R Shift · Hop   Enter · Use   Comma · Drop"
+      ? "← / → · Steer   Enter · Paint"
       : id
         ? "Xbox layout"
         : "Press a controller button";
@@ -42,47 +42,17 @@ function swap(slots, i, value) {
   slots[i] = value;
 }
 
-// Transfer the seat choices to the room server on a static Pages build.
-// Never open sockets or reserve seats from URL parameters alone.
-export function splitLink(url, setup, code) {
-  url.searchParams.set("split", setup.drivers.join(""));
-  url.searchParams.set("devices", setup.devices.join(","));
-  url.searchParams.set("track", setup.where);
-  if (code) url.searchParams.set("room", code);
-  return url.href;
-}
-export function splitFromLink(params) {
-  const str = params.get("split");
-  if (!/^[0-5]{2,4}$/.test(str) || new Set(str).size !== str.length) return;
-  const where = Number(params.get("track"));
-  const devices = (params.get("devices") || "").split(",");
-  return {
-    drivers: Array.from(str, Number),
-    devices:
-      devices.length === str.length &&
-      new Set(devices).size === str.length &&
-      devices.every((id) => /^(wasd|arrows|pad:\d+)$/.test(id))
-        ? devices
-        : [],
-    where: Number.isInteger(where) && venues[where] ? where : 0,
-  };
-}
-
 export function splitSetup({
   show,
   artwork,
   saved,
-  code,
-  message,
   race,
-  online,
   back,
   where,
   who,
-  transferred,
 }) {
   const pick = (s) => document.querySelector(s);
-  const drivers = saved?.drivers.slice() ?? [who, (who + 1) % names.length];
+  const drivers = saved?.drivers.slice() ?? [who, who === 9 ? 6 : who + 1];
   let count = drivers.length;
   let assigned = !!saved?.devices.length;
   let devices = assigned ? saved.devices.slice() : defaultDevices(count);
@@ -101,16 +71,12 @@ export function splitSetup({
       <div id="crewNote" role="status"></div>
       <div class="crew-go">
         <button id="localRace">Race here ▶</button>
-        <button id="localHost">Host online</button>
-        <form><input id="localCode" autocomplete="off" aria-label="Room code" placeholder="Code" maxlength="4" required pattern="[a-fA-F0-9]{4}"><button>Join</button></form>
       </div>
     </section>`,
     { Back: back },
   );
   const root = pick("#crew");
   const seats = pick("#localSeats");
-  const room = pick("#localCode");
-  room.value = code || "";
   function course() {
     where = Number(pick("#localCourse").value);
     artwork(pick(".crew-course"), where);
@@ -159,7 +125,7 @@ export function splitSetup({
       const image = el.querySelector("div");
       if (image.dataset.id !== String(id)) {
         image.replaceChildren(
-          pick("#drivers").children[id].querySelector("img").cloneNode(),
+          pick("#drivers").children[id].cloneNode(),
         );
         image.dataset.id = id;
       }
@@ -174,23 +140,17 @@ export function splitSetup({
     }
     const missing = count - devices.filter(Boolean).length;
     pick("#crewNote").textContent =
-      message ||
-      (missing
+      missing
         ? `Connect ${missing} more controller${missing === 1 ? "" : "s"} and press a button on each.`
-        : room.value
-          ? "The host picks the course when you join."
-          : transferred
-            ? "Ready on the room server. Host or join below."
-            : "Share a keyboard or press a button on each controller.");
+        : "Share a keyboard or press a button on each controller.";
     for (const b of root.querySelectorAll("button")) b.disabled = !!missing;
   }
   pick("#localCount").onchange = (e) => {
     count = Number(e.target.value);
     while (drivers.length < count)
-      drivers.push(names.findIndex((_, i) => !drivers.includes(i)));
+      drivers.push([6, 7, 8, 9].find(i => !drivers.includes(i)));
     drivers.length = count;
     devices.length = count;
-    message = "";
     refresh();
   };
   refresh();
@@ -205,7 +165,7 @@ export function splitSetup({
     )
       refresh();
   }, 300);
-  function launch(local, code) {
+  pick("#localRace").onclick = () => {
     refresh();
     if (devices.some((id) => !id)) return;
     const controls = devices
@@ -215,15 +175,7 @@ export function splitSetup({
       )
       .join("<br>");
     const config = { drivers, devices, where, controls };
-    if (local) race(config);
-    else online(config, code);
-  }
-  pick("#localRace").onclick = () => launch(true);
-  pick("#localHost").onclick = () => launch(false);
-  room.form.onsubmit = (e) => {
-    e.preventDefault();
-    launch(false, room.value.toUpperCase());
+    race(config);
   };
-  if (room.value) room.form.querySelector("button").focus();
-  else if (transferred) pick("#localHost").focus();
+  pick("#localCount").focus();
 }

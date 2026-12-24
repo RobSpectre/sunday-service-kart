@@ -761,7 +761,6 @@ namespace SundayServiceKart
                 foreach (var part in parts)
                 {
                     var go = parts.Count == 1 ? root : new GameObject(part.mesh.name);
-                    if (IsPickup) go.layer = RaceSight.PickupLayer;
                     if (go != root) go.transform.SetParent(nodes[part.joint], false);
                     go.AddComponent<MeshFilter>().sharedMesh = part.mesh;
                     var renderer = go.AddComponent<MeshRenderer>();

@@ -5,20 +5,14 @@ using UnityEngine.InputSystem;
 
 namespace SundayServiceKart
 {
-    enum FootView { Standard, Far, Close }
-
     // A seat keeps the Input System device ID, even if a different gamepad drops out.
     sealed class Controls
     {
         public const int Wasd = -1, Arrows = -2;
-        public static int Edges(int packet) => (packet >> 23 > 0 ? 255 : 511) << 5;
+        public const int Edges = 255 << 5;
         public readonly int[] Devices = new int[4];
         public readonly List<int> Sources = new List<int>();
         public readonly bool[] Rear = new bool[4];
-        public readonly bool[] LeftShoulder = new bool[4];
-        public readonly FootView[] FootDistance = new FootView[4];
-        public readonly float[] DistanceNoticeUntil = new float[4];
-        readonly bool[] padSprint = new bool[4];
         readonly int[] cameraFrame = { -1, -1, -1, -1 };
         public readonly int[] Zoom = new int[4];
         public readonly int[] ActiveDevice = new int[4];
@@ -43,10 +37,6 @@ namespace SundayServiceKart
             Layout=Mathf.Clamp(PlayerPrefs.GetInt("gamepad",0),0,2);
             Devices[0]=Devices[1]=Devices[2]=Devices[3]=0;
             Array.Clear(ActiveDevice,0,ActiveDevice.Length);
-            Array.Clear(LeftShoulder,0,LeftShoulder.Length);
-            Array.Clear(FootDistance,0,FootDistance.Length);
-            Array.Clear(DistanceNoticeUntil,0,DistanceNoticeUntil.Length);
-            Array.Clear(padSprint,0,padSprint.Length);
             Refresh(4);
         }
         bool keyboardFirst;
@@ -118,31 +108,11 @@ namespace SundayServiceKart
             lastX=x;lastY=y;
         }
 
-        // An unassigned keyboard remains available to P1, including
-        // a single local seat in an online room. Never borrow a split seat.
+        // An unassigned keyboard remains available to P1. Never borrow a split seat.
         public bool SharedKeyboard(int seat) => seat==0 && Keyboard.current!=null &&
             Array.IndexOf(Devices,Wasd)<0 && Array.IndexOf(Devices,Arrows)<0;
 
-        static int KeyboardLayout(bool walking)
-        {
-            if(Keyboard.current is Keyboard keys)
-            {
-                if(keys.wKey.isPressed||keys.aKey.isPressed||keys.sKey.isPressed||keys.dKey.isPressed||
-                    keys.spaceKey.isPressed||keys.fKey.isPressed||keys.gKey.isPressed||keys.rKey.isPressed||keys.qKey.isPressed||keys.vKey.isPressed||
-                    keys.eKey.isPressed||keys.leftCtrlKey.isPressed||keys.gKey.wasPressedThisFrame||
-                    (walking&&(keys.leftShiftKey.isPressed||keys.cKey.isPressed||keys.cKey.wasPressedThisFrame)))
-                    return Wasd;
-                else if(keys.upArrowKey.isPressed||keys.downArrowKey.isPressed||keys.leftArrowKey.isPressed||
-                    keys.rightArrowKey.isPressed||keys.rightShiftKey.isPressed||keys.enterKey.isPressed||keys.commaKey.isPressed||
-                    keys.backspaceKey.isPressed||keys.periodKey.isPressed||keys.slashKey.isPressed||
-                    keys.deleteKey.isPressed||keys.rightCtrlKey.isPressed||keys.commaKey.wasPressedThisFrame||
-                    (walking&&(keys.endKey.isPressed||keys.insertKey.isPressed||keys.insertKey.wasPressedThisFrame)))
-                    return Arrows;
-            }
-            return 0;
-        }
-
-        int SoloDevice(int seat,bool badge)
+        int SoloDevice(int seat)
         {
             int selected=Devices[seat];
             if(selected>0 && Pad(selected)!=null)return selected;
@@ -155,212 +125,80 @@ namespace SundayServiceKart
                     candidate.rightStickButton.wasPressedThisFrame||candidate.leftStickButton.wasPressedThisFrame||
                     candidate.selectButton.wasPressedThisFrame||candidate.leftStick.ReadValue().sqrMagnitude>.01f||
                     candidate.dpad.ReadValue().sqrMagnitude>.01f||
-                    candidate.dpad.left.wasPressedThisFrame||(badge&&candidate.rightStick.ReadValue().sqrMagnitude>.01f))
+                    candidate.dpad.left.wasPressedThisFrame)
                     return candidate.deviceId;
             int last=ActiveDevice[seat];
             return last>0 && Pad(last)!=null ? last : selected;
         }
 
-        int mouseSeat=-1,mouseDriver=-1;
-        Vector2 mouseRate;
-        public bool MouseAiming(int seat) => mouseSeat==seat;
-        void CaptureMouse(int seat)
-        {
-            if(seat==mouseSeat)return;
-            mouseSeat=seat;
-            mouseRate=Vector2.zero;
-            Cursor.lockState=seat<0?CursorLockMode.None:CursorLockMode.Locked;
-            Cursor.visible=seat<0;
-        }
-        // Only one local seat owns the pointer. WASD takes precedence over
-        // arrows when two players share the keyboard.
+        int mouseDriver=-1;
         public void ReadMouse(SimKart[] local)
         {
-            var mouse=Mouse.current;
             int owner=Array.IndexOf(Devices,Wasd,0,local.Length);
             if(owner<0)owner=Array.IndexOf(Devices,Arrows,0,local.Length);
             if(owner<0 && (local.Length==1 || SharedKeyboard(0)))owner=0;
-            mouseDriver=mouse!=null && Application.isFocused && owner>=0 && !local[owner].Running &&
-                local[owner].Finished<0 ? owner : -1;
-            if(mouse==null || owner<0 || !local[owner].Running || local[owner].Down || local[owner].Find<0 ||
-                local[owner].Finished>=0 || !Application.isFocused)
-            {
-                CaptureMouse(-1);
-                return;
-            }
-            var delta=mouse.delta.ReadValue();
-            if(mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame || delta.sqrMagnitude>1)
-                CaptureMouse(owner);
-            else if(mouseSeat!=owner || (Devices[owner]>0 && Pad(Devices[owner]) is Gamepad pad &&
-                pad.rightStick.ReadValue().sqrMagnitude>.04f)) CaptureMouse(-1);
-            if(mouseSeat<0)return;
-            // Send angular velocity through the right-stick channel. Smooth
-            // across a simulation tick so high-refresh frames retain small moves.
-            float dt=Mathf.Max(.001f,Time.unscaledDeltaTime);
-            mouseRate=Vector2.Lerp(mouseRate,delta/dt,1-Mathf.Exp(-dt*60));
-        }
-        static float MouseAxis(float speed)
-        {
-            // Invert the simulation's curved stick response.
-            float a=Mathf.Clamp01(Mathf.Abs(speed));
-            return Mathf.Sign(speed)*(Mathf.Sqrt(.29f*.29f+2.84f*a)-.29f)/1.42f;
+            mouseDriver=Application.isFocused?owner:-1;
         }
 
-        public int Read(int i,bool autoGas,bool solo,bool walking=false,bool badge=false)
+        public int Read(int i,bool solo)
         {
-            int device=solo?SoloDevice(i,badge):Devices[i];
-            int aim=0;
-            bool special=false,gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,exit=false,take=false,flip=false;
-            bool sprint=false,slide=false,dodge=false,distance=false;
-            if(!walking || device!=ActiveDevice[i])padSprint[i]=false;
+            int device=solo?SoloDevice(i):Devices[i];
             ActiveDevice[i]=device;
+            bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false;
             float steer=0;
             Rear[i]=false;
             if(device>0 && Pad(device) is Gamepad pad)
             {
-                // Read the unprocessed horizontal axis once. The default radial
-                // stick deadzone followed by a second threshold erased fine turns.
                 float x=pad.leftStick.x.ReadUnprocessedValue();
                 float deflection=Mathf.InverseLerp(.085f,.95f,Mathf.Abs(x));
                 steer=Mathf.Sign(x)*deflection*(.70f+.30f*deflection);
-                // The distance control is local. Leave the stick's full
-                // movement intact, whether the runner has a weapon or not.
-                if(!walking && pad.dpad.left.isPressed)steer=-1;
+                if(pad.dpad.left.isPressed)steer=-1;
                 if(pad.dpad.right.isPressed)steer=1;
-                if(Layout==2)
-                {
-                    gas=pad.rightTrigger.isPressed; brake=pad.leftTrigger.isPressed;
-                    hold=pad.buttonSouth.isPressed||pad.rightShoulder.isPressed;
-                    jump=pad.buttonSouth.wasPressedThisFrame||pad.rightShoulder.wasPressedThisFrame;
-                    item=pad.buttonEast.wasPressedThisFrame;
-                    Rear[i]=pad.buttonWest.isPressed;
-                }
-                else
-                {
-                    gas=Layout==1?pad.buttonSouth.isPressed||pad.buttonNorth.isPressed:
-                        pad.buttonEast.isPressed||pad.buttonWest.isPressed;
-                    brake=(Layout==1?pad.buttonEast:pad.buttonSouth).isPressed;
-                    hold=pad.rightShoulder.isPressed||pad.rightTrigger.isPressed;
-                    jump=pad.rightShoulder.wasPressedThisFrame||pad.rightTrigger.wasPressedThisFrame;
-                    item=pad.leftTrigger.wasPressedThisFrame;
-                    Rear[i]=Layout==1 ? pad.buttonWest.isPressed : !badge && pad.buttonNorth.isPressed;
-                }
-                brake|=pad.dpad.down.isPressed;
-                special=pad.rightStick.y.ReadValue()>.5f;
-                Rear[i]|=pad.dpad.up.isPressed;
-                flip=badge && pad.buttonNorth.wasPressedThisFrame;
-                distance=walking && pad.dpad.left.wasPressedThisFrame;
-                zoom=pad.leftStickButton.wasPressedThisFrame||(!badge&&Layout==2&&pad.buttonNorth.wasPressedThisFrame);
-                exit=pad.rightStickButton.wasPressedThisFrame;
-                if(!walking && !badge)take=pad.leftShoulder.wasPressedThisFrame;
-                if(walking || badge)
-                {
-                    // RT is reserved for badges on foot, even in the driving
-                    // layout that assigns acceleration to the same trigger.
-                    hold=pad.rightShoulder.isPressed;
-                    jump=pad.rightShoulder.wasPressedThisFrame;
-                    float y=pad.leftStick.y.ReadValue();
-                    gas=y>.19f;
-                    brake=y<-.19f;
-                    if(!gas)padSprint[i]=false;
-                    else if(pad.leftStickButton.wasPressedThisFrame)padSprint[i]=!padSprint[i];
-                    sprint=padSprint[i];
-                    dodge=pad.buttonSouth.wasPressedThisFrame;
-                    slide=pad.buttonWest.wasPressedThisFrame;
-                    Rear[i]=pad.dpad.up.isPressed;
-                    zoom=pad.dpad.down.wasPressedThisFrame;
-                    take=walking && pad.buttonEast.wasPressedThisFrame;
-                    if(Layout==2)item=pad.leftShoulder.wasPressedThisFrame;
-                    if(badge)
-                    {
-                        Vector2 stick=pad.rightStick.ReadValue();
-                        aim=SimRace.PackAim(stick.x,stick.y);
-                        item=pad.rightTrigger.isPressed||pad.rightTrigger.wasPressedThisFrame||
-                            pad.leftShoulder.isPressed||pad.leftShoulder.wasPressedThisFrame||
-                            (Layout!=2 && (pad.leftTrigger.isPressed||pad.leftTrigger.wasPressedThisFrame));
-                    }
-                }
+                var paint=Layout==2?pad.buttonEast:pad.leftTrigger;
+                var hop=Layout==2?pad.buttonSouth:pad.rightTrigger;
+                gas=Layout==2?pad.rightTrigger.isPressed:Layout==1?pad.buttonSouth.isPressed||
+                    pad.buttonNorth.isPressed:pad.buttonEast.isPressed||pad.buttonWest.isPressed;
+                brake=(Layout==2?pad.leftTrigger:Layout==1?pad.buttonEast:pad.buttonSouth).isPressed||pad.dpad.down.isPressed;
+                hold=hop.isPressed||pad.rightShoulder.isPressed;
+                jump=hop.wasPressedThisFrame||pad.rightShoulder.wasPressedThisFrame;
+                item=paint.isPressed||paint.wasPressedThisFrame||pad.leftShoulder.isPressed||pad.leftShoulder.wasPressedThisFrame;
+                Rear[i]=pad.dpad.up.isPressed||(Layout==0?pad.buttonNorth:pad.buttonWest).isPressed;
+                zoom=pad.leftStickButton.wasPressedThisFrame||(Layout==2&&pad.buttonNorth.wasPressedThisFrame);
                 reset=pad.selectButton.wasPressedThisFrame;
             }
-            bool shared=solo||SharedKeyboard(i);
-            int layout=shared?KeyboardLayout(walking):device;
-            if(walking && shared && Keyboard.current is Keyboard keysDown)
+            if(Keyboard.current is Keyboard k)
             {
-                // Read these independently of KeyboardLayout so a camera
-                // command can never steal an active movement key from P1.
-                distance|=keysDown.zKey.wasPressedThisFrame||keysDown.homeKey.wasPressedThisFrame;
-                if(badge)flip|=keysDown.qKey.wasPressedThisFrame||keysDown.slashKey.wasPressedThisFrame;
-            }
-            if(layout<0 && Keyboard.current!=null)
-            {
-                var k=Keyboard.current;
-                ActiveDevice[i]=layout;
-                bool arrows=layout==Arrows;
-                if(walking)
-                {
-                    if(!shared)distance|=(arrows?k.homeKey:k.zKey).wasPressedThisFrame;
-                    sprint|=(arrows?k.endKey:k.leftShiftKey).isPressed;
-                    dodge|=(arrows?k.commaKey:k.gKey).wasPressedThisFrame;
-                    slide|=(arrows?k.insertKey:k.cKey).wasPressedThisFrame;
-                }
-                gas|=(arrows?k.upArrowKey:k.wKey).isPressed;
-                brake|=(arrows?k.downArrowKey:k.sKey).isPressed;
-                float keys=((arrows?k.rightArrowKey:k.dKey).isPressed?1:0)-((arrows?k.leftArrowKey:k.aKey).isPressed?1:0);
-                if(keys!=0)steer=keys;
-                var hop=arrows?k.rightShiftKey:k.spaceKey;
-                hold|=hop.isPressed;jump|=hop.wasPressedThisFrame;
-                var use=arrows?k.enterKey:k.fKey;
-                item|=use.wasPressedThisFrame||(badge&&use.isPressed);
-                reset|=(arrows?k.backspaceKey:k.rKey).wasPressedThisFrame;
-                zoom|=(arrows?k.periodKey:k.vKey).wasPressedThisFrame;
-                exit|=(arrows?k.deleteKey:k.eKey).wasPressedThisFrame;
-                special|=(arrows?k.rightCtrlKey:k.leftCtrlKey).isPressed;
-                take|=walking?(arrows?k.rightCtrlKey:k.leftCtrlKey).wasPressedThisFrame:
-                    (arrows?k.commaKey:k.gKey).wasPressedThisFrame;
-                var view=arrows?k.slashKey:k.qKey;
-                if(badge)flip|=view.wasPressedThisFrame;
-                else Rear[i]|=view.isPressed;
-            }
-            if(mouseSeat==i && badge && Mouse.current is Mouse mouse)
-            {
-                aim=SimRace.PackAim(MouseAxis(mouseRate.x/1350),MouseAxis(mouseRate.y/820)) | SimRace.MouseAimBit;
-                item|=mouse.leftButton.isPressed||mouse.leftButton.wasPressedThisFrame;
-                ActiveDevice[i]=Devices[i]==Arrows?Arrows:Wasd;
+                bool shared=solo||SharedKeyboard(i);
+                bool wasd=shared||device==Wasd, arrows=shared||device==Arrows;
+                bool left=wasd&&k.aKey.isPressed||arrows&&k.leftArrowKey.isPressed;
+                bool right=wasd&&k.dKey.isPressed||arrows&&k.rightArrowKey.isPressed;
+                if(left!=right)steer=left?-1:1;
+                gas|=wasd&&k.wKey.isPressed||arrows&&k.upArrowKey.isPressed;
+                brake|=wasd&&k.sKey.isPressed||arrows&&k.downArrowKey.isPressed;
+                hold|=wasd&&k.spaceKey.isPressed||arrows&&k.rightShiftKey.isPressed;
+                jump|=wasd&&k.spaceKey.wasPressedThisFrame||arrows&&k.rightShiftKey.wasPressedThisFrame;
+                item|=wasd&&(k.fKey.isPressed||k.fKey.wasPressedThisFrame)||
+                    arrows&&(k.enterKey.isPressed||k.enterKey.wasPressedThisFrame);
+                reset|=wasd&&k.rKey.wasPressedThisFrame||arrows&&k.backspaceKey.wasPressedThisFrame;
+                zoom|=wasd&&k.vKey.wasPressedThisFrame||arrows&&k.periodKey.wasPressedThisFrame;
+                Rear[i]|=wasd&&k.qKey.isPressed||arrows&&k.slashKey.isPressed;
             }
             if(mouseDriver==i && Mouse.current is Mouse pointer)
             {
-                item|=pointer.leftButton.wasPressedThisFrame;
+                item|=pointer.leftButton.isPressed||pointer.leftButton.wasPressedThisFrame;
                 Rear[i]|=pointer.rightButton.isPressed;
                 zoom|=pointer.middleButton.wasPressedThisFrame;
             }
-            // Re-reading this frame for another simulation step must not
-            // advance the local camera twice. All three controls can combine.
-            if((flip||distance||zoom) && cameraFrame[i]!=Time.frameCount)
+            if(zoom && cameraFrame[i]!=Time.frameCount)
             {
-                if(flip)LeftShoulder[i]=!LeftShoulder[i];
-                if(zoom)Zoom[i]=(Zoom[i]+1)%3;
-                if(distance)
-                {
-                    FootDistance[i]=FootDistance[i]==FootView.Standard?FootView.Far:
-                        FootDistance[i]==FootView.Far?FootView.Close:FootView.Standard;
-                    DistanceNoticeUntil[i]=Time.unscaledTime+1.35f;
-                }
+                Zoom[i]=(Zoom[i]+1)%3;
                 cameraFrame[i]=Time.frameCount;
             }
             int side=steer<-.018f?-1:steer>.018f?1:0;
-            int actions=(exit?8:0)|(take?32:0)|(item?(badge?512:64):0)|(reset?128:0);
-            // Reserve the held bit in a car for physical two-pedal input. Auto gas plus brake still reverses.
-            if(gas && brake && !walking && !badge && !exit)actions|=SimRace.BothPedals>>5;
-            if(walking && !reset && !exit && !take && (dodge || slide))
-                actions|=(dodge?SimRace.DodgeInput:SimRace.SlideInput)>>5;
-            else if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0)|(special&&!walking?256:0);
-            // Reserve both direction bits together exclusively for sprinting
-            // while on foot. Pressing real forward and reverse still brakes.
-            if(walking && brake)gas=false;
-            else if(walking && sprint && gas && !exit && !take)brake=true;
-            if(walking && aim==0)aim=SimRace.FootMarker;
-            return ((gas||(autoGas&&!walking&&!badge&&!exit))?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
-                (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15)|aim;
+            int actions=(item?64:0)|(reset?128:0);
+            if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
+            return (gas?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
+                (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15);
         }
         void StopMotors(int seat)
         {
@@ -393,8 +231,6 @@ namespace SundayServiceKart
 
         public void Quiet()
         {
-            CaptureMouse(-1);
-            Array.Clear(padSprint,0,padSprint.Length);
             foreach(var pad in Gamepad.all) pad.SetMotorSpeeds(0,0);
             Array.Clear(stop,0,stop.Length);
             Array.Clear(motorPad,0,motorPad.Length);

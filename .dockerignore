@@ -1,29 +1,17 @@
-# Send only game build inputs. Keep local credentials, caches, source
-# recordings, generated releases, screenshots and test tools off the builder.
+# Only include build inputs for the local-play browser game.
 **
 !package.json
 !package-lock.json
 !index.html
 !bundle.mjs
 !server.mjs
-!rooms.mjs
+!vite.config.js
 !*.js
 !*.css
 !roads.json
-!melodies.json
 !circuit-art.webp
 !sunset.webp
-!intro.mp3
-!announcer.mp3
-!temperance/
-!temperance/*.mp3
-!soundtrack/
-!soundtrack/*.mp3
-!public/
-!public/**
-.git
-.aws
-.agents
-.codex
-.env*
-node_modules
+!UnityClient/Assets/Resources/UI/Logo.png
+!UnityClient/Assets/Resources/UI/Build*.png
+!UnityClient/Assets/Resources/UI/Driver*.png
+!public/credits.txt

@@ -6,16 +6,14 @@ namespace SundayServiceKart
     sealed partial class RaceWorld
     {
         // One world-space pool for the whole grid and all split views. Keep
-        // separate wheel histories so a donut draws two curved contact paths.
+        // separate wheel histories so a turn draws two curved contact paths.
         struct WheelWake
         {
             public Vector3 left, right, sample;
-            public int chassis, seed;
+            public int seed;
             public float pressure, pairs, speed;
         }
-        readonly WheelWake[] wakes = new WheelWake[SimRace.DriverCount];
-        readonly float[] spinView = new float[4];
-        readonly int[] previousDonuts = new int[4];
+        readonly WheelWake[] wakes = new WheelWake[SimRace.GridSize];
         ParticleSystem tireSmoke;
         Material smokePaint;
         Texture2D plume;
@@ -86,15 +84,13 @@ namespace SundayServiceKart
         // are visible even when the road is completely straight.
         float TireSlip(SimKart k,float previousSpeed,float dt)
         {
-            if(k.Burnout)return .85f+.15f*k.BurnCharge;
-            if(k.ReverseEntry)return .81f+.19f*Mathf.Clamp01(k.EntryAngle/90);
             float speed=k.GroundSpeed;
             float lateral=speed*Mathf.Abs(Mathf.Sin(k.Yaw-k.Motion));
             float slip=Mathf.InverseLerp(.85f,6,lateral)*.78f;
             float corner=Mathf.InverseLerp(7,38,speed*Mathf.Abs(k.SteerRate))*.66f;
             float load=Mathf.Max(slip,corner);
             if(k.Slide!=0)load=Mathf.Max(load,.78f+.055f*k.Level);
-            if(k.Braking&&!k.Reversing)load=Mathf.Max(load,Mathf.InverseLerp(4,21,speed)*.8f);
+            if(k.Braking)load=Mathf.Max(load,Mathf.InverseLerp(4,21,speed)*.8f);
             if(k.Hit>sim.Time)load=Mathf.Max(load,.78f);
             if(k.Offroad)load=Mathf.Max(load,Mathf.InverseLerp(6,24,speed)*.49f);
             if(sim.Time-k.Landed<.24f && speed>8)load=Mathf.Max(load,.78f);
@@ -109,7 +105,7 @@ namespace SundayServiceKart
         {
             if(dt<=0)return;
             ref WheelWake wake=ref wakes[k.Seat];
-            if(k.Running || k.Air>0 || k.Rail || k.OnRamp || k.Finished>=0 ||
+            if(k.Air>0 || k.Rail || k.OnRamp || k.Finished>=0 ||
                sim.Time<0 || !NearPlayer(center,RaceGraphics.Fast?102:165))
             {
                 wake.pressure=wake.pairs=0;
@@ -120,17 +116,16 @@ namespace SundayServiceKart
             var right=center+body*new Vector3(axle.x,.22f,axle.y);
             float travel=Vector3.Distance(wake.sample,left);
             wake.sample=left;
-            bool continuous=wake.pressure>0 && wake.chassis==k.Chassis && travel<13;
+            bool continuous=wake.pressure>0 && travel<13;
             float pressure=TireSlip(k,wake.speed,dt);
             wake.speed=k.GroundSpeed;
-            wake.chassis=k.Chassis;
             wake.pressure=continuous ? Mathf.Max(pressure,wake.pressure-dt*2.65f) : pressure;
             if(wake.pressure<.12f){wake.pressure=wake.pairs=0;return;}
 
             // Keep low frame rates and split screen connected by interpolating
-            // along the swept axle. Never bridge a recovery or a change of car.
+            // along the swept axle. Never bridge a recovery.
             bool fast=RaceGraphics.Fast;
-            float pairsPerSecond=(k.Burnout?28:38)*wake.pressure;
+            float pairsPerSecond=38*wake.pressure;
             float byTravel=continuous ? travel*Mathf.Lerp(.22f,.94f,wake.pressure) : 0;
             wake.pairs+=Mathf.Max(dt*pairsPerSecond,byTravel)*(fast?.66f:1);
             if(!continuous)wake.pairs=Mathf.Max(1,wake.pairs);

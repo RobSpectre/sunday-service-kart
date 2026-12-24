@@ -36,7 +36,7 @@ namespace SundayServiceKart
 
     public sealed partial class SimRace
     {
-        // The fixed-step world owns these volumes, including on a remote seat.
+        // The fixed-step world owns the collision volumes for every racer.
         // No Unity trigger callbacks, render ordering or camera visibility tests.
         struct Solid
         {
@@ -75,33 +75,6 @@ namespace SundayServiceKart
             LoadBluffs(Track.Scenery);
         }
 
-        void StrikeStructure(SimStructure part, SimPose origin, int power)
-        {
-            if (Trial || part==null || part.Gone || power<=0) return;
-            part.Source=origin;
-            part.HitTick=Tick;
-            part.Remaining=Math.Max(0,part.Remaining-power);
-        }
-
-        // Count each hull once, including a long wagon spanning many cells.
-        // The blast meets the nearest face, not the centre of a tall shop.
-        partial void DamageScenery(SimPose origin, float radius, int power)
-        {
-            if (Trial || radius<=0 || power<=0) return;
-            foreach (var part in structures)
-            {
-                if (part.Gone) continue;
-                Solid b=blocks[part.Index];
-                float x=origin.X-b.X,z=origin.Z-b.Z;
-                float u=Math.Max(0,Math.Abs(x*b.C-z*b.S)-b.W);
-                float v=Math.Max(0,Math.Abs(x*b.S+z*b.C)-b.D);
-                float h=origin.Y-Clamp(origin.Y,b.Bottom,b.Top);
-                float distance2=u*u+v*v+h*h;
-                if (distance2>=radius*radius) continue;
-                StrikeStructure(part,origin,(int)Math.Round(power*(1-.86f*distance2/(radius*radius))));
-            }
-        }
-
         internal void AddSolid(float x,float z,float w,float d,float yaw,float bottom,float top,int kind=1)
         {
             if (w<=0 || d<=0 || top<=bottom) throw new ArgumentException("Invalid scenery dimensions");
@@ -117,20 +90,6 @@ namespace SundayServiceKart
                     if (!blockCells.TryGetValue(key,out var cell)) blockCells[key]=cell=new List<int>();
                     cell.Add(index);
                 }
-        }
-
-        void AddShelters()
-        {
-            foreach (var f in Finds)
-            {
-                if (!f.Indoor) continue;
-                // Match the two siding meshes and canopy in HideoutView.
-                // Leave both the front and the rear doorway unobstructed.
-                for (int side=-1;side<=1;side+=2)
-                    AddSolid(f.X+side*3.38f*Cos(f.Yaw),f.Z-side*3.38f*Sin(f.Yaw),
-                        .22f,3.06f,f.Yaw,f.Y-.7f,f.Y+4.35f,4);
-                AddSolid(f.X,f.Z,3.67f,3.3f,f.Yaw,f.Y+3.65f,f.Y+4.82f,4);
-            }
         }
 
         public bool SolidAt(float x,float y,float z,float radius=.55f)
@@ -214,7 +173,7 @@ namespace SundayServiceKart
                         if (t<0)
                         {
                             if (!body) return 0;
-                            // Rotation or an ejection can start us just inside
+                            // Steering can put a corner of the kart just inside
                             // the expanded face. Allow motion out or along the
                             // nearest wall, never driving across the interior.
                             float right=w-Math.Abs(u), forward=d-Math.Abs(v);
@@ -249,19 +208,12 @@ namespace SundayServiceKart
             return ClearBank(from,to,.24f,limit);
         }
 
-        bool Reachable(SimKart k,float x,float y,float z)
-        {
-            return ClearFraction(new SimPose { X=k.X,Y=k.Y+1,Z=k.Z },
-                new SimPose { X=x,Y=y+1,Z=z },.18f)>=1;
-        }
-
         // Sweep before projecting onto the nearest route. Keep the tangential
         // remainder of this tick and test it again against the next wall.
-        float MoveBody(SimKart k,float dx,float dz)
+        void MoveBody(SimKart k,float dx,float dz)
         {
-            bool feet=k.Running;
-            float radius=feet?.51f:k.Vehicle==0?1.27f:1.02f;
-            float length=feet?0:k.Vehicle==0?.99f:.81f;
+            float radius=k.Vehicle==0?1.27f:1.02f;
+            float length=k.Vehicle==0?.99f:.81f;
             var a=new SimPose { X=k.X,Y=k.Y,Z=k.Z };
             // A long kart can overlap four wall panels through one bend.
             for (int pass=0;pass<6;pass++)
@@ -269,18 +221,15 @@ namespace SundayServiceKart
                 float step2=dx*dx+dz*dz;
                 if (step2<.000000001f) break;
                 var b=new SimPose { X=a.X+dx,Y=a.Y,Z=a.Z+dz };
-                float t=Trace(a,dx,0,dz,radius,feet?1.88f:1.95f,-.18f,length,k.Heading,false,out float nx,out float nz,out var part);
+                float t=Trace(a,dx,0,dz,radius,1.95f,-.18f,length,k.Heading,false,out float nx,out float nz,out _);
                 float cliff=CliffContact(a,b,radius,length,k.Heading,t,ref nx,ref nz);
-                if (cliff<t) { t=cliff; part=null; }
+                if (cliff<t) t=cliff;
                 if (t>=1) { a=b; break; }
                 float speed=(float)Math.Sqrt(step2);
                 float safe=Math.Max(0,t-.009f/speed);
                 a.X+=dx*safe; a.Z+=dz*safe;
                 float dot=dx*nx+dz*nz;
                 dx=(dx-dot*nx)*(1-t); dz=(dz-dot*nz)*(1-t);
-                if (feet) continue;
-                if (-dot>16*Dt) StrikeStructure(part,a,(int)Math.Min(46,-dot/Dt*.83f));
-                Impact(k, -dot / Dt);
                 float impact=Math.Max(0,-dot/speed);
                 if (impact>.2f && speed*impact>Dt*5 && Time-k.BumpedAt>.35f)
                 {
@@ -296,18 +245,16 @@ namespace SundayServiceKart
                 k.Speed*=along<.1f ? 0 : along*(1-.17f*impact*impact);
                 if (impact>.04f && impact<.97f && dx*dx+dz*dz>.000001f)
                 {
-                    float tangent=Bearing(dx,dz)+(k.Reversing?Pi:0);
+                    float tangent=Bearing(dx,dz);
                     float turn=Angle(tangent-k.Heading);
                     // When wedged in a corner, don't steer back into the
                     // first wall each time the second wall is contacted.
-                    if (k.Speed<7 && turn*(k.Reversing?-k.Turn:k.Turn)<-.02f) continue;
+                    if (k.Speed<7 && turn*k.Turn<-.02f) continue;
                     k.Motion=Angle(tangent);
                     k.Heading=Angle(k.Heading+Clamp(turn*.64f,-.14f,.14f));
                 }
             }
-            float movedX=a.X-k.X, movedZ=a.Z-k.Z;
             k.X=a.X; k.Z=a.Z;
-            return (float)Math.Sqrt(movedX*movedX+movedZ*movedZ);
         }
     }
 }
