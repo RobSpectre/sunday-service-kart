@@ -777,7 +777,8 @@ export function play({
     const pad = padActive();
     const classic = getLayout() === "classic";
     const paintKey = pad ? (classic ? "B" : "LT") : "F";
-    itemButton.textContent = "Paint · " + paintKey + "   • " + me.tags + (me.tags === 1 ? " tag" : " tags");
+    const paintLabel = touch && !pad ? "Paint" : "Paint · " + paintKey;
+    itemButton.textContent = paintLabel + "   • " + me.tags + (me.tags === 1 ? " tag" : " tags");
     drawStars(time, touch && !pad ? "Paint" : paintKey, rear);
     playground?.draw(me, time, rear);
     const prompt = jumpPrompt(me, time);

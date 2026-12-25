@@ -121,6 +121,33 @@ try {
     await snap(name + "-ready");
     await page.keyboard.press("Escape");
   }
+  // Stress the same controls used by the live race with long labels. Doing
+  // this here lets us resize repeatedly without allocating a new WebGL frame.
+  await page.evaluate(() => {
+    document.querySelector("main").hidden = true;
+    document.querySelector("#race").hidden = false;
+    document.querySelector("#hop").dataset.prompt = "Launch";
+    document.querySelector("#item").textContent = "Paint · LT • 123 tags";
+  });
+  for (const [width, height] of [[320,568], [390,844], [400,320], [460,320], [480,320],
+      [512,320], [521,320], [568,320], [667,375], [760,410]]) {
+    await page.setViewportSize({width,height});
+    const bounds = await page.locator("#touch button, #actions button").evaluateAll(buttons =>
+      buttons.map(b => {
+        const {left, right, top, bottom} = b.getBoundingClientRect();
+        return {key: b.id || b.dataset.key, left, right, top, bottom};
+      }));
+    assert.equal(bounds.length,5);
+    for (const [i,a] of bounds.entries()) {
+      assert.ok(a.left >= 0 && a.right <= width && a.bottom <= height && a.top >= 0 &&
+        a.right - a.left >= 44 && a.bottom - a.top >= 44, JSON.stringify({width,height,a}));
+      for (const b of bounds.slice(i+1)) {
+        assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+          JSON.stringify({width,height,a,b}));
+      }
+    }
+    if (width === 512 || width === 400) await snap("touch-" + width);
+  }
   assert.deepEqual(errors, []);
   console.log("Clubhouse builder, buddies, star book, steering, split seats and saves passed.");
 } finally {

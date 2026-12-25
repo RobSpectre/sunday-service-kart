@@ -1,5 +1,5 @@
 /* Keep the drivers on the same horizon from the title art to the grid. */
-main[hidden], #drivers[hidden], #loading[hidden] { display: none }
+main[data-screen="party"][hidden], #drivers[hidden], #loading[hidden] { display: none }
 main[data-screen="party"] {
   display: grid;
   grid-template-rows: 26% 44% 10% 20%;
@@ -151,6 +151,28 @@ h1.party-title {
 }
 #race #actions #item:active { background: var(--sun) }
 #race .sv-item { font-size: clamp(11px,3.3cqh,22px); }
+@media (pointer: coarse), (max-width: 760px) {
+  #race #actions :is(#hop, #item) { min-height: 44px }
+}
+/* Two steering buttons on the left and one brake on the right leave an
+   off-center gap. Give Hop and Paint their own space as the tag count grows. */
+@media (orientation: landscape) and (max-height: 510px) and (max-width: 760px) {
+  #race #actions {
+    left: 56.5%;
+    gap: 8px;
+  }
+  #race #actions :is(#hop, #item) { padding-inline: 9px }
+  #race #touch button { min-width: 44px }
+  #race #touch button:last-child { min-width: 62px }
+}
+@media (orientation: landscape) and (max-width: 520px) {
+  #race #actions #hop::before { display: none }
+  #race #actions #item { font-size: 13px }
+}
+@media (orientation: landscape) and (max-width: 459px) {
+  #race #actions { left: 50%; bottom: 68px }
+  #race #charge { bottom: 122px }
+}
 #crew .crew-go { display:flex; justify-content:center }
 #crew #localRace { width: min(100%,380px) }
 @media (max-aspect-ratio: 1/1) {
