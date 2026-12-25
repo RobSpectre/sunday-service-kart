@@ -3,6 +3,11 @@ import { vehicle, names } from "./models.js";
 import { cloudCarnival, pumpkinParade, localCups } from "./catalog.js";
 import { Group } from "three";
 import assert from "node:assert/strict";
+// Use one virtual clock for play(), pause/resume and the frame callback.
+// Counting model setup time in the first frame moved a high-five input by a
+// physics tick on slower CI machines, despite the identical driving script.
+let time = 0;
+Object.defineProperty(performance, "now", {value: () => time});
 // Repeatable rival speeds for the steering and pickup regression.
 let seed = 42;
 const random = () =>
@@ -79,7 +84,6 @@ for (const { where, paint, hz } of laps) {
   // Leave the steering and acceleration to the assists. Alternate between
   // hands-off races and holding the paint button from the countdown.
   if (paint) listeners.keydown({ type: "keydown", code: "KeyF", preventDefault() {} });
-  let time = performance.now();
   const tryPause = where === cloudCarnival && !paint;
   let response=0, held="";
   for (let j = 0; j < (hz ? hz*100 : 3000) && !result; j++) {
