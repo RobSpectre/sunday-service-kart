@@ -178,6 +178,10 @@ def check_source(project):
 
 def excluded(name):
     name = name.lower().removesuffix(".meta")
+    # Mono's XML settings are sealed resources of the signed macOS player.
+    # Only strip linker maps, never the runtime's settings.map.
+    if name == "settings.map":
+        return False
     return (name in {".git", "packagemanager.policy", ".ds_store", "thumbs.db", "logs", "__pycache__"}
             or name.startswith((".env", "._"))
             or "donotship" in name or "dontship" in name

@@ -1,6 +1,7 @@
 """Focused release tests. Set PAINTBALL_TEST_VERSION to exercise local Release archives too."""
 import hashlib
 import os
+import plistlib
 from pathlib import Path
 import runpy
 import shutil
@@ -19,6 +20,28 @@ VERSION = os.getenv("PAINTBALL_TEST_VERSION")
 
 
 class PublicFiles(unittest.TestCase):
+    def test_mono_settings_survive_packaging_and_match_mac_seal(self):
+        packaging = runpy.run_path(str(Path(__file__).with_name("unity-package.py")))
+        self.assertFalse(packaging["excluded"]("settings.map"))
+        self.assertTrue(packaging["excluded"]("symbols.map"))
+        with tempfile.TemporaryDirectory() as temp:
+            contents = Path(temp)
+            name = "MonoBleedingEdge/etc/mono/4.5/settings.map"
+            path = contents / name
+            path.parent.mkdir(parents=True)
+            signature = contents / "_CodeSignature/CodeResources"
+            signature.parent.mkdir()
+            data = b"<settingsMap/>"
+            record = {"hash2": hashlib.sha256(data).digest()}
+            signature.write_bytes(plistlib.dumps({"files2": {name: record}}))
+            with self.assertRaisesRegex(ValueError, "settings.map"):
+                installers.verify_mac_resources(contents)
+            path.write_bytes(data)
+            installers.verify_mac_resources(contents)
+            path.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "settings.map"):
+                installers.verify_mac_resources(contents)
+
     def test_only_installers_and_extras(self):
         urls = release["links"]()
         expected = {"Sunday-Service-Kart-Paintball-" + suffix

@@ -127,12 +127,29 @@ def trim_xar_padding(path, flat):
                 pkg.truncate(size)
 
 
+def verify_mac_resources(contents):
+    """Catch resources lost during packaging before the native codesign check."""
+    seal = plistlib.loads((contents / "_CodeSignature/CodeResources").read_bytes())
+    if not seal.get("files2"):
+        raise ValueError("Missing macOS resource seal")
+    for name, record in seal["files2"].items():
+        path = contents / name
+        if not path.resolve().is_relative_to(contents.resolve()):
+            raise ValueError(f"Unexpected macOS resource path: {name}")
+        if not path.exists() and record.get("optional"):
+            continue
+        if (not path.is_file() or "hash2" in record and
+                bytes.fromhex(digest(path)) != record["hash2"]):
+            raise ValueError(f"Missing or changed sealed macOS resource: {name}")
+
+
 def mac(source, work, version, _root):
     payload = work / "root"
     payload.mkdir()
     payload.chmod(0o755)
     folder = unpack_zip(source, payload, version)
     app = (folder / "Sunday Service Kart.app").rename(folder / (GAME + ".app"))
+    verify_mac_resources(app / "Contents")
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     player = app / "Contents/MacOS" / GAME
     if (info.get("CFBundlePackageType") != "APPL" or info.get("CFBundleIdentifier") != BUNDLE
