@@ -31,7 +31,7 @@ function steer(item, racers, route, time, dt) {
       if (
         kart === item.owner ||
         kart.cut !== item.cut ||
-        kart.finished != null ||
+        kart.finished != null || kart.onFoot || kart.ejection || kart.safeUntil > time ||
         kart.shield > time
       )
         continue;

@@ -21,7 +21,8 @@ export function onlineMenu({show, who, where, image, plan, start, clear}) {
     code.onkeydown = e => { if (e.key==="Enter") {e.preventDefault();join.click();} };
   }
   function connect(code) {
-    let socket, stopped = false, timer, race;
+    let socket, stopped = false, timer, race, roomRole;
+    const hosting=()=>roomRole.host ? "You're the host." : names[roomRole.hostId]+" is hosting.";
     function send(type, fields={}) {
       if (socket?.readyState===1) socket.send(JSON.stringify({type,...fields}));
     }
@@ -39,7 +40,7 @@ export function onlineMenu({show, who, where, image, plan, start, clear}) {
       $("dialog p").textContent = text;
     }
     function waiting() {
-      show("Waiting for friends", "<p>Everyone can return to the room after the lap.</p>", {Leave:leave});
+      show("Waiting for friends", `<p class="host-status">${hosting()}</p><p>Everyone can return to the room after the lap.</p>`, {Leave:leave});
       send("back");
       clear();
     }
@@ -47,6 +48,13 @@ export function onlineMenu({show, who, where, image, plan, start, clear}) {
       if (stopped) return;
       const m = JSON.parse(data);
       if (m.type==="error") return error(m.message);
+      if (m.type==="host" || m.type==="start" || m.type==="lobby") roomRole=m;
+      if (m.type==="host") {
+        if (race) Object.assign(race,{host:m.host,hostId:m.hostId});
+        const status=dialog.querySelector(".host-status");
+        if (status) status.textContent=hosting();
+        return;
+      }
       if ((m.type==="start" || m.type==="lobby") && !localVenues[m.where])
         return error("That course needs another edition. Create a new room.");
       if (m.type==="lobby") {
@@ -54,16 +62,20 @@ export function onlineMenu({show, who, where, image, plan, start, clear}) {
         if (race) {race=null;clear();}
         dialog.close();
         const buttons = {Leave:leave};
-        if (m.host && m.devices>1) buttons["Start race"]=()=>send("start");
+        if (m.host) buttons["Start race"]=()=>send("start");
         show("Room "+m.code,`<p>Share the six digits with your friends.</p>
           <div class="room-grid">${m.drivers.map(id=>`<div><img alt="" src="${image("Driver",id)}">${names[id]}${id===m.localIds[0]?" ★":""}</div>`).join("")}</div>
           <p>${localVenues[m.where]} · ${m.drivers.length} / 6 drivers</p>
-          <p>${m.devices<2?"Waiting for another device…":m.host?"Start when everyone is here.":"Waiting for the host to start…"}</p>`, buttons);
+          <p>${hosting()} ${m.host?"Start when everyone is here.":"Waiting for the start…"}</p>`, buttons);
       } else if (m.type==="start") {
         dialog.close();
         const queue=[];
-        let seed=m.seed, frame=0, last=-1, compatible=0;
+        let seed=m.seed, frame=0, last=-1, compatible=0, finished=false;
         race={...m, queue, leave, waiting, peanutEnabled:false, ready(){send("loaded");},
+          hosting,
+          // Results can stay up for a long time while friends pick a
+          // rematch. Never accumulate simulation ticks behind the podium.
+          finish(){finished=true;queue.length=0;},
           active:()=>!!race && !stopped,
           random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;},
           input(bits) {
@@ -71,6 +83,7 @@ export function onlineMenu({show, who, where, image, plan, start, clear}) {
             last=bits & ~((1023^64)<<5);
           },
           tick(packet) {
+            if (finished) return;
             if (packet.frame!==frame++ || packet.inputs.length!==m.grid.length || queue.length>=3600)
               return error("The race went out of sync. Please rejoin.");
             if (frame===1) send("input",{inputs:[Math.max(0,last)|readySignal]});
@@ -88,7 +101,7 @@ export function onlineMenu({show, who, where, image, plan, start, clear}) {
     const url=location.hostname==="localhost" || location.hostname==="127.0.0.1" ?
       (location.protocol==="https:"?"wss://":"ws://")+location.host : "wss://sunday-service-kart.onrender.com";
     try {
-      socket=new WebSocket(url+"/paintball-web-v1");
+      socket=new WebSocket(url+"/paintball-web-v2");
       timer=setTimeout(()=>error("Server unavailable. Try again in a minute."),90000);
       socket.onopen=()=>send(code?"join":"create",{code,drivers:[who],vehicles:[who],where,layout:plan??[]});
       socket.onmessage=receive;

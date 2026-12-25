@@ -24,6 +24,8 @@ namespace SundayServiceKart
         public void BeginRace()
         {
             missing=0;
+            Array.Clear(stickAim,0,stickAim.Length);
+            CaptureMouse(-1);
             Array.Clear(ActiveDevice,0,ActiveDevice.Length);
         }
         // Keep every connected device in its own seat. A pad that comes
@@ -161,26 +163,64 @@ namespace SundayServiceKart
                     candidate.rightShoulder.isPressed||candidate.leftShoulder.isPressed||
                     candidate.rightStickButton.wasPressedThisFrame||candidate.leftStickButton.wasPressedThisFrame||
                     candidate.selectButton.wasPressedThisFrame||candidate.leftStick.ReadValue().sqrMagnitude>.01f||
-                    candidate.dpad.ReadValue().sqrMagnitude>.01f||
+                    candidate.dpad.ReadValue().sqrMagnitude>.01f||candidate.rightStick.ReadValue().sqrMagnitude>.04f||
                     candidate.dpad.left.wasPressedThisFrame)
                     return candidate.deviceId;
             int last=ActiveDevice[seat];
             return last>0 && Pad(last)!=null ? last : selected;
         }
 
-        int mouseDriver=-1;
+        int mouseDriver=-1, captured=-1;
+        SimKart[] players;
+        readonly bool[] stickAim=new bool[4];
+        Vector2 mouseRate;
+        void CaptureMouse(int seat)
+        {
+            if(captured==seat)return;
+            captured=seat;
+            mouseRate=Vector2.zero;
+            Cursor.lockState=seat<0?CursorLockMode.None:CursorLockMode.Locked;
+            Cursor.visible=seat<0;
+        }
+
+        // Both local play and room play call this once before polling the seats.
+        // Only the primary keyboard gets the pointer in split screen.
         public void ReadMouse(SimKart[] local)
         {
             int owner=Array.IndexOf(Devices,Wasd,0,local.Length);
             if(owner<0)owner=Array.IndexOf(Devices,Arrows,0,local.Length);
             if(owner<0 && (local.Length==1 || SharedKeyboard(0)))owner=0;
+            players=local;
             mouseDriver=Application.isFocused?owner:-1;
+            var mouse=Mouse.current;
+            if(mouse==null || mouseDriver<0 || !local[owner].Running || local[owner].Flying ||
+                local[owner].Finished>=0)
+            {
+                CaptureMouse(-1);
+                return;
+            }
+            var delta=mouse.delta.ReadValue();
+            if(delta.sqrMagnitude>1 || mouse.leftButton.wasPressedThisFrame)CaptureMouse(owner);
+            if(captured!=owner)return;
+            float dt=Mathf.Max(.001f,Time.unscaledDeltaTime);
+            mouseRate=Vector2.Lerp(mouseRate,delta/dt,1-Mathf.Exp(-dt*48));
+        }
+
+        static float MouseAxis(float speed)
+        {
+            // Invert the simulation's curved stick response.
+            float a=Mathf.Clamp01(Mathf.Abs(speed));
+            return Mathf.Sign(speed)*(Mathf.Sqrt(.29f*.29f+2.84f*a)-.29f)/1.42f;
         }
 
         public int Read(int i,bool solo)
         {
             int device=solo?SoloDevice(i):Devices[i];
             ActiveDevice[i]=device;
+            bool walk=players!=null && i<players.Length && players[i].Running && !players[i].Flying;
+            if(!walk)stickAim[i]=false;
+            int aim=0;
+            bool discard=false;
             bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,board=false;
             float steer=0;
             Rear[i]=false;
@@ -203,6 +243,25 @@ namespace SundayServiceKart
                 zoom=pad.leftStickButton.wasPressedThisFrame||(Layout==2&&pad.buttonNorth.wasPressedThisFrame);
                 reset=pad.selectButton.wasPressedThisFrame;
                 board=pad.rightStickButton.wasPressedThisFrame;
+                if(walk)
+                {
+                    var move=pad.leftStick.ReadValue();
+                    steer=pad.dpad.left.isPressed?-1:pad.dpad.right.isPressed?1:move.x;
+                    gas=move.y>.2f || pad.dpad.up.isPressed;
+                    brake=move.y<-.2f || pad.dpad.down.isPressed;
+                    hold=pad.buttonSouth.isPressed||pad.rightShoulder.isPressed;
+                    jump=pad.buttonSouth.wasPressedThisFrame||pad.rightShoulder.wasPressedThisFrame;
+                    Rear[i]=pad.buttonWest.isPressed;
+                    item|=pad.rightTrigger.isPressed||pad.rightTrigger.wasPressedThisFrame;
+                    var stick=pad.rightStick.ReadValue();
+                    if(stick.sqrMagnitude>.015f)
+                    {
+                        stickAim[i]=true;
+                        if(captured==i)CaptureMouse(-1);
+                    }
+                    if(stickAim[i])aim=SimRace.PackAim(stick.x,stick.y);
+                }
+                else discard=pad.dpad.up.isPressed && pad.leftShoulder.wasPressedThisFrame;
             }
             if(Keyboard.current is Keyboard k)
             {
@@ -217,6 +276,7 @@ namespace SundayServiceKart
                 jump|=wasd&&k.spaceKey.wasPressedThisFrame||arrows&&k.rightShiftKey.wasPressedThisFrame;
                 item|=wasd&&(k.fKey.isPressed||k.fKey.wasPressedThisFrame)||
                     arrows&&(k.enterKey.isPressed||k.enterKey.wasPressedThisFrame);
+                discard|=!walk && (wasd&&k.gKey.wasPressedThisFrame||arrows&&k.deleteKey.wasPressedThisFrame);
                 reset|=wasd&&k.rKey.wasPressedThisFrame||arrows&&k.backspaceKey.wasPressedThisFrame;
                 board|=wasd&&k.eKey.wasPressedThisFrame||arrows&&k.rightCtrlKey.wasPressedThisFrame;
                 zoom|=wasd&&k.vKey.wasPressedThisFrame||arrows&&k.periodKey.wasPressedThisFrame;
@@ -224,6 +284,11 @@ namespace SundayServiceKart
             }
             if(mouseDriver==i && Mouse.current is Mouse pointer)
             {
+                if(walk && captured==i)
+                {
+                    aim=SimRace.PackAim(MouseAxis(mouseRate.x/1350),MouseAxis(mouseRate.y/820));
+                    ActiveDevice[i]=Devices[i]==Arrows?Arrows:Wasd;
+                }
                 item|=pointer.leftButton.isPressed||pointer.leftButton.wasPressedThisFrame;
                 Rear[i]|=pointer.rightButton.isPressed;
                 zoom|=pointer.middleButton.wasPressedThisFrame;
@@ -236,7 +301,7 @@ namespace SundayServiceKart
             int side=steer<-.018f?-1:steer>.018f?1:0;
             int actions=(board?32:0)|(item?64:0)|(reset?128:0);
             if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
-            return (gas?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
+            return aim|(discard?SimRace.DiscardBit:0)|(gas?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
                 (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15);
         }
         void StopMotors(int seat)
@@ -270,6 +335,7 @@ namespace SundayServiceKart
 
         public void Quiet()
         {
+            CaptureMouse(-1);
             foreach(var pad in Gamepad.all) pad.SetMotorSpeeds(0,0);
             Array.Clear(stop,0,stop.Length);
             Array.Clear(motorPad,0,motorPad.Length);

@@ -9,6 +9,25 @@ namespace SundayServiceKart
     {
         bool testingPartyViews;
 
+        // Exercise the same on-foot pickup, paint and re-entry inputs as
+        // the player. P4 remains seated to check private balloon layers.
+        static int BalloonCheckInput(SimRace race,SimKart k)
+        {
+            if(k.Finished>=0)return 0;
+            bool pop=k.UpcomingStation>=0 && race.Stations[k.UpcomingStation].Type==SimStation.Pop;
+            if(!pop)return k.Running ? 128<<5 : 0;
+            if(!k.Running)return k.StationGap<=38 ? SimRace.BoardBit : 0;
+            if(k.Gun!=0)return 64<<5;
+            SimRace.Pickup stand=null;
+            foreach(var p in race.GunPickups)
+                if(stand==null || Math.Abs(p.Distance-k.Distance)<Math.Abs(stand.Distance-k.Distance))stand=p;
+            if(stand==null)throw new InvalidOperationException("No paint stands");
+            float x=stand.At.X-k.X,z=stand.At.Z-k.Z;
+            double f=x*Math.Sin(k.Heading)+z*Math.Cos(k.Heading);
+            double side=x*Math.Cos(k.Heading)-z*Math.Sin(k.Heading);
+            return (f>.2?1:f<-.2?2:0) | (side>.2?8:side<-.2?4:0);
+        }
+
         void CheckZelda()
         {
             Transform dog=null;
@@ -190,10 +209,7 @@ namespace SundayServiceKart
                     for(int i=0;i<seats;i++)
                     {
                         var k=locals[i];
-                        // Wait until the first set of balloons is close to the
-                        // camera. Then hold paint. P4 never paints, and should
-                        // see intact balloons even after the other three pop.
-                        packet[i]=i!=3 && k.Distance>=sim.Stations[1].D-35?64<<5:0;
+                        packet[i]=i!=3 && !highFive && !peanut ? BalloonCheckInput(sim,k) : 0;
                         if(highFive)
                         {
                             float aim=0;
@@ -266,7 +282,7 @@ namespace SundayServiceKart
                 {
                     if(station.Index<3)
                     {
-                        float gap=station.Type==SimStation.Ramp?8:station.Type==SimStation.Pop?29:14;
+                        float gap=station.Type==SimStation.Ramp?8:station.Type==SimStation.Pop?44:14;
                         while(lead.Distance<station.D-gap)Advance();
                         yield return Capture(station.Type==SimStation.Ramp?"ramp":
                             station.Type==SimStation.Pop?"balloons":"gates");

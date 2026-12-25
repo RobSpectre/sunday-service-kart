@@ -8,14 +8,14 @@ function marker(id, name, color, shade, light, ticks, speed, driver, kart, extra
   return { id, name, color, shade, light, ticks, speed, driver, kart, ...extra };
 }
 export const markers = [
-  marker(0, "BB", 0xfff9e9, 0x98b4cc, 0xffffff, 27, 66, 12, 20),
-  marker(1, "SMG", 0x24c7ff, 0x1149a5, 0xaaefff, 11, 66, 7, 10),
+  marker(0, "Bubble", 0xfff9e9, 0x98b4cc, 0xffffff, 27, 66, 12, 20),
+  marker(1, "Spritz", 0x24c7ff, 0x1149a5, 0xaaefff, 11, 66, 7, 10),
   marker(2, "Scatter", 0xff8b26, 0xcb3e16, 0xffde74, 34, 61, 15, 25, { spread: true }),
-  marker(3, "Rifle", 0xb368ff, 0x5c27ad, 0xf6b8ff, 14, 85, 10, 11),
+  marker(3, "Grape", 0xb368ff, 0x5c27ad, 0xf6b8ff, 14, 85, 10, 11),
   marker(4, "Rocket", 0x49f88c, 0x138150, 0xd8ffae, 40, 66, 15, 36, { size: .65 }),
   marker(7, "Zap", 0x22e6ff, 0x234acf, 0xc3fcff, 24, 77, 22, 9),
   marker(12, "Scope", 0x42ffd0, 0x04655a, 0xcfffff, 41, 135, 30, 18),
-  marker(13, "Gatling", 0xff5c26, 0x761b39, 0xffe18c, 8, 72, 5, 8),
+  marker(13, "Whirl", 0xff5c26, 0x761b39, 0xffe18c, 8, 72, 5, 8),
   marker(14, "Cannon", 0xff398e, 0x9e164f, 0xffd5eb, 36, 90, 21, 30, { size: .52 }),
   marker(15, "Burst", 0xd1ff36, 0x3e6336, 0xf5ffc4, 31, 83, 7, 9, { burst: true }),
   marker(16, "Lever", 0xffcb60, 0x7b3425, 0xffefb1, 33, 112, 25, 13),

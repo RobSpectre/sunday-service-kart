@@ -1,0 +1,92 @@
+import { MathUtils } from "three";
+import { paceScale } from "./dynamics.js";
+import { clock } from "./championship.js";
+
+const grace = 20, celebration = 2.5;
+export const raceDistance = r => r.missedGate?.d ?? r.d;
+
+// Preserve seat indices for split screens. Only a completed lap supplies
+// a score to the star book, crown check or personal best.
+export function raceScore(r) {
+  if (r.finished == null) return { id: r.id, time: null, dnf: true };
+  return { id: r.id, time: r.finished, dnf: false, stars: r.stars,
+    mask: r.starMask, highFives: r.highFives, tags: r.tags };
+}
+
+// count is the immutable grid seat, including after a kart swap. Exact
+// photo ties must compare the same way in every camera and on every peer.
+export function ranking(a, b) {
+  if (a.finished != null || b.finished != null)
+    return (a.finished ?? Infinity) - (b.finished ?? Infinity) || a.count - b.count;
+  return raceDistance(b) - raceDistance(a) || a.count - b.count;
+}
+
+// Test the actual movement in this tick, after all boarding and recalls.
+// Both ends of an official shortcut are upstream of the line.
+export function crossFlag(r, old, oldX, length, time, dt, deadline = Infinity) {
+  if (r.finished != null || r.cut || r.exploring || r.missedGate ||
+      old >= length || r.d < length || r.d <= old) return false;
+  const fraction = (length - old) / (r.d - old);
+  if (Math.abs(MathUtils.lerp(oldX, r.x, fraction)) > 8 || r.d - old > 4) {
+    r.missedGate = { d: Math.min(old, length - 12), cut: null };
+    return false;
+  }
+  const crossing = Math.max(0, time - (1 - fraction) * dt);
+  if (crossing > deadline) return false;
+  r.finished = r.cheer = crossing;
+  r.slide = r.charge = r.level = r.boost = r.turboEnd = r.draft = 0;
+  r.braking = false;
+  return true;
+}
+
+// Finishers keep rolling beyond the arch, clear of collisions and pickups.
+// Keep the actual speed and lane at the line, then ease into formation.
+export function rollOut(r, dt) {
+  const damp = MathUtils.damp;
+  const lane = (r.count % 2 ? 1 : -1) * (1.45 + Math.floor(r.count / 2) * 1.65);
+  r.v = damp(r.v, r.onFoot ? 9 : 24, 1.6, dt);
+  r.travel += r.v * dt * paceScale;
+  r.d += r.v * dt * paceScale;
+  r.lateral = damp(r.lateral, MathUtils.clamp((lane - r.x) * 1.8, -5, 5), 8, dt);
+  r.x += r.lateral * dt * paceScale;
+  r.turn = r.lateral / 6;
+  r.heading = damp(r.heading, Math.atan2(r.lateral, r.v), 9, dt);
+  r.yaw = damp(r.yaw, 0, 8, dt);
+  r.sideForce = r.bump = r.acceleration = 0;
+  if (r.onFoot) r.walking = true;
+}
+
+export function finishClock() {
+  let deadline = Infinity, end = Infinity;
+  return {
+    get deadline() { return deadline; },
+    get end() { return end; },
+    update(racers, time) {
+      let first = Infinity, last = 0, pending = 0, humans = 0;
+      for (const r of racers) {
+        if (r.cpu) continue;
+        humans++;
+        if (r.finished == null) pending++;
+        else {
+          first = Math.min(first, r.finished);
+          last = Math.max(last, r.finished);
+        }
+      }
+      deadline = Math.min(deadline, first + grace);
+      if (humans && !pending) end = last + celebration;
+      else if (!humans && racers.every(r => r.finished != null)) end = time;
+      else end = deadline;
+      for (const r of racers)
+        r.secondsLeft = pending && Number.isFinite(deadline) ? Math.max(0, Math.ceil(deadline - time)) : null;
+      return time >= end;
+    },
+  };
+}
+
+export function drivingNotice(r, reset) {
+  if (r.finished != null) return "Finish! " + clock(r.finished) +
+    (r.secondsLeft != null ? " · " + r.secondsLeft + "s left" : "");
+  if (!r.returning && (r.missedGate || r.exploring)) return (r.missedGate ? "Missed turn" : "Exploring") +
+    " · " + reset + " to return" + (r.secondsLeft != null ? " · " + r.secondsLeft + "s" : "");
+  return r.secondsLeft != null ? r.secondsLeft + "s to finish!" : "";
+}

@@ -2,9 +2,10 @@ import { MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from "three";
 import { colors, names, MPS_PER_MPH } from "./models.js";
 import { driftMeter } from "./driving.js";
 import { turboPulse } from "./dynamics.js";
-import { paintHUD, paintStatus } from "./paint-hud.js";
+import { actionHUD, paintHUD, paintStatus } from "./paint-hud.js";
+import { footCamera } from "./foot-aim.js";
 import { starStrip } from "./party-hud.js";
-import { clock } from "./championship.js";
+import { drivingNotice } from "./race-finish.js";
 
 const { clamp, damp } = MathUtils;
 const suffix = ["", "st", "nd", "rd", "th", "th", "th"];
@@ -28,7 +29,7 @@ function chaseCamera(far) {
   return function aim(r, route, ground, aspect, dt, time) {
     const { pos, f, side, grade } = ground;
     const shown = r.shown ?? r;
-    const ahead = route.frame(shown.d + Math.min(22, r.v * 0.46), shown.x, r.cut);
+    const ahead = r.exploring ? ground : route.frame(shown.d + Math.min(22, r.v * 0.46), shown.x, r.cut);
     const age = time - (r.landed ?? -10);
     const landing =
       age < 0.24 && r.boost - time <= 0.23 && !(r.turboEnd > time);
@@ -81,7 +82,7 @@ function chaseCamera(far) {
       .addScaledVector(f, sign * 6.7)
       .addScaledVector(
         side,
-        -r.x * (0.24 - narrow * 0.18) + sign * (look + r.yaw * 0.74) * sway,
+        (r.exploring ? 0 : -r.x * (0.24 - narrow * 0.18)) + sign * (look + r.yaw * 0.74) * sway,
       );
     target.y += 0.81 + rise * 0.72 + sign * pitch * 6.7;
     camera.lookAt(target);
@@ -90,6 +91,7 @@ function chaseCamera(far) {
     camera.fov =
       59 + speed * 5 + surge * 8.4 + Math.abs(r.yaw) * 1.6 + 3 * narrow;
     camera.updateProjectionMatrix();
+    if (r.onFoot) footCamera(camera, r, r.rear);
     return camera;
   };
 }
@@ -98,7 +100,7 @@ function updateGuide(el, r, route, time, ground) {
   let cue = "",
     side = 0;
   if (r.rear) cue = "rear";
-  else if (!r.cut && time >= 0 && r.finished == null) {
+  else if (!r.cut && !r.exploring && time >= 0 && r.finished == null) {
     const fork = route.cuts.find((c) => route.wrap(c.start - r.d) < 83);
     if (fork) {
       cue = "fork";
@@ -166,7 +168,7 @@ function playerHUD(root, r, index, route, racers) {
   const charge = find(".sv-charge"),
     call = find(".sv-call"),
     guide = find(".sv-guide");
-  const marker = find(".sv-item");
+  const action = actionHUD(find(".sv-item"));
   const panel = paintHUD(pane, r, racers);
   const stars = starStrip(find(".star-strip"), r);
   return (ground, time, place) => {
@@ -181,7 +183,7 @@ function playerHUD(root, r, index, route, racers) {
       "offroad",
       !r.air && Math.abs(r.x) > (r.cut ? 3.35 : 6.65),
     );
-    text(marker, !r.marker ? "Find a marker" : `Paint · ${r.itemKey}   • ${r.tags}`);
+    action(r, time, r.itemKey, r.dropKey);
     panel.update(time, r.swapKey);
     stars(time, r.itemKey, r.rear);
     updateGuide(guide, r, route, time, ground);
@@ -190,7 +192,7 @@ function playerHUD(root, r, index, route, racers) {
     call.classList.toggle("start", time < 0.72);
     text(call, time < 0 ? String(Math.ceil(-time))
       : time < 0.72 ? "Go!"
-      : r.finished != null ? "Finish! " + clock(r.finished) : paintStatus(r, time));
+      : (!r.returning && drivingNotice(r, r.resetKey)) || paintStatus(r, time));
   };
 }
 
@@ -257,6 +259,13 @@ export function splitView({
   const shadows = renderer.shadowMap.enabled;
   renderer.shadowMap.enabled = false;
   return {
+    atPointer(x, y) {
+      const cols = root.dataset.layout === "rows" ? 1 : 2;
+      const rows = root.dataset.layout === "columns" ? 1 : 2;
+      const seat = Math.floor(y * rows) * cols + Math.floor(x * cols);
+      const pane = views[seat];
+      if (pane?.camera) return { cam: pane.camera, r: pane.racer, x: x * cols % 1, y: y * rows % 1 };
+    },
     draw(dt, time) {
       renderer.getSize(size);
       const cols = players.length > 2 || size.x >= 1.4 * size.y ? 2 : 1;
@@ -275,7 +284,7 @@ export function splitView({
         for (const [i, view] of views.entries()) {
           const r = view.racer;
           const ground = r.shown?.ground ?? route.frame(r.d, r.x, r.cut);
-          const cam = view.aim(r, route, ground, width / height, dt, time);
+          const cam = view.camera = view.aim(r, route, ground, width / height, dt, time);
           r.buddy?.update(time, r.stars, cam);
           view.hud(ground, time, order.indexOf(r) + 1);
           if (!i && board) radar?.draw(dt, ground.f);
@@ -288,7 +297,7 @@ export function splitView({
               route.wrap(other.d - r.d + route.length / 2) - route.length / 2;
             const ahead = r.rear ? -gap : gap;
             // Keep a tall rival directly behind from filling the chase camera.
-            const behind = Math.abs(other.x - r.x) < 2.5 ? -0.9 : -3.3;
+            const behind = r.onFoot ? -12 : Math.abs(other.x - r.x) < 2.5 ? -0.9 : -3.3;
             other.base.visible = ahead >= behind && ahead < 135;
           }
           playground?.draw(r, time, r.rear);

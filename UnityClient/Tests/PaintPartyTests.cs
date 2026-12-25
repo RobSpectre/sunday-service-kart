@@ -24,20 +24,30 @@ static partial class SimulationTests
         Step(solo,Board);
         Step(solo,Paint,10);
         Check(driver.Running && solo.Rounds.Count == 0,"Free paint on foot");
-        Warp(solo,driver,16,0,0);
-        Step(solo,Paint | 1,5);
+        var stand = solo.GunPickups.First();
+        Warp(solo,driver,stand.Distance,0,0);
+        Step(solo,8,116);
+        Step(solo,Paint);
         Check(driver.Gun == SimRace.SMG && solo.Rounds.Count == 1 && driver.Running,"Running pickup");
         float earned = driver.Distance;
         Step(solo,Board | 2);
         Check(!driver.Running && driver.Gun == SimRace.SMG && Math.Abs(driver.Distance-earned)<.01f,
             "Recalling a distant kart changed progress or lost the marker");
 
+        Step(solo,Paint | 2,60);
+        Check(solo.Rounds.Count == 0,"Paint fired after boarding");
+        Check(solo.GunPickups.Count <= 14 && solo.GunPickups.All(p=>Math.Abs(p.Lane)>SimRace.Pavement+2),
+            "Too many stands or a pickup within reach of pavement");
         foreach (int gun in new[] { 1,2,3,4,12,13,14,15,16,17 })
         {
             var race = Trial(Runway());
             var p = race.GunPickups.First(item => item.Gun == gun);
             Warp(race,race.Karts[0],p.Distance,p.Lane,0);
             Step(race,Paint | 2);
+            Check(race.Karts[0].Gun == 0 && race.Rounds.Count==0,"Drive-through blaster");
+            Step(race,Board);
+            Warp(race,race.Karts[0],p.Distance,p.Lane,0);
+            Step(race,Paint);
             int count = gun == SimRace.Shotgun ? 3 : 1;
             Check(race.Karts[0].Gun == gun && race.Rounds.Count == count &&
                 race.Rounds.All(b => b.Gun == gun && b.Seat == 0) &&
@@ -53,11 +63,132 @@ static partial class SimulationTests
             }
         }
         PaintEffects();
-        PaintTimeout(false);
-        PaintTimeout(true);
+        AimTests();
+        PaintLaunch(false);
+        PaintLaunch(true);
+        CpuLaunch();
         KartChanges();
         BoardingLimits();
-        Console.WriteLine("Paint pickups, bursts, splashes, HP, repairs, boarding and recovery passed.");
+        GuardReturn();
+        ItemContacts();
+        StandLocations();
+        Console.WriteLine("Off-road blasters, manual aim, paint, ejections, return runs and swaps passed.");
+    }
+
+    static void GuardReturn()
+    {
+        var race=ParkedGrid(out var keys);
+        var target=race.Karts[0];
+        var visitor=race.Karts[1];
+        Warp(race,target,110,0,0);
+        target.DriverHP=0;
+        race.Step(keys);
+        keys[0]=0;
+        while(target.Flying && race.Tick<340)race.Step(keys);
+        Check(!target.Flying && target.MustReturn && !race.AtKart(target),"Invalid return fixture");
+        // Neither a stale spare-delivery timer nor a different runner can
+        // move the parked chassis, including after landing protection expires.
+        target.ReturnTick=race.Tick+1;
+        for(int i=0;i<100;i++)race.Step(keys);
+        Warp(race,visitor,110,0,0);
+        keys[1]=Board;
+        race.Step(keys);
+        keys[0]=Board;
+        race.Step(keys);
+        Check(target.Running && target.KartId==0 && target.MustReturn && visitor.KartId==1,
+            "Spare or parked swap bypassed return");
+        visitor.X=target.X; visitor.Z=target.Z; visitor.Y=target.Y;
+        keys[1]=2;
+        keys[0]=Board | (128<<5);
+        race.Step(keys);
+        Check(target.MustReturn && target.KartId==0 && !race.AtKart(target),"Recall or occupied swap bypassed return");
+        // A wall can deflect a driver back toward their own parked chassis.
+        // A nearby landing alone is not a return on foot.
+        target.X=target.ParkedPose.X+1;
+        target.Z=target.ParkedPose.Z;
+        keys[0]=Board;
+        race.Step(keys);
+        Check(target.MustReturn && target.Running,"Short landing skipped the run back");
+        keys[0]=1;
+        for(int i=0;i<5;i++)race.Step(keys);
+        keys[0]=Board;
+        race.Step(keys);
+        Check(!target.Running && !target.MustReturn,"Short landing prevented re-entry");
+    }
+
+    static void ItemContacts()
+    {
+        var race=ParkedGrid(out var keys);
+        var owner=race.Karts[0];
+        var rival=race.Karts[1];
+        Warp(race,owner,90,0,0);
+        Warp(race,rival,107,0,0);
+        owner.StorePrize(0,0,0,0,false);
+        owner.StorePrize(9,3,0,0,true);
+        rival.Coins=4;
+        keys[0]=Paint | 2;
+        for(int i=0;i<25;i++)race.Step(keys);
+        Check(rival.Hit>race.Time && rival.Coins==2 && rival.DriverHP==100 && rival.KartHP==100 &&
+            rival.Yaw!=rival.Heading && !rival.Running,"Puzzle cube spin or HP");
+        Check(owner.Item==9 && owner.Peppers==3 && owner.ReserveItem<0,"Held action used two items");
+        keys[0]=SimRace.DiscardBit | 2;
+        race.Step(keys);
+        Check(owner.Item<0 && owner.UsedItem==0 && owner.Boost==0,"Discard fired a prize");
+        owner.StorePrize(5,0,0,0,false);
+        keys[0]=Paint | 2;
+        race.Step(keys);
+        Check(owner.Shield>race.Time && owner.Boost>race.Time,"Lucky shoe lost its shield");
+    }
+
+    static void StandLocations()
+    {
+        int count=0;
+        for(int id=0;id<SimRace.CourseCount;id++)
+        {
+            var track=Track(id);
+            foreach(var layout in new[] { null,SimRace.DefaultPartyLayout,Enumerable.Repeat(SimStation.Pop,6).ToArray() })
+                count+=WalkToStands(new SimRace(track,new[]{6},trial:true,partyLayout:layout));
+        }
+        Console.WriteLine($"Walked to {count} off-road stands across all courses in three layouts.");
+    }
+
+    static int WalkToStands(SimRace race)
+    {
+        var track=race.Track;
+        int id=track.Id,count=0;
+        Check(race.GunPickups.Count>0 && race.GunPickups.Count<race.Length/85,"Stand density "+id);
+        foreach(var station in race.Stations)
+            if(station.Type==SimStation.Pop)
+                Check(race.GunPickups.Any(p=>p.Distance<station.D),"Missing approach stand "+id);
+        Step(race,2,180);
+        var runner=race.Karts[0];
+        foreach(var stand in race.GunPickups)
+        {
+            void ClearRoad(SimPoint[] path,float width)
+            {
+                for(int n=1;n<path.Length;n++)
+                {
+                    var a=path[n-1]; var b=path[n];
+                    float x=stand.At.X-a.X,z=stand.At.Z-a.Z,dx=b.X-a.X,dz=b.Z-a.Z;
+                    float u=Math.Clamp((x*dx+z*dz)/Math.Max(.0001f,dx*dx+dz*dz),0,1);
+                    x-=dx*u; z-=dz*u;
+                    Check(x*x+z*z>width*width,"Stand overlaps pavement "+id+"/"+stand.Distance);
+                }
+            }
+            ClearRoad(track.Path,15.4f);
+            foreach(var cut in track.Cuts)ClearRoad(cut.Path,5.9f);
+            Check(race.DryLand(stand.At.X,stand.At.Z) && !race.SolidAt(stand.At.X,stand.At.Y,stand.At.Z,1),
+                "Stand in water or scenery "+id);
+            runner.Gun=0;
+            runner.Running=true;
+            runner.Exploring=runner.MissedGate=false;
+            Warp(race,runner,stand.Distance,0,0);
+            int strafe=(stand.Lane<0?4:8)|SimRace.PackAim(0,0);
+            for(int n=0;n<124 && runner.Gun==0;n++)Step(race,strafe);
+            Check(runner.Gun==stand.Gun,$"Stand unreachable {id}/{stand.Distance} lane {stand.Lane} at {runner.Lane}");
+            count++;
+        }
+        return count;
     }
 
     static void PaintEffects()
@@ -66,6 +197,7 @@ static partial class SimulationTests
         {
             var race = ParkedGrid(out var keys);
             var owner = race.Karts[0];
+            owner.Running = true;
             owner.Gun = gun;
             Warp(race,owner,35,0,0);
             Warp(race,race.Karts[1],55,0,0);
@@ -82,11 +214,51 @@ static partial class SimulationTests
         }
     }
 
-    static void PaintTimeout(bool walking)
+    static void AimTests()
+    {
+        var race = ParkedGrid(out var keys);
+        var k = race.Karts[0];
+        Warp(race,k,120,0,0);
+        k.Gun = SimRace.Carbine;
+        keys[0] = Board;
+        race.Step(keys);
+        int right = SimRace.PackAim(1,0);
+        int centered = SimRace.PackAim(0,0);
+        Check(SimRace.PackAim(1,1) == 0x7f000000 && (right & 0xffffff)==0 &&
+            centered>0 && (centered & (1<<14))==0,"Aim collides with steering, actions or CPU sign");
+        var frames = new SimInputBuffer();
+        for (int i=0; i<25; i++)
+        {
+            Check(frames.Add(i,new[] { right | 4 | (255<<15) | (1<<23),2,2,2,2,2 }),"Aim buffer");
+            race.Step(frames.Take());
+        }
+        float yaw = k.Heading;
+        Check(yaw>1.5f && k.X<1 && k.Z>121 && k.ManualAim,"Right stick and left strafe not independent");
+        keys[0] = centered | Paint | 2;
+        race.Step(keys);
+        Check(k.Heading==yaw && race.Rounds.Count==1 && race.Rounds[0].VX>480 &&
+            Math.Abs(race.Rounds[0].VZ)<10,"Manual aim snapped to the road");
+        keys[0]=Board | Paint;
+        race.Step(keys);
+        int last=k.LastPulseTick;
+        keys[0]=Paint | right;
+        for(int i=0;i<20;i++)race.Step(keys);
+        Check(!k.Running && k.LastPulseTick==last && k.BurstLeft==0 && !k.ManualAim,"Burst continued in a car");
+        keys[0]=Board;
+        race.Step(keys);
+        keys[0]=SimRace.PackAim(0,1);
+        for(int i=0;i<16;i++)race.Step(keys);
+        keys[0]|=Paint;
+        race.Step(keys);
+        Check(k.AimPitch>.45f && race.Rounds.Last().VY>200,"Manual vertical aim ignored");
+    }
+
+    static void PaintLaunch(bool walking)
     {
         var race = ParkedGrid(out var keys);
         var owner = race.Karts[0];
         var target = race.Karts[1];
+        owner.Running = true;
         owner.Gun = SimRace.SMG;
         Warp(race,owner,40,0,0);
         Warp(race,target,60,0,0);
@@ -104,13 +276,48 @@ static partial class SimulationTests
         float d = target.Distance;
         keys[0] = 2;
         keys[1] = 1 | Paint | Board | (128 << 5);
-        for (int i=0; i<70; i++) race.Step(keys);
-        Check(target.Distance == d && target.Running == walking && target.Hit > race.Time,
-            "Moved, boarded or reset through a timeout");
-        keys[1] = 1;
-        for (int i=0; i<25; i++) race.Step(keys);
-        Check(target.Hit == 0 && target.Shield > race.Time && target.Distance > d &&
-            target.KartHP == 100 && (!walking || target.DriverHP == 100),"Did not resume after repair");
+        float peak=0;
+        for (int i=0; i<120; i++)
+        {
+            race.Step(keys);
+            peak=Math.Max(peak,target.Height);
+            Check(target.Running && target.MustReturn && target.ParkedDistance==d,"Reset bypassed the return");
+        }
+        Check(!target.Flying && !race.AtKart(target) && target.Bounces>0 && peak>3 &&
+            target.KartHP==100 && target.DriverHP>0 && target.Height==0 && target.Air==0,
+            "Missing flight, bounce, landing or repair");
+        keys[1]=Board;
+        race.Step(keys);
+        Check(target.Running,"Board called a distant kart");
+        keys[1]=1;
+        for(int i=0;i<100 && !race.AtKart(target);i++)race.Step(keys);
+        Check(race.AtKart(target),"Running back did not reach the kart");
+        keys[1]=Board | 2;
+        race.Step(keys);
+        Check(!target.Running && !target.MustReturn && Math.Abs(target.Distance-d)<.1f,
+            "Could not remount parked kart at earned station");
+    }
+
+    static void CpuLaunch()
+    {
+        foreach(bool hull in new[]{false,true})
+        {
+            var race=ParkedGrid(out var keys);
+            var target=race.Karts[1];
+            Warp(race,target,100,0,42);
+            if(hull)target.KartHP=0; else target.DriverHP=0;
+            keys[1]=-1;
+            race.Step(keys);
+            Check(target.Running && target.Flying,"Zero HP did not eject seated CPU");
+            bool ran=false;
+            for(int i=0;i<200;i++)
+            {
+                race.Step(keys);
+                if(target.Running && !target.Flying && target.Speed>0)ran=true;
+            }
+            Check(ran && !target.Running && target.Distance>100 && target.DriverHP==100 && target.KartHP==100,
+                "CPU failed to land, run and resume");
+        }
     }
 
     static void KartChanges()
@@ -163,7 +370,7 @@ static partial class SimulationTests
         Warp(solo,driver,solo.Length-.4f,0,0);
         Step(solo,Board);
         Step(solo,1,4);
-        Check(driver.Running && solo.Complete && driver.Finished >= 0,"On-foot finish");
+        Check(driver.Running && driver.Finished >= 0,"On-foot finish");
     }
 
     static void BoardingLimits()

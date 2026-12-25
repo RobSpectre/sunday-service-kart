@@ -172,6 +172,13 @@ assert.deepEqual(game.poll(), [
   neutral,
 ]);
 assert.deepEqual(game.poll(), idle, "Quick taps are consumed once");
+second.axes = [-.59, -.9, 1, 0];
+primary.axes = [0, 0, 0, 1];
+assert.deepEqual(game.poll().slice(2), [
+  input({mask: 4, pressure: 143, walk: 1, aim: Math.PI / 2}),
+  input({aim: Math.PI, walk: 0}),
+]);
+for (const pad of [primary, second]) pad.axes = [0, 0, 0, 0];
 key("KeyF");
 key("Comma");
 second.press(6);

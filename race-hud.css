@@ -1,4 +1,40 @@
 /* Race cues use the same colours as the painted lines on the track. */
+#race::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  background: #081738;
+  opacity: var(--finish-shade, 0);
+}
+#race #alert.recall {
+  pointer-events: auto;
+  background: #081738dd;
+  padding: .4em .7em;
+  border-radius: .55em;
+}
+#podium .standings {
+  align-items: stretch;
+  font-variant-numeric: tabular-nums;
+}
+#podium .standings span {
+  min-width: 5.4em;
+  font-size: clamp(12px, min(2.65vmin, 2vw), 32px);
+  line-height: 1.16;
+  padding: .28em .55em;
+}
+@media (max-width: 680px) {
+  #podium .standings {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-inline: 3vw;
+  }
+  #podium .standings span {
+    padding-inline: .15em;
+    min-width: 0;
+    font-size: clamp(11px, 3.7vw, 17px);
+  }
+}
 #race #road:not(:empty) {
   --ink: #091633;
   --tone: #ff8840;

@@ -126,7 +126,9 @@ namespace SundayServiceKart
             // Show each player's exit markers through their own tire smoke.
             guidePaint=new Material(glow){renderQueue=3003};
             ellipse=ContactShadow();
-            zelda=new Zelda(n,props,ellipse,glow);
+            zelda=new TrackDog(n,props,ellipse,glow);
+            if(id==3 || id==9 || id==10 || id==11 || id==14)
+                ada=new TrackDog(n,props,ellipse,glow,true);
             BuildSigns();
             prints=new TirePrints(props,glow);
             PrepareSmoke();
@@ -340,7 +342,8 @@ namespace SundayServiceKart
                 }
                 vehicle.transform.SetPositionAndRotation(pos,attitude);
                 pos=shown[i];
-                var ground=Quaternion.Euler(-Mathf.Atan(sim.Sample(k.Distance,k.Lane,k.Cut).Grade)*Rad,
+                float grade=k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
+                var ground=Quaternion.Euler(-Mathf.Atan(grade)*Rad,
                     k.RoadYaw*Rad,k.RoadRoll*Rad);
                 shadow[i].transform.SetPositionAndRotation(pos+Vector3.up*(.094f-k.Height),ground);
                 Dress(i,k,dt);
@@ -349,8 +352,7 @@ namespace SundayServiceKart
                     var body=bodies[k.KartId];
                     var axle=body.RearAxle;
                     var footprints=ground*Rotation(k.Yaw-k.RoadYaw);
-                    // A paint timeout is a stationary break. Only the paint
-                    // and recovery sparkles should come off a stopped kart.
+                    // A prize spin clears the previous tire wake.
                     if(k.Hit>t)wakes[i]=default;
                     else SmokeTires(k,pos,footprints,axle,dt);
                     prints.Trace(k,pos,footprints,axle,t,wakes[i].pressure);
@@ -401,15 +403,17 @@ namespace SundayServiceKart
             DrawStations();
             prints.Draw(t);
             DrawPaint(fraction);
+            DrawPrizes();
             breakables.Draw();
             scenery.Draw(local,t);
             for(int i=0;i<local.Length;i++)
             {
                 var k=local[i];Follow(i,k,dt);
                 zelda.Draw(sim,k,i,cameras[i]);
+                ada?.Draw(sim,k,i,cameras[i]);
                 companions[i]?.Update(vehicles[k.Seat].transform,k,t,k.Stars,false,cameras[i]);
                 int pickups=sim.Trial?k.Coins:k.CollectedCoins;
-                guides[i].Draw(sim,k,k.Running || controls.Rear[i]);
+                guides[i].Draw(sim,k,k.Running || k.Exploring || k.MissedGate || controls.Rear[i]);
                 if(t>=0)
                 {
                     if(onDirt[k.Seat]&&t>=nextRattle[i]&&k.Hit<=t)
@@ -456,6 +460,19 @@ namespace SundayServiceKart
         void Follow(int i,SimKart k,float dt)
         {
             var camera=cameras[i];
+            if(k.Running && k.ManualAim && !k.Flying && !controls.Rear[i])
+            {
+                direction[i]=k.Heading*Rad;
+                var view=Quaternion.Euler(-k.AimPitch*Rad,direction[i],0);
+                var focus=shown[k.Seat]+Vector3.up*2.65f;
+                float arm=controls.Zoom[i]==1?8:controls.Zoom[i]==2?4.6f:6.2f;
+                var eye=focus+view*new Vector3(1.55f,1.35f,-arm);
+                eye.y=Mathf.Max(eye.y,shown[k.Seat].y+.7f);
+                camera.transform.position=CameraEye(i,focus,eye,dt);
+                camera.transform.LookAt(shown[k.Seat]+Vector3.up*1.4f+view*Vector3.forward*28);
+                camera.fieldOfView=camera.aspect<1?70:61;
+                return;
+            }
             float speed=k.Running?0:Mathf.Clamp01(k.Speed/81);
             float facing=Mathf.LerpAngle(k.RoadYaw*Rad,k.Motion*Rad,.72f);
             facing=Mathf.LerpAngle(facing,k.Heading*Rad,.21f);
@@ -478,7 +495,7 @@ namespace SundayServiceKart
             float tall=k.Running?.52f:Mathf.Max(0,bodies[k.KartId].Seat.localPosition.y+
                 riders[k.Seat].transform.localPosition.y-1.72f);
             float back=(k.Running?10.6f:8.45f+tall)+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f;
-            float slope=sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
+            float slope=k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
             float kick=sim.Time-k.Landed;
             float bob=kick>0&&kick<.38f?.21f*Mathf.Sin(kick*19)*Mathf.Exp(-kick*8):0;
             Vector3 pos=shown[k.Seat]+Vector3.up*Mathf.Max(-.45f,rise[i]*.8f-k.Height);
@@ -487,7 +504,7 @@ namespace SundayServiceKart
             var anchor=shown[k.Seat]+Vector3.up*(3.45f+tall+1.85f*k.ChristPose);
             const float look=6;
             float skyline=sim.Track.Id>=15 && sign>0 ? .84f : 0;
-            camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Running?0:k.Lane*.13f));
+            camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Running||k.Exploring?0:k.Lane*.13f));
             if(!k.Running)camera.transform.Rotate(0,0,-k.Turn*.95f-k.DriftYaw*3.4f);
             camera.fieldOfView=(camera.aspect<1?74:67)+speed*5+surge[i]*6;
             // A fully obstructed view must end above the driver, never inside the head.
@@ -554,6 +571,7 @@ namespace SundayServiceKart
         {
             ConfigureWorkers(0);
             zelda?.Dispose();
+            ada?.Dispose();
             toasty?.Dispose();
             ReleasePanels();
             RaceGraphics.SetViews(1);
@@ -567,6 +585,8 @@ namespace SundayServiceKart
             if(glintPaint)Object.Destroy(glintPaint);
             if(chipPaint)Object.Destroy(chipPaint);
             if(prizeMesh)Object.Destroy(prizeMesh);
+            foreach(var model in prizeModels)Object.Destroy(model);
+            if(toyPaint)Object.Destroy(toyPaint);
             if(smokePaint)Object.Destroy(smokePaint);
             if(plume)Object.Destroy(plume);
             if(signs!=null)foreach(var sign in signs)Object.Destroy(sign);

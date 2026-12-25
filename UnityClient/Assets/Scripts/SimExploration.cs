@@ -3,10 +3,59 @@ using System.Collections.Generic;
 
 namespace SundayServiceKart
 {
+    public sealed partial class SimKart
+    {
+        public SimPose ParkedPose;
+        internal bool ParkedOffTrack;
+        internal float ReturnStartTravel;
+    }
+
     public sealed partial class SimRace
     {
         public const int BoardBit = 32 << 5;
         const float BoardRange = 5.5f;
+        const float ReturnRange = 2.65f;
+
+        static void Park(SimKart k)
+        {
+            k.ParkedDistance = k.Distance;
+            k.ParkedLane = k.Lane;
+            k.ParkedCut = k.Cut;
+            k.ParkedOffTrack = k.Exploring;
+            k.ParkedPose = new SimPose {
+                X=k.X, Y=k.Y-k.Height, Z=k.Z, Yaw=k.Heading,
+                Pitch=k.Air > 0 ? 0 : k.Pitch, Roll=k.RoadRoll
+            };
+        }
+
+        public bool AtKart(SimKart k)
+        {
+            var p = k.ParkedPose;
+            float dx = k.X-p.X, dz = k.Z-p.Z;
+            return k.Running && !k.Flying && k.Air <= 0 &&
+                (!k.MustReturn || k.Travel-k.ReturnStartTravel >= .45f) && Math.Abs(k.Y-p.Y) < 2.5f &&
+                dx*dx+dz*dz <= ReturnRange*ReturnRange && ClearReach(k,p);
+        }
+
+        static void FaceKart(SimKart k)
+        {
+            k.Heading = k.Motion = Bearing(k.ParkedPose.X-k.X,k.ParkedPose.Z-k.Z);
+            k.AimPitch = 0;
+        }
+
+        void Remount(SimKart k)
+        {
+            StopKart(k);
+            k.Running = k.ManualAim = k.MustReturn = false;
+            k.ReturnTick = 0;
+            k.AimPitch = 0;
+            k.Cut = k.ParkedCut;
+            k.Distance = k.ParkedDistance;
+            k.Exploring = k.ParkedOffTrack;
+            RoadPose(k,k.ParkedPose,k.ParkedLane);
+            k.RoadYaw = k.Exploring ? k.Heading : Sample(k.Distance,0,k.Cut).Yaw;
+            Say(k,"Back in!");
+        }
 
         void VehicleActions(int[] controls)
         {
@@ -15,6 +64,14 @@ namespace SundayServiceKart
                 if (k.Finished >= 0 || k.Hit > Time || k.Air > 0 || k.Rail || k.OnRamp) continue;
                 int bits = k.CPU ? 0 : Read(controls,k.Seat);
                 bool recall = (bits & (128 << 5)) != 0;
+                // No delivery, swap or reset shortcut after a paint launch.
+                // Reset turns the camera towards the kart for the run back.
+                if (k.MustReturn)
+                {
+                    if (recall || k.CPU) FaceKart(k);
+                    if (Time > k.Landed && !recall && (k.CPU || (bits & BoardBit) != 0) && AtKart(k)) Remount(k);
+                    continue;
+                }
                 if (k.Running && (recall || (Tick >= k.ReturnTick && (k.CPU || k.ReturnTick > 0))))
                 {
                     // A displaced driver or a disconnected seat can always
@@ -25,9 +82,7 @@ namespace SundayServiceKart
                 if ((bits & BoardBit) == 0 || recall) continue;
                 if (!k.Running)
                 {
-                    k.ParkedDistance = k.Distance;
-                    k.ParkedLane = k.Lane;
-                    k.ParkedCut = k.Cut;
+                    Park(k);
                     LeaveKart(k);
                     Say(k,"On foot!");
                     continue;
@@ -37,14 +92,14 @@ namespace SundayServiceKart
                 float best = BoardRange * BoardRange;
                 foreach (var other in Karts)
                 {
-                    if (other.Finished >= 0 || other.Hit > Time ||
+                    if (other.Finished >= 0 || other.Hit > Time || other.MustReturn ||
                         (other != k && (Tick < other.BoardLock || other.Shield > Time)) ||
                         (!other.Running && (other.Air > 0 || other.Rail || other.OnRamp))) continue;
                     int cut = other.Running ? other.ParkedCut : other.Cut;
                     float d = other.Running ? other.ParkedDistance : other.Distance;
                     if (cut != k.Cut || Math.Abs(d-k.Distance) > BoardRange*Ratio(cut)) continue;
-                    float lane = other.Running ? other.ParkedLane : other.Lane;
-                    var p = Sample(d,lane,cut);
+                    var p = other.Running ? other.ParkedPose :
+                        new SimPose { X=other.X, Y=other.Y, Z=other.Z };
                     float x = p.X-k.X, z = p.Z-k.Z, gap = x*x + z*z;
                     if (gap > best || (gap == best && closest != null && other != k) ||
                         Math.Abs(p.Y-k.Y) > 2.5f || !ClearReach(k,p)) continue;
@@ -58,8 +113,12 @@ namespace SundayServiceKart
                     continue;
                 }
                 float targetLane = closest.Running ? closest.ParkedLane : closest.Lane;
-                if (closest != k) SwapKart(k,closest);
-                Board(k,targetLane);
+                if (closest == k && (k.ParkedOffTrack || k.Exploring)) Remount(k);
+                else
+                {
+                    if (closest != k) SwapKart(k,closest);
+                    Board(k,targetLane);
+                }
             }
         }
 
@@ -93,15 +152,21 @@ namespace SundayServiceKart
             StopKart(k);
             k.Running = true;
             float side = k.Lane > 0 ? -1.85f : 1.85f;
-            var p = Sample(k.Distance,k.Lane+side,k.Cut);
-            if (SolidAt(p.X,p.Y,p.Z) || !DryLand(p.X,p.Z) || !ClearReach(k,p)) return;
-            RoadPose(k,p,k.Lane+side);
+            for (int i = 0; i < 2; i++, side = -side)
+            {
+                var p = k.Exploring ? FootGround(k.X+Cos(k.Heading)*side,k.Z-Sin(k.Heading)*side,k.Heading)
+                    : Sample(k.Distance,k.Lane+side,k.Cut);
+                if (SolidAt(p.X,p.Y,p.Z) || !DryLand(p.X,p.Z) || !ClearReach(k,p)) continue;
+                RoadPose(k,p,k.Exploring ? k.Lane : k.Lane+side);
+                break;
+            }
         }
 
         void Board(SimKart k, float lane)
         {
             StopKart(k);
-            k.Running = false;
+            k.Running = k.ManualAim = k.Exploring = false;
+            k.AimPitch = 0;
             k.ReturnTick = 0;
             // Keep the driver's earned distance, never the other driver's
             // timing point. A reset likewise recalls only the empty vehicle.
@@ -137,6 +202,8 @@ namespace SundayServiceKart
             other.ParkedDistance = k.ParkedDistance;
             other.ParkedLane = k.ParkedLane;
             other.ParkedCut = k.ParkedCut;
+            other.ParkedPose = k.ParkedPose;
+            other.ParkedOffTrack = k.ParkedOffTrack;
             // Prevent a chain of steals within one tick. A player who was
             // already exploring may stay on foot as long as they like.
             k.BoardLock = other.BoardLock = Tick + 120;
@@ -144,35 +211,83 @@ namespace SundayServiceKart
             Say(other,"Kart swap!",1.4f);
         }
 
+        // Bits 24..30 are held, never edges. Zero keeps keyboard assistance.
+        // A centred manual stick has a distinct value so releasing it holds
+        // the last bearing. Bit 23 remains steering assist and 14 is reserved.
+        public static int PackAim(float x,float y)
+        {
+            int yaw = 8+(int)Math.Round(Clamp(x,-1,1)*7);
+            int pitch = 4+(int)Math.Round(Clamp(y,-1,1)*3);
+            return (yaw | (pitch << 4)) << 24;
+        }
+
+        static float AimResponse(int value,int center)
+        {
+            float a = value == 0 ? 0 : (value-center)/(float)(center-1);
+            return a*(.29f+.71f*Math.Abs(a));
+        }
+
+        static void ReadAim(SimKart k,int bits)
+        {
+            int axes = (bits >> 24) & 127;
+            k.ManualAim = axes != 0;
+            if (!k.ManualAim) { k.AimPitch = 0; return; }
+            k.Heading = Angle(k.Heading + AimResponse(axes & 15,8)*3.8f*Dt);
+            k.AimPitch = Clamp(k.AimPitch + AimResponse(axes >> 4,4)*1.9f*Dt,-.49f,.62f);
+        }
+
+        SimPose FootGround(float x,float z,float yaw) => TerrainPose(x,z,yaw);
+
+        bool ClearStep(SimPose from,SimPose to)
+        {
+            if (Math.Abs(from.Y-to.Y)>1.1f || !DryLand(to.X,to.Z) || SolidAt(to.X,to.Y,to.Z)) return false;
+            from.Y++; to.Y++;
+            return ClearFraction(from,to,.33f) >= 1;
+        }
+
         void Walk(SimKart k, int bits)
         {
-            if (k.CPU || (bits & BoardBit) != 0) bits = 0;
-            if (k.Air <= 0 && (bits & (7 << 5)) != 0)
-                Takeoff(k,Sample(k.Distance,k.Lane,k.Cut),true);
+            if (k.CPU) bits = k.MustReturn ? 1 : 0;
+            if ((bits & BoardBit) != 0) bits &= ~31;
+            ReadAim(k,bits);
+            float yaw = k.Heading;
+            var start = FootGround(k.X,k.Z,k.RoadYaw);
+            if (k.Air <= 0 && (bits & (7 << 5)) != 0) Takeoff(k,start,true);
             float forward = ((bits & 1) != 0 ? 1 : 0) - ((bits & 2) != 0 ? 1 : 0);
             float side = (bits & 4) != 0 ? -1 : (bits & 8) != 0 ? 1 : 0;
             int pressure = (bits >> 15) & 255;
             if (pressure > 0) side *= pressure / 255f;
             float step = 9 * Dt / (float)Math.Sqrt(Math.Max(1,forward*forward + side*side));
-            float d = Math.Max(-18,k.Distance + forward * step * Ratio(k.Cut));
-            float width = k.Cut < 0 ? Shoulder : CutPavement;
-            float lane = Clamp(k.Lane + side*step,-width,width);
-            int cut = k.Cut;
-            if (cut >= 0 && (d < Track.Cuts[cut].Start || d > Track.Cuts[cut].End)) cut = -1;
-            var p = Sample(d,lane,cut);
-            if (SolidAt(p.X,p.Y,p.Z) || !DryLand(p.X,p.Z) || !ClearReach(k,p))
+            float dx = (Sin(yaw)*forward + Cos(yaw)*side)*step;
+            float dz = (Cos(yaw)*forward - Sin(yaw)*side)*step;
+            var p = FootGround(k.X+dx,k.Z+dz,k.RoadYaw);
+            if (!ClearStep(start,p))
             {
-                d = k.Distance; lane = k.Lane; cut = k.Cut;
-                p = Sample(d,lane,cut);
+                // Slide along the open axis instead of sticking at a fence.
+                p = FootGround(k.X+dx,k.Z,k.RoadYaw);
+                if (!ClearStep(start,p)) p = FootGround(k.X,k.Z+dz,k.RoadYaw);
+                if (!ClearStep(start,p)) p = start;
             }
-            float dx = p.X-k.X, dz = p.Z-k.Z;
+            dx = p.X-k.X; dz = p.Z-k.Z;
             float travel = (float)Math.Sqrt(dx*dx+dz*dz);
             k.Travel += travel;
             k.Speed = travel / (Dt*PaceScale);
-            k.Distance = d;
-            k.Cut = cut;
+            k.X = p.X; k.Z = p.Z;
+            // The return walk is physical only. A launch, even over the
+            // finish stripe, cannot advance a timing point or take a fork.
+            if (!k.MustReturn)
+            {
+                // Use the same off-road gates and pavement re-entry as a kart.
+                var road = DrivingSurface(k,k.Distance,start.X,start.Z);
+                k.RoadYaw = road.Yaw;
+                k.GuideLane = k.Lane;
+            }
             if (k.Air > 0) Flight(k,p);
-            RoadPose(k,p,lane);
+            k.Y = p.Y+k.Height;
+            k.Pitch = k.RoadRoll = 0;
+            k.Offroad = !k.OnRoad;
+            if (!k.ManualAim && !k.MustReturn && !k.Exploring) yaw = k.RoadYaw;
+            k.Motion = k.Heading = yaw;
             k.Turn = side;
         }
 

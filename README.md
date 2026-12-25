@@ -1,12 +1,12 @@
 # Sunday Service Kart · Paintball Party
 
 <!-- paintball-downloads -->
-## [Download Paintball Party 0.20.1](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.20.1)
+## [Download Paintball Party 0.21.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.21.0)
 
-[Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.1/Sunday-Service-Kart-Paintball-Windows.zip) · [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.1/Sunday-Service-Kart-Paintball-macOS.zip) · [Linux tar.gz](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.1/Sunday-Service-Kart-Paintball-Linux.tar.gz) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.1/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.1/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.1/SHA256SUMS.txt)
+[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.0/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
-Extract the whole archive before starting the game. Open `SundayServiceKart.exe` on Windows, `Sunday Service Kart.app` on macOS or `SundayServiceKart.x86_64` on Linux. The desktop builds are portable, with no installer or automatic updater. See the [desktop guide](UnityClient/README.md) for controls and setup. For a one-file game, save the offline HTML and open it in your browser.
+Close the game before installing. Run Setup on Windows or open the package on macOS. On Linux x86-64, in your download folder, run `chmod +x Sunday-Service-Kart-Paintball-Linux.run && ./Sunday-Service-Kart-Paintball-Linux.run`. The installers are unsigned and updates are manual. The [desktop guide](UnityClient/README.md) covers setup and controls. For the browser game, save the offline HTML and open it locally.
 
 ![Callan, Gavin, Brian and Nolan in their Halloween costumes](docs/costume-drivers.png)
 
@@ -16,7 +16,7 @@ Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a g
 
 ## Race online
 
-Use the same edition on every device. Windows, Mac and Linux players can race together. Browser players have their own rooms.
+Use version 0.21.0 on every device. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
 
 1. On desktop, choose **Online → Create room**, select your driver, kart and course, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
 2. On the other devices, choose **Online → Join room**, enter the code and pick your drivers and karts.
@@ -24,21 +24,31 @@ Use the same edition on every device. Windows, Mac and Linux players can race to
 
 In the browser, pick a driver and course first, then choose **Online** or press **O**. Each browser brings one driver. Create a room or enter the code and choose **Join**.
 
-Both editions use the original game's room server. Paintball Party rooms have no public directory or chat. Anyone with the code and matching edition can join before the start, so give it only to friends. Opening the pause menu leaves the online race running. If a player disconnects, a computer driver takes over.
+Both editions use the original game's room server. Paintball Party rooms have no public directory or chat. Anyone with the code and matching edition can join before the start, so give it only to friends. Opening the pause menu leaves the online race running. If a player disconnects, a computer driver takes over. If the host leaves, the longest-connected remaining device becomes host. The new host can start a rematch even if everyone else has left.
 
-## Collect paint and swap karts
+## Pick a kart and race
 
-Everyone starts empty-handed. Drive through a floating paint blaster to pick it up. Each type has its own firing pattern. Hold **F** to paint. Drivers and karts each start with **100 HP**. At zero there's a brief break or repair, then you're back in the race.
+Compare speed, launch, handling and braking on the desktop kart screen. Each player sees ratings for their own driver and kart. In the browser, open **Kart stats** or press **K** to compare signature rides. Choose **Pick** to switch drivers.
 
-Press **E** to hop out. Move with **WASD** and press **E** again beside a parked or occupied kart to take it. The previous driver can get back in the race with a spare. **R** calls your kart back. Your progress, stars and driver HP stay with you. Kart HP travels with the kart.
+Follow the shortcut signs, or turn off **Steering assist** to explore beyond the shoulder. You can return to the course yourself or use the reset control. Cross the line under the arch to finish. Your place locks in, then the kart coasts past the flag. After the first human finishes, other players have 30 seconds on desktop or 20 seconds in the browser to finish.
+
+## Question blocks and paint blasters
+
+Drive through a **?** block to roll a kart item. You can carry two. Tap **F** to use the first one, or press **G** to drop it. Fire peppers give you three boosts. The farm magnet attracts coins. A lucky shoe protects you. Look out for the rare Storm chaser when you're near the back.
+
+Both games use the original 17 regular prize draws with kid-friendly effects. Alongside the boosts and shields you'll find a puzzle cube, mud pail, tumbleweed, hot cider, rooster, cowbell, corn volley, twister, prickly pear, pumpkin bounce, bouncy mallet, paint balloon, paint barrel and splash pad.
+
+Press **E** to hop out. Walk up to a blaster stand beside the road to collect a paintball gun. Move with **WASD** or the left stick, aim with the **mouse or right stick**, and hold **F** or the fire control to paint. Your gun stays with you when you board a kart. You can only fire it on foot.
+
+Press **E** beside a parked or occupied kart to hop in. If someone takes your ride, you get a spare. Drivers and karts each have 100 HP. Empty either bar while driving and the kart spins, the driver tumbles out and you have to run back and hop in. You can't call a spare to skip that run.
 
 ## Dodge the peanuts
 
 On **Sharon**, **Times Square** and **Pumpkin Parade**, watch the right shoulder near the halfway point. When Toasty shouts “Let him have it, boys!” look for three gold rings on the road. Steer wide to miss them or hop over the peanuts. A hit spins your kart once and costs speed. You keep all your HP.
 
-Online, everyone needs 0.20.0 or later for the peanut challenge. A room with an older 0.19 player skips it for the whole grid.
+## Look for Ada and Zelda
 
-## Look for Zelda
+Watch for **Ada** on the right just past the starting arch in East Village, Battery Park, Times Square, Williamsburg Waterfront and Two Bridges. Look for her white blaze, fluffy tail and pink bone tag. Two Bridges is a desktop course.
 
 ![Zelda running at the Cloud Carnival finish line](docs/zelda.png)
 
@@ -77,7 +87,7 @@ Choose **Take turns** to play a whole round with one keyboard or controller. Pic
 
 Open the **Clubhouse** any time before a race. In the browser, press B on a keyboard or X on a controller.
 
-- **Build a race** by choosing six blocks. Fly through the star on a Sky ramp, hold paint to pop balloons, or steer through either Turbo gate. Pick **Mix it up!** for a surprise, or turn blocks off for a classic lap.
+- **Build a race** by choosing six blocks. Fly through the star on a Sky ramp, pop balloons with paint on foot, or steer through either Turbo gate. Pick **Mix it up!** for a surprise, or turn blocks off for a classic lap.
 - **Try a friend's build** by typing six numbers on the Build a race screen. Try `332211` for two gates, two balloon groups and two jumps. You can also tap each block to match the numbers.
 - **Buddies** lets you pair any driver with Pip, Twinkle, Sprout or Zip. A buddy follows along and celebrates your stars. Choose **No buddy** to race solo.
 - **Star book** keeps the best number of stars any family member earned in a single lap on each course. Pick a course here to try for all six. Your stars stay on this device.
@@ -102,14 +112,15 @@ Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file work
 | Action | First keyboard player | Second keyboard player |
 | --- | --- | --- |
 | Steer | A / D | Left / Right |
-| Paint | F | Enter |
+| Use an item or paint on foot | F | Enter |
+| Drop an item | G | Semicolon |
 | Get out or take a kart | E | Comma |
 | Call your kart | R | Backspace |
 | Slow down | S | Down |
 | Hop | Space | Right Shift |
 | Pause | Esc | Esc |
 
-Solo drivers can also steer with the arrows or the on-screen buttons. On a controller, steer with the left stick and use the left trigger for paint on the default layout. Use LB to get out or take a kart. Drive through the question boxes to switch paint markers. Everyone gets to finish the lap.
+Solo drivers can also steer with the arrows or the on-screen buttons. On a controller, steer with the left stick and use the left trigger for paint on the default layout. Use LB to get out or take a kart. Use the right stick to aim on foot. Click the left stick to drop a kart item.
 
 ### Smoother racing
 

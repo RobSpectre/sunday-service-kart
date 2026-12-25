@@ -218,7 +218,7 @@ namespace SundayServiceKart
                 sound.ShoutPeanut();
                 raceHUD.PeanutCaptionUntil=sim.Time+2.05f;
             }
-            raceHUD.Pace?.Check(locals[0].Distance,sim.Length,sim.Time);
+            raceHUD.Pace?.Check(locals[0].RaceDistance,sim.Length,sim.Time);
             if(sim.Tick==60||sim.Tick==120)sound.Tone(2);
             if(sim.Tick==180){sound.Tone(6);sound.StartMusic();}
         }

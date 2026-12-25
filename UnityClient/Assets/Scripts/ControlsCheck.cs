@@ -48,6 +48,25 @@ namespace SundayServiceKart
                     throw new InvalidOperationException("Held E repeated or right Ctrl changed the wrong seat");
             }
             finally { InputSystem.RemoveDevice(keyboard); }
+            var mouse=InputSystem.AddDevice<Mouse>();
+            var pointer=new Controls();
+            try
+            {
+                pointer.Devices[0]=Controls.Arrows;
+                pointer.Devices[1]=Controls.Wasd;
+                var seats=new[]{new SimKart{Running=true},new SimKart{Running=true}};
+                InputSystem.QueueStateEvent(mouse,new MouseState { delta=new Vector2(140,60),buttons=1 });
+                yield return null;
+                pointer.ReadMouse(seats);
+                int bits=pointer.Read(1,false);
+                if((bits>>24)<=0 || (bits&(64<<5))==0 || (bits&15)!=0 || pointer.Read(0,false)!=0)
+                    throw new InvalidOperationException("Mouse aim or paint leaked across keyboard seats");
+                seats[1].Running=false;
+                pointer.ReadMouse(seats);
+                if((pointer.Read(1,false)>>24)!=0 || Cursor.lockState==CursorLockMode.Locked)
+                    throw new InvalidOperationException("Mouse capture persisted in a kart");
+            }
+            finally { pointer.Quiet(); InputSystem.RemoveDevice(mouse); }
             var pad = InputSystem.AddDevice<Gamepad>();
             try
             {
@@ -80,6 +99,21 @@ namespace SundayServiceKart
                         throw new InvalidOperationException($"Kart button failed in layout {layout}");
                     yield return null;
                     if(controls.Read(1,false)!=0)throw new InvalidOperationException("Held kart button repeated");
+                    var seats=new[]{new SimKart(),new SimKart{Running=true}};
+                    var sample=new GamepadState { leftStick=Vector2.left,rightStick=Vector2.up,rightTrigger=1 };
+                    yield return Send(sample);
+                    controls.ReadMouse(seats);
+                    bits=controls.Read(1,false);
+                    if((bits>>24)!=(SimRace.PackAim(0,1)>>24) || (bits&15)!=4 ||
+                        (bits&(64<<5))==0 || (bits&(1<<14))!=0 || controls.Read(0,false)!=0)
+                        throw new InvalidOperationException("Right stick changed steering, seat or reserved bit");
+                    yield return Send(neutral);
+                    if(controls.Read(1,false)!=SimRace.PackAim(0,0))
+                        throw new InvalidOperationException("Releasing the stick lost manual aim");
+                    seats[1].Running=false;
+                    yield return Send(sample);
+                    if((controls.Read(1,false)>>24)!=0)
+                        throw new InvalidOperationException("Aim remained active in a kart");
                 }
                 var split=new Controls();
                 var other=InputSystem.AddDevice<Gamepad>();

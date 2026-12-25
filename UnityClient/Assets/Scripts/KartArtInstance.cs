@@ -199,13 +199,37 @@ namespace SundayServiceKart
             driver.right.Fold(tuck, -21, 75, -17, new Vector3(29,38,0), -27);
         }
 
+        internal void TumblePose(SimKart k)
+        {
+            var d=driver;
+            // Pivot at the hips. Fold the limbs on the rebound and settle
+            // upright for the first running frame, even after a low ceiling.
+            float loose=k.Bounces==0?1:Mathf.SmoothStep(0,1,k.Air*5);
+            float turn=k.Tumble*Mathf.Rad2Deg;
+            var rotation=Quaternion.Euler(turn,turn*.27f,32*Mathf.Sin(k.Tumble*.8f));
+            d.transform.SetLocalPositionAndRotation(Vector3.up*(1.957f-.46f*loose),
+                Quaternion.Slerp(Quaternion.identity,rotation,loose));
+            d.head.localRotation=Quaternion.Euler(Mathf.Clamp(k.VerticalSpeed,-14,14)*loose,
+                0,15*loose*Mathf.Sin(k.Tumble));
+            void Swing(Limb limb,float side,SimKart.LooseLimb arm,SimKart.LooseLimb leg)
+            {
+                float knee=Mathf.Clamp(54-leg.Rate*4,15,105);
+                var reach=new Vector3(15+arm.Angle*52,side*61,-side*arm.Rate*2);
+                limb.Fold(loose,-26+leg.Angle*43,knee,-knee*.4f,reach,
+                    Mathf.Clamp(-39-arm.Rate*4,-107,-8));
+            }
+            Swing(d.left,-1,k.LeftArm,k.LeftLeg);
+            Swing(d.right,1,k.RightArm,k.RightLeg);
+        }
+
         // The models from the original race point down local +X. Keep the
         // grip by the glove through the runner's sway and the kart's lean.
-        internal void CarryPaint(Transform prop, float pop)
+        internal void CarryPaint(Transform prop, float pop, float pitch)
         {
             var arm = driver.right.arm;
             var hand = driver.right.elbow;
-            arm.localRotation = Quaternion.Inverse(driver.transform.localRotation) * Quaternion.Euler(13,49,0);
+            arm.localRotation = Quaternion.Inverse(driver.transform.localRotation) *
+                Quaternion.Euler(-pitch*Mathf.Rad2Deg,0,0) * Quaternion.Euler(13,49,0);
             hand.localRotation = Quaternion.Euler(-13-6*pop,-49,0);
             prop.SetPositionAndRotation(hand.TransformPoint(-.078f,.215f,.54f-.065f*pop),
                 hand.rotation * Quaternion.Euler(0,-90,0));

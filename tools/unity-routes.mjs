@@ -14,7 +14,7 @@ import { localVenues as venues, localDesktopCircuits as circuits, localDesktopCu
 import { names, cars, handling, colors } from '../models.js';
 import { palettes } from '../lighting-presets.js';
 import assert from 'node:assert/strict';
-import { exportZelda } from './unity-zelda.mjs';
+import { exportAda, exportZelda } from './unity-zelda.mjs';
 process.chdir(fileURLToPath(new URL('../',import.meta.url)));
 const root='UnityClient/Assets/';
 const routeDir=root+'StreamingAssets/Routes/';
@@ -22,6 +22,7 @@ const assets=root+'Resources/Ported/';
 mkdirSync(routeDir,{recursive:true});
 mkdirSync(assets,{recursive:true});
 exportZelda(assets+'Zelda.bytes');
+exportAda(assets+'Ada.bytes');
 function round(n) {assert(Number.isFinite(n));return +n.toFixed(4)}
 
 // A sequence of quads in Unity XZ coordinates. Take the actual widened

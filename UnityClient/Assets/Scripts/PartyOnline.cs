@@ -6,7 +6,7 @@ namespace SundayServiceKart
 {
     public sealed partial class ServiceKart
     {
-        internal const string RoomPath="/paintball-v1";
+        internal const string RoomPath="/paintball-v2";
         const int ManualSteering=1<<23;
         // Bit 14 is a reserved one-tick action ignored by older players.
         const int ReadySignal=1<<14;
@@ -67,6 +67,12 @@ namespace SundayServiceKart
                     Array.Copy(m.localIds,picks,count);
                     if(page!=Page.Lobby)Go(Page.Lobby);
                 }
+                else if(m.type=="host" && lobby!=null)
+                {
+                    lobby.host=m.host;
+                    lobby.hostId=m.hostId;
+                    if(onlineRace!=null){onlineRace.host=m.host;onlineRace.hostId=m.hostId;}
+                }
                 else if(m.type=="start")
                 {
                     onlineRace=m;
@@ -125,7 +131,7 @@ namespace SundayServiceKart
             {
                 if(!lobby.host || focus==2){if(press)Leave(Page.Title);return;}
                 if(focus==1)room.Course(Mod(course+dir,SimRace.CourseCount));
-                else if(press && lobby.devices>=2)room.StartRace();
+                else if(press)room.StartRace();
                 return;
             }
             if(focus==2){ChangeSeats(1+Mod(count-1+dir,4));return;}
@@ -187,7 +193,7 @@ namespace SundayServiceKart
             if(page==Page.Connecting)
             {
                 Text(lobby==null?"Connecting…":"Waiting for friends…",new Rect(x,330,716,96),55,Sun);
-                Text(lobby==null?"The server may take a minute to wake up.":"Everyone can return to the room after the lap.",
+                Text(lobby==null?"The server may take a minute to wake up.":HostStatus()+" Waiting for friends.",
                      new Rect(x,437,716,60),32,Foam,body);
                 Bar(0,new Rect(x+100,605,516,78),"Leave");Footer();return;
             }
@@ -202,17 +208,17 @@ namespace SundayServiceKart
                 Picture(portraits[id],center,350,104);
                 Text(roster.Drivers[id].Name,new Rect(center-cell/2+3,399,cell-6,45),30,mine?Teal:Foam);
             }
-            Text(lobby.devices<2?"Waiting for another device to join…":
-                lobby.host?"Your drivers are in teal. Start when everyone is here.":"Your drivers are in teal. Waiting for the host.",
+            Text(HostStatus()+(lobby.host?" Start when everyone is here.":" Your drivers are in teal."),
                 new Rect(x,451,716,56),30,Frost,body);
             if(lobby.host)
             {
-                Bar(0,new Rect(x,519,716,71),lobby.devices>=2?"Start race":"Waiting for friends…",null,lobby.devices>=2);
+                Bar(0,new Rect(x,519,716,71),"Start race",null,true);
                 Bar(1,new Rect(x,606,716,69),"Course",roster.Courses[course].Name);
             }
             else Text(roster.Courses[course].Name,new Rect(x,529,716,106),52,Sun);
             Bar(lobby.host?2:0,new Rect(x+140,701,436,69),"Leave room");
             Footer(lobby.drivers.Length+" / 6 drivers   •   "+lobby.devices+(lobby.devices==1?" device":" devices"));
         }
+        string HostStatus()=>lobby.host?"You're the host.":roster.Drivers[lobby.hostId].Name+" is hosting.";
     }
 }

@@ -2,30 +2,38 @@
 
 ## Start a race
 
-Extract the whole archive. Keep the game and its data folder together. Open `SundayServiceKart.x86_64` on Linux, `SundayServiceKart.exe` on Windows or `Sunday Service Kart.app` on macOS.
+Close the game before installing. The installers are unsigned. You can install a new version over an earlier installer release.
+
+- On Windows, run Setup and open Paintball Party from the Start menu.
+- On macOS, open the package and find Sunday Service Kart Paintball in Applications.
+- On Linux x86-64, in the download folder, run `chmod +x Sunday-Service-Kart-Paintball-Linux.run && ./Sunday-Service-Kart-Paintball-Linux.run`. Open Paintball Party from your applications menu.
 
 1. Choose **Play solo** or **Play together**. For a shared game, select two to four players. Use the **Mode** row to switch between **Split screen** and **Take turns**.
-2. In split screen, assign a keyboard layout or a controller for each player. Pick a driver and a kart. The four costume racers are Callan, Gavin, Brian and Nolan. All ten drivers can use any of the 25 karts.
+2. In split screen, assign a keyboard layout or a controller for each player. Pick a driver and a kart. The four costume racers are Callan, Gavin, Brian and Nolan. All ten drivers can use any of the 25 karts. Compare speed, launch, handling and braking as you browse.
 3. Choose one of the 22 courses. Each race is one lap at 50cc, with six karts on the road.
 
-Press a key to skip the opening ride. Your kart accelerates automatically. Pick up a blaster on the road, then hold Paint to tag racers. Driver and kart each have 100 HP. If either bar empties, a brief timeout or repair lets you recover.
+Press a key to skip the opening ride. Your kart accelerates automatically. Drive through a question block to roll a kart item. Tap **F** or **LT** to use it. You can hold two items at a time. Press **G** to drop the current one. Keep an eye out for the rare Storm chaser if you're trailing the pack.
 
-Press **E** or click the right stick to hop out. Run to a parked or occupied kart, then press the same button to take it. A displaced driver gets a spare. Call your own kart with **R** or **View**. Race progress stays with the driver. Kart HP stays with the vehicle.
+Press **E** or click the right stick to get out. Look for a blaster stand off the road. Walk up to it, aim with the mouse or right stick and hold **F**, the left mouse button or **LT** to paint. You can only use a blaster on foot. Run to a parked or occupied kart and press the same boarding button to take it. A displaced driver gets a spare. Your race progress stays with you.
+
+The driver and kart each have 100 HP. Empty either bar while driving and you'll spin, tumble through the air and land on foot. Run back to your kart to board again. You can't use the recall button until you're back in.
 
 ## Online rooms
 
-1. Use Paintball Party 0.20.0 or later on all computers for the full set of challenges. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
+1. Use Paintball Party 0.21.0 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
 2. Choose **Create room** and select drivers, karts and course. Give the six digits to your friends. Only share them with people you want in the room.
 3. Other players choose **Join room**, enter those digits, then pick their drivers and karts. If two players choose the same driver the newcomer gets an available one.
-4. Check the roster before choosing **Start race**. A room needs at least two devices and supports up to six drivers. The host's course and Clubhouse layout apply to everyone. Choose **Back to room** on every device to play again.
+4. Check the roster before choosing **Start race**. A room supports up to six drivers. The host's course and Clubhouse layout apply to everyone. Choose **Back to room** on every device to play again.
 
-Online races continue when someone pauses. A computer driver takes over for disconnected seats. Rooms have no chat or public directory. The browser edition and original game use separate rooms on the same server.
+The first remaining device in join order takes over if the host leaves. Even the last player can start the next race. Online races continue when someone pauses. A computer driver takes over for disconnected seats. Rooms have no chat or public directory. The browser edition and original game use separate rooms on the same server.
 
 ## On the course
 
 Find **Cloud Carnival** under Air Capitol and **Pumpkin Parade** under Barber County. With either selected, press T or LB for a scenic tour. Use left and right to look around and Esc or A to return.
 
-On **Sharon**, **Times Square** and **Pumpkin Parade**, listen for Toasty on the right side of the road. When he calls out, aim for either outside lane to dodge the three marked peanut landings. A spin costs speed but leaves your HP alone. Online rooms with an older 0.19 player skip this challenge.
+On **Sharon**, **Times Square** and **Pumpkin Parade**, listen for Toasty on the right side of the road. When he calls out, aim for either outside lane to dodge the three marked peanut landings. A spin costs speed but leaves your HP alone.
+
+Look for **Ada** just past the starting arch on the right in East Village, Battery Park, Times Square, Williamsburg Waterfront and Two Bridges.
 
 Look for **Zelda**, the chocolate Labrador with the teal collar, running a loop near the finish line on the last stretch of every course.
 
@@ -41,7 +49,7 @@ In **Take turns**, choose each driver in the **Play together** menu, then pick a
 
 Watch the meter above the lap strip. Follow close behind a kart to fill the draft meter. A quick turn through a bend builds drift sparks and a burst of speed on exit. Hold a straight jump to charge it and release to spring into the air.
 
-At the finish, choose **Race again** for a rematch or **Next course** to keep your drivers and karts. On solo laps, watch for time comparisons with your best lap at a quarter, halfway and three quarters. Records stay separate for each course and block layout.
+Follow a shortcut or turn off **Steering assist** to explore beyond the shoulder. Use the reset control to return if you get lost. Cross under the arch to lock in your place and coast past the flag. Other drivers have up to 30 seconds after the first human finishes. On the results screen, choose **Race again** for a rematch or **Next course** to keep your drivers and karts. On solo laps, watch for time comparisons with your best lap at a quarter, halfway and three quarters. Records stay separate for each course and block layout.
 
 ## Steering assist and Clubhouse
 
@@ -66,7 +74,9 @@ Use the arrow keys or the stick to move through menus. Confirm with Enter or B a
 | Action | WASD | Arrows | Xbox default |
 | --- | --- | --- | --- |
 | Steer | A / D | Left / Right | Left stick or D-pad |
-| Paint | F | Enter | LT or LB |
+| Use item or paint | F | Enter | LT or LB |
+| Aim on foot | Mouse | Mouse if assigned | Right stick |
+| Drop item | G | Delete | D-pad up + LB |
 | Exit or take a kart | E | Right Ctrl | Click right stick |
 | Call your kart | R | Backspace | View |
 | Speed up | W | Up | B or X |
@@ -95,6 +105,10 @@ python3 tools/unity-package.py linux
 ```
 
 The packager validates the game files and writes to `UnityClient/Builds/Paintball/Release`. It also accepts `windows`, `mac` or `source`.
+
+## Installers
+
+Run `npm run build:party` from a clean commit after following the [installer tool setup](../tools/INSTALLERS.md). This produces a Windows Setup executable, a macOS package and a Linux executable, plus the offline browser game, tickets and checksums.
 
 ## Local game set
 

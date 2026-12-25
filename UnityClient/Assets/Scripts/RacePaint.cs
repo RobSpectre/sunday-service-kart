@@ -94,7 +94,7 @@ namespace SundayServiceKart
             for(int i=0;i<stands.Length;i++)
             {
                 var pickup=sim.GunPickups[i];
-                var road=sim.Sample(pickup.Distance,pickup.Lane);
+                var road=pickup.At;
                 ref var stand=ref stands[i];
                 stand.at=Point(road)+Vector3.up*.12f;
                 stand.tint=PaintMarkerArt.Accent(pickup.Gun);
@@ -142,23 +142,23 @@ namespace SundayServiceKart
             }
             // Let both arms do the trick and the victory wave. The prop is
             // under props so it also disappears on the first parade frame.
-            bool visible=gun>0 && k.Finished<0 && k.ChristPose<=0 && k.Chain==0 && k.Hit<=sim.Time;
+            bool visible=k.Running && !k.Flying && gun>0 && k.Finished<0 && k.Hit<=sim.Time;
             if(prop && prop.gameObject.activeSelf!=visible)prop.gameObject.SetActive(visible);
             if(gun<=0)return;
             int age=sim.Tick-k.LastPulseTick;
             if(visible)
             {
                 float pop=1-Mathf.Clamp01(age/7f);
-                prop.transform.localScale=Vector3.one*(k.Running?.78f:k.Vehicle==0?.58f:.69f);
-                (k.Running?riders[i]:bodies[k.KartId]).CarryPaint(prop.transform,pop*pop);
+                prop.transform.localScale=Vector3.one*.78f;
+                riders[i].CarryPaint(prop.transform,pop*pop,k.AimPitch);
                 tips[i]=prop.transform.TransformPoint(PaintMarkerArt.Muzzle(gun));
             }
             else tips[i]=shown[i]+Vector3.up*1.4f+Rotation(k.Motion)*Vector3.forward*1.3f;
             // Three paintballs from one pump action share a single pop.
-            if(k.LastPulseTick<=paintTick)return;
+            if(!visible || k.LastPulseTick<=paintTick)return;
             if(seat>=0)audio.JumpTone(0);
             if(!NearPlayer(tips[i],80))return;
-            var forward=Rotation(k.Motion)*Vector3.forward;
+            var forward=Quaternion.Euler(-k.AimPitch*Rad,k.Heading*Rad,0)*Vector3.forward;
             Fleck(glints,tips[i],forward*2,tint,1.12f,.13f,i);
             for(int n=-1;n<=1;n++)
                 Fleck(drops,tips[i],forward*(4+k.GroundSpeed)+Vector3.up*(n+2)+
@@ -210,6 +210,11 @@ namespace SundayServiceKart
             {
                 recovering[i]=resting;
                 Scatter(at,resting?charges[4]:Lime,30);
+                if(seat>=0)
+                {
+                    audio.JumpTone(resting?3:1);
+                    controls.Rumble(seat,resting?.46f:.24f,.12f);
+                }
             }
             if(resting)Twinkle(at,charges[4],k.Running?1:1.68f,i);
             if(k.TaggedAt<=lastPaintTime || !NearPlayer(at,96))return;

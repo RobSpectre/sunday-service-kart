@@ -16,7 +16,7 @@ namespace SundayServiceKart
         {
             public string type, code, message;
             public int[] drivers, localIds, grid, inputs, vehicles, layout;
-            public int where, frame, devices;
+            public int where, frame, devices, hostId;
             public uint seed;
             public bool host;
         }

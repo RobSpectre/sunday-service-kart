@@ -125,9 +125,94 @@ function fitBone(bone, x, y, z, endY, endZ) {
   bone.rotation.x = Math.atan2(z - endZ, y - endY);
 }
 
+// Ada has a compact frame and a shorter muzzle than the Labrador. Her
+// markings, swept ears and curled plume are part of the animated meshes.
+export const adaSize = 1.12;
+export function makeAda() {
+  const draw = rig("Ada");
+  const { root, oval, rod, curve, segment } = draw;
+  const charcoal=0x393743, slate=0x575467, silver=0xb6b1b5, cream=0xfffaf1;
+  oval(charcoal,0,.02,-.06,.424,.407,.934,.05,0,22);
+  oval(slate,0,.03,-.55,.426,.397,.47);
+  oval(cream,0,.014,.52,.445,.507,.519,0,0,22);
+  oval(cream,0,.29,.728,.39,.56,.386,.42);
+  // Shaggy bib and a dark saddle that stops at the white ruff.
+  for (const s of sides) {
+    oval(charcoal,.265*s,.052,.029,.18,.35,.517);
+    for(let i=0;i<5;i++)
+      oval(i%2?0xeee7de:cream,s*(.08+i*.062),-.118,.928-i*.037,.081,.313-i*.016,.124,-.32,s*.20);
+  }
+  const body=segment(root,"White ruff");
+  rod(ink,[0,.13,.655],[0,.291,.763],.452,.453,24);
+  for(const s of sides) for (const a of [.63,1.27])
+    oval(0xcac5bf,s*sin(a)*.458,.21-cos(a)*.254,.71+cos(a)*.38,.038);
+  curve(silver,[[0,.01,1.11],[0,-.131,1.154],[0,-.187,1.154]],.02);
+  oval(0x23beaf,0,-.316,1.133,.176,.116,.034);
+  rod(0xffbca9,[-.135,-.226,1.188],[.135,-.226,1.188],.078);
+  for(const s of sides) for(const y of [-.283,-.17]) oval(0xffc7ae,s*.153,y,1.183,.073,.065,.063);
+  segment(body,"Pink bone tag");
+
+  oval(slate,0,.052,0,.601,.566,.543,0,0,24);
+  oval(cream,0,.242,.316,.165,.406,.221,-.44);
+  oval(cream,0,.46,.039,.185,.174,.426);
+  for(const s of sides) {
+    oval(charcoal,s*.316,.081,.29,.287,.301,.235);
+    oval(silver,s*.282,.346,.389,.241,.067,.086,0,s*.16);
+    oval(0xefe8df,s*.222,.377,.395,.162,.048,.074,0,s*.25);
+    for(let j=0;j<4;j++) {
+      oval(j%2?silver:cream,s*(.285+.063*j),-.153,.386-.072*j,.146,.29-.019*j,.18,-.21,s*.39);
+      oval(cream,s*(.038+.038*j),.572-j*.012,.145,.055,.157,.107,-.44,s*(.29+j*.15));
+    }
+  }
+  oval(cream,0,-.289,.357,.375,.22,.287);
+  oval(ink,0,-.24,.529,.275,.131,.17);
+  // A tiny tooth peeking up from the lower lip.
+  rod(ivory,[-.204,-.293,.651],[-.18,-.177,.677],.044,.008);
+  for(const s of sides) {
+    oval(0xe8ded4,s*.137,-.07,.539,.226,.181,.192);
+    for(let j=0;j<4;j++)
+      oval(j%2?cream:0xd6cbc0,s*(.116+.057*j),-.145-j*.018,.649-j*.028,.077,.139,.064,-.13,s*.64);
+    for(let j=0;j<3;j++)oval(slate,s*(.13+j*.051),-.086-j*.019,.736-j*.017,.016);
+  }
+  oval(0x211f2b,0,.026,.725,.192,.123,.107,0,0,20);
+  oval(0x918b9a,.044,.084,.81,.053,.019,.015);
+  const head=segment(body,"Ada face",0,.625,.879);
+  const ears=[];
+  for(const s of sides) {
+    oval(charcoal,s*.083,-.085,0,.187,.214,.246,0,s*.48);
+    for(let j=0;j<5;j++)
+      oval(j===1?0x706672:charcoal,s*(.142+j*.027),-.217,-.131+j*.063,.106,.344-j*.014,.111,-.28,s*.22);
+    ears.push(segment(head,"Floppy ear",s*.443,.385,-.018));
+  }
+  for(const s of sides) {
+    oval(ink,s*.267,0,0,.154,.173,.107);
+    oval(0x694839,s*.263,.009,.063,.134,.149,.083);
+    oval(0x171220,s*.251,.025,.095,.114,.126,.077);
+    oval(0xffffff,s*.239+.031,.086,.163,.044);
+    oval(cream,s*.218-.035,-.034,.165,.018);
+  }
+  const eyes=segment(head,"Eyes",0,.127,.457);
+  oval(0xf47489,0,-.051,.018,.107,.112,.062);
+  oval(0xff9ea4,0,-.115,.037,.09,.066,.046);
+  const tongue=segment(head,"Tongue",.026,-.286,.656);
+  curve(slate,[[0,0,0],[0,.25,-.283],[0,.477,-.287]],.151);
+  const tail=segment(body,"Tail",0,.13,-.838);
+  curve(cream,[[0,0,0],[0,.162,-.046],[0,.366,.167],[0,.296,.535]],.16);
+  oval(cream,0,.31,.451,.191,.17,.233,.55);
+  for(let i=-3;i<=3;i++) {
+    const x=.055*i;
+    const end=[x,.112+.014*i*i,.658-.017*i*i];
+    curve(i%2?cream:0xe7e3df,[[x,.01,0],[x,.285,0],[x,.425,.286],end],.067);
+    oval(i%2?cream:0xe7e3df,...end,.068,.133,.069,-.37);
+    rod(i%2?cream:0xe7e3df,end,[x*1.1,end[1]-.178,end[2]+.126],.067,.014);
+  }
+  const tip=segment(tail,"Plume",0,.477,-.287);
+  return dogStride(draw,{body,head,ears,eyes,tongue,tail,tip},true);
+}
+
 export function makeZelda() {
   const draw = rig("Zelda");
-  const { root, oval, rod, curve, segment, dispose } = draw;
+  const { root, oval, rod, curve, segment } = draw;
   // Deep chest, tucked waist and strong retriever hindquarters.
   oval(fur, 0, 0, 0.09, 0.412, 0.413, 0.921, 0.083, 0, 24);
   oval(fur, 0, -0.025, 0.469, 0.446, 0.515, 0.523, 0, 0, 20);
@@ -257,28 +342,36 @@ export function makeZelda() {
   rod(fur, [0, 0, 0], [0, 0.233, -0.511], 0.093, 0.052);
   oval(fur, 0, 0.233, -0.511, 0.052);
   const tip = segment(tail, "Tail tip", 0, 0.174, -0.487);
+  return dogStride(draw,{body,head,ears,eyes,tongue,tail,tip},false);
+}
+
+// The two coats use the same planted-paw solver, blink and ear joints.
+function dogStride(draw,{body,head,ears,eyes,tongue,tail,tip},ada) {
+  const {root,oval,rod,segment,dispose}=draw;
+  const socks=ada?0xfffaf1:0x7e3920;
   const legs = [];
   for (const front of [true, false])
     for (const side of sides) {
       const word =
         (front ? "Front " : "Hind ") + (side === 1 ? "left " : "right ");
+      const thigh=ada?(front?socks:0x484450):fur;
       const width = front ? 0.17 : 0.205;
-      oval(fur, 0, -0.232, 0, width, 0.697, width * 1.17, 0, 0, 16);
-      rod(fur, [0, -0.353, 0], [0, -1, 0], width * 0.869, 0.113);
-      oval(fur, 0, -1, 0, 0.114, 0.19, 0.114);
+      oval(thigh, 0, -0.232, 0, width, 0.697, width * 1.17, 0, 0, 16);
+      rod(thigh, [0, -0.353, 0], [0, -1, 0], width * 0.869, 0.113);
+      oval(thigh, 0, -1, 0, 0.114, 0.19, 0.114);
       const upper = segment(root, word + "upper leg");
-      rod(0x7e3920, [0, 0, 0], [0, -1, 0], 0.112, 0.083);
-      oval(0x7e3920, 0, -0.944, 0, 0.085, 0.171, 0.085);
+      rod(socks, [0, 0, 0], [0, -1, 0], 0.112, 0.083);
+      oval(socks, 0, -0.944, 0, 0.085, 0.171, 0.085);
       const lower = segment(root, word + "lower leg");
       let hock;
       if (!front) {
-        rod(0x7e3920, [0, 0, 0], [0, -1, 0], 0.086, 0.079);
+        rod(socks, [0, 0, 0], [0, -1, 0], 0.086, 0.079);
         hock = segment(root, word + "hock");
       }
-      oval(0x77371f, 0, 0, 0.047, 0.141, 0.121, 0.193);
+      oval(ada?socks:0x77371f, 0, 0, 0.047, 0.141, 0.121, 0.193);
       for (const x of [-1, 0, 1]) {
-        oval(0x914522, x * 0.084, -0.034, 0.158, 0.062, 0.076, 0.089);
-        oval(cocoa, x * 0.084, -0.058, 0.228, 0.024, 0.024, 0.034, 0, 0, 7);
+        oval(ada?0xe0dcd7:0x914522, x * 0.084, -0.034, 0.158, 0.062, 0.076, 0.089);
+        oval(ada?ink:cocoa, x * 0.084, -0.058, 0.228, 0.024, 0.024, 0.034, 0, 0, 7);
       }
       const paw = segment(root, word + "paw");
       legs.push({
@@ -361,6 +454,7 @@ export function sharonAnimals(
   racers = [viewer],
   viewers = [viewer],
   farm = true,
+  course = -1,
 ) {
   const delta = (d) => route.wrap(d + route.length / 2) - route.length / 2;
   const group = new T.Group();
@@ -370,6 +464,13 @@ export function sharonAnimals(
   dog.root.scale.setScalar(zeldaSize);
   const patch = softShadow();
   group.add(dog.root, patch);
+  const ada = [3,9,10,11,14].includes(course) ? makeAda() : null;
+  const adaShade = ada && patch.clone();
+  if (ada) {
+    ada.root.scale.setScalar(adaSize);
+    ada.root.visible = adaShade.visible = false;
+    group.add(ada.root, adaShade);
+  }
   const flocks = (farm ? [false, true] : []).map((guinea) => {
     const first = makeBird(guinea);
     return Array.from({ length: guinea ? 4 : 3 }, (_, j) => {
@@ -386,33 +487,40 @@ export function sharonAnimals(
     // so test unwrapped progress before sampling the road.
     const left = route.length - observer.d;
     dog.root.visible = patch.visible = !observer.cut && left >= 0 && left <= 125;
-    if (!dog.root.visible) return;
+    if (ada) {
+      // Ada greets each grid just past the starting arch in New York.
+      ada.root.visible = adaShade.visible = !observer.cut && Math.abs(observer.d - 10) < 110;
+      if (ada.root.visible) runLoop(ada, adaShade, time*.52, adaSize, 10);
+    }
+    if (dog.root.visible) runLoop(dog, patch, time*.6, zeldaSize, route.length-12);
+  }
+
+  function runLoop(pup, shadow, run, size, center) {
 
     // One oval on the shoulder just short of the arch. Only the race clock
     // sets her position and stride, even when split cameras swap order.
-    const run = time * 0.6;
     const radius = 1.2, half = 10 + Math.PI * radius;
-    const travel = (run * dogSpeed) % (2 * half);
+    const travel = T.MathUtils.euclideanModulo(run * dogSpeed, 2 * half);
     const side = travel < half ? 1 : -1;
     const leg = travel % half;
     const turn = Math.max(0, leg - 10) / radius;
-    const d = route.length - 12 + side * (5 - Math.min(10, leg) - radius * sin(turn));
+    const d = center + side * (5 - Math.min(10, leg) - radius * sin(turn));
     let x = 7.8 - side * radius * cos(turn);
     for (const r of racers) {
-      if (r.cut || (r.x ?? 0) < 4) continue;
+      if (r.cut || (r.x ?? 0) < 4 || r.x > 12) continue;
       const near = 1 - smoothstep(Math.abs(delta(d - r.d)), 6, 24);
       x += near * Math.max(0, r.x + 2.53 - x);
     }
     const ground = route.frame(d, x);
     const leap = 1.981 * sin(Math.PI * smoothstep(x, 9.03, 10.89));
-    dog.root.position.copy(ground.pos);
-    dog.root.position.y += leap;
-    alignKart(dog.root, ground, (side === 1 ? Math.PI : 0) - turn);
-    dog.animate(run / zeldaSize);
-    patch.position.copy(ground.pos);
-    patch.position.y += 0.069;
-    patch.quaternion.copy(dog.root.quaternion);
-    patch.scale.set(1.32, 1, 2.36);
+    pup.root.position.copy(ground.pos);
+    pup.root.position.y += leap;
+    alignKart(pup.root, ground, (side === 1 ? Math.PI : 0) - turn);
+    pup.animate(run / size);
+    shadow.position.copy(ground.pos);
+    shadow.position.y += 0.069;
+    shadow.quaternion.copy(pup.root.quaternion);
+    shadow.scale.set(1.32*size/zeldaSize, 1, 2.36*size/zeldaSize);
   }
   function tick(time) {
     if (viewers.length === 1) zelda(time, viewer);
@@ -460,6 +568,7 @@ export function sharonAnimals(
   function dispose() {
     group.removeFromParent();
     dog.dispose();
+    ada?.dispose();
     patch.geometry.dispose();
     patch.material.dispose();
     for (const flock of flocks) flock[0].bird.dispose();

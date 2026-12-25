@@ -8,7 +8,7 @@ import "./clubhouse.css";
 const $ = selector => document.querySelector(selector);
 const roster = [...crew, ...regulars];
 const themes = ["#31dfb9", "#ff689e", "#a68aff", "#ffd62e"];
-const advice = ["Drive up the ramp and fly through the star.", "Hold paint when you see the balloons.", "Pick either gate for a burst of speed."];
+const advice = ["Drive up the ramp and fly through the star.", "Hold the item button under a balloon or pop it on foot.", "Pick either gate for a burst of speed."];
 const color = id => "#" + colors[id].toString(16).padStart(6, "0");
 const count = () => cups.flatMap(c => c.tracks).reduce((n, track) => n + bestStars(track), 0);
 

@@ -2,6 +2,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { runningLeg } from "./models.js";
 import { alignKart } from "./dynamics.js";
+import { drivingFrame } from "./free-drive.js";
 
 // Keep original UVs and sculpted faces. Small on-screen rivals only need
 // every other ring of high-resolution spheres, plus both edges of each seam.
@@ -101,7 +102,7 @@ export function fitKart(r, rig, scene, route) {
   const { chassis, wheels, seat } = rig;
   const scale = r.kart.id === 0 ? .84 : 1;
   if (r.onFoot) {
-    const ground = route.frame(r.kart.d, r.kart.x, r.kart.cut);
+    const ground = drivingFrame(route, r.kart);
     scene.add(chassis);
     chassis.position.copy(ground.pos);
     chassis.position.y += .085;
@@ -130,11 +131,37 @@ export function fitKart(r, rig, scene, route) {
 
 export function runningPose(r, shown) {
   const swing = r.walking ? Math.sin(shown.travel * 1.48) : 0;
-  r.m.position.y = .04 + .13 * Math.abs(swing);
+  // The base and camera keep following the road. Rotate the whole rider,
+  // including both hands and the marker, independently of the stride.
+  r.m.rotation.set(0, -r.aim, 0);
+  r.m.position.set(0, .04 + .13 * Math.abs(swing), 0);
   for (const leg of r.legs)
-    leg.rotation.x = Math.sign(leg.position.x) * swing * .77;
+    leg.rotation.set(Math.sign(leg.position.x) * swing * .77, 0, 0);
   for (const arm of r.arms) {
     arm.scale.z = 1;
-    arm.rotation.x = arm.position.x < 0 ? 1.02 - .62 * swing : .24;
+    arm.rotation.set(arm.position.x < 0 ? 1.02 - .62 * swing : r.marker ? -.06 : 1.02 + .62 * swing, 0, 0);
   }
+}
+
+const pivot = new T.Vector3();
+export function tumblePose(r, shown, time) {
+  const e = r.ejection;
+  if (!e.flying) {
+    const u = T.MathUtils.smoothstep(time - e.start, 0, .32);
+    r.m.rotation.set(0, e.side * u * 2 * Math.PI, .21 * Math.sin(Math.PI * u));
+    return;
+  }
+  // Roll around the belly, leaving the contact shadow on the ground.
+  const loose = e.bounced ? T.MathUtils.smoothstep(e.vy, -4, 4) : 1;
+  const pitch = e.pitch - (1 - loose) * (e.pitch - Math.round(e.pitch / (2 * Math.PI)) * 2 * Math.PI);
+  r.m.rotation.set(pitch, .5 * e.side * loose, .52 * Math.sin(e.pitch) * loose, "YXZ");
+  pivot.set(0, 1.38, 0).applyQuaternion(r.m.quaternion);
+  r.m.position.set(-pivot.x, 1.44 + shown.height - pivot.y, -pivot.z);
+  for (const [i, limb] of [...r.arms, ...r.legs].entries()) {
+    const sign = i % 2 ? 1 : -1;
+    limb.scale.z = 1;
+    limb.rotation.set((i < 2 ? .72 : 0) + loose * e.joints[i].angle,
+      i < 2 ? sign * 1.13 * loose : 0, sign * .53 * loose);
+  }
+  r.head.rotation.z = loose * .32 * Math.sin(e.pitch * 2);
 }

@@ -44,6 +44,10 @@ namespace SundayServiceKart
         {
             if(models.TryGetValue(kind,out var model))return model;
             Blaster(kind,1,Vector3.zero);
+            // A striped orange nozzle reads as a toy from either side.
+            var tip=Muzzle(kind);
+            Tube(Vector3.zero,1,0xff791f,tip.x-.18f,tip.x,tip.y,tip.z,.165f);
+            Tube(Vector3.zero,1,Ivory,tip.x-.12f,tip.x-.075f,tip.y,tip.z,.17f);
             // Add a bright paint hopper with a striped lid, leaving the
             // model's sights, side stripes and barrel profile visible.
             float x=kind==SimRace.Sniper?.24f:-.46f;

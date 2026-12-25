@@ -3,14 +3,16 @@ import { Group, Vector3 } from "three";
 import { collect } from "./rewards.js";
 import { itemEffects, moveProp } from "./item-effects.js";
 import { crateEffects } from "./crate-effects.js";
-import { drawItem, takeItem, items, itemIcons, itemReel, spinTime } from "./pickups.js";
+import { drawItem, takeItem, items, itemIcons, itemReel, spinTime, MALLET, BALLOON, BARREL, PAD, STORM } from "./pickups.js";
+import { kartItems } from "./kart-items.js";
+import { startKart } from "./kart-party.js";
 
 function roll(seed) {
   const r = { count: 0, id: 2 };
   const sequence = [];
   for (let b = 0; b < 5; b++) {
     const entries = new Set();
-    for (let i = 0; i < items.length; i++) {
+    for (let i = 0; i < STORM; i++) {
       drawItem(r, seed, b * items.length + i);
       assert.notEqual(r.item, sequence.at(-1));
       sequence.push(r.item);
@@ -19,7 +21,8 @@ function roll(seed) {
       if (r.item === 9) assert.equal(r.peppers, 3);
       takeItem(r, r.ready, true);
     }
-    assert.equal(entries.size, items.length);
+    assert.equal(entries.size, items.length - 1);
+    assert.ok(!entries.has(STORM), "Storms are separate from the shuffled bag");
   }
   return sequence;
 }
@@ -31,7 +34,8 @@ const slots = { id: 0, count: 0, pool: [2, 0, 9] };
 assert.ok(drawItem(slots, 3, 1) && drawItem(slots, 3, 1.5));
 assert.deepEqual([slots.item, slots.reserve.item], [9, 0]);
 assert.equal(drawItem(slots, 3, 2), false);
-assert.equal(slots.count, 2);
+assert.equal(slots.drawCount, 2);
+assert.equal(slots.count, 0, "Drawing never changes the grid seat");
 assert.equal(takeItem(slots, 2, true), null, "Can't skip a reel");
 assert.equal(takeItem(slots, 2.1), 9);
 assert.equal(slots.peppers, 2);
@@ -181,6 +185,53 @@ r.magnet = 8;
 assert.ok(collect(r, [coin], route, 6, 1));
 assert.equal(r.coins, 1);
 assert.ok(r.boost > 1);
+
+function setup() {
+  const racers = [6,7,8,9].map((id, i) => {
+    const racer = { id, count: i, base: new Group(), d: 100 - 20*i, x: 0, cut: null,
+      coins: 5, height: 0, hit: 0, v: 20, boost: 0 };
+    startKart(racer);
+    return racer;
+  });
+  const course = { ...route, length: 1000, cuts: [], wrap: d => ((d % 1000) + 1000) % 1000 };
+  const game = kartItems(scene, course, racers, [racers[3]], 42, () => {}, () => {});
+  return { game, racers };
+}
+for (const type of [MALLET, BALLOON, BARREL, PAD, STORM]) {
+  const { game, racers: [lead, shield, runner, owner] } = setup();
+  Object.assign(owner, { item: type, ready: 1 });
+  lead.d = type === MALLET ? 46 : type === PAD ? 37 : type === STORM ? 110 : 64;
+  shield.d = runner.d = lead.d;
+  shield.shield = 30;
+  runner.onFoot = true;
+  game.use(owner, 1);
+  for (let tick = 1; tick <= 180; tick++) {
+    const time = 1 + tick / 60;
+    game.step(time, 1 / 60);
+    game.draw(time);
+    if (type === PAD && tick < 36) assert.equal(lead.hit, 0);
+    if (type === STORM && tick < 171) assert.equal(lead.hit, 0);
+  }
+  assert.equal(lead.impactItem, type, items[type]);
+  assert.deepEqual([lead.coins, lead.kart.hp, lead.driverHP], [3,100,100]);
+  assert.deepEqual([owner.hit, shield.hit, runner.hit], [0,0,0]);
+  game.dispose();
+  assert.equal(scene.children.length, 0);
+}
+{
+  const { game, racers: [lead, , , last] } = setup();
+  const draw = (r, time) => {
+    assert.ok(game.pick(r, r.d, time, r.count));
+    return takeItem(r, time + spinTime, true);
+  };
+  for (let i = 0; i < 6; i++) {
+    assert.notEqual(draw(last, i*2), STORM);
+    assert.notEqual(draw(lead, 22 + i*2), STORM);
+  }
+  const prizes = Array.from({length: 30}, (_, i) => draw(last, 40 + 2*i));
+  assert.equal(prizes.filter(id => id === STORM).length, 2, "Two catch-up draws across the race");
+  game.dispose();
+}
 console.log(
   "Shuffled items, reel timing, trial stock, pickup models and coin magnet passed.",
 );

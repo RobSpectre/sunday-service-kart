@@ -275,6 +275,7 @@ export function courseCurve(id) {
 // d is main-line progress for lap counting. Scale progress only for the
 // distance actually spent inside a cut, keeping physical speed unchanged.
 export function advance(route, r, meters, allowCut = true) {
+  if (!meters) return;
   const local = route.wrap(r.d);
   if (r.cut) {
     const remaining = (r.cut.end - local) / r.cut.ratio;
@@ -290,13 +291,15 @@ export function advance(route, r, meters, allowCut = true) {
       allowCut &&
       route.cuts.find(
         (c) =>
-          local < c.start && local + meters >= c.start && r.x * c.side >= 2.5,
+          local <= c.start + 1e-9 && local + meters >= c.start - 1e-9 && r.x * c.side >= 2.5 &&
+          Math.abs(r.x - c.lane) <= 4,
       );
-    r.d += meters;
     if (cut) {
-      r.d += (local + meters - cut.start) * (cut.ratio - 1);
+      const approach = Math.max(0, cut.start - local);
+      r.d += approach;
       r.x -= cut.lane;
       r.cut = cut;
-    }
+      advance(route, r, Math.max(0, meters - approach));
+    } else r.d += meters;
   }
 }

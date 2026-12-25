@@ -97,7 +97,7 @@ namespace SundayServiceKart
             // Each side includes the two rounded edges and four corners.
             // Project the outer grid onto an inset box, then offset the
             // resulting normal by the bevel radius for a soft silhouette.
-            void Block(Vector3 center,Vector3 size,float radius,Color32 c,float tilt=0)
+            public void Block(Vector3 center,Vector3 size,float radius,Color32 c,float tilt=0)
             {
                 Quaternion q=Quaternion.AngleAxis(tilt,Z);
                 Vector3 half=size*.5f, inset=half-radius*Vector3.one;

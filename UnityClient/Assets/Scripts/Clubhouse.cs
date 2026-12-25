@@ -16,7 +16,7 @@ namespace SundayServiceKart
         static readonly int[] BlockColors={0x30dbb9,0xff6aa1,0xa889ff};
         static readonly string[] BlockTips={
             "Drive up the ramp and fly through the star.",
-            "Hold paint when you see the balloons.",
+            "Hop out and use a paint blaster on foot.",
             "Pick either gate for a burst of speed."
         };
         int clubTab, buddyDriver, piece;

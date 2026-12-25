@@ -77,11 +77,15 @@ namespace SundayServiceKart
         void RememberStars()
         {
             int high = courseFives[course];
-            foreach (var kart in locals) high = Math.Max(high,kart.HighFives);
             int best = courseStars[course];
-            foreach (var kart in locals) best = Math.Max(best,kart.Stars);
+            foreach (var kart in locals)
+            {
+                if (kart.Finished < 0) continue;
+                high = Math.Max(high,kart.HighFives);
+                best = Math.Max(best,kart.Stars);
+            }
             newStars = best - courseStars[course];
-            bool prize = !courseCrowns[course] && Array.Exists(locals,k=>k.WonCrown);
+            bool prize = !courseCrowns[course] && Array.Exists(locals,k=>k.Finished>=0 && k.WonCrown);
             if (newStars == 0 && high == courseFives[course] && !prize) return;
             if (prize)
             {

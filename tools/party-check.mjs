@@ -37,6 +37,14 @@ try {
   await shot("wide");
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("mobile");
+  await page.click("#kartStats");
+  assert.match(await page.locator(".kart-stats figcaption").textContent(), /Callan/);
+  assert.match(await page.locator(".kart-stats strong").first().textContent(), /mph/);
+  await page.getByText("Next", {exact:true}).click();
+  assert.match(await page.locator(".kart-stats figcaption").textContent(), /Gavin/);
+  await shot("stats");
+  await page.getByText("Back", {exact:true}).click();
+  assert.equal(await page.locator(".lineup [aria-pressed=true]").textContent(), "Callan");
   await page.click("#more");
   assert.equal(await page.locator(".lineup button").count(), 6);
   await shot("six");
@@ -55,11 +63,24 @@ try {
   await page.click("#start");
   await page.waitForSelector("#race canvas:not(#map)");
   await shot("grid");
-  await page.keyboard.down("f");
   await page.waitForFunction(() => parseInt(document.querySelector("#speed").textContent) > 15);
-  await page.waitForFunction(() => /• [1-9]/.test(document.querySelector("#item").textContent));
+  await page.waitForSelector('#item[data-state="ready"]');
+  assert.ok(await page.locator("#item .reel-strip i").count());
   await shot("race");
-  await page.keyboard.up("f");
+  await page.keyboard.press("f");
+  await page.waitForFunction(() => document.querySelector("#item").dataset.state !== "ready" ||
+    document.querySelector("#item").textContent.includes("×2"));
+  // A rail can still be under this driver when the first reel stops.
+  for (let tries = 0; tries < 8; tries++) {
+    await page.keyboard.press("e");
+    await page.waitForFunction(() => document.querySelector("#item").dataset.state === "walking" ||
+      document.querySelector("#alert").textContent.includes("Land first"));
+    if ((await page.getAttribute("#item", "data-state")) === "walking") break;
+    await page.waitForFunction(() => !document.querySelector("#alert").textContent.includes("Land first"));
+  }
+  assert.match(await page.textContent("#item"), /Find a blaster/);
+  await page.keyboard.press("r");
+  await page.waitForFunction(() => document.querySelector("#item").dataset.state !== "walking");
   await page.keyboard.press("Escape");
   await page.waitForSelector("dialog[open]");
   const pausedAt = await page.textContent("#timer");
@@ -99,7 +120,7 @@ try {
   assert.deepEqual(await states(), ["true","false"]);
   await shot("split-assist");
   assert.deepEqual(errors, []);
-  console.log("Offline lineup, race, paint tags, pause and local split screen passed");
+  console.log("Offline lineup, item roll, walking, pause and local split screen passed");
 } finally {
   await browser.close();
 }

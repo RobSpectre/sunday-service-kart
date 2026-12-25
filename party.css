@@ -151,6 +151,49 @@ h1.party-title {
 }
 #race #actions #item:active { background: var(--sun) }
 #race .sv-item { font-size: clamp(11px,3.3cqh,22px); }
+/* The original two-slot reel fits the same space as the paint action. */
+#race #actions #item:has(.reel-frame), #race .sv-item:has(.reel-frame) {
+  display: flex;
+  align-items: center;
+  padding: .25em .52em .25em .27em;
+  gap: .42em;
+}
+#race .reel-frame, #race .reel-reserve:not([hidden]) {
+  display: grid;
+  place-items: center;
+  width: 1.77em;
+  height: 1.77em;
+  background: radial-gradient(#56faff, #2248be 75%);
+  border: .12em solid #ffe15b;
+  border-radius: 26%;
+  box-shadow: 0 .08em #051c60;
+  color: white;
+}
+#race .reel-screen, #race .reel-strip, #race .reel-strip i, #race .reel-reserve i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: center/contain no-repeat;
+}
+#race .reel-screen { overflow: hidden; min-height: 0; border-radius: 18% }
+#race .reel-reserve:not([hidden]) {
+  position: absolute;
+  right: -.45em;
+  top: -1.1em;
+  width: 1.4em;
+  height: 1.4em;
+  border-color: #80fff1;
+  pointer-events: none;
+}
+#race #actions #item { position: relative }
+#race .sv-item .reel-reserve:not([hidden]) { right: 105%; top: .32em }
+#race .loot-name {
+  font: 900 1em/1 "Barlow Condensed", sans-serif;
+  max-width: 7em;
+  white-space: normal;
+}
+#race .sv-item .loot-name { max-width: min(7em, 23cqw) }
+#race [data-state="rolling"] .reel-frame { background: #913dcb }
 @media (pointer: coarse), (max-width: 760px) {
   #race #actions :is(#hop, #item) { min-height: 44px }
 }
@@ -391,4 +434,55 @@ dialog .assist-switch[aria-pressed="true"], #crew button.assist-switch[aria-pres
 }
 @container (height < 205px) {
   #race .sv-pane .paint-panel { font-size: 9px; gap: .12em }
+}
+
+/* Each browser driver brings a signature kart. */
+dialog:has(.kart-stats) {
+  width: min(92vw, 800px);
+  max-width: 92vw;
+  padding: clamp(12px, 3vmin, 32px);
+}
+dialog:has(.kart-stats) h2 {
+  margin: 0;
+  text-align: center;
+  font: 400 clamp(23px,5vmin,42px)/1 var(--type);
+}
+.kart-stats {
+  display: grid;
+  grid-template-columns: 38% 1fr;
+  align-items: center;
+  gap: 3%;
+  font: 800 clamp(16px,2.6vmin,22px)/1 var(--face);
+  margin: 2.5vmin 0 4vmin;
+}
+.kart-stats figure { margin: 0; text-align: center; color: var(--sun) }
+.kart-stats img { width: 100%; max-height: 39vh; object-fit: contain }
+.kart-stats > div > div {
+  display: grid;
+  grid-template-columns: 4em 1fr 3.9em;
+  gap: .4em;
+  align-items: center;
+  text-align: left;
+  min-height: 1.9em;
+  color: var(--sun);
+}
+.kart-stats > div > :nth-child(2) { color: #5bffe1 }
+.kart-stats > div > :nth-child(3) { color: #6ac5ff }
+.kart-stats > div > :nth-child(4) { color: #ff956a }
+.kart-stats > div > :nth-child(5) { color: #b4f976 }
+.kart-stats span { color: white }
+.kart-stats strong { text-align: right }
+.kart-stats i, .kart-stats i b { display: block; height: .65em; border-radius: 1em; background: #07183f }
+.kart-stats i b { background: currentColor }
+dialog:has(.kart-stats) footer { justify-content: center; gap: 1vw; margin: 0 }
+dialog:has(.kart-stats) footer button { font-size: clamp(15px,3vmin,24px); padding: .55em .7em }
+dialog:has(.kart-stats) footer button:last-child { background: var(--sun); color: var(--ink); text-shadow: none; -webkit-text-stroke: 0; filter: none }
+@media(max-width: 720px) {
+  .switch { gap: 1.2vw; width: 98vw }
+  .switch button { font-size: clamp(13px,3.75vw,18px); padding: .6em .55em; line-height: 1.04 }
+}
+@media(max-width: 590px) and (orientation: portrait) {
+  .kart-stats { grid-template-columns: 1fr; gap: 12px }
+  .kart-stats img { max-height: 26vh }
+  dialog:has(.kart-stats) footer button { padding: .5em .42em }
 }

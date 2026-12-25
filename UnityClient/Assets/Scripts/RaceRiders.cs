@@ -65,8 +65,9 @@ namespace SundayServiceKart
 
         void StepRunner(int i,SimKart k,Vector3 delta,float dt)
         {
-            // The view and marker aim stay down the course. Turn the body
-            // into lateral steps and reverse the stride for backpedalling.
+            if(k.Flying)return;
+            // Resolve the stride in the aiming frame, so strafing doesn't
+            // turn the marker and backing up reverses the foot cycle.
             var step=Rotation(-k.Heading)*delta;
             step.y=0;
             float distance=step.magnitude;
@@ -81,12 +82,14 @@ namespace SundayServiceKart
             float pace=Mathf.Clamp01(k.GroundSpeed/7);
             runPace[i]=dt>0?Mathf.MoveTowards(runPace[i],pace,dt*9):pace;
             float tuck=k.Air>0?Mathf.Clamp01(k.Height*1.65f):0;
-            riders[i].RunPose(stride[i]*72,runPace[i],runSide[i],k.Finished>=0?1:0,tuck);
+            riders[i].RunPose(stride[i]*72,runPace[i],k.ManualAim?0:runSide[i],k.Finished>=0?1:0,tuck);
+            if(k.Flying)riders[i].TumblePose(k);
 
             int id=k.KartId;
-            var p=sim.Sample(k.ParkedDistance,k.ParkedLane,k.ParkedCut);
+            var p=k.ParkedPose;
             var at=Point(p);
-            parking[id].SetPositionAndRotation(at,Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,p.Roll*Rad));
+            float spin=k.Flying?Mathf.SmoothStep(0,1,(sim.Time-k.LaunchedAt)/.55f)*360:0;
+            parking[id].SetPositionAndRotation(at,Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad+spin,p.Roll*Rad));
             var ring=parkingRing[id];
             ring.widthMultiplier=.13f+.038f*Mathf.Sin(sim.Time*5);
             ring.startColor=ring.endColor=k.KartHP>0?Lime:charges[2];

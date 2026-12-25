@@ -260,6 +260,36 @@ namespace SundayServiceKart
             return count==1||input.SharedKeyboard(i)?"STICK  B   /   ENTER":"STICK    B";
         }
 
+        // Use the same stock setup and driver modifiers as the race. Scale
+        // speed from 157 mph as in the original garage to show small gaps.
+        void KartRatings(int driver,int kart,float center,float width)
+        {
+            bool large=count==1;
+            float x=center-width/2, gap=large?67:42;
+            var kit=new SimSetup(0);
+            var pilot=SimDriver.For(driver);
+            void Row(int index,string label,float value,Color tint)
+            {
+                float y=(large?400:530)+index*gap;
+                float name=large?160:width*.32f;
+                float score=large?119:71;
+                float track=width-name-score;
+                float h=large?21:13;
+                value=Mathf.Clamp01(value);
+                Text(label,new Rect(x,y,name-6,gap),large?25:19,Foam,block,TextAnchor.MiddleLeft);
+                var bar=new Rect(x+name,y+(gap-h)/2,track,h);
+                Box(bar,Tile,h*.5f);
+                bar.width*=value;
+                Box(bar,tint,h*.5f);
+                string rating=index==0?Mathf.RoundToInt(SimRace.Mph[kart]*kit.TopFactor*SimRace.ClassSpeed(engineCC))+" mph":Mathf.RoundToInt(value*100).ToString();
+                Text(rating,new Rect(x+width-score,y,score,gap),large?31:21,tint,body,TextAnchor.MiddleRight);
+            }
+            Row(0,"SPEED",(SimRace.Mph[kart]*kit.TopFactor-157)/36f,Sun);
+            Row(1,"LAUNCH",SimRace.Accel[kart]*pilot.Launch*kit.Pull(0)/32.3f,Teal);
+            Row(2,"HANDLING",SimRace.Steering[kart]*pilot.Turn*kit.Corner(1,0)/19.5f,Paint(0x57baff));
+            Row(3,"BRAKING",SimRace.Brakes[kart]*pilot.Brake/52f,Paint(0xff956a));
+        }
+
         void Cards(int step)
         {
             bool driver=step==0;
@@ -322,7 +352,7 @@ namespace SundayServiceKart
                 {
                     float sy=count==1?335:488;
                     Text(brands[kart],new Rect(caption-captionW/2,sy,captionW,37),count==1?37:24,Teal,body);
-                    Picture(kartIcons[kart],caption,sy+(count==1?161:107),count==1?285:158);
+                    KartRatings(id,kart,caption,Math.Min(550,captionW-16));
                     if(count==1)
                     {
                         float pitch=624f/KartColumns;

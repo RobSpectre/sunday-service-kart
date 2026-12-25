@@ -1,4 +1,5 @@
 import { read, save } from "./championship.js";
+import { stickAxes } from "./foot-aim.js";
 
 const presets = ["position", "letters", "classic"];
 const saved = typeof window === "undefined" ? null : read("controller");
@@ -7,6 +8,8 @@ let steering = 1,
   active = false,
   connected = false;
 export const stickPressure = () => steering;
+let axes;
+export const footSticks = () => axes;
 export const getLayout = () => layout;
 export const padActive = () => active;
 export const padConnected = () => connected;
@@ -111,6 +114,7 @@ function bindings(pad, mask, race, preset) {
       bind("KeyF", down(6));
     }
     bind("KeyE", down(4));
+    bind("KeyG", down(10));
     bind("KeyV", down(11));
     bind("KeyR", down(8));
     bind("KeyP", down(9));
@@ -250,6 +254,7 @@ export function installGamepad(lostPad) {
     pressed.clear();
     repeat.clear();
     steering = 1;
+    axes = undefined;
   }
   function disconnect() {
     release();
@@ -320,10 +325,11 @@ export function installGamepad(lostPad) {
     const readButtons = (p, prev) =>
       buttons(p, racing, prev) & ~(menuGuard.get(p.index) || 0);
     const old = pads.find((p) => p.index === owner);
+    const inUse = (p, prev) => readButtons(p, prev) || (racing && stickAxes(p).aim != null);
     const pad =
-      (old && readButtons(old, held)
+      (old && inUse(old, held)
         ? old
-        : pads.find((p) => readButtons(p))) ||
+        : pads.find((p) => inUse(p))) ||
       old ||
       pads[0];
     if (owner !== pad.index) {
@@ -347,7 +353,8 @@ export function installGamepad(lostPad) {
     }
     const { keys, pressure } = bindings(pad, held & ~blocked, racing, layout);
     steering = pressure;
-    status(active || !!(held & ~prev & ~blocked), true);
+    axes = racing ? stickAxes(pad) : undefined;
+    status(active || axes?.aim != null || !!(held & ~prev & ~blocked), true);
     for (const [code, originalDialog] of pressed)
       if (!keys.has(code)) {
         emit(code, "keyup", originalDialog);

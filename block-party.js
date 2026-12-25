@@ -82,6 +82,10 @@ export function runStation(r, old, time) {
     r.ramp = { start: s.d, p: { type: "party", x: 0 } };
   if (r.d < s.end) return;
   if (clear && old < s.end) {
+    // Tap the balloon with the kart as it passes underneath. This action
+    // does not need a blaster and never launches a paintball.
+    if (s.type === POP && !r.onFoot && r.actionHeld && Math.abs(r.x) <= 8.4)
+      collectStar(r, s, r.x < -2.75 ? 0 : r.x > 2.75 ? 2 : 1, time);
     if (s.type === RAMP && r.air > 0 && Math.abs(r.x) <= 6.5 && r.height >= 1 && r.height <= 7)
       collectStar(r, s, 0, time);
     if (s.type === GATES && Math.abs(r.x) <= 8.4 && r.height < 5.5 &&
@@ -93,8 +97,13 @@ export function runStation(r, old, time) {
 
 export function aimAtBalloon(r) {
   const s = r.nextStation;
-  if (s?.type !== POP || r.cut || r.finished != null || s.d <= r.d || s.d - r.d > popRange)
+  if (s?.type !== POP || r.cut || r.exploring || r.finished != null || s.d <= r.d || s.d - r.d > popRange)
     return null;
-  const slot = r.x < -2.75 ? 0 : r.x > 2.75 ? 2 : 1;
+  const angle = r.aim ?? 0;
+  const along = Math.cos(angle);
+  if (along <= 0) return null;
+  const aimX = r.x + Math.sin(angle) * (s.d - r.d) / along;
+  const slot = aimX < -2.75 ? 0 : aimX > 2.75 ? 2 : 1;
+  if (Math.abs(balloonLane(slot) - aimX) > 3) return null;
   return { station: s, slot, x: balloonLane(slot), distance: s.d - r.d, from: r.x };
 }

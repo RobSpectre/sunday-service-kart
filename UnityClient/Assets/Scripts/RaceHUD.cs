@@ -363,7 +363,7 @@ namespace SundayServiceKart
         bool Guide(SimRace sim, SimKart k, bool rear, float x, float y, float s)
         {
             if (rear) { Label(block,"REAR",x,y+26*s,29*s,White,3*s); return true; }
-            if (k.Running || k.Cut >= 0 || k.Finished >= 0) return false;
+            if (k.Running || k.Exploring || k.MissedGate || k.Cut >= 0 || k.Finished >= 0) return false;
             foreach (var cut in sim.Track.Cuts)
             {
                 float gap = sim.Wrap(cut.Start - k.Distance);
@@ -449,6 +449,45 @@ namespace SundayServiceKart
             }
         }
 
+        void PrizeButton(SimRace sim,SimKart k,int index,float right,float bottom,float s)
+        {
+            float x=right-334*s, y=bottom-84*s;
+            Box(x,y,334*s,82*s,Ink,22*s);
+            string key=PaintKey(index);
+            bool empty=k.Item<0, rolling=!empty && k.Ready>sim.Time;
+            int face=rolling?SimRace.Deck[(sim.Tick/5)%SimRace.Deck.Length]:k.Item;
+            string title=empty?"Find a ? block":SimRace.ItemNames[face];
+            Box(x+9*s,y+9*s,62*s,64*s,empty||rolling?Navy:Gold,15*s);
+            Label(block,empty||rolling?"?":key,x+40*s,y+41*s,key=="ENTER"?16*s:30*s,empty||rolling?Gold:Ink);
+            Label(race,title,x+200*s,y+25*s,32*s,rolling?Mint:White,0,225*s);
+            string sub=empty?"Drive through a block":rolling?"Mixing…":k.Item==9 || sim.Trial?
+                (k.Peppers==3?"3 boosts":k.Peppers==2?"2 boosts":"1 boost"):"Tap to use";
+            Label(condensed,sub,x+200*s,y+58*s,25*s,Gold,0,215*s);
+            if(k.ReserveItem<0)return;
+            Box(right-320*s,y-98*s,320*s,42*s,Ink,14*s);
+            Label(block,"NEXT",right-277*s,y-77*s,17*s,Mint);
+            Label(condensed,k.ReserveReady>sim.Time?"?":SimRace.ItemNames[k.ReserveItem],
+                right-119*s,y-77*s,26*s,White,0,209*s);
+        }
+
+        void PaintSight(SimKart k,int index,Rect pane,float s)
+        {
+            if(k.Gun==0 || k.Flying)return;
+            var camera=world.View(index);
+            var ray=Quaternion.Euler(-k.AimPitch*Mathf.Rad2Deg,k.Heading*Mathf.Rad2Deg,0)*Vector3.forward;
+            var point=camera.WorldToViewportPoint(new Vector3(k.X,k.Y+1.4f,k.Z)+ray*28);
+            if(point.z<0 || point.x<.06f || point.x>.94f || point.y<.2f || point.y>.8f)return;
+            float x=pane.x+point.x*pane.width, y=pane.yMax-point.y*pane.height;
+            for(int i=0;i<4;i++)
+            {
+                float a=i*Mathf.PI*.5f;
+                float u=x+13*s*Mathf.Sin(a), v=y+13*s*Mathf.Cos(a);
+                Box(u-5*s,v-5*s,10*s,10*s,Ink,5*s);
+                Box(u-3*s,v-3*s,6*s,6*s,White,3*s);
+            }
+            Box(x-3*s,y-3*s,6*s,6*s,Mint,3*s);
+        }
+
         void PaintButton(SimRace sim,SimKart k,int index,float right,float bottom,float s)
         {
             float age=sim.Time-k.ConfirmedAt;
@@ -465,7 +504,7 @@ namespace SundayServiceKart
             if(k.Gun==0)
             {
                 Label(race,"Find a blaster!",x+160*s,y-15*s,31*s,Gold);
-                Label(condensed,k.Running?"Run through a pickup":"Drive through a pickup",x+160*s,y+16*s,25*s,White);
+                Label(condensed,"Run to a stand off-road",x+160*s,y+16*s,25*s,White);
                 return;
             }
             Label(condensed,SimRace.GunName(k.Gun),x+126*s,y-8*s,29*s,White,0,151*s);
@@ -485,19 +524,29 @@ namespace SundayServiceKart
             if(k.Hit>sim.Time || returning)
             {
                 Box(x-148*s,y-21*s,296*s,42*s,Ink,16*s);
-                string cue=k.DriverHP==0?"Time out!":k.KartHP==0?"Quick repair!":"Kart on its way!";
+                string cue=k.Flying?"Boing!":returning?"Kart on its way!":"Spin out!";
                 Label(race,cue,x,y,29*s,Gold);
                 return;
             }
             if(k.Air>0 || k.Rail || k.OnRamp)return;
+            string action="Exit kart";
+            if(!k.Running && k.Cut<0 && k.Gun==0)
+                foreach(var stand in sim.GunPickups)
+                {
+                    if(stand.Distance<k.Distance-3)continue;
+                    if(stand.Distance-k.Distance<=44)action=stand.Lane<0?"< Blaster":"Blaster >";
+                    break;
+                }
             float w=(k.Running?334:234)*s, start=right-w;
             Box(start,y-21*s,w,42*s,Ink,16*s);
             Box(start+5*s,y-16*s,83*s,32*s,Mint,12*s);
             Label(block,board,start+46*s,y,(board=="R CTRL"?17:22)*s,Ink);
-            Label(condensed,k.Running?"Take nearby kart":"Exit kart",
+            Label(condensed,k.MustReturn?(sim.AtKart(k)?"Hop back in!":"Run to your kart"):k.Running?"Take nearby kart":action,
                 start+w*.5f+43*s,y,28*s,White);
             if(!k.Running)return;
             string recall=device>0?"View to call kart":device==Controls.Arrows?"Backspace to call kart":"R to call kart";
+            if(k.MustReturn)recall=device>0?"View to face kart":device==Controls.Arrows?"Backspace to face kart":"R to face kart";
+            else if(k.Gun>0)recall=device>0?"Right stick to aim":device==Controls.Arrows?"Auto aim":"Mouse to aim";
             Box(center-166*s,y-8*s,332*s,52*s,Ink,18*s);
             Label(block,"ON FOOT",center-98*s,y+17*s,20*s,Mint);
             Label(condensed,recall,center+59*s,y+17*s,25*s,White,0,189*s);
@@ -601,12 +650,31 @@ namespace SundayServiceKart
             }
             if(!waiting && k.Finished<0)
             {
-                PaintButton(sim,k,index,right,bottom,s);
+                if(!k.Running)PrizeButton(sim,k,index,right,bottom,s);
+                else
+                {
+                    if(!k.Flying)PaintButton(sim,k,index,right,bottom,s);
+                    if(!rear)PaintSight(k,index,pane,s);
+                }
                 if(sim.Time>=0)RideHint(sim,k,index,right,bottom,pane.center.x,s);
                 if(!prompt && sim.Time>=.8f && k.Hit<=sim.Time && k.MessageUntil<=sim.Time)
                     prompt=Guide(sim,k,rear,pane.center.x,top,s);
             }
             if(!prompt)Call(sim,k,waiting,pane,s);
+            if(!waiting && sim.Time>=0 && (k.MissedGate || k.Exploring) && !k.MustReturn)
+            {
+                int device=Device(index);
+                string key=device>0?"View":device==Controls.Arrows?"Backspace":"R";
+                string message=(k.MissedGate?"Missed turn!  ":"Exploring  ")+key+" to return";
+                Label(race,message,pane.center.x,pane.y+175*s,33*s,Gold,3*s);
+            }
+            if(!waiting && sim.WaitingForDrivers)
+            {
+                int left=Mathf.Max(0,Mathf.CeilToInt(sim.Deadline-sim.Time));
+                float y=pane.y+pane.height*.31f+71*s;
+                Tag(pane.center.x-118*s,y-24*s,236*s,48*s,Ink);
+                Label(block,Number(left)+"s left",pane.center.x,y,25*s,White);
+            }
         }
 
         public float PeanutCaptionUntil;

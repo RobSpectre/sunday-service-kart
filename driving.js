@@ -39,7 +39,7 @@ function refreshBoost(r, time) {
   }
 }
 function onGrass(r) {
-  return Math.abs(r.x) > (r.cut ? 3.35 : 6.65);
+  return !!r.exploring || Math.abs(r.x) > (r.cut ? 3.35 : 6.65);
 }
 export function hop(r, time, side = 0) {
   if (
@@ -152,7 +152,10 @@ export function steerKart(
   const speed = Math.min(1, r.v / 7);
   const sliding = !!r.slide,
     airborne = r.air && !r.hopping;
-  const limit = r.cut ? 4 : 8.2;
+  // Manual racers can drive through either verge. Leave rails, ramps and
+  // the kid-friendly steering guide on the normal racing line.
+  const free = r.assisted === false && !assisted && !r.ramp && !r.rail;
+  const limit = free ? Infinity : r.cut ? 4 : 8.2;
   // After contact let the kart slide along the barrier. Suppress only a
   // held input into that barrier, never the player's escape steering.
   if (r.edgeSide && (dir !== r.edgeSide || r.x * r.edgeSide < limit - 1.2))

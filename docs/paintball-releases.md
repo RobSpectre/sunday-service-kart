@@ -1,10 +1,12 @@
 # Sharing Paintball Party
 
-For a family, send the [download page](https://github.com/RobSpectre/sunday-service-kart/tree/kid-friendly#readme) or copy the link for their platform. They can download the portable game without signing in to GitHub. Extract the whole archive before opening it. The Windows and macOS builds are unsigned or locally signed and have no automatic updater.
+For a family, send the [download page](https://github.com/RobSpectre/sunday-service-kart/tree/kid-friendly#readme) or copy the link for their platform. Choose Windows Setup, the macOS package or the Linux executable. The installers are unsigned and have no automatic updater. See the [platform instructions](../tools/INSTALLERS.md) for installation and removal.
 
 ## Make a release
 
 Use a Linux builder with Git, Python 3.11+, Node 22.12+, Chrome or Chromium, and the licensed Unity editor version in `UnityClient/ProjectSettings/ProjectVersion.txt`. Install the Linux, Windows and macOS build modules. The script looks in `~/Unity/Hub/Editor/<version>/Editor/Unity`. Set `UNITY_EDITOR` to override that path and `CHROME_PATH` to select a browser. Publishing also needs the GitHub CLI signed into an account with release access.
+
+Follow the [Linux installer tool setup](../tools/INSTALLERS.md#prepare-the-linux-builder) once on each builder. Portable players, Unity source and server archives stay in `UnityClient/Builds/Paintball/Release/` for internal use.
 
 1. Work on `kid-friendly`. For a new release increase `bundleVersion` in `UnityClient/ProjectSettings/ProjectSettings.asset` and run `npm run links:party` to refresh the download links. Commit the version, README and game changes together.
 2. Push that commit to `kid-friendly`. When ready to publish, run `npm run release:party` from the repository root. This builds and publishes in one command.
@@ -16,6 +18,6 @@ Publishing checks the remote branch, creates a draft and verifies the uploaded f
 
 ## GitHub Actions
 
-The [branch workflow](../.github/workflows/paintball.yml) checks the README download links against the version and runs the offline build on every push. The optional desktop job uses the same build command and uploads the verified files together as **Paintball-Party-Players**. CI artifacts last 14 days. Use the published release for distribution.
+The [branch workflow](../.github/workflows/paintball.yml) checks the README download links against the version, runs the installer tests that need no players and builds the offline game on every push. The optional desktop job uses the same build command and uploads the verified public files together as **Paintball-Party-Installers**. CI artifacts last 14 days. Use the published release for distribution.
 
 To enable the desktop job, provide a dedicated, isolated Linux x64 runner labeled `paintball-unity` with the prerequisites above and set the repository variable `PAINTBALL_UNITY_RUNNER` to `enabled`. The workflow accepts pushes to `kid-friendly` only and has read-only repository access. Keep the editor license on the build host. Publishing remains an explicit command.

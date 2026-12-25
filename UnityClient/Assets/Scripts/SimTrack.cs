@@ -235,5 +235,94 @@ namespace SundayServiceKart
             r.X = p.X + p.DZ * r.Lane;
             r.Z = p.Z - p.DX * r.Lane;
         }
+
+        // The local projection is only meaningful while beside this road.
+        // Out in the fields keep steering in world space and hold the exit
+        // station. Use the existing terrain index to find real pavement.
+        SimPose DrivingSurface(SimKart k, float old, float startX, float startZ)
+        {
+            int origin = k.Cut;
+            if (!k.Exploring)
+            {
+                var local = Locate(k,old);
+                if (Math.Abs(k.Lane) <= (k.Cut < 0 ? Shoulder : CutShoulder) &&
+                    Math.Abs(k.Distance-old) <= 4 * Ratio(k.Cut) &&
+                    (k.Cut < 0 || Math.Abs(k.Lane) < 4.9f || DryLand(k.X,k.Z)))
+                {
+                    CheckRejoin(k);
+                    return local;
+                }
+                k.Cut = origin;
+                k.Distance = old;
+                k.Exploring = true;
+                k.BeyondShoulder = 0;
+                if (k.OnRamp) { k.OnRamp = false; k.Height = 0; k.QueuedTrick = 0; }
+            }
+            // Slide to a stop at the edge of playable ground. Let the
+            // driver turn away, or explicitly recall their kart.
+            if (!OnMap(k.X,k.Z) || (k.Air <= 0 && !DryLand(k.X,k.Z)))
+            {
+                k.X = startX; k.Z = startZ;
+                k.Speed = 0;
+                k.ContactTick = Tick;
+            }
+            float dx = k.X-startX, dz = k.Z-startZ;
+            k.BeyondShoulder += (float)Math.Sqrt(dx*dx+dz*dz);
+            var cell = At(k.X,k.Z);
+            float best = float.MaxValue, station = old, lane = 0;
+            int cut = origin;
+            SimPose road = default(SimPose);
+            if (cell != null) foreach (var edge in cell.Roads)
+            {
+                int branch = edge.Line-1;
+                float width = branch < 0 ? Pavement : CutPavement;
+                float d2 = SegmentDistance(edge,k.X,k.Z,out float d,out float x,out float z);
+                if (d2 > width*width || d2 > best || (d2 == best && branch != origin)) continue;
+                var p = Sample(d,0,branch);
+                if (branch >= 0 && Math.Abs(x*p.DX+z*p.DZ) > .65f) continue;
+                float side = x*p.DZ-z*p.DX;
+                if (Math.Abs(p.Y+CrossRise(p,side,branch)-(k.Y-k.Height)) > 3) continue;
+                best = d2;
+                road = p;
+                lane = side;
+                station = old + Gap(d-old);
+                cut = branch;
+            }
+            if (best == float.MaxValue)
+            {
+                var exit = Sample(old,0,origin);
+                k.Lane = (k.X-exit.X)*exit.DZ - (k.Z-exit.Z)*exit.DX;
+                return TerrainPose(k.X,k.Z,k.Heading);
+            }
+            // Allow a nearby corner cut, scaled by actual travel on a
+            // shortcut. Circling off-road can't bank a whole skipped block.
+            float reach = Math.Min(48,5+k.BeyondShoulder*1.25f) * Math.Max(1,Ratio(origin));
+            if (!k.MissedGate && (station-old > reach || station >= Length ||
+                (cut >= 0 && cut != origin && station-Track.Cuts[cut].Start > 12)))
+                MissGate(k,old,origin);
+            k.Distance = station;
+            k.Cut = cut;
+            k.GuideLane = k.Lane = lane;
+            k.Exploring = false;
+            k.BeyondShoulder = 0;
+            CheckRejoin(k);
+            return road;
+        }
+
+        void MissGate(SimKart k,float old,int cut)
+        {
+            k.MissedGate = true;
+            k.GateDistance = Math.Min(old,Length-12);
+            k.GateCut = cut;
+        }
+
+        void CheckRejoin(SimKart k)
+        {
+            if (!k.MissedGate || k.Cut != k.GateCut || !k.OnRoad) return;
+            float gap = Gap(k.Distance-k.GateDistance);
+            if (Math.Abs(gap) > 8 || k.GateDistance+gap >= Length) return;
+            k.Distance = k.GateDistance+gap;
+            k.MissedGate = false;
+        }
     }
 }

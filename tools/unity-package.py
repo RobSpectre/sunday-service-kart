@@ -142,6 +142,7 @@ def check_source(project):
     resources = assets / "Resources"
     music = resources / "Ported" / "soundtrack"
     require(resources / "Ported/Zelda.bytes")
+    require(resources / "Ported/Ada.bytes")
     expected = {resources / "Ported/intro.mp3", music / "ny-finish.mp3", resources / "Toasty.mp3"}
     expected.update(music / f"{i}.mp3" for i in range(12))
     expected.update(music / f"encore-{i}.mp3" for i in (2, 6, 7, 8))

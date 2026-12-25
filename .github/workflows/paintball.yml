@@ -23,6 +23,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: python3 tools/party-release.py check-links
+      - run: python3 tools/test_party_installers.py
       - run: npm ci
       - run: npm test
       - run: npm run test:rooms
@@ -53,8 +54,14 @@ jobs:
       - run: npm run build:party
       - uses: actions/upload-artifact@v4
         with:
-          name: Paintball-Party-Players
-          path: UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/*
+          name: Paintball-Party-Installers
+          path: |
+            UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/*.exe
+            UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/*.pkg
+            UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/*.run
+            UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/*.html
+            UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/race-tickets.pdf
+            UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

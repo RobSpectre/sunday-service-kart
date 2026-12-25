@@ -192,13 +192,19 @@ namespace SundayServiceKart
                     else Send();
                     yield return null;
                     packet[0]=input.Read(0,true);
-                    while(!sim.Complete && sim.Time<220)Step(packet);
+                    if(((packet[0]&(64<<5))!=0)!=(index%2==0))
+                        throw new InvalidOperationException("Action button changed seats");
+                    while(!sim.Complete && sim.Time<220)
+                    {
+                        packet[0]=index%2==0?BalloonCheckInput(sim,player):0;
+                        Step(packet);
+                    }
                     Send();
                     yield return null;
                     Check(page==Page.Finish && LastTurn==(index==3),"finish and parade");
                     var result=turnResults[index];
                     Check(result.Driver==player.Id && result.Time==player.Finished && result.Time>0 &&
-                        result.Tags==player.PaintTags && (result.Tags>0)==(index%2==0) &&
+                        result.Tags==player.PaintTags && result.Tags==0 &&
                         result.Place==player.Place && result.Stars==player.Stars &&
                         result.Stars==(index%2==0?6:4),"incorrect lap result");
                     Debug.Log($"PASS turn {index+1} driver={player.Id} stars={result.Stars} time={result.Time:F2}");

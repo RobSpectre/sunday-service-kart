@@ -2,7 +2,9 @@ import { createSplitInput } from "./split-input.js";
 import { splitView } from "./split-view.js";
 import { minimap } from "./minimap.js";
 import { contact, drive, followRoad, paceScale, turboPulse } from "./dynamics.js";
-import { crateEffects } from "./crate-effects.js";
+import { kartItems } from "./kart-items.js";
+import { itemIcons } from "./pickups.js";
+import { aimBits, readAim, readPressure, pointerAim, footCamera } from "./foot-aim.js";
 import { adaptiveResolution, renderBudget, graphicsButton, graphicsTier, graphicsMode, hardware } from "./race-graphics.js";
 import { paintballs } from "./paintballs.js";
 import { peanutChallenge } from "./peanut-challenge.js";
@@ -15,9 +17,11 @@ import { starStrip } from "./party-hud.js";
 import { createBuddy } from "./buddies.js";
 import { firstBuild, runStation, startStars } from "./block-party.js";
 import { clock } from "./championship.js";
-import { stickPressure, getLayout, padActive } from "./gamepad.js";
+import { stickPressure, getLayout, padActive, footSticks } from "./gamepad.js";
 import { rewards, preload, launch, draft } from "./rewards.js";
 import { parade } from "./celebration.js";
+import { crossFlag, drivingNotice, finishClock, raceDistance, raceScore, ranking, rollOut } from "./race-finish.js";
+import { drivingFrame, explore, leaveRoad, returnToRoad } from "./free-drive.js";
 import { pose, rememberPose, displayPose } from "./motion.js";
 import { advance } from "./routes.js";
 import { detail, disposeCourse } from "./detail.js";
@@ -37,9 +41,9 @@ import {
 } from "./driving.js";
 import * as T from "three";
 import { group, startingGrid, names, handling, MPS_PER_MPH } from "./models.js";
-import { kartRig, fitKart, runningPose } from "./kart-rig.js";
-import { recover, resetKart, stopped, switchKart, walk } from "./kart-party.js";
-import { paintHUD, paintHelp, paintStatus } from "./paint-hud.js";
+import { kartRig, fitKart, runningPose, tumblePose } from "./kart-rig.js";
+import { recover, resetKart, stopped, switchKart, walk, runBack, tumble } from "./kart-party.js";
+import { actionHUD, paintHUD, paintHelp, paintStatus } from "./paint-hud.js";
 import { sharonAnimals } from "./sharon-animals.js";
 
 import { circuit } from "./courses.js";
@@ -175,7 +179,7 @@ export function play({
     until = 0,
     done = false,
     place = 6;
-  const animals = sharonAnimals(scene, route, me, racers, players, where === 0);
+  const animals = sharonAnimals(scene, route, me, racers, players, where === 0, where);
   const prizes = rewards(scene, route, me, beep, players);
   const purse = $("#coins"),
     timer = $("#timer"),
@@ -198,7 +202,7 @@ export function play({
     keys.has("ShiftRight") ||
     keys.has("KeyC");
   function doJump(r, side, braking) {
-    if (!r.onFoot && !stopped(r) && jump(r, time, side, braking) && players.includes(r))
+    if (r.finished == null && !r.onFoot && !stopped(r) && jump(r, time, side, braking) && players.includes(r))
       beep(r.chain ? 720 + r.chain * 135 : side ? 460 : 350, 0.14);
   }
   function jumpPressed() {
@@ -271,7 +275,7 @@ export function play({
   }, opts);
   const drivingKeys = () => split
     ? `<p id="seatHints">${split.controls()}</p>`
-    : "<p>Steer with A and D or the arrows. Tap Space to hop. Hold F or " + (getLayout() === "classic" ? "B" : "LT") + " to paint.</p>";
+    : "<p>Steer with A and D or the arrows. Tap Space to hop. Use F or " + (getLayout() === "classic" ? "B" : "LT") + " for items and paint.</p>";
   function pause() {
     if (paused || done || $("dialog").open) return;
     splitInput?.suspend(true);
@@ -284,11 +288,13 @@ export function play({
     }
     held.fill(0);
     soloActions = 0;
+    mouseSeat = null;
     engine(null);
     keys.clear();
     show(
       network ? "Race still running" : "Paused",
-      drivingKeys() + paintHelp + '<div id="pauseAssist"></div><button class="graphics"></button><button class="music-level"></button><p id="displayStatus"></p>',
+      (network ? `<p class="host-status">${network.hosting()}</p>` : "") +
+        drivingKeys() + paintHelp + '<div id="pauseAssist"></div><button class="graphics"></button><button class="music-level"></button><p id="displayStatus"></p>',
       {
         Resume: () => {
           splitInput?.missing();
@@ -320,6 +326,9 @@ export function play({
   }
   $("#pause").onclick = pause;
   let soloActions = 0;
+  if (touch && !split) alert.addEventListener?.("pointerdown", () => {
+    if (!paused && !done && (me.exploring || me.missedGate)) soloActions |= 128;
+  }, opts);
   function requestSwap() {
     if (!paused && !done && time >= 0) soloActions |= 32;
   }
@@ -364,6 +373,7 @@ export function play({
     if (e.type === "keydown" && !e.repeat) {
       if (e.code === "KeyV") view = (view + 1) % 3;
       if (e.code === "KeyR" && time >= 0) soloActions |= 128;
+      if (e.code === "KeyG" && time >= 0) soloActions |= 256;
     }
     if (e.code === "KeyE" || e.code === "KeyF" || e.code === "Space") {
       e.preventDefault();
@@ -408,18 +418,53 @@ export function play({
     if (hz) beep(hz, 0.4);
   }
   const itemButton = $("#item"), road = $("#road");
-  const crates = crateEffects(scene, route, me, false);
   const paintMatch = paintballs(scene, route, racers, me, say);
+  const loot = kartItems(scene, route, racers, players,
+    network?.seed ?? Math.floor(random() * 4294967296), say, beep);
+  if ($("#race").style?.setProperty) itemIcons($("#race"));
+  const drawAction = !split && actionHUD(itemButton, beep);
   let peanuts, toasty;
   function drawItems(viewer, time) {
     paintMatch.draw(viewer, time);
     toasty?.draw(viewer, time);
   }
   const paintPanel = !split && paintHUD($("#race"), me, racers, requestSwap);
+  let mouseSeat = null;
+  // Mouse coordinates belong to a viewport. Only send the quantized
+  // heading to the simulation, never the local camera or pointer position.
+  function pointer(e) {
+    if (paused || done || e.pointerType === "touch") return;
+    const x = e.clientX / innerWidth, y = e.clientY / innerHeight;
+    const pane = views ? views.atPointer(x, y) : { r: me, cam, x, y };
+    if (!pane?.r.onFoot || !pane.r.shown || pane.r.ejection) return;
+    const angle = pointerAim(pane.cam, pane.r, pane.x * 2 - 1, 1 - pane.y * 2);
+    if (angle != null) pane.r.localAim = angle;
+    if (e.type === "pointerdown" && e.button === 0) {
+      mouseSeat = pane.r;
+      if (views) held[players.indexOf(mouseSeat)] |= 64 << 5;
+      else soloActions |= 64;
+    }
+  }
+  renderer.domElement?.addEventListener("pointermove", pointer, opts);
+  renderer.domElement?.addEventListener("pointerdown", pointer, opts);
+  window.addEventListener("pointerup", () => { mouseSeat = null; }, opts);
+  window.addEventListener("pointercancel", () => { mouseSeat = null; }, opts);
+  const actionDown = () => keys.has("KeyF") || keys.has("TouchPaint") || (me.onFoot && mouseSeat === me);
+  function footInput(r, sticks, rear) {
+    if (!r.onFoot || r.ejection) return 0;
+    if (sticks?.aim != null) r.localAim = sticks.aim + (rear ? Math.PI : 0);
+    const axis = sticks?.walk ?? 0;
+    return aimBits(r.localAim ?? 0) | (axis > 0 ? 1 : axis < 0 ? 2 : 0);
+  }
   itemButton.onpointerdown = (e) => {
+    if (e.button !== 0) return;
     itemButton.setPointerCapture(e.pointerId);
     keys.add("TouchPaint");
     if (!paused && !done) soloActions |= 64;
+  };
+  itemButton.oncontextmenu = e => {
+    e.preventDefault();
+    if (!paused && !done && !me.onFoot) soloActions |= 256;
   };
   itemButton.onlostpointercapture = itemButton.onpointercancel = itemButton.onpointerup =
     () => keys.delete("TouchPaint");
@@ -431,6 +476,7 @@ export function play({
     );
   }
   let complete = false;
+  const finish = finishClock();
   const quiet = () => {};
   function step(dt, inputs, edge) {
     let previous = time;
@@ -461,17 +507,34 @@ export function play({
     }
     // Resolve every seat's edge in grid order before moving any kart. A
     // simultaneous claim can never depend on whose screen is rendering.
-    for (const [j, r] of racers.entries()) recover(r, time, inputs ? (inputs[j] ?? -1) < 0 : r.cpu);
+    for (const [j, r] of racers.entries()) {
+      if (r.finished != null) continue;
+      recover(r, time, inputs ? (inputs[j] ?? -1) < 0 : r.cpu);
+      if (r.ejection) tumble(r, route, time, dt);
+    }
     for (const [j, r] of racers.entries()) {
       const bits = inputs?.[j] ?? -1;
-      const action = inputs ? (edge && bits >= 0 ? (bits >>> 5) & 1023 : 0) : j ? 0 : soloActions;
-      if (action & 128) resetKart(r, time);
+      const action = inputs ? (edge && bits >= 0 ? (bits >>> 5) & 511 : 0) : j ? 0 : soloActions;
+      if (r.finished != null) continue;
+      if (action & 128) {
+        if (r.driverHP && !r.returning && (r.exploring || r.missedGate)) returnToRoad(r);
+        resetKart(r, time);
+      }
       else if (action & 32) switchKart(r, racers, time);
     }
-    const tapPaint = soloActions & 64;
+    const taps = soloActions;
     soloActions = 0;
     for (const [j, r] of racers.entries()) {
+      if (r.finished != null) {
+        rollOut(r, dt);
+        if (r.air) {
+          followRoad(r, frame(r.d, r.x));
+          flight(r, time, false);
+        }
+        continue;
+      }
       if (stopped(r)) continue;
+      if (r.cpu && !r.returning && (r.exploring || r.missedGate)) returnToRoad(r);
       const old = r.d, oldX = r.x;
       const [top, accel, steer, brakes, grass] = handling[r.kart.id];
       const { left } = sector(r.d);
@@ -480,7 +543,7 @@ export function play({
       const bend = frame(r.d + 5, 0, r.cut).f.dot(ground.side);
       const fork = route.cuts.find((c) => wrap(c.start - r.d) < 68);
       const bits = inputs?.[j] ?? -1;
-      const cpu = inputs ? bits < 0 || r.finished != null : j !== 0;
+      const cpu = inputs ? bits < 0 : j !== 0;
       const local = players.includes(r);
       const braking = cpu
         ? !r.cut && left < 56 && r.v > 38 && r.boost <= time
@@ -488,27 +551,34 @@ export function play({
           ? bits & 2
           : keys.has("ArrowDown") || keys.has("KeyS");
       const dir = cpu ? 0 : inputs ? (bits & 4 ? -1 : bits & 8 ? 1 : 0) : direction();
-      const pressure = inputs ? (bits >>> 15 || 255) / 255 : stickPressure();
-      if (!cpu) {
-        if (inputs && edge) {
-          const action = (bits >>> 5) & 1023;
-          if (action & 7)
-            doJump(r, action & 2 ? -1 : action & 4 ? 1 : 0, action & 16);
-          if (action & 64) paintMatch.shoot(r, time);
-        }
-        if (!inputs && (tapPaint || keys.has("KeyF") || keys.has("TouchPaint")))
-          paintMatch.shoot(r, time);
-      }
+      const pressure = inputs ? readPressure(bits) : stickPressure();
+      const action = cpu ? 0 : inputs ? (bits >>> 5) & 511 : taps | (actionDown() ? 64 : 0);
+      const pressed = !!(action & 64);
+      const tap = pressed && !r.actionHeld && !(action & (32 | 128));
+      r.actionHeld = pressed;
+      if (inputs && edge && (action & 7))
+        doJump(r, action & 2 ? -1 : action & 4 ? 1 : 0, action & 16);
       if (r.onFoot) {
-        const forward = !cpu && (inputs ? bits & (1 | 16) :
-          keys.has("KeyW") || keys.has("ArrowUp") || holding());
-        walk(r, route, dt, dir * pressure, cpu ? 0 : braking ? -1 : forward ? 1 : 0);
-        if (!r.cut) for (const p of pads) {
-          if (p.type === "crate" && old < p.d && p.d <= r.d) paintMatch.pick(r, p.d, time);
+        if (cpu) {
+          if (r.returning) runBack(r, route, racers, time, dt);
+          continue;
         }
+        const foot = inputs ? bits : footInput(r, footSticks(), keys.has("KeyQ"));
+        r.aim = readAim(foot);
+        const forward = foot & (1 | 16) || !inputs && (keys.has("KeyW") || keys.has("ArrowUp") || holding());
+        walk(r, route, dt, dir * pressure, braking || (foot & 2) ? -1 : forward ? 1 : 0);
+        if (!r.returning) crossFlag(r, old, oldX, length, time, dt, finish.deadline);
+        paintMatch.pick(r, time);
+        if (pressed) paintMatch.shoot(r, time);
         // Walking past a station must not block all later challenges.
-        while (r.nextStation && r.nextStation.end <= r.d)
+        while (!r.returning && r.nextStation && r.nextStation.end <= r.d)
           r.nextStation = r.stations[r.nextStation.index + 1];
+        continue;
+      }
+      if (tap || (action & 256) || (cpu && r.item != null && time >= r.useAt))
+        loot.use(r, time, !!(action & 256));
+      if (r.exploring) {
+        explore(route, r, time, dt, dir * pressure, braking, handling[r.kart.id]);
         continue;
       }
       if (!cpu) {
@@ -547,7 +617,7 @@ export function play({
           for (const other of racers) {
             const gap = other.d - r.d;
             if (
-              other.cut || other.finished != null ||
+              other.cut || other.exploring || other.finished != null ||
               gap <= 0 ||
               gap > nearest ||
               other.v >= r.v ||
@@ -582,6 +652,7 @@ export function play({
         );
         r.yaw = T.MathUtils.damp(r.yaw, clamp(bend * 2.3, -0.46, 0.46), 7, dt);
       }
+      if (!cpu && leaveRoad(route, r)) continue;
       if (r.cut) r.x = clamp(r.x, -4, 4);
       const cap = speedLimit(r, time, top, grass, cpu, j);
       drive(r, time, dt, !braking, braking, cap, accel, brakes);
@@ -589,17 +660,19 @@ export function play({
       r.travel += r.v * dt * paceScale;
       r.bump = T.MathUtils.damp(r.bump || 0, 0, 7, dt);
       advance(route, r, progressSpeed(r, bend) * dt, !r.rail && !r.ramp);
+      if (!onCut && crossFlag(r, old, oldX, length, time, dt, finish.deadline) && local)
+        beep(1046, .32);
       if (r.air || r.ramp || r.rail) followRoad(r, frame(r.d, r.x, r.cut));
-      prizes.pick(r, old, time);
+      if (r.finished == null && !r.missedGate) prizes.pick(r, old, time);
       if (!onCut && r.cut && local) beep(830, 0.22);
       if (onCut && !r.cut) r.x = clamp(r.x, -8.2, 8.2);
-      if (!r.cut && !onCut)
+      if (!r.cut && !onCut && r.finished == null && !r.missedGate)
         for (const p of pads) {
           const gap = wrap(p.d - old);
           if (gap <= 0 || gap > r.d - old + 1e-8 || r.air > 0 || r.rail)
             continue;
           if (p.type === "crate") {
-            if (paintMatch.pick(r, p.d, time) && local) beep(680, 0.18);
+            if (loot.pick(r, p.d, time, j) && local) beep(680, 0.18);
           } else if (Math.abs(r.x - p.x) < (p.type === "rail" ? 2.55 : 2.75)) {
             r.ramp = { start: old + gap, p };
           }
@@ -635,12 +708,12 @@ export function play({
           perform(r, time, ["360", "Flip", "Roll"][r.id % 3]);
         flight(r, time, local, say);
       }
+      if (r.finished != null || r.missedGate) continue;
       runStation(r, old, time);
       if (local || network && j < humanCount) meetPal(r, old, time);
       peanuts?.step(r, old, oldX, time, local && !cpu);
     }
-    for (const r of racers)
-      if (!r.marker && r.d >= 18 && r.d < 20) paintMatch.pick(r, 18, time);
+    loot.step(time, dt);
     paintMatch.step(time, dt);
     for (const r of racers) {
       if (draft(r, racers, dt, time) && r === me) say("Slipstream!", 940);
@@ -651,8 +724,8 @@ export function play({
         const a = racers[i],
           b = racers[j];
         if (
-          a.onFoot || b.onFoot || stopped(a) || stopped(b) ||
-          a.cut !== b.cut ||
+          a.onFoot || b.onFoot || a.exploring || b.exploring || stopped(a) || stopped(b) ||
+          a.cut !== b.cut || a.shield > time || b.shield > time ||
           a.finished != null ||
           b.finished != null ||
           Math.abs(a.height - b.height) > 1 ||
@@ -663,12 +736,8 @@ export function play({
           continue;
         contact(a, b, dt);
       }
-    for (const r of racers)
-      if (r.d >= length && r.finished == null) r.finished = time;
-    complete = network
-      ? racers.every((r,i) => i >= humanCount || inputs[i] < 0 || r.finished != null)
-      : players.every((r) => r.finished != null);
-    const delta = pace?.check(me.d / length, time);
+    complete = finish.update(racers, time);
+    const delta = pace?.check(raceDistance(me) / length, time);
     if (gap && delta != null) {
       gap.textContent = gapText(delta);
       gap.className = delta <= 0 ? "ahead" : "";
@@ -679,11 +748,6 @@ export function play({
       clearGapAt = Infinity;
     }
     place = 1 + racers.filter((r) => ranking(r, me) < 0).length;
-  }
-  function ranking(a, b) {
-    if (a.finished != null || b.finished != null)
-      return (a.finished ?? Infinity) - (b.finished ?? Infinity);
-    return b.d - a.d;
   }
   const chase = {
     heading: new V(),
@@ -697,18 +761,19 @@ export function play({
   function draw(dt) {
     for (let r of racers) {
       const shown = displayPose(r, complete ? 1 : remainder * 60);
-      const ground = shown.ground = frame(shown.d, shown.x, r.cut);
+      const ground = shown.ground = drivingFrame(route, r, shown);
       r.surface = route.surfaceAt(r.d, r.cut);
       r.base.position.copy(ground.pos);
       fitKart(r, rigs.get(r.kart.id), scene, route);
       pose(r, time, dt, ground, shown);
-      if (r.onFoot) runningPose(r, shown);
+      if (r.ejection) tumblePose(r, shown, time);
+      else if (r.onFoot) runningPose(r, shown);
       else if (peanuts) r.m.rotation.y += peanuts.turn(r, time);
     }
     for (const emit of effects) emit(time, dt);
     animals?.tick(time);
     prizes.draw(time, racers);
-    if (!views) crates.draw(time, racers);
+    loot.draw(time);
     if (views) {
       views.draw(dt, time);
       const lead = players.reduce((a, b) => (a.v > b.v ? a : b));
@@ -769,7 +834,7 @@ export function play({
       8,
       dt,
     );
-    const ahead = frame(me.shown.d + Math.min(22, me.v * 0.46), me.shown.x, me.cut);
+    const ahead = me.exploring ? me.shown.ground : frame(me.shown.d + Math.min(22, me.v * 0.46), me.shown.x, me.cut);
     const upcoming = ahead.f;
     chase.pitch = damp(chase.pitch, grade * 0.52 + ahead.grade * 0.23, 7, dt);
     chase.look = damp(
@@ -814,7 +879,7 @@ export function play({
         .addScaledVector(f, look * 6.7)
         .addScaledVector(
           side,
-          -me.x * (portrait ? 0.06 : 0.24) +
+          (me.exploring ? 0 : -me.x * (portrait ? 0.06 : 0.24)) +
             look * (chase.look + me.yaw * 0.74) * sway,
         )
         .add(new V(0, 0.81 + chase.rise * 0.72 + look * chase.pitch * 6.7, 0)),
@@ -822,6 +887,7 @@ export function play({
     cam.rotateZ(-me.yaw * 0.031 - me.turn * 0.009);
     cam.fov = 59 + chase.speed * 5 + chase.surge * 8.4 + Math.abs(me.yaw) * 1.6;
     cam.updateProjectionMatrix();
+    if (me.onFoot) footCamera(cam, me, rear);
     cam.updateMatrixWorld();
     me.buddy?.update(time, me.stars, cam);
     radar.draw(dt, f);
@@ -829,13 +895,13 @@ export function play({
     for (const r of racers) {
       if (r === me) continue;
       const gap = (((r.d - me.d + length * 5.5) % length) - length / 2) * look;
-      r.base.visible = gap >= -3.3 && gap < 135;
+      r.base.visible = gap >= (me.onFoot ? -12 : -3.3) && gap < 135;
     }
     const suffix = ["", "st", "nd", "rd", "th", "th", "th"][place];
     const status = `<strong>${place}<sup>${suffix}</sup></strong><span>Lap 1/1</span>`;
     if (hud.innerHTML !== status) hud.innerHTML = status;
     const offroad =
-      !me.air && Math.abs(me.x) > (me.cut ? 3.35 : 6.65);
+      !me.air && (me.exploring || Math.abs(me.x) > (me.cut ? 3.35 : 6.65));
     speed.classList?.toggle("offroad", offroad);
     alert.textContent =
       time < 0
@@ -843,7 +909,11 @@ export function play({
         : time < until && !(message === "Grinding!" && !me.rail)
           ? message
           : "";
-    if (time >= 0) alert.textContent = paintStatus(me, time) || alert.textContent;
+    if (time >= 0) {
+      const notice = !me.returning && drivingNotice(me, padActive() ? "View" : touch ? "Tap here" : "R");
+      alert.textContent = notice || paintStatus(me, time) || alert.textContent;
+    }
+    alert.classList?.toggle("recall", !!(touch && !me.returning && (me.exploring || me.missedGate)));
     alert.classList?.toggle("notice", time > 1);
     speed.style?.setProperty("--fill", Math.min(1, me.v / me.topSpeed));
     speed.textContent = Math.round(me.v / MPS_PER_MPH) + " mph";
@@ -852,7 +922,7 @@ export function play({
     const bend = frame(me.d + 9).side.dot(frame(me.d + 44).f);
     const cue = rear
       ? "rear"
-      : me.cut || time < 0
+      : me.cut || me.exploring || me.finished != null || time < 0
         ? ""
         : fork
           ? "fork"
@@ -881,9 +951,8 @@ export function play({
     const pad = padActive();
     const classic = getLayout() === "classic";
     const paintKey = pad ? (classic ? "B" : "LT") : "F";
-    const paintLabel = touch && !pad ? "Paint" : "Paint · " + paintKey;
-    itemButton.textContent = !me.marker ? "Find a marker" : paintLabel + "   • " + me.tags + (me.tags === 1 ? " tag" : " tags");
-    drawStars(time, touch && !pad ? "Paint" : paintKey, rear);
+    drawAction(me, time, touch && !pad ? "" : paintKey, pad ? "LS" : "G");
+    drawStars(time, touch && !pad ? "Item" : paintKey, rear);
     playground?.draw(me, time, rear);
     drawItems(me, time);
     paintPanel.update(time, pad ? "LB" : touch ? "" : "E");
@@ -912,6 +981,8 @@ export function play({
     players.forEach((r, i) => {
       const device = split.devices[i];
       r.swapKey = device === "wasd" ? "E" : device === "arrows" ? "," : "LB";
+      r.dropKey = device === "wasd" ? "G" : device === "arrows" ? ";" : "LS";
+      r.resetKey = device === "wasd" ? "R" : device === "arrows" ? "Backspace" : "View";
       r.itemKey =
         device === "wasd"
           ? "F"
@@ -933,7 +1004,7 @@ export function play({
       lighting,
       ranking,
       radar,
-      drawCrates: crates.draw,
+      drawCrates: loot.drawCrates,
       drawPaint: drawItems,
       drawZelda: animals.zelda,
       playground,
@@ -953,23 +1024,25 @@ export function play({
   function pollSeats() {
     const states = splitInput.poll();
     if (paused || $("dialog").open) return;
-    states.forEach(({ mask, actions, pressure, rear, view }, i) => {
+    states.forEach(({ mask, actions, pressure, rear, view, aim, walk }, i) => {
       const r = players[i];
       r.rear = rear;
       if (view) r.view = ((r.view || 0) + 1) % 3;
-      const state = mask | (pressure << 15);
+      const state = mask | (pressure << 15) | footInput(r, { aim, walk }, rear);
+      if (mouseSeat === r && r.onFoot) actions |= 64;
       // Preserve taps across render frames shorter than a simulation tick.
-      held[i] = state | (held[i] & (1023 << 5)) | (actions << 5);
+      held[i] = state | (held[i] & (511 << 5)) | (actions << 5);
     });
   }
   let remainder = 0, streaming = false;
   function onlineControls() {
     const side = direction(), brake = keys.has("ArrowDown") || keys.has("KeyS");
     const gas = keys.has("KeyW") || keys.has("ArrowUp");
-    const paint = keys.has("KeyF") || keys.has("TouchPaint");
+    const paint = actionDown();
     const mask = (gas ? 1 : 0) | (brake ? 2 : 0) | (side<0 ? 4 : side>0 ? 8 : 0) | (holding() ? 16 : 0);
     const pressure = side ? Math.round(255*stickPressure()) : 0;
-    const bits = mask | ((soloActions | (paint ? 64 : 0))<<5) | (pressure<<15);
+    const bits = mask | ((soloActions | (paint ? 64 : 0))<<5) | (pressure<<15) |
+      footInput(me, footSticks(), keys.has("KeyQ"));
     network.input((paused ? 0 : bits) | (steering[0] ? 0 : 1<<23));
     soloActions = 0;
   }
@@ -1022,12 +1095,14 @@ export function play({
         if (split)
           // A held paint button spans every fixed tick on a slow screen.
           // Consume hop, reset and other one-shot commands just once.
-          for (let i = 0; i < held.length; i++) held[i] &= ~((1023 ^ 64) << 5);
+          for (let i = 0; i < held.length; i++) held[i] &= ~((511 ^ 64) << 5);
         remainder -= 1 / 60;
         if (complete) break;
       }
       if (split && ticking) for (let i = 0; i < held.length; i++) held[i] &= ~(64 << 5);
       draw(frameDt);
+      if (me.secondsLeft == null && finish.end - time < .36)
+        $("#race").style?.setProperty("--finish-shade", clamp(1 - (finish.end - time) / .36, 0, 1));
       if (complete) {
         done = true;
         if (network && paused) $("dialog").close();
@@ -1038,7 +1113,7 @@ export function play({
         keys.clear();
         animals?.dispose();
         prizes.dispose();
-        crates.dispose();
+        loot.dispose();
         paintMatch.dispose();
         toasty?.dispose();
         // Seat every driver for the parade, including on-foot finishers.
@@ -1052,16 +1127,15 @@ export function play({
         place = order.indexOf(me) + 1;
         const newStars = onFinish?.({
           time,
-          driverTime: me.finished ?? time,
+          driverTime: me.finished ?? null,
+          dnf: me.finished == null,
           order: order.map((r) => names[r.id]),
           ids: order.map((r) => r.id),
           place,
-          tags: me.tags,
-          stars: me.stars,
-          scores: players.map(r => ({
-            id: r.id, stars: r.stars, mask: r.starMask, tags: r.tags, highFives: r.highFives, time: r.finished,
-          })),
-          coins: me.coins,
+          tags: me.finished == null ? null : me.tags,
+          stars: me.finished == null ? null : me.stars,
+          scores: players.map(raceScore),
+          coins: me.finished == null ? null : me.coins,
         });
         ceremony = parade({
           playground,
@@ -1092,6 +1166,8 @@ export function play({
   return {
     pause,
     dispose() {
+      $("#race").style?.removeProperty?.("--finish-shade");
+      alert.classList?.remove("recall");
       $("#race").classList?.remove("rear-view");
       engine(null);
       ceremony?.dispose();
@@ -1103,7 +1179,7 @@ export function play({
         views?.dispose();
         animals?.dispose();
         prizes.dispose();
-        crates.dispose();
+        loot.dispose();
         paintMatch.dispose();
         toasty?.dispose();
         for (const emit of effects) emit.dispose();
@@ -1120,6 +1196,7 @@ export function play({
       cancelAnimationFrame(raf);
       events.abort();
       $("#pause").onclick = null;
+      itemButton.oncontextmenu = null;
       for (const b of [itemButton, hopButton, ...document.querySelectorAll("[data-key]")]) {
         b.onpointerdown = b.onpointerup = b.onpointercancel = b.onlostpointercapture = null;
       }

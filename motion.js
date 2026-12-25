@@ -19,6 +19,10 @@ export function rememberPose(r) {
   old.height = r.height;
   old.travel = r.travel;
   old.heading = r.heading;
+  if (r.exploring) {
+    old.exploring ??= {};
+    Object.assign(old.exploring, r.exploring);
+  } else old.exploring = null;
 }
 
 export function displayPose(r, fraction) {
@@ -32,6 +36,12 @@ export function displayPose(r, fraction) {
   current.height = T.MathUtils.lerp(from.height, r.height, t);
   current.travel = T.MathUtils.lerp(from.travel, r.travel, t);
   current.heading = T.MathUtils.lerp(from.heading, r.heading, t);
+  if (r.exploring) {
+    const start = from.exploring || r.exploring;
+    current.exploring ??= {};
+    for (const key of ["x", "z", "yaw"])
+      current.exploring[key] = T.MathUtils.lerp(start[key], r.exploring[key], t);
+  } else current.exploring = null;
   return current;
 }
 
@@ -43,7 +53,9 @@ export function pose(r, time, dt, ground, shown = r) {
   const boosting = time >= 0 && r.boost > time;
   const beat = time * 6 + r.id * 1.9;
   const landing = time - (r.landed ?? -10);
-  const cheer = pulse(time - (r.cheer ?? -10), 0.86);
+  const cheer = r.finished != null && r.parade == null
+    ? .76 + .24 * Math.sin((time - r.finished) * 8)
+    : pulse(time - (r.cheer ?? -10), 0.86);
   // Keep rider gestures and chassis tilt in phase with the actual arc
   // even when an uphill ramp brings the ground up sooner.
   const airtime = r.air ? time - r.jump + r.air : 0;

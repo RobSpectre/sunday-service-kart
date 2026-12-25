@@ -7,9 +7,9 @@ namespace SundayServiceKart
 {
     sealed partial class RaceWorld
     {
-        // One Labrador for the race. Layer 26 is shared by finish cameras,
+        // One dog of each kind for the race. Ada and Zelda use layers 25 and 26,
         // leaving the per-seat layers 27–30 for pickups and guides.
-        sealed class Zelda
+        sealed class TrackDog
         {
             struct Joint
             {
@@ -19,7 +19,8 @@ namespace SundayServiceKart
             readonly Material coat;
             readonly Mesh[] shapes;
             readonly Joint[,] samples;
-            const int Layer = 26;
+            readonly int layer;
+            readonly bool greeting;
             readonly Transform[] parts;
             readonly Transform dog, shade;
             readonly int lastSeat;
@@ -28,11 +29,14 @@ namespace SundayServiceKart
             readonly int frames, count;
             readonly float fps, speed, size;
 
-            public Zelda(int seats, Transform parent, Mesh ellipse, Material glow)
+            public TrackDog(int seats, Transform parent, Mesh ellipse, Material glow, bool greeting=false)
             {
                 lastSeat=seats-1;
-                var asset=Resources.Load<TextAsset>("Ported/Zelda");
-                if(!asset)throw new InvalidDataException("Run npm run unity:prepare to export Zelda");
+                this.greeting=greeting;
+                layer=greeting ? 25 : 26;
+                string name=greeting ? "Ada" : "Zelda";
+                var asset=Resources.Load<TextAsset>("Ported/"+name);
+                if(!asset)throw new InvalidDataException("Run npm run unity:prepare to export "+name);
                 using(var reader=new BinaryReader(new MemoryStream(asset.bytes)))
                 {
                     float F()=>reader.ReadSingle();
@@ -42,11 +46,11 @@ namespace SundayServiceKart
                     parts=new Transform[count];
                     shapes=new Mesh[count];
                     coat=new Material(Resources.Load<Shader>("PartyPlastic"));
-                    dog=Parent(new GameObject("Zelda"),parent);
-                    dog.gameObject.layer=Layer;
+                    dog=Parent(new GameObject(name),parent);
+                    dog.gameObject.layer=layer;
                     dog.localScale=new Vector3(-size,size,size);
-                    shade=Toy(parent,ellipse,glow,Layer);
-                    shade.localScale=new Vector3(.69f,1,.96f);
+                    shade=Toy(parent,ellipse,glow,layer);
+                    shade.localScale=new Vector3(size*.5f,1,size*.7f);
                     dog.gameObject.SetActive(false);
                     shade.gameObject.SetActive(false);
                     for(int part=0;part<count;part++)
@@ -62,12 +66,12 @@ namespace SundayServiceKart
                         }
                         var triangles=new int[length];
                         for(int j=0;j<length;j++)triangles[j]=I();
-                        var mesh=shapes[part]=new Mesh {name="Zelda "+part,vertices=positions,
+                        var mesh=shapes[part]=new Mesh {name=name+" "+part,vertices=positions,
                             triangles=triangles,normals=normals,colors32=colors};
-                        parts[part]=Toy(link<0?dog:parts[link],mesh,coat,Layer);
+                        parts[part]=Toy(link<0?dog:parts[link],mesh,coat,layer);
                     }
                     if(reader.BaseStream.Length-reader.BaseStream.Position!=frames*count*10*sizeof(float))
-                        throw new InvalidDataException("Re-export Zelda with npm run unity:prepare");
+                        throw new InvalidDataException("Re-export "+name+" with npm run unity:prepare");
                     samples=new Joint[frames,count];
                     for(int i=0;i<frames;i++)
                         for(int j=0;j<count;j++)
@@ -81,8 +85,8 @@ namespace SundayServiceKart
                 // The starting grid shares the same physical stretch of road.
                 // Use unwrapped progress so it never counts as an approach.
                 float left=sim.Length-k.Distance;
-                bool visible=k.Cut<0 && left>=0 && left<=125;
-                const int bit=1<<Layer;
+                bool visible=k.Cut<0 && (greeting ? Math.Abs(k.Distance-10)<110 : left>=0 && left<=125);
+                int bit=1<<layer;
                 int mask=camera.cullingMask;
                 int next=visible ? mask|bit : mask&~bit;
                 if(mask!=next)camera.cullingMask=next;
@@ -97,17 +101,17 @@ namespace SundayServiceKart
                 posedTick=sim.Tick;
 
                 // Same two straights and semicircular turns as sharon-animals.js.
-                float run=sim.Time*.6f;
+                float run=sim.Time*(greeting ? .52f : .6f);
                 const float radius=1.2f, half=10+Mathf.PI*radius;
                 float travel=Mathf.Repeat(run*speed,2*half);
                 int side=travel<half?1:-1;
                 float leg=travel%half;
                 float turn=Math.Max(0,leg-10)/radius;
-                float d=sim.Length-12+side*(5-Math.Min(10,leg)-radius*Mathf.Sin(turn));
+                float d=(greeting?10:sim.Length-12)+side*(5-Math.Min(10,leg)-radius*Mathf.Sin(turn));
                 float x=7.8f-side*radius*Mathf.Cos(turn);
                 foreach(var r in sim.Karts)
                 {
-                    if(r.Cut>=0 || r.Lane<4)continue;
+                    if(r.Cut>=0 || r.Lane<4 || r.Lane>12)continue;
                     float offset=sim.Wrap(d-r.Distance+sim.Length/2)-sim.Length/2;
                     x+=Math.Max(0,r.Lane+2.53f-x)*(1-Smooth(6,24,Math.Abs(offset)));
                 }
@@ -136,6 +140,6 @@ namespace SundayServiceKart
                 Object.Destroy(coat);
             }
         }
-        Zelda zelda;
+        TrackDog zelda, ada;
     }
 }

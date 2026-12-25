@@ -5,6 +5,7 @@ import {
   padState,
   setDirectGamepads,
 } from "./gamepad.js";
+import { stickAxes } from "./foot-aim.js";
 
 // Translate two non-overlapping keyboard layouts to the same action names as
 // padState. Right Shift belongs exclusively to the arrow-key player.
@@ -19,6 +20,7 @@ const layouts = {
     KeyC: "KeyC",
     KeyE: "KeyE",
     KeyF: "KeyF",
+    KeyG: "KeyG",
     KeyQ: "KeyQ",
     KeyV: "KeyV",
     KeyR: "KeyR",
@@ -30,6 +32,7 @@ const layouts = {
     ArrowRight: "ArrowRight",
     ShiftRight: "Space",
     Enter: "KeyF",
+    Semicolon: "KeyG",
     Comma: "KeyE",
     Slash: "KeyQ",
     Period: "KeyV",
@@ -67,6 +70,7 @@ function press(seat, code, keys) {
   } else if (code === "KeyF") seat.actions |= 64;
   else if (code === "KeyE") seat.actions |= 32;
   else if (code === "KeyR") seat.actions |= 128;
+  else if (code === "KeyG") seat.actions |= 256;
   else if (code === "KeyV") seat.view = true;
 }
 
@@ -79,6 +83,7 @@ function take(seat) {
     keys.has("ShiftRight") ||
     keys.has("KeyC");
   const frame = {
+    ...(seat.axes && (seat.axes.aim != null || seat.axes.walk) ? seat.axes : {}),
     mask:
       (keys.has("ArrowUp") ? 1 : 0) |
       (keys.has("ArrowDown") ? 2 : 0) |
@@ -117,6 +122,7 @@ export function createSplitInput(deviceIds, { pause, music, disconnect, rebind }
       seat.actions = 0;
       seat.view = false;
       seat.pressure = 1;
+      seat.axes = null;
       // A pad that just confirmed a menu choice may still be held.
       const pad = pads.find((p) => p.index === seat.index);
       seat.blocked = pad ? padState(pad, true).keys : new Set();
@@ -195,6 +201,7 @@ export function createSplitInput(deviceIds, { pause, music, disconnect, rebind }
         const pad = pads.find((p) => p.index === seat.index);
         if (!pad) {
           seat.keys.clear();
+          seat.axes = null;
           seat.blocked.clear();
           continue;
         }
@@ -208,6 +215,7 @@ export function createSplitInput(deviceIds, { pause, music, disconnect, rebind }
         }
         seat.keys = keys;
         seat.pressure = pressure;
+        seat.axes = stickAxes(pad);
       }
       if (pausing) pause?.();
     }

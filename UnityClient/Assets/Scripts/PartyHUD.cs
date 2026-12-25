@@ -62,11 +62,12 @@ namespace SundayServiceKart
             return device>0?(controls.Layout==2?"B":"LT"):device==Controls.Arrows?"ENTER":"F";
         }
 
-        string PartyTip(int type,int index,int gun)
+        string PartyTip(int type,int index,SimKart k)
         {
             if(type==SimStation.Ramp)return "Take the ramp!";
             if(type==SimStation.Gate)return "Pick a gate!";
-            if(gun==0)return "Find a blaster!";
+            if(!k.Running)return "Hop out to pop!";
+            if(k.Gun==0)return "Run to a stand!";
             switch(PaintKey(index))
             {
                 case "B":return "Hold B to pop!";
@@ -121,10 +122,10 @@ namespace SundayServiceKart
             if(prompt)
             {
                 var station=sim.Stations[k.UpcomingStation];
-                bool ready=station.Type==SimStation.Pop && k.Gun>0 && k.StationGap<=SimRace.PopRange;
+                bool ready=station.Type==SimStation.Pop && k.Running && k.Gun>0 && k.StationGap<=SimRace.PopRange;
                 Box(center-163*s,top,326*s,68*s,Ink,22*s);
                 Star(2,center-129*s,top+34*s,(45+3*Mathf.Sin(sim.Time*6))*s);
-                Label(race,PartyTip(station.Type,index,k.Gun),center+24*s,top+33*s,
+                Label(race,PartyTip(station.Type,index,k),center+24*s,top+33*s,
                     (station.Type==SimStation.Pop?30:34)*s,ready?Gold:White);
             }
             else if(prize)

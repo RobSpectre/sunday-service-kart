@@ -143,8 +143,17 @@ for (const miss of [{ cut: {} }, { height: 7 }, { x: -9 }, { finished: 0 }, { ga
   assert.equal(r.stars, 0);
 }
 
-// Fire two overlapping volleys. Two seats share the same target, another
-// kart sits directly in the way, and the last driver is computer controlled.
+// A driver holding the item button pops the balloon at the crossing only.
+{
+  const r = kart();
+  cross(r, ramp.end);
+  r.actionHeld = true;
+  cross(r, pop.d);
+  assert.ok(hasStar(r, pop));
+}
+
+// Fire two overlapping volleys on foot. Two seats share the same target
+// and the last driver is computer controlled.
 {
   const scene = new Group();
   const racers = [0, 0, 5, -5].map((x, i) => {
@@ -159,7 +168,7 @@ for (const miss of [{ cut: {} }, { height: 7 }, { x: -9 }, { finished: 0 }, { ga
   });
   Object.assign(racers[3], { cpu: true, count: 3 });
   const match = paintballs(scene, route, racers, racers[0], assert.fail);
-  for (const r of racers) r.marker = markers[0];
+  for (const r of racers) Object.assign(r, { marker: markers[0], onFoot: true, v: 0 });
   for (let tick = 0; tick < 110; tick++) {
     const time = 3 + tick / 60;
     if (tick === 0 || tick === 28)
@@ -170,7 +179,7 @@ for (const miss of [{ cut: {} }, { height: 7 }, { x: -9 }, { finished: 0 }, { ga
   assert.deepEqual(racers.map(r => r.starSlot), [1, 1, 2, 0]);
   for (const r of racers) {
     assert.ok(r.stars === 1 && hasStar(r, pop) && r.nextStation === gate);
-    assert.ok(!r.tags && !r.boost && r.v === 22 && r.starAt < 4);
+    assert.ok(!r.tags && !r.boost && r.v === 0 && r.starAt < 4);
   }
   assert.equal(scene.children.length, 0);
   match.dispose();

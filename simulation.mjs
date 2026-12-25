@@ -82,7 +82,7 @@ for (const { where, paint, hz } of laps) {
     onFinish: (finish) => (result = finish),
   });
   // Leave the steering and acceleration to the assists. Alternate between
-  // hands-off races and holding the paint button from the countdown.
+  // hands-off races and holding the item button to pop balloons.
   if (paint) listeners.keydown({ type: "keydown", code: "KeyF", preventDefault() {} });
   const tryPause = where === cloudCarnival && !paint;
   let response=0, held="";
@@ -135,4 +135,4 @@ for (const { where, paint, hz } of laps) {
   assert.ok(labels["#podium"].innerHTML.includes(result.order[0] + " wins!"));
   game.dispose();
 }
-assert.ok(tags > 0);
+assert.equal(tags, 0, "Holding the action button in a kart never fires paint");

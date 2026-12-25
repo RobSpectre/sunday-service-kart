@@ -1,33 +1,26 @@
-name: Verify desktop installers
+name: Verify Paintball Party installers
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Desktop version, e.g. 0.10.0
+        description: Paintball Party version (for example 0.21.0)
         required: true
         type: string
       mac_sha256:
-        description: SHA256 of the staged macOS ZIP
+        description: SHA-256 of the macOS package
         required: true
         type: string
       setup_sha256:
-        description: SHA256 of the staged Windows installer
+        description: SHA-256 of Windows Setup
         required: true
         type: string
-      dmg_sha256:
-        description: SHA256 of the published Mac disk image, if available
-        required: false
-        type: string
-      startup_update:
-        description: Exercise Windows startup update from 0.8.4 to the newest signed release (0.10.0 or later)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
   native:
+    if: github.ref == 'refs/heads/kid-friendly'
     strategy:
       fail-fast: false
       matrix:
@@ -36,59 +29,71 @@ jobs:
     timeout-minutes: 12
     env:
       VERSION: ${{ inputs.version }}
+      GAME: Sunday Service Kart Paintball
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Verify the selected release file before use
+      - name: Verify release file before use
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           MAC_SHA: ${{ inputs.mac_sha256 }}
           SETUP_SHA: ${{ inputs.setup_sha256 }}
-          DMG_SHA: ${{ inputs.dmg_sha256 }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          download_verified() {
-            local file="$1" expected="$2"
-            [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
-            gh release download "v$VERSION-desktop" --pattern "$file" --repo "$GITHUB_REPOSITORY"
-            node -e 'const [file,expected]=process.argv.slice(1); require("assert").strictEqual(require("crypto").createHash("sha256").update(require("fs").readFileSync(file)).digest("hex"),expected)' "$file" "$expected"
-          }
+          prefix=Sunday-Service-Kart-Paintball
           if [[ "$RUNNER_OS" == macOS ]]; then
-            download_verified Sunday-Service-Kart-macOS.zip "$MAC_SHA"
-            if [[ -n "$DMG_SHA" ]]; then
-              download_verified Sunday-Service-Kart-macOS.dmg "$DMG_SHA"
-              mv Sunday-Service-Kart-macOS.dmg published.dmg
-            fi
+            file=$prefix-macOS.pkg
+            expected=$MAC_SHA
           else
-            download_verified Sunday-Service-Kart-Setup.exe "$SETUP_SHA"
-            if [[ "${{ inputs.startup_update }}" == true ]]; then
-              gh release download v0.7.0-desktop --pattern Sunday-Service-Kart-Setup.exe --dir previous --repo "$GITHUB_REPOSITORY"
-              gh release download v0.8.4-desktop --pattern Sunday-Service-Kart-Setup.exe --dir prior084 --repo "$GITHUB_REPOSITORY"
-            fi
+            file=$prefix-Setup.exe
+            expected=$SETUP_SHA
           fi
-      - name: Build, mount and compare macOS image
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          gh release download "paintball-v$VERSION" --pattern "$file" --repo "$GITHUB_REPOSITORY"
+          node -e 'const [file,expected]=process.argv.slice(1); require("assert").strictEqual(require("crypto").createHash("sha256").update(require("fs").readFileSync(file)).digest("hex"),expected)' "$file" "$expected"
+      - name: Check macOS receipt, installed files and universal game
         if: runner.os == 'macOS'
-        run: bash tools/mac-installer.sh Sunday-Service-Kart-macOS.zip Sunday-Service-Kart-macOS.dmg
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'macOS'
-        with:
-          name: macOS-disk-image
-          path: |
-            Sunday-Service-Kart-macOS.dmg
-            Sunday-Service-Kart-macOS-portable.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 3
-      - name: Mount and compare the downloaded disk image
-        if: runner.os == 'macOS' && inputs.dmg_sha256 != ''
-        run: bash tools/mac-installer.sh Sunday-Service-Kart-macOS.zip published.dmg --verify
-      - name: Check install, repair and uninstall
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg="$PWD/Sunday-Service-Kart-Paintball-macOS.pkg"
+          sudo installer -pkg "$pkg" -target /
+          folder="/Applications/$GAME"
+          app="$folder/$GAME.app"
+          pkgutil --pkg-info com.sundayservice.kart.paintball.pkg
+          test "$(tr -d '\r\n' < "$folder/version.txt")" = "$VERSION"
+          test -s "$folder/race-tickets.pdf"
+          test -s "$app/Contents/Resources/Data/Managed/Assembly-CSharp.dll"
+          test -x "$app/Contents/MacOS/$GAME"
+          lipo "$app/Contents/MacOS/$GAME" -verify_arch x86_64 arm64
+          codesign --verify --deep --strict "$app"
+      - name: Check Windows installation, shortcuts, repair and removal
         if: runner.os == 'Windows'
         shell: pwsh
-        env:
-          CHECK_HOST: ${{ runner.environment }}
-          STARTUP_UPDATE: ${{ inputs.startup_update }}
-        run: ./tools/test-windows-installer.ps1 -Setup (Resolve-Path Sunday-Service-Kart-Setup.exe).Path -Version $env:VERSION
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = Join-Path $env:LOCALAPPDATA "Programs\$env:GAME"
+          $exe = Join-Path $folder 'SundayServiceKart.exe'
+          $registry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SundayServiceKartPaintball"
+          $shell = New-Object -ComObject WScript.Shell
+          $links = 'Programs', 'Desktop' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) "$env:GAME.lnk" }
+          function Invoke-PartyInstaller([string]$Path) {
+            $p = Start-Process -FilePath $Path -ArgumentList '/S' -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
+          }
+          if (Test-Path $folder) { throw 'Expected a clean runner' }
+          foreach ($attempt in 1,2) {
+            Invoke-PartyInstaller "$PWD\Sunday-Service-Kart-Paintball-Setup.exe"
+            if ((Get-ItemProperty $registry).DisplayVersion -ne $env:VERSION) { throw 'Wrong version' }
+            if ((Get-Content "$folder\version.txt" -Raw).Trim() -ne $env:VERSION) { throw 'Wrong player' }
+            if (!(Test-Path $exe) -or !(Test-Path "$folder\SundayServiceKart_Data\Managed\Assembly-CSharp.dll")) { throw 'Missing game' }
+            foreach ($link in $links) {
+              if (!(Test-Path $link) -or $shell.CreateShortcut($link).TargetPath -ne $exe) { throw "Bad shortcut $link" }
+            }
+            if ($attempt -eq 1) { Set-Content "$folder\keep.txt" 'unrelated file' }
+          }
+          Invoke-PartyInstaller "$folder\Uninstall.exe"
+          foreach ($path in @($exe,$registry)+$links) {
+            if (Test-Path $path) { throw "Uninstaller left $path" }
+          }
+          if (!(Test-Path "$folder\keep.txt")) { throw 'Uninstaller removed an unrelated file' }

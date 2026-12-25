@@ -1,8 +1,90 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace SundayServiceKart
 {
+    // Use the same rounded toy parts and enamel colours as the party
+    // stations. No extra archive or legacy equipment is needed in a race.
+    sealed partial class PartyArt
+    {
+        internal static Mesh Prize(int type,List<Mesh> owned)
+        {
+            var b=new Builder();
+            var zero=Vector3.zero;
+            var up=Vector3.up;
+            var brown=new Color32(151,83,42,255);
+            switch(type)
+            {
+                case 0:
+                    b.Block(zero,Vector3.one*1.24f,.21f,Violet);
+                    b.Star(Vector3.back*.63f,.54f,true);
+                    break;
+                case 1:
+                case SimRace.Puddle:
+                    var tint=type==1?brown:Pink;
+                    b.Oval(zero,new Vector3(2.4f,.11f,2.2f),tint);
+                    for(int i=0;i<7;i++)
+                    {
+                        var at=Quaternion.Euler(0,i*51,0)*Vector3.forward*1.92f;
+                        b.Oval(at,new Vector3(1.07f,.1f,.88f),tint);
+                        b.Oval(at+up*.1f,new Vector3(.22f,.04f,.09f),type==1?Orange:Cream);
+                    }
+                    break;
+                case 2:
+                    for(int i=0;i<7;i++)
+                        b.Oval(zero,new Vector3(.14f,.72f,.46f),i%2==0?Gold:brown,10,6,26*i);
+                    break;
+                case 4:
+                    b.Oval(zero,new Vector3(.56f,.65f,.56f),Cream);
+                    b.Oval(up*.61f,new Vector3(.14f,.28f,.39f),Pink);
+                    b.Oval(Vector3.forward*.55f,new Vector3(.19f,.11f,.22f),Orange);
+                    for(int i=-1;i<=1;i+=2)
+                    {
+                        b.Oval(new Vector3(i*.24f,.2f,.49f),Vector3.one*.075f,Navy);
+                        b.Oval(new Vector3(i*.54f,0,0),new Vector3(.31f,.16f,.42f),Gold);
+                    }
+                    break;
+                case 7:
+                    b.Oval(zero,new Vector3(.21f,.23f,.52f),Gold);
+                    b.Oval(Vector3.back*.25f,new Vector3(.24f,.26f,.27f),Mint);
+                    break;
+                case 8:
+                    for(int i=0;i<6;i++)
+                        b.Oval(new Vector3(.21f*Mathf.Sin(i*2),i*.45f,0),
+                            new Vector3(.4f+.26f*i,.34f,.4f+.26f*i),i%2==0?Cyan:Cream);
+                    break;
+                case 11:
+                    b.Oval(zero,new Vector3(.42f,.69f,.39f),Mint);
+                    b.Oval(up*.69f,Vector3.one*.23f,Pink);
+                    for(int i=-1;i<=1;i+=2)
+                        b.Oval(new Vector3(i*.41f,.12f,0),new Vector3(.18f,.39f,.19f),Mint,10,6,-i*34);
+                    break;
+                case 12:
+                    for(int i=0;i<8;i++)
+                        b.Oval(Quaternion.Euler(0,45*i,0)*Vector3.forward*.33f,
+                            new Vector3(.35f,.6f,.35f),i%2==0?Orange:Gold);
+                    b.Block(up*.62f,new Vector3(.19f,.31f,.19f),.05f,Mint,12);
+                    break;
+                case SimRace.Barrel:
+                    b.Block(zero,new Vector3(.95f,1.22f,.95f),.24f,Cyan);
+                    for(int i=-1;i<=1;i+=2)
+                        b.Block(up*(.39f*i),new Vector3(1,.16f,1),.07f,Gold);
+                    break;
+                case SimRace.Chaser:
+                    b.Oval(zero,new Vector3(1.7f,.77f,1.15f),Violet);
+                    b.Oval(up*.56f,Vector3.one*.89f,Cyan);
+                    b.Star(Vector3.back*1.13f,.74f,true);
+                    break;
+                default:
+                    b.Oval(zero,new Vector3(.51f,.59f,.51f),Pink);
+                    b.Star(Vector3.back*.51f,.38f,false);
+                    break;
+            }
+            return b.Finish(SimRace.ItemNames[type],owned);
+        }
+    }
+
     sealed partial class RaceWorld
     {
         static readonly Color Aqua=new Color(.1f,.96f,1), Lime=new Color(.16f,1,.65f);
@@ -30,6 +112,42 @@ namespace SundayServiceKart
                 line.SetPosition(j,new Vector3(Mathf.Sin(a),0,Mathf.Cos(a)));
             }
             return line;
+        }
+
+        readonly List<Mesh> prizeModels=new List<Mesh>();
+        readonly Mesh[] prizeByType=new Mesh[SimRace.ItemNames.Length];
+        readonly List<MeshFilter> toys=new List<MeshFilter>();
+        Material toyPaint;
+
+        void DrawPrizes()
+        {
+            int count=0;
+            foreach(var o in sim.Items)
+            {
+                var at=new Vector3(o.X,o.Y,o.Z);
+                if(!NearPlayer(at,165))continue;
+                if(count==toys.Count)
+                {
+                    if(!toyPaint)toyPaint=new Material(Resources.Load<Shader>("PartyPlastic"));
+                    var node=Parent(new GameObject("Kart prize"),props).gameObject;
+                    var renderer=node.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial=toyPaint;
+                    renderer.shadowCastingMode=ShadowCastingMode.Off;
+                    toys.Add(node.AddComponent<MeshFilter>());
+                }
+                var toy=toys[count++];
+                if(!toy.gameObject.activeSelf)toy.gameObject.SetActive(true);
+                int type=o.Type;
+                if(!prizeByType[type])prizeByType[type]=PartyArt.Prize(type,prizeModels);
+                if(toy.sharedMesh!=prizeByType[type])toy.sharedMesh=prizeByType[type];
+                bool ground=type==1 || type==SimRace.Puddle;
+                var tilt=ground?sim.TerrainPose(o.X,o.Z,o.Yaw):default;
+                float spin=type==2 || type==12 || type==0?o.Age*387:0;
+                toy.transform.SetPositionAndRotation(at,Quaternion.Euler(tilt.Pitch*Rad+spin,
+                    o.Yaw*Rad+(type==8?o.Age*590:0),tilt.Roll*Rad));
+                if(!ground)Twinkle(at,paintColors[sim.Karts[o.Owner].Id],.85f,type);
+            }
+            for(int i=count;i<toys.Count;i++)if(toys[i].gameObject.activeSelf)toys[i].gameObject.SetActive(false);
         }
 
         readonly float[] uses=new float[SimRace.GridSize], lastGate=new float[SimRace.GridSize];

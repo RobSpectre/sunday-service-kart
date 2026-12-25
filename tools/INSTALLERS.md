@@ -1,32 +1,59 @@
-# Packaging the desktop installers
+# Packaging Paintball Party installers
 
-These installer instructions apply to the original game on `main`. For this branch use the [Paintball Party build guide](../UnityClient/README.md) and `python3 tools/package-party.py` for local archives.
+Use the [Paintball release guide](../docs/paintball-releases.md) for the version and source checkout. `npm run build:party` builds from the current commit and stages the installers, offline page, printable tickets and public SHA-256 list in `UnityClient/Builds/Paintball/Distribute/<commit>/`. The build stays local. There is no startup update service or installer network dependency.
 
-Build all three 64-bit players from the same revision. Check that the Windows and macOS version files match Unity's bundle version. Run `python3 tools/prepare-desktop-release.py` on the signing machine to make the portable archives, source project and signed Linux update.
+`python3 tools/package-party.py` still packages the internal portable players, prepared Unity project, server and extras in `UnityClient/Builds/Paintball/Release/`. Run `python3 tools/package-party.py --check` to verify that set. It has a separate checksum list. The public step reads the validated player archives from the same build and checks each against that list.
+
+## Prepare the Linux builder
+
+On Ubuntu 24.04 x86-64 with FFmpeg, curl, make and g++ available, run this once from the repository root.
+
+```sh
+bash tools/prepare-party-tools.sh
+```
+
+The script downloads Ubuntu packages with APT and extracts them under the ignored `.unity-local/paintball-tools`. It also builds [bomutils](https://github.com/hogliux/bomutils) from a checksum-pinned source archive with a fix for its `lsbom` reader. No root access is needed. The Go cache stays in that directory. The build checks for tools before starting Unity.
+
+For a pre-provisioned runner, put NSIS 3 with the amd64 Unicode stubs, FFmpeg, 7-Zip (`7z` or `7zz`), libarchive's `bsdtar` with XAR and odc support, working `mkbom` and `lsbom`, and Go 1.22+ on PATH. A clean CI checkout can remove ignored directories.
+
+Close the game before installing a newer release. The installers are unsigned. Windows or macOS may warn or block opening them. The Mac package has no Developer ID signature or notarization.
 
 ## Windows
 
-Run `python3 tools/windows-installer.py --sign` with Go 1.22+, NSIS 3, FFmpeg, 7-Zip and OpenSSL 3 installed. This produces `UnityClient/Builds/Release/Sunday-Service-Kart-Setup.exe`. The build checks extracted files against the Windows player. Setup installs for the current user and leaves saves and unrelated files alone. The smoke test runs only on a fresh hosted Windows runner.
+Run `Sunday-Service-Kart-Paintball-Setup.exe`. Setup installs in `%LOCALAPPDATA%\Programs\Sunday Service Kart Paintball` for the current account. Desktop and Start menu shortcuts open `SundayServiceKart.exe` directly. Use Installed apps to uninstall. The uninstaller deletes individual packaged files and removes only empty folders. Saved games and settings live outside the install directory.
 
-Publish Setup and `Windows.ed25519` together under `vX.Y.Z-desktop`, including for previews. Signing uses the same private key as Linux and binds the tag, installer name, byte count and SHA-256. Include both signatures in `SHA256SUMS.txt`. Omitting `--sign` produces a local installer that cannot be distributed as an automatic update. Only the installer includes the launcher. Keep the Windows ZIP manual.
-
-Run `SSK_TEST_RELEASE="$PWD/../../UnityClient/Builds/Release" go test -count=1 ./...` from `tools/windows-launcher` after signing. The signature test reads the release tag from `UnityClient/Builds/Windows/version.txt`. Keep that player and the signed Setup at the same version.
-
-Enable **Exercise Windows startup update** only for the newest signed public desktop release, version 0.10.0 or later. The runner verifies the SHA-256 hashes of the original 0.7.0 and 0.8.4 installers, installs 0.7.0 and manually upgrades it to 0.8.4. It runs the installed 0.8.4 launcher from the Start menu shortcut target and waits for the updated Unity player to report its version. A second launch via the desktop shortcut target must report the requested version is current and start the game again. Both runs use the normal startup path with headless Unity arguments. The test checks both shortcuts, registry and installed versions, all 15 courses, all 16 vehicles and preservation of an unrelated file through repair and removal. For older releases, leave startup updates disabled to test manual installation, repair and removal.
+The builder uses the repository's Kart2 artwork for the icon, checks for uninstaller code and compares the extracted setup files with the Windows payload using 7-Zip.
 
 ## macOS
 
-On a Mac, run the following command from the repository root.
+Open `Sunday-Service-Kart-Paintball-macOS.pkg` in Installer. The game, tickets, credits and guide go in `/Applications/Sunday Service Kart Paintball/`. Open `Sunday Service Kart Paintball.app` there. To remove the game, move the installed folder to the Trash.
+
+The Linux builder checks the Paintball bundle ID, version and both Intel and Apple silicon slices. It preserves the contents of the Unity app, creates a gzip-compressed cpio payload with matching bill of materials and wraps it in a flat XAR distribution. It reads the result back and checks files, permissions and receipt entries. The package uses no install scripts.
+
+## Linux
+
+From the download folder, run the following commands as the player.
 
 ```sh
-cd UnityClient/Builds/Release
-bash ../../../tools/mac-installer.sh Sunday-Service-Kart-macOS.zip Sunday-Service-Kart-macOS.dmg
+chmod +x Sunday-Service-Kart-Paintball-Linux.run
+./Sunday-Service-Kart-Paintball-Linux.run
 ```
 
-The script checks both architectures, prepares the application and Applications shortcut, and mounts the resulting image read-only to verify its contents. The app uses a local signature. The build does not request a Developer ID certificate or notarization. If Unity's local signature needed repair, the script also creates and verifies `Sunday-Service-Kart-macOS-portable.zip`. Publish that file as `Sunday-Service-Kart-macOS.zip` in place of the original export. Run the same command with `--verify` appended to test both final downloads without modifying either.
+The static x86-64 executable contains the compressed player and icon. It verifies the embedded checksum and extracts to a staging folder before replacing an existing installation. Start **Sunday Service Kart - Paintball Party** from the applications menu. The default location is `~/.local/share/sunday-service-kart-paintball`. A configured absolute `XDG_DATA_HOME` replaces `~/.local/share`.
 
-## Hosted checks
+Run the same installer with `--check` to verify the payload in a temporary directory or `--uninstall` to remove the game and its menu entry. Move added files out of the installation folder before reinstalling or removing it. Player settings stay separate.
 
-Use a published GitHub desktop release with the Windows setup file and macOS ZIP. Read-only runners cannot download a draft. Run **Verify desktop installers** with the three-part version and the two SHA-256 digests. If the DMG is already available, supply its SHA-256 too. Both runners verify the uploaded bytes before use. The Windows job installs, reinstalls and removes the game in a disposable profile. The macOS job builds its own verified DMG as the workflow artifact `macOS-disk-image` and separately mounts and compares the published image when provided.
+## Test without Unity or publishing
 
-Compare the SHA-256 of each file in the artifact with the runner log. Update SHA256SUMS.txt for every file you publish and check all release assets. The workflow has read-only repository access and cannot publish a release.
+```sh
+python3 tools/test_party_installers.py
+PAINTBALL_TEST_VERSION=0.20.1 python3 tools/test_party_installers.py -v
+```
+
+Set the version in the second command to the version inside the local `Release` archives. It builds all three installers in temporary storage, verifies the public checksums, reads the Mac package metadata and exercises Linux install, repair and removal in a disposable profile. It leaves the archives and public distribution folders alone.
+
+Before distributing, test Windows install, both shortcuts, reinstall and removal on a Windows machine. On a Mac, check the package in Installer, open the installed app and verify the app signature with `codesign --verify --deep --strict`. Linux extraction tests cannot exercise those platform checks.
+
+### Hosted installation checks
+
+On the published prerelease, dispatch `installers.yml` on **kid-friendly** with the bare version (for example `0.21.0`), `mac_sha256` and `setup_sha256` from the local verified checksums. This uses disposable Windows and macOS runners and a read-only token. The Windows job checks both shortcuts, repair and uninstall. The Mac job runs Installer and checks the receipt, both architectures and the app's local signature.

@@ -1,15 +1,22 @@
-// Bake the original Labrador's rigid joints and stride into the desktop game.
-// The race shares one dog across all cameras.
+// Bake the dogs' rigid joints and stride into the desktop game.
+// The race shares each dog across all cameras.
 import { writeFileSync } from "node:fs";
 import { Color } from "three";
-import { makeZelda, zeldaStride, dogSpeed, zeldaSize } from "../sharon-animals.js";
+import { makeAda, adaSize, makeZelda, zeldaStride, dogSpeed, zeldaSize } from "../sharon-animals.js";
 
 export function exportZelda(file) {
-  const dog = makeZelda();
+  exportDog(file, makeZelda(), zeldaSize);
+}
+
+export function exportAda(file) {
+  exportDog(file, makeAda(), adaSize);
+}
+
+function exportDog(file, dog, size) {
   const parts = [];
   dog.root.traverse(o => { if (o.isMesh) parts.push(o); });
   const frames = 6 * 24;
-  const data = [parts.length, frames, zeldaStride*24/zeldaSize, dogSpeed, zeldaSize];
+  const data = [parts.length, frames, zeldaStride*24/size, dogSpeed, size];
   const tint = new Color();
   for (const part of parts) {
     const {attributes, index} = part.geometry;
@@ -40,7 +47,7 @@ export function exportZelda(file) {
     }
     for (const [p,q,s] of joints) data.push(...p.toArray(),...q.toArray(),...s.toArray());
   }
-  if (!data.every(Number.isFinite)) throw Error("Invalid Labrador pose");
+  if (!data.every(Number.isFinite)) throw Error("Invalid dog pose");
   const bytes=Buffer.alloc(data.length*4);
   data.forEach((value,index)=>bytes.writeFloatLE(value,index*4));
   writeFileSync(file,bytes);

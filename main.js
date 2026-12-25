@@ -16,7 +16,7 @@ import "./race-hud.css";
 import "./split-view.css";
 import "./party.css";
 import * as T from "three";
-import { names, colors, vehicle, startingGrid, crew, regulars } from "./models.js";
+import { names, colors, vehicle, startingGrid, crew, regulars, cars, handling, MPS_PER_MPH } from "./models.js";
 import { localCircuits as circuits, localCups as cups, localVenues as venues,
   cloudCarnival, pumpkinParade } from "./catalog.js";
 import { read, save } from "./championship.js";
@@ -25,6 +25,7 @@ import { splitSetup } from "./split-setup.js";
 import { createMixer } from "./race-sound.js";
 import { partyMusic } from "./party-music.js";
 import { play } from "./race.js";
+import { paintHelp } from "./paint-hud.js";
 import { profile, setAssist, lapKey, recordStars, hasCrown } from "./party-profile.js";
 import { openClub, refreshClub } from "./clubhouse.js";
 import { assistToggle } from "./assist-toggle.js";
@@ -45,7 +46,7 @@ modal.addEventListener("close", () => {
   $("dialog footer").replaceChildren();
 });
 const tracks = cups.flatMap(cup => cup.tracks);
-const images = import.meta.glob("./UnityClient/Assets/Resources/UI/{Build,Driver,Buddy,Station,CloudCarnival,PumpkinParade,Prize}*.png", {
+const images = import.meta.glob("./UnityClient/Assets/Resources/UI/{Build,Car,Driver,Buddy,Station,CloudCarnival,PumpkinParade,Prize}*.png", {
   eager: true, query: "?inline", import: "default",
 });
 const image = (kind, id) => images[`./UnityClient/Assets/Resources/UI/${kind}${id}.png`];
@@ -181,6 +182,25 @@ function show(title, html, actions) {
 function bindSteering() {
   assistToggle($("#assist"), 0, profile.assist[0], setAssist);
 }
+// In the browser each driver starts in their signature car. Let players
+// compare rides without losing their chosen driver until they confirm.
+function kartStats(id) {
+  const [speed,launch,turn,brakes,dirt,specialty]=handling[id];
+  const mph=Math.round(speed/MPS_PER_MPH);
+  const row=(label,value,unit="")=>{
+    const score=Math.round(Math.min(1,value)*100);
+    return `<div><span>${label}</span><i><b style="width:${score}%"></b></i><strong>${unit||score}</strong></div>`;
+  };
+  show(cars[id],`<section class="kart-stats">
+    <figure><img alt="" src="${image("Car",id)}"><figcaption>${names[id]} · ${specialty}</figcaption></figure>
+    <div>${row("Speed",(mph-157)/36,mph+" mph")}${row("Launch",launch/32.3)}
+    ${row("Handling",turn/19.5)}${row("Braking",brakes/52)}${row("Off-road",dirt/64)}</div></section>`,{
+      Back:()=>{}, Previous:()=>kartStats((id+names.length-1)%names.length),
+      Next:()=>kartStats((id+1)%names.length),
+      Pick:()=>{who=id;lineup=crew.includes(id)?crew:regulars;displayLineup();beep();}
+    });
+}
+$("#kartStats").onclick=()=>kartStats(who);
 bindSteering();
 $("#club").onclick = () => {
   beep();
@@ -196,8 +216,9 @@ $("#controller").onclick = () => {
   <button id="soloAssist"></button>
   <button class="graphics"></button><button class="music-level"></button>
   <p><b>Steer</b> with A and D, the arrows or a controller stick.</p>
-  <p>Find a paint marker on the road, then <b>paint</b> with F or ${getLayout() === "classic" ? "B" : "LT"}. Hold to keep splashing. Tag a kart to get a speed boost.</p>
-  <p>E or LB gets you out or takes a nearby kart. Hold jump to run. R or View calls a spare. Both HP bars recover after a short break.</p>
+  <p>Choose <b>Kart stats</b> or press K to compare rides.</p>
+  <p>Use items or paint with <b>F</b> or ${getLayout() === "classic" ? "B" : "LT"}. Switch steering assist off to explore. Press R to return to the road.</p>
+  ${paintHelp}
   <p>Press O for Online. Give the code to friends using the same browser edition.</p>
   <p>Use Play together to race side by side or take turns with one controller.</p>
   <p>Tap Space to hop. Hold it through a turn and release for a turbo. Press Esc to pause.</p>
@@ -322,9 +343,10 @@ async function start(split, round, network) {
         else start(split, round);
       },
       onFinish({driverTime, scores, place}) {
+        network?.finish();
         if (round) round.finish({ ...scores[0], time: driverTime, place });
         pace?.finish(driverTime);
-        return plan ? recordStars(where, scores) : 0;
+        return plan ? recordStars(where, scores.filter(s=>Number.isFinite(s.time))) : 0;
       },
     });
     network?.ready();
@@ -361,6 +383,7 @@ window.addEventListener("keydown", event => {
   } else if (["ArrowUp","KeyW","ArrowDown","KeyS"].includes(code)) {
     course(code === "ArrowUp" || code === "KeyW" ? -1 : 1);
   } else if (code === "KeyQ") $("#more").click();
+  else if (code === "KeyK" && !event.repeat) $("#kartStats").click();
   else if (code === "KeyE") $("#splitScreen").click();
   else if (code === "KeyO" && !event.repeat) $("#partyOnline").click();
   else if (code === "KeyB" && !event.repeat) $("#club").click();

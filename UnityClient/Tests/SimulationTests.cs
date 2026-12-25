@@ -339,11 +339,15 @@ static partial class SimulationTests
             var sim = Trial(track);
             SimKart r = sim.Karts[0];
             Warp(sim, r, c.Start - 0.15f, c.Lane, 45);
+            float x = r.X, z = r.Z;
             Step(sim, 1);
+            Check(Math.Abs(r.X-x)+Math.Abs(r.Z-z)<1.5f && r.Recoveries==0, "Jump at shortcut entry " + id);
             Check(r.Cut == i && Math.Abs(r.Lane) < 0.1f, "Shortcut entrance " + id);
             Check(Math.Abs(r.Y - sim.Sample(r.Distance,r.Lane,r.Cut).Y) < .002f, "Shortcut height " + id);
             Warp(sim, r, c.End - 0.15f, 0, 45, i);
+            x = r.X; z = r.Z;
             Step(sim, 1);
+            Check(Math.Abs(r.X-x)+Math.Abs(r.Z-z)<1.5f && r.Recoveries==0, "Jump at shortcut exit " + id);
             Check(r.Cut == -1 && Math.Abs(r.Lane - c.Lane) < 0.15f, "Shortcut exit " + id);
             Check(r.Distance > c.End + 0.4f * SimRace.PaceScale, "Shortcut join lost overshoot");
         }
@@ -432,8 +436,9 @@ static partial class SimulationTests
             for (int i = 0; i < 180; i++) race.Step(controls);
             var owner = race.Karts[0];
             var other = race.Karts[1];
-            Warp(race,owner,18,0,0);
+            controls[0]=Board;
             race.Step(controls);
+            owner.Gun=SimRace.SMG;
             Warp(race,owner,30,0,0);
             Warp(race,other,52,0,0);
             other.Coins = 6;
@@ -452,7 +457,7 @@ static partial class SimulationTests
             while (race.Tick < fired + 5) race.Step(controls);
             Check(owner.PaintTags == (cover ? 0 : 1) && other.Coins == 6 && other.Vehicle == 7 &&
                 other.Speed == 0 && other.Hit == 0 && (other.TaggedAt >= 0) != cover, "Paint contact or cover");
-            if (!cover) Check(owner.Boost > race.Time && owner.ConfirmedAt > 0, "Tag reward");
+            if (!cover) Check(owner.Running && owner.ConfirmedAt > 0, "On-foot tag confirmation");
             for (int i = 0; i < 120; i++) race.Step(controls);
             Check(race.Rounds.Count == 0, "Expired paintball");
         }
@@ -465,22 +470,61 @@ static partial class SimulationTests
         var race = new SimRace(track,new[] {6,7,8,9,0,1});
         int[] controls = { 1,2,2,2,2,2 };
         var k = race.Karts[0];
-        var prizes = new int[3];
         for (int i = 0; i < 180; i++) race.Step(controls);
         for (int i = 0; i < 3; i++)
         {
             Warp(race,k,track.Pads[i].D - .2f,0,50);
             race.Step(controls);
-            Check(!race.CrateAvailable(i,1) && race.CrateAvailable(i,2) && k.UsedAt == race.Time &&
-                k.Boost > race.Time && !string.IsNullOrEmpty(k.Message), "Crate did not auto-activate");
-            prizes[i] = k.UsedItem;
+            Check(race.CrateAvailable(i,1)==(i==2) && race.CrateAvailable(i,2) && k.UsedAt<0,
+                "Crate auto-activated or full queue consumed a block");
         }
-        Check(prizes.OrderBy(p => p).SequenceEqual(new[] { 3,5,10 }) && k.Magnet > 0 && k.Shield > 0,
-            "Prize mix");
-        for (int i = 1; i < 180; i++) race.Step(controls);
-        Check(!race.CrateAvailable(2,1), "Crate replenished early");
+        Check(k.Item>=0 && k.ReserveItem>=0 && k.Item!=k.ReserveItem,"Missing second item");
+        int prize=k.Item, reserve=k.ReserveItem;
+        controls[0]=Paint | 2;
         race.Step(controls);
-        Check(race.CrateAvailable(2,1), "Shared crate did not replenish");
+        Check(k.UsedAt<0,"Used an item before the reel stopped");
+        controls[0]=2;
+        for(int i=0;i<65;i++)race.Step(controls);
+        controls[0]=Paint | 2;
+        race.Step(controls);
+        Check(k.UsedItem==prize && k.UsedAt==race.Time && (prize==9?k.Peppers==2:k.Item==reserve),
+            "Action button did not use the revealed prize");
+        float used=k.UsedAt;
+        while(race.CrateAge(1,1)<-1)race.Step(controls);
+        Check(k.UsedAt==used && !race.CrateAvailable(1,1),"Held action repeated or early replenishment");
+        race.Step(controls);
+        Check(race.CrateAvailable(1,1),"Shared crate did not replenish");
+
+        var draws = new int[SimRace.Deck.Length];
+        for(int i=0;i<draws.Length;i++)
+        {
+            race.RollItem(k);
+            draws[i]=k.Item;
+        }
+        Check(draws.All(n=>SimRace.Deck.Contains(n) && SimRace.ItemNames[n].Length>0),"Unknown item");
+        foreach(int type in SimRace.Deck)
+        {
+            var match=ParkedGrid(out var keys);
+            var driver=match.Karts[0];
+            Warp(match,driver,50,0,0);
+            driver.StorePrize(type,type==9?3:0,0,0,false);
+            keys[0]=Paint;
+            match.Step(keys);
+            Check(driver.UsedItem==type && match.Rounds.Count==0,"Kart prize launched a blaster");
+            if(type==3||type==5||type==9||type==10)Check(driver.Boost>0,"Missing boost");
+            else if(type!=6 && type!=SimRace.Mallet)
+                Check(match.Items.Count==(type==7?3:1) && match.Items[0].Type==type,"Missing prize "+type);
+            if(type==11 || type==12)Check(match.Items[0].VZ<0,"Rear prize launched forwards");
+            if(type==9)
+            {
+                for(int i=0;i<2;i++)
+                {
+                    keys[0]=0;match.Step(keys);
+                    keys[0]=Paint;match.Step(keys);
+                }
+                Check(driver.Item<0,"Wrong pepper count");
+            }
+        }
     }
 
     static void FamilyRace(int id, int cc, int seed = 42)
@@ -501,7 +545,7 @@ static partial class SimulationTests
             Check(k.Finished > 0 && race.Complete,
                 $"Course {id}, {cc}cc, seat {k.Seat} stuck at {k.Distance:F1}m, lane {k.Lane:F1}, cut {k.Cut}");
         }
-        Check(race.Karts[1].PaintTags > 0, "No paint tags on course " + id);
+        Check(race.Karts.All(k=>k.PaintTags==0 && k.Gun==0), "In-car paint on course " + id);
         Console.WriteLine($"Course {id,2} at {cc}cc, four finishes in {race.Time:F1}s, {race.Karts[1].PaintTags} tags, {race.Karts.Sum(k=>k.Recoveries)} recoveries");
     }
 
@@ -518,13 +562,27 @@ static partial class SimulationTests
             Check(float.IsFinite(k.X + k.Y + k.Z + k.Speed + k.Pitch + k.Yaw + k.Roll), "Invalid kart pose");
             previous = k.Finished;
         }
-        Check(race.Karts.Any(k => k.PaintTags > 0), "CPU paint missing");
+        Check(race.Karts.Any(k => k.UsedAt >= 0) && race.Karts.All(k=>k.PaintTags==0), "CPU kart item use");
     }
 
     static void Main(string[] args)
     {
+        if (args.Contains("--items")) { PaintPartyTests(); Paintball(); Pickups(); PartyTests(); Replay(); return; }
         if (args.Contains("--peanuts")) { PeanutTests(); return; }
         if (args.Contains("--playtest")) { DrivingTests(); return; }
+        if (args.Contains("--driving"))
+        {
+            FreeDrivingAndFinish();
+            SteeringModes();
+            for (int id = 0; id < SimRace.CourseCount; id++)
+            {
+                Routes(id);
+                if (args.Contains("--rivals"))
+                    foreach (int cc in new[] { 50,100,200 }) Rivals(id,cc);
+            }
+            Console.WriteLine("Driving checks passed across all courses.");
+            return;
+        }
         if (args.Contains("--balance") || args.Contains("--balance-all"))
         {
             BalanceTests();
@@ -537,6 +595,7 @@ static partial class SimulationTests
             HandlingBenchmark(args.Contains("--classes"));
             return;
         }
+        FreeDrivingAndFinish();
         SteeringModes();
         PartyTests();
         PaintPartyTests();

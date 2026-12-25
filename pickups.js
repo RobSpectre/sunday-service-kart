@@ -1,7 +1,7 @@
 export { itemIcons } from "./item-art.js";
 
 export const items = [
-  "Idiot Cube",
+  "Puzzle cube",
   "Mud pail",
   "Tumbleweed",
   "Hot cider",
@@ -14,19 +14,26 @@ export const items = [
   "Farm magnet",
   "Prickly Pear",
   "Pumpkin Bounce",
+  "Bouncy mallet",
+  "Paint balloon",
+  "Paint barrel",
+  "Splash pad",
+  "Storm chaser",
 ];
+// Dense browser sprite indices. The last prize is a race-wide catch-up draw.
+export const MALLET = 13, BALLOON = 14, BARREL = 15, PAD = 16, STORM = 17;
 export const spinTime = 1.05;
 
 // Give each driver a separate permutation. Only advancing the simulation
 // draws an item. Rendering at a different rate cannot change the result.
-export function drawItem(r, seed, time) {
+export function drawItem(r, seed, time, storm = false) {
   if (r.reserve) return false;
   if (!r.pool?.length) {
-    const pool = Array.from(items, (_, i) => i);
+    const pool = Array.from({length: STORM}, (_, i) => i);
     let state =
       (seed +
         Math.imul(r.id + 1, 1664525) +
-        Math.imul(r.count + 1, 1013904223)) >>>
+        Math.imul((r.drawCount ?? 0) + 1, 1013904223)) >>>
       0;
     for (let j = pool.length - 1; j > 0; j--) {
       state = (Math.imul(1664525, state) + 1013904223) >>> 0;
@@ -37,9 +44,9 @@ export function drawItem(r, seed, time) {
       [pool[0], pool[pool.length - 1]] = [pool.at(-1), pool[0]];
     r.pool = pool;
   }
-  r.count++;
+  r.drawCount = (r.drawCount ?? 0) + 1;
   r.picked = time;
-  const item = (r.lastItem = r.pool.pop());
+  const item = (r.lastItem = storm ? STORM : r.pool.pop());
   const roll = { item, rolled: time, ready: time + spinTime, peppers: item === 9 ? 3 : 0 };
   if (r.item == null) Object.assign(r, roll);
   else r.reserve = roll;
@@ -80,7 +87,7 @@ export function itemReel(button, cue) {
     symbol = -1,
     priorState;
   const art = (i) => '<i style="background-image:var(--loot' + i + ')"></i>';
-  return (r, time, trial, binding = "F", drop = "E") => {
+  return (r, time, trial, binding = "F", drop = "E", party = false) => {
     const id = r.item;
     const rolling = id != null && time < r.ready;
     const temp = r.shield > time && time > 0 ? 5 : r.magnet > time ? 10 : null;
@@ -100,15 +107,14 @@ export function itemReel(button, cue) {
       : id != null
         ? items[id] +
           (count ? " ×" + count : "") +
-          (reverse ? " · fires backward" : "") +
-          " · " +
-          binding
+          (reverse ? party ? " ▼" : " · fires backward" : "") +
+          (binding ? " · " + binding : "")
         : active
           ? items[temp] +
             " · " +
             Math.ceil((temp === 5 ? r.shield : r.magnet) - time) +
             "s"
-          : "No item";
+          : party ? "Item" + (binding ? " · " + binding : "") : "No item";
     if (previous !== text) {
       (label ?? button).textContent = text;
       previous = text;
@@ -133,7 +139,8 @@ export function itemReel(button, cue) {
         !rolling && reverse ? "▼" : count && !rolling ? "×" + count : "";
       button.dataset.state = state;
     }
-    button.disabled = rolling || id == null;
+    // The party button also pops balloons, even with an empty slot.
+    button.disabled = !party && (rolling || id == null);
     if (!strip) return;
     if (active) {
       const left = temp === 5 ? (r.shield - time) / 5 : (r.magnet - time) / 7;

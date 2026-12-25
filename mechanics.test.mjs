@@ -8,6 +8,9 @@ import {
 import { pose } from "./motion.js";
 import { handling } from "./models.js";
 import { courseCurve, advance } from "./routes.js";
+import { leaveRoad, explore, returnToRoad, drivingFrame } from "./free-drive.js";
+import { crossFlag, ranking, finishClock, rollOut, raceDistance, raceScore } from "./race-finish.js";
+import { localVenues } from "./catalog.js";
 import {
   boost,
   speedLimit,
@@ -403,3 +406,91 @@ for (const steer of [-0.8, 0, 0.8]) {
   assert.ok(up.distanceTo(new Vector3(0.06, 1, -0.11).normalize()) < 1e-6);
 }
 console.log("Slopes, variable landings, momentum and wheel contact passed.");
+
+// Check the world position, including the lane translation at both seams.
+// Main-road metres jump faster on a shortcut, physical metres should not.
+for (const id of localVenues.keys()) {
+  const route = courseCurve(id);
+  for (const cut of route.cuts) {
+    for (const exit of [false,true]) for (const offset of [-1.75,0,3.5]) {
+      const kart = exit ? { d:cut.end-.3, x:cut.side*offset, cut }
+        : { d:cut.start-.3, x:cut.lane+cut.side*offset };
+      const before = drivingFrame(route,kart).pos;
+      advance(route,kart,.7);
+      assert.equal(kart.cut,exit ? null : cut);
+      assert.ok(drivingFrame(route,kart).pos.distanceTo(before)<.9, "Jump at "+cut.name);
+    }
+    const kart = { d:cut.start, x:cut.lane };
+    advance(route,kart,0);
+    assert.ok(!kart.cut);
+    advance(route,kart,cut.path.getLength()+.5);
+    assert.ok(!kart.cut && Math.abs(kart.d-cut.end-.5)<1e-6);
+  }
+}
+
+{
+  const route = courseCurve(0), dt = 1/60, stats = handling[6];
+  const cut = route.cuts[0];
+  // The fork is a finite opening. A car outside it cannot grab the shortcut.
+  const wide = { d: cut.start-.1, x: cut.lane + 6*cut.side };
+  advance(route, wide, 1);
+  assert.ok(!wide.cut);
+  for (const branch of [null, cut]) {
+    const start = branch ? (cut.start+cut.end)/2 : 100;
+    const r = { ...racer(), assisted:false, d:start, cut:branch, x:branch ? 3.99 : 8.19,
+      turn:1, heading:.4, lateral:10, travel:0, topSpeed:stats[0] };
+    steerKart(r,dt,1,0,stats[2]);
+    assert.ok(leaveRoad(route,r));
+    const exit = drivingFrame(route,r).pos;
+    for (let i=0;i<150;i++) explore(route,r,i*dt,dt,0,false,stats);
+    assert.ok(r.exploring && drivingFrame(route,r).pos.distanceTo(exit) > 30);
+    assert.equal(raceDistance(r), start, "The field did not advance lap distance");
+    const road = route.frame(start+100,0,branch);
+    Object.assign(r.exploring, { x:road.pos.x, z:road.pos.z, yaw:road.yaw });
+    explore(route,r,3,dt,0,false,stats);
+    assert.equal(raceDistance(r), start, "A distant rejoin cannot skip a block");
+    returnToRoad(r);
+    assert.ok(!r.exploring && !r.x && r.cut === branch && r.d === start);
+    r.x = branch ? 4.1 : 8.3;
+    leaveRoad(route,r);
+    const near = route.frame(start+2,0,branch);
+    Object.assign(r.exploring, { x:near.pos.x, z:near.pos.z, yaw:near.yaw });
+    explore(route,r,4,dt,0,false,stats);
+    assert.ok(!r.exploring && r.cut === branch && r.d > start && r.d < start+5);
+  }
+}
+{
+  const dt = 1/60, time = 60, length = 1000;
+  const car = count => ({ ...racer(), count, d:length+.8, travel:0, lateral:0, heading:0 });
+  const cross = (r, old, deadline) => crossFlag(r,old,r.x,length,time,dt,deadline);
+  assert.ok(!cross(car(0),length+.1) && !cross(car(0),length+1));
+  assert.ok(!cross({ ...car(0), exploring:{} },length-.1));
+  assert.ok(!cross({ ...car(0), cut:{} },length-.1));
+  assert.ok(!cross(car(0),length-7));
+  const missed = { ...car(0), x:10 };
+  assert.ok(!cross(missed,length-.1) && raceDistance(missed) < length);
+  returnToRoad(missed);
+  assert.ok(missed.d <= length-10 && !missed.missedGate);
+  const first = car(2), second = car(3), late = car(1);
+  assert.ok(cross(first,length-.2) && cross(second,length-.2) && cross(late,length-.9));
+  assert.ok(Math.abs(first.finished - (time-dt*.8)) < 1e-8);
+  assert.ok(!cross(car(0),length-.9,first.finished));
+  const stamp = first.finished;
+  for (let i=0;i<150;i++) rollOut(first,dt);
+  assert.ok(first.d > length+40 && first.finished === stamp && !cross(first,length-.1));
+  const field = [late, second, first, missed, { ...car(4), d:120 }];
+  assert.deepEqual(field.sort(ranking).map(r => r.count), [2,3,1,0,4]);
+  const timer = finishClock();
+  assert.ok(!timer.update(field,stamp+19.9) && first.secondsLeft === 1);
+  assert.ok(timer.update(field,stamp+20) && missed.finished == null);
+  assert.deepEqual(raceScore({ ...missed, id:6, stars:6, highFives:3, tags:4 }),
+    {id:6, time:null, dnf:true}, "An incomplete lap cannot unlock a crown");
+  const last = { ...missed, finished:stamp+19.99 };
+  const close = finishClock();
+  assert.ok(!close.update([first,last],stamp+20) && close.update([first,last],stamp+22.5));
+  const solo = finishClock(), cpu = { ...first, cpu:true };
+  assert.ok(!solo.update([cpu, missed],120) && solo.deadline === Infinity);
+  assert.ok(!solo.update([cpu, first],stamp+2) && solo.update([cpu, first],stamp+2.5));
+  assert.ok(!finishClock().update([{ ...missed, cpu:true }, cpu],120));
+}
+console.log("Free driving, shortcuts, manual recall, photo finishes and multiplayer timing passed.");

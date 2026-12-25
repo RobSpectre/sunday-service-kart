@@ -1,10 +1,35 @@
 import { names } from "./models.js";
-import { nearbyKart } from "./kart-party.js";
+import { nearbyKart, kartOffset } from "./kart-party.js";
+import { itemReel } from "./pickups.js";
 
-export const paintHelp = "<p>Collect paint markers from boxes. Driver and kart each have 100 HP. At zero, take a quick break or get a repair!</p>" +
-  "<p>Tap E or LB to get out. Hold jump to run. Tap E or LB beside a kart to take it. R or View calls your spare. The split arrows seat uses comma and Backspace.</p>";
+export const paintHelp = "<p>Drive through ? blocks for items. Tap to use one or hold under balloons to pop them. Press G or click the left stick to drop an item.</p>" +
+  "<p>E or LB hops out or into a nearby kart. Walk with WASD, arrows or the left stick. Pick up a blaster off-road on foot. Aim with the mouse or right stick, then hold the action button or click to paint.</p>" +
+  "<p>At zero driver or kart HP, run back after you land. R or View calls a spare only on a normal walk. In split play, the arrows seat uses comma for the kart, Backspace to reset and semicolon to drop.</p>";
+
+export function actionHUD(button, beep) {
+  let reel;
+  return (r, time, key, drop) => {
+    if (!r.onFoot && !r.ejection) {
+      reel ??= itemReel(button, (cue, i) => {
+        if (cue === "lock") beep?.(900, .11);
+        else if (i % 3 === 0) beep?.(400 + i * 20, .035);
+      });
+      reel(r, time, false, key, drop, true);
+      return;
+    }
+    reel = null;
+    const text = r.ejection ? "Boing!" : r.returning ? "Run back!" : !r.marker
+      ? "Find a blaster" : "Paint" + (key ? " · " + key : "") + " • " + r.tags;
+    if (button.textContent !== text) {
+      button.textContent = button.title = text;
+      button.setAttribute?.("aria-label", text);
+      if (button.dataset) button.dataset.state = "walking";
+    }
+  };
+}
 
 export function paintStatus(r, time) {
+  if (r.ejection) return r.ejection.flying ? "Wheeee!" : "Spin out!";
   if (!r.driverHP) return "Paint break! " + Math.ceil(r.timeoutUntil - time);
   if (!r.onFoot && !r.kart.hp) return "Repairing! " + Math.ceil(r.kart.repairUntil - time);
   if (time < r.noteUntil) return r.kartNote;
@@ -39,7 +64,8 @@ export function paintHUD(root, r, racers, switchKart) {
   panel.append?.(swap);
   root.append(panel);
   function update(time, key) {
-    const name = r.marker ? r.marker.name + " paint" : "Find a marker";
+    const name = r.returning ? "Your kart" : !r.onFoot ? names[r.kart.id] + "'s kart" :
+      r.marker ? r.marker.name + " paint" : "Look off-road";
     if (label.textContent !== name) {
       label.textContent = name;
       label.style.setProperty?.("--tint", "#" + (r.marker?.color ?? 0xffdf31).toString(16).padStart(6, "0"));
@@ -47,9 +73,14 @@ export function paintHUD(root, r, racers, switchKart) {
     meters[0](r.driverHP, names[r.id]);
     meters[1](r.kart.hp, names[r.kart.id] + "'s kart");
     const other = r.onFoot && nearbyKart(r, racers, time);
-    const action = !r.onFoot ? "Exit" : other === r ? "Enter" :
+    const action = r.ejection ? "Bounce!" : !r.onFoot ? "Exit" : other === r ? "Enter" :
       other ? "Take " + names[other.id] : "Call kart";
-    const hint = key ? key + " · " + action : action;
+    let hint = key ? key + " · " + action : action;
+    if (r.returning && !other) {
+      const [dx, dz] = kartOffset(r);
+      const arrow = "↑↗→↘↓↙←↖"[Math.round(Math.atan2(dx, dz) * 4 / Math.PI) & 7];
+      hint = r.ejection ? action : arrow + " " + Math.ceil(Math.hypot(dx, dz)) + " m";
+    }
     if (swap.textContent !== hint) swap.textContent = hint;
   }
   return { update, dispose() { panel.remove(); } };

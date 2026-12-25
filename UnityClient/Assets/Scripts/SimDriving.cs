@@ -14,6 +14,84 @@ namespace SundayServiceKart
         static readonly float[] TurboGain = { 0, 9, 13, 16.5f, 20 };
         static readonly float[] TrickTime = { 0, .27f, .49f, .76f };
 
+        public float Deadline { get; private set; } = float.PositiveInfinity;
+        public float ResultsAt { get; private set; } = float.PositiveInfinity;
+        public bool WaitingForDrivers { get; private set; }
+
+        // The nearest segment can round to the start before the kart has
+        // passed the arch. Sweep the actual motion across its finite width.
+        bool CrossFlag(SimKart k,float old,float x,float z)
+        {
+            float finish = Laps*Length;
+            if (old < finish-5 || old >= finish) return false;
+            var flag = Sample(0);
+            float before = (x-flag.X)*flag.DX + (z-flag.Z)*flag.DZ;
+            float after = (k.X-flag.X)*flag.DX + (k.Z-flag.Z)*flag.DZ;
+            if (before < 0 && after >= 0)
+            {
+                float t = -before/(after-before);
+                float lane = (x+t*(k.X-x)-flag.X)*flag.DZ - (z+t*(k.Z-z)-flag.Z)*flag.DX;
+                if (Math.Abs(lane) > Pavement || after-before > 4)
+                {
+                    MissGate(k,old,-1);
+                    return true;
+                }
+                float crossing = Math.Max(0,Time-Dt*(1-t));
+                if (crossing > Deadline) return true;
+                k.Finished = crossing;
+                k.Distance = finish+after;
+                k.Boost = k.Turbo = k.Draft = k.Charge = k.Shove = 0;
+                k.JumpTicks = k.Level = k.Slide = 0;
+                k.Braking = false;
+                Say(k,"Finish!",2);
+                return true;
+            }
+            if (k.Distance >= finish)
+            {
+                if (after < 0) k.Distance = finish-.001f;
+                else MissGate(k,old,-1);
+            }
+            return false;
+        }
+
+        // A finish is final. Keep the wheels turning and the rider waving,
+        // without re-entering the item, ramp, steering or contact loops.
+        void RollOut(SimKart k)
+        {
+            float lane = (k.Seat%2 == 0 ? -1 : 1)*(1.45f+1.65f*(k.Seat/2));
+            k.Speed = Ease(k.Speed,k.Running ? 9/PaceScale : 32,1.6f);
+            k.Distance += k.GroundSpeed*Dt;
+            k.Travel += k.GroundSpeed*Dt;
+            k.Lane += Clamp((lane-k.Lane)*1.8f,-5,5)*Dt;
+            k.DriftYaw = Ease(k.DriftYaw,0,8);
+            k.Turn = Ease(k.Turn,0,8);
+            var p = Sample(k.Distance,k.Lane);
+            k.X = p.X; k.Z = p.Z;
+            k.RoadYaw = p.Yaw; k.RoadRoll = p.Roll; k.Pitch = p.Pitch;
+            k.Motion = k.Heading = Angle(p.Yaw+Ease(Angle(k.Heading-p.Yaw),0,9));
+            if (k.Air > 0) Flight(k,p);
+            k.Y = p.Y+k.Height;
+        }
+
+        void UpdateFinish(int[] controls)
+        {
+            int humans = 0, pending = 0;
+            float last = 0;
+            for (int i = 0; i < Humans; i++)
+            {
+                if (Read(controls,i) < 0) continue;
+                humans++;
+                float crossed = Karts[i].Finished;
+                if (crossed < 0) { pending++; continue; }
+                Deadline = Math.Min(Deadline,crossed+(EngineCC == 50 ? 30 : 20));
+                last = Math.Max(last,crossed);
+            }
+            // A fast CPU never starts the grace period for a family.
+            WaitingForDrivers = pending > 0 && !float.IsInfinity(Deadline);
+            ResultsAt = humans > 0 && pending == 0 ? last+2.5f : Deadline;
+            Complete = Time >= ResultsAt || (humans == 0 && Karts[Order[Order.Length-1]].Finished >= 0);
+        }
+
         void Boost(SimKart r, float target, float seconds, float impulse = 0)
         {
             float cap = r.TopSpeed + (target - 39) * r.ClassScale;
@@ -41,7 +119,14 @@ namespace SundayServiceKart
 
         void Reset(SimKart r)
         {
-            // Keep progress and the current shortcut, only centering the kart.
+            // Return to the earned approach on the same branch, even after
+            // finding a completely different stretch of pavement.
+            if (r.MissedGate)
+            {
+                r.Distance = r.GateDistance;
+                r.Cut = r.GateCut;
+            }
+            r.MissedGate = r.Exploring = false;
             r.Recoveries++;
             r.GateStreak = 0;
             r.NextGate = -1;
@@ -69,6 +154,7 @@ namespace SundayServiceKart
 
         void Drive(SimKart r, int input)
         {
+            if (r.CPU && (r.Exploring || r.MissedGate)) { Reset(r); return; }
             if (r.CPU) input = 0;
             int edges = (input >> 5) & 1023;
             if ((edges & 128) != 0) { Reset(r); return; }
@@ -76,7 +162,7 @@ namespace SundayServiceKart
             float direction = (input & 4) != 0 ? -1 : (input & 8) != 0 ? 1 : 0;
             int pressure = (input >> 15) & 255;
             if (pressure != 0) direction *= pressure / 255f;
-            SimPose road = Sample(r.Distance,r.Lane,r.Cut);
+            SimPose road = r.Exploring ? TerrainPose(r.X,r.Z,r.Heading) : Sample(r.Distance,r.Lane,r.Cut);
             Guide(r, road, direction, (input & 2) != 0, out bool brake, out float steer);
 
             // Ramps give everyone a trick. Players can also hop or hold
@@ -109,8 +195,27 @@ namespace SundayServiceKart
                     float next = Math.Min(1, t + Dt / HopDuration);
                     shift += r.SideHop * 1.82f * (Cos(t * Pi) - Cos(next * Pi));
                 }
+                // A hop or item shove can outlast the steering preview.
+                // With help enabled, ease out of outward motion at the
+                // painted edge. Manual steering is free to cross it.
+                if (r.SteeringAssist && !r.CPU && !r.Exploring)
+                {
+                    float width = r.Cut < 0 ? Pavement : CutPavement;
+                    float edge = Smooth((Math.Abs(r.Lane)/width-.71f)/.28f);
+                    if (edge > 0)
+                    {
+                        if (shift*r.Lane > 0) shift *= 1-edge;
+                        float angle = Angle(r.Motion-road.Yaw);
+                        if (angle*r.Lane > 0)
+                        {
+                            r.Motion = Angle(r.Motion-angle*edge*.32f);
+                            r.Heading = Angle(r.Heading-Angle(r.Heading-road.Yaw)*edge*.19f);
+                        }
+                    }
+                }
+                float startX = r.X, startZ = r.Z;
                 MoveBody(r, Sin(r.Motion) * travel + road.DZ * shift, Cos(r.Motion) * travel - road.DX * shift);
-                road = Locate(r, old);
+                road = r.CPU ? Locate(r,old) : DrivingSurface(r,old,startX,startZ);
             }
 
             road.Y += CrossRise(road, r.Lane, r.Cut);
@@ -152,10 +257,13 @@ namespace SundayServiceKart
             SurfaceContact(r,ref road);
             if (r.Air > 0) Flight(r, road);
             r.Offroad = r.Air <= 0 && !r.Rail && !r.OnRoad;
-            float outside = Math.Abs(r.Lane) - (r.Cut < 0 ? Shoulder : CutShoulder);
-            r.BeyondShoulder = r.Offroad && outside > 0 ? r.BeyondShoulder + Dt : 0;
-            if (r.BeyondShoulder > .72f || outside > 4.5f) { Reset(r); return; }
-            if (Rescue(r)) return;
+            if (r.CPU)
+            {
+                float outside = Math.Abs(r.Lane) - (r.Cut < 0 ? Shoulder : CutShoulder);
+                r.BeyondShoulder = r.Offroad && outside > 0 ? r.BeyondShoulder + Dt : 0;
+                if (r.BeyondShoulder > .72f || outside > 4.5f) { Reset(r); return; }
+                if (Rescue(r)) return;
+            }
             r.Y = road.Y + r.Height;
             r.RoadYaw = road.Yaw;
             r.RoadRoll = road.Roll;
@@ -271,6 +379,7 @@ namespace SundayServiceKart
 
         static float ShoulderDepth(SimKart r)
         {
+            if (r.Exploring) return 1;
             float infield = r.Cut < 0 ? Pavement : CutPavement;
             float outer = r.Cut < 0 ? Shoulder : CutShoulder;
             return Clamp((Math.Abs(r.Lane) - infield) / (outer - infield), 0, 1);

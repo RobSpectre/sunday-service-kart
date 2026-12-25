@@ -4,6 +4,7 @@ import { Group } from "three";
 import { play } from "./race.js";
 import { vehicle, names } from "./models.js";
 import { cloudCarnival } from "./catalog.js";
+import { aimBits, readAim, readPressure } from "./foot-aim.js";
 
 const panels = [];
 function element() {
@@ -108,4 +109,39 @@ function lap(hz, split) {
 
 lap(60, false);
 assert.deepEqual(lap(20, true), lap(120, true));
+
+// Reproduce a remote player's stick aim without a socket. The extra bits
+// must never leak into steering, a jump, or the compatibility signal.
+for (let i = 0; i < 128; i++) {
+  const bits = aimBits(i * Math.PI / 64) | 1 << 23 | 91 << 15 | 4;
+  assert.ok(bits >= 0 && bits < 2**31);
+  assert.equal(bits & (1 << 14), 0);
+  assert.equal(readPressure(bits), 91 / 255);
+  assert.equal(readAim(bits), i * Math.PI / 64);
+}
+{
+  const queue = Array.from({length: 192}, (_, tick) => {
+    const board = tick === 184 ? 32 << 5 : 0;
+    return [board, board | (1 << 14) | aimBits(-Math.PI / 2) | (64 << 15) | 8];
+  });
+  let packet, scene;
+  const canvas = new EventTarget();
+  const game = play({
+    renderer: { ...renderer, domElement: canvas, render(s) { scene = s; } },
+    network: { grid: [6,7], seed: 42, queue, input(bits) { packet = bits; } },
+    grid: [6,7,8,9,1,2], models, where: cloudCarnival, who: 6,
+    plan: null, random: () => .25, shade: new Group(), beep() {},
+  });
+  for (let i = 0; i < 6; i++) frame(now += 100);
+  const riders = [];
+  scene.traverse(o => { if (o.name === "rider") riders.push(o.parent); });
+  assert.equal(riders[1].rotation.y, -Math.PI * 1.5, "Remote player aims left while moving right");
+  canvas.dispatchEvent(Object.assign(new Event("pointermove"), {clientX: 765, clientY: 392}));
+  key("KeyS");
+  frame(now += 20);
+  assert.ok(Math.sin(readAim(packet)) > .9, "Mouse controls the outgoing heading");
+  assert.equal(packet & 31, 2, "Independent backward movement");
+  assert.equal(packet & (1 << 14), 0);
+  game.dispose();
+}
 console.log("Solo, touch, split kart swaps, spare recovery and fixed-tick input passed.");

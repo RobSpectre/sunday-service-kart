@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as T from "three";
-import { exportZelda } from "./tools/unity-zelda.mjs";
+import { exportAda, exportZelda } from "./tools/unity-zelda.mjs";
 import { courseCurve } from "./routes.js";
 import { makeZelda, sharonAnimals } from "./sharon-animals.js";
 
@@ -34,6 +34,9 @@ assert.equal(zelda.root.getObjectByName("Zelda's brass tag"), undefined);
 const folder = mkdtempSync(join(tmpdir(), "zelda-test-"));
 try {
   const file = join(folder, "Zelda.bytes");
+  const adaFile = join(folder, "Ada.bytes");
+  exportAda(adaFile);
+  assert.ok(readFileSync(adaFile).readFloatLE(0) > 16);
   exportZelda(file);
   const bytes = readFileSync(file);
   let offset = 0;
@@ -200,3 +203,29 @@ assert.ok(-runner.position.x > rival.x + 2.5);
 finish.dispose();
 assert.equal(scene.children.length, 0);
 console.log("Zelda finish loop, shared views, desktop export, birds and disposal passed.");
+
+// Every New York route has one Ada, even when cameras visit in reverse
+// order. Her pose is independent of the number of local players.
+for (let course=0; course<22; course++) {
+  const ny=[3,9,10,11,14].includes(course);
+  const camera={d:0,x:0}, far={d:156,x:0};
+  const group=sharonAnimals(scene,straight,camera,[camera,far],[far,camera],false,course);
+  const ada=scene.getObjectByName("Ada");
+  assert.equal(!!ada,ny,"Ada course "+course);
+  if(ny) {
+    assert.ok(ada.getObjectByName("Pink bone tag") && ada.getObjectByName("Plume"));
+    group.zelda(0,camera);
+    assert.ok(ada.visible && ada.position.z>=3 && ada.position.z<=17);
+    const first=pose(ada);
+    group.zelda(.8,camera);
+    assert.notDeepEqual(pose(ada),first);
+    group.zelda(.8,far);
+    assert.ok(!ada.visible);
+    group.zelda(0,camera);
+    assert.deepEqual(pose(ada),first);
+    assert.ok(!scene.getObjectByName("Zelda").visible);
+  }
+  group.dispose();
+  assert.equal(scene.children.length,0);
+}
+console.log("Ada appears at each New York start and shares one pose across views.");

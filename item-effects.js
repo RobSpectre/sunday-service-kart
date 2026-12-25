@@ -2,6 +2,7 @@ import * as T from "three";
 import { alignKart } from "./dynamics.js";
 import { crateEffects } from "./crate-effects.js";
 import { itemModels } from "./item-models.js";
+import { MALLET, BALLOON, BARREL, PAD, STORM } from "./pickups.js";
 
 const tau = Math.PI * 2;
 const { clamp } = T.MathUtils;
@@ -11,6 +12,7 @@ const ivory = 0xfffbe9,
 const colors = [
   0xffdb36, 0xa9582b, 0xf0a139, 0xff972c, 0xfff7ce, 0xffdc24, 0xffbd32,
   0xffec48, 0x82eaff, 0xff4313, 0x4bdeff, 0x7cf848, 0xff7613,
+  0xff404b, 0xff3697, 0x26cffe, 0x83fa41, 0xadabff,
 ];
 const accents = [
   amber,
@@ -26,6 +28,7 @@ const accents = [
   0xff503e,
   0xff508e,
   0xffef8b,
+  aqua, 0xfffc93, amber, aqua, 0xffdf20,
 ];
 const sides = [-1, 1];
 const rear = (type) => type === 11 || type === 12;
@@ -67,7 +70,22 @@ export function moveProp(obj, time, route) {
   const pop = Math.min(1, age / 0.164);
   const size = 0.52 + 0.48 * pop + 0.22 * Math.sin(Math.PI * pop);
   model.scale.setScalar(size);
-  if (type === 4) {
+  if (type === PAD) {
+    model.position.y += .24;
+    model.scale.set(2.45 * size, size, 2.45 * size);
+    return;
+  } else if (type === BALLOON || type === BARREL) {
+    model.position.y += Math.max(.75, 1.25 + age * (6.1 - 8 * age));
+    model.rotateX(age * (type === BARREL ? 8 : 3));
+  } else if (type === STORM) {
+    const t = T.MathUtils.smoothstep(age, 0, 1.72);
+    const dive = T.MathUtils.smoothstep((obj.expiry ?? obj.start + 2.85) - time, 0, .51);
+    if (obj.origin) model.position.lerp(obj.origin, 1 - t);
+    model.position.x += 3.7 * Math.cos(6 * age) * dive;
+    model.position.z += 3.7 * Math.sin(6 * age) * dive;
+    model.position.y += 1 + (5.1 + 14 * Math.sin(Math.PI * t)) * dive;
+    model.rotateZ(.28 * Math.sin(9 * age));
+  } else if (type === 4) {
     const stride = Math.abs(Math.sin(age * 12.6));
     model.position.y += 0.814 + 0.827 * stride;
     model.rotateZ(0.16 * Math.sin(age * 12.6));
@@ -207,7 +225,7 @@ export function itemEffects(scene, route, me, trial, viewers = [me]) {
   scene.add(asset);
   const fx = effects(asset),
     { pen, star, fleck, drop, pulse, shadow } = fx;
-  const held = new Map(),
+  const waves = [], held = new Map(),
     active = new Map();
   const delta = new T.Vector3(),
     forward = new T.Vector3(0, 0, 1);
@@ -225,7 +243,7 @@ export function itemEffects(scene, route, me, trial, viewers = [me]) {
     star(color, size, size * 1.27, 1);
   }
   function display(r, time) {
-    const slot = r.item != null && !(time < r.ready) ? r.item : null;
+    const slot = !r.onFoot && !r.ejection && r.item != null && !(time < r.ready) ? r.item : null;
     let body = held.get(r);
     if (body && slot !== body.userData.slot) {
       body.removeFromParent();
@@ -313,7 +331,7 @@ export function itemEffects(scene, route, me, trial, viewers = [me]) {
     const prior = active.get(r);
     prior?.body?.removeFromParent();
     let body;
-    if ([3, 5, 6, 9, 10].includes(type)) {
+    if ([3, 5, 6, 9, 10, MALLET].includes(type)) {
       body = meshBank.model(type);
       asset.add(body);
     }
@@ -338,6 +356,7 @@ export function itemEffects(scene, route, me, trial, viewers = [me]) {
       body.quaternion.copy(r.base.quaternion);
       body.rotateZ(type === 6 ? Math.sin(19 * u) * 0.62 : 0.366 * lift);
       body.rotateY(type === 5 ? u * tau : 0.159 * lift);
+      if (type === MALLET) body.rotateX(2.7 * u);
       body.scale.setScalar(0.604 * (1 - u ** 3) + 0.335 * lift);
     }
     for (let j = 0; j < 10; j++) {
@@ -519,7 +538,7 @@ export function itemEffects(scene, route, me, trial, viewers = [me]) {
     // Ground chevrons indicate the incoming item's direction and lane.
     if (
       o.owner === me ||
-      me.cut !== o.cut ||
+      me.onFoot || me.cut !== o.cut ||
       me.shield > time ||
       o.struck?.has(me)
     )
@@ -544,6 +563,14 @@ export function itemEffects(scene, route, me, trial, viewers = [me]) {
   function draw(time, racers, objects = []) {
     if (viewers.length === 1) crates.draw(time, racers);
     fx.begin();
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const w = waves[i], u = (time - w.time) / .42;
+      if (u >= 1) { waves.splice(i, 1); continue; }
+      pen.position.copy(w.pos);
+      pen.position.y += .28;
+      pen.rotation.set(0, 0, 0);
+      pulse(colors[w.type], w.radius * Math.sqrt(u), 1, w.radius * Math.sqrt(u));
+    }
     for (const r of racers) {
       display(r, time);
       release(r, time);
@@ -564,6 +591,9 @@ export function itemEffects(scene, route, me, trial, viewers = [me]) {
   return {
     model: meshBank.model,
     activate,
+    wave(o, radius, time) {
+      waves.push({ time, type: o.type, radius, pos: route.frame(o.d, o.x, o.cut).pos });
+    },
     draw,
     drawCrates: crates.draw,
     dispose,

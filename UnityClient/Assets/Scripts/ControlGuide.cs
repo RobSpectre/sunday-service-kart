@@ -61,8 +61,8 @@ namespace SundayServiceKart
             Box(full,Paint(0x03122e,222));
             int p=input.Layout;
             Banner("How to race","Xbox   /   "+Pads[p]);
-            Text("One lap! Steer through a blaster to pick it up.",new Rect(left+45,139,1308,58),43,Sun);
-            Text("Drive through a blaster to collect it. Hold Paint to tag racers and pop balloons. Pick up another to switch.",
+            Text("Drive through ? blocks. Save two items!",new Rect(left+45,139,1308,58),43,Sun);
+            Text("Tap Item to play one. On foot, run to a stand off the road. Aim with the mouse or right stick and hold Paint.",
                 new Rect(left+45,191,1308,48),30,Foam,body);
             float x=left+58;
             Text("ACTION",new Rect(x,248,335,50),23,Sun,block,TextAnchor.MiddleLeft);
@@ -70,18 +70,18 @@ namespace SundayServiceKart
             Text("ARROWS",new Rect(x+614,248,259,50),23,Sun,block);
             Text("XBOX",new Rect(x+887,248,385,50),23,Sun,block);
             GuideRow(0,"Steer / move","A / D","Left / Right","Left stick / D-pad");
-            GuideRow(1,"Paint","F","Enter",Item[p]);
-            GuideRow(2,"Go / run forward","W","Up",Gas[p]);
-            GuideRow(3,"Brake / run back","S","Down",Brake[p]);
+            GuideRow(1,"Item / paint on foot","F / left click","Enter",Item[p]+" • RT on foot");
+            GuideRow(2,"Go / run forward","W","Up",Gas[p]+" / stick up");
+            GuideRow(3,"Brake / run back","S","Down",Brake[p]+" / stick down");
             GuideRow(4,"Exit / take kart","E","Right Ctrl","Click right stick (R3)");
             GuideRow(5,"Reset / call kart","R","Backspace","View");
-            GuideRow(6,"Hop","Space","Right Shift",Drift[p]);
-            GuideRow(7,"Look back","Q","Slash","D-pad up");
+            GuideRow(6,"Hop","Space","Right Shift",Drift[p]+" • A on foot");
+            GuideRow(7,"Look back","Q","Slash","D-pad up / X on foot");
             GuideRow(8,"Pause","Esc","Esc","Menu");
             Box(new Rect(left+46,694,1308,127),Panel,21);
-            Text("On foot? Run up to a kart and press Take to hop in. Far from a kart? The same button calls yours.",
+            Text("To drop a kart item, press G, Delete or D-pad up + LB. Paint blasters only work on foot.",
                 new Rect(left+70,698,1260,39),29,Teal,body);
-            Text("Paint lowers driver and kart HP. If either hits zero, take a quick break and jump back in!",
+            Text("Zero HP? Bounce out, run back to your kart and press Take. Reset points you toward it.",
                 new Rect(left+70,738,1260,39),29,Foam,body);
             Text("In Block Party, take ramps, pop balloons and race through gates for stars.",
                 new Rect(left+70,778,1260,39),29,Foam,body);

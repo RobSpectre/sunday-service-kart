@@ -449,6 +449,29 @@ function pumpkinBounce() {
       glint(18, 72, 9),
   );
 }
+function mallet() {
+  return turn(32, cut("M55 45H73V117H55Z", gold) +
+    cut("M13 15H115V62H13Z", red) + cut("M20 13H34V64H20ZM94 13H108V64H94Z", chrome) +
+    oval(64,38,16,16,gold) + glint(64,38,12));
+}
+function paintBalloon() {
+  return turn(-13, cut("M60 90L49 118H81L69 90Z", green) +
+    oval(64,54,45,49,"url(#bloom)") + oval(46,34,10,14,white) + glint(85,75,11));
+}
+function barrel() {
+  return turn(-16, cut("M22 17H106Q119 68 106 111H22Q9 68 22 17Z", chrome) +
+    cut("M17 22H111V35H17ZM17 89H111V102H17Z", gold) +
+    oval(64,62,24,24,"url(#bloom)") + glint(64,62,18));
+}
+function splashPad() {
+  return oval(64,86,58,26,chrome) + oval(64,75,53,23,green) +
+    oval(64,76,32,13,white) + oval(64,51,13,24,"url(#wind)") +
+    turn(-33,oval(41,28,9,15,chrome),41,28) + turn(35,oval(93,33,9,18,chrome),93,33);
+}
+function storm() {
+  return cut("M29 78C-10 69 6 28 32 31C47-9 91 6 94 35C132 28 135 82 100 80Z","url(#wind)") +
+    cut("M62 44L31 88H59L43 124L98 69H70L90 44Z", gold) + glint(41,32,12);
+}
 function mystery() {
   return turn(
     10,
@@ -477,11 +500,12 @@ const symbols = [
   magnet,
   pricklyPear,
   pumpkinBounce,
+  mallet, paintBalloon, barrel, splashPad, storm,
   mystery,
 ];
 
-export function itemIcons() {
-  const { style } = document.querySelector("#item");
+export function itemIcons(root = document.querySelector("#item")) {
+  const { style } = root;
   symbols.forEach((draw, index) => {
     const art = draw();
     const defs = Object.keys(gradients)

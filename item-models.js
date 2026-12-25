@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { MALLET, BALLOON, BARREL, PAD, STORM } from "./pickups.js";
 
 const gold = 0xffb61f,
   lemon = 0xffed68,
@@ -643,6 +644,34 @@ function sculpture(type) {
       box(lemon, 0.094, -0.303, -0.989, 0.104, 0.097, 0.049, 0.013);
       break;
     }
+    case MALLET:
+      can(gold, -.23, .14, 1.78);
+      box(red, 0, .57, 0, 1.97, .86, .81, .18);
+      for (const s of both) box(0x27eaff, .76 * s, .57, 0, .23, .97, .94, .1);
+      badge(star, lemon, 0, .57, -.47, .33);
+      break;
+    case BALLOON:
+      ball(0xff3194, 0, .1, 0, .84, .94, .84, 0, 20);
+      can(leaf, -.88, .26, .32, .07);
+      glare(-.38, .48, -.655, .2, -.45);
+      break;
+    case BARREL:
+      can(0x17daef, 0, .73, 1.79);
+      for (const s of both) band(gold, .63 * s, .76, .109);
+      ball(0xff3194, 0, 0, -.71, .42, .42, .09);
+      badge(star, lemon, 0, 0, -.833, .3);
+      break;
+    case PAD:
+      can(0x0a8ef2, 0, 1.05, .22);
+      band(0x81fa45, .12, .91, .16);
+      ball(cream, 0, .16, 0, .65, .14, .65);
+      for (const s of both) ball(0x24fbef, .45 * s, .46, 0, .13, .27, .13, -s * .56);
+      break;
+    case STORM:
+      for (const s of [-1, 0, 1])
+        ball(s ? 0x819bff : 0xc3deff, .64 * s, s ? .26 : .54, 0, .62, .55, .58);
+      badge(bolt, gold, 0, -.36, -.6, .78, .14);
+      break;
     case "puddle": {
       // The footprint matches the 3.35 m half-width of the trap.
       ball(0x513024, 0, 0, 0, 2.61, 0.145, 1.792, 0, 26);
@@ -703,7 +732,7 @@ export function itemModels(trial) {
   }
   if (trial) shape(3);
   else {
-    for (let i = 0; i <= 12; i++) shape(i);
+    for (let i = 0; i <= STORM; i++) shape(i);
     shape("puddle");
     shape("wing");
   }

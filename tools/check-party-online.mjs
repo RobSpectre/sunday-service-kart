@@ -21,7 +21,7 @@ await once(server,"listening");
 const url=process.argv.includes("--live") ? pathToFileURL(file).href :
   "http://127.0.0.1:"+server.address().port+"/";
 const chrome=process.env.CHROME_PATH||["/usr/bin/google-chrome","/usr/bin/chromium"].find(existsSync);
-const browser=await chromium.launch({executablePath:chrome,args:["--enable-unsafe-swiftshader","--disable-background-timer-throttling","--disable-renderer-backgrounding"]});
+const browser=await chromium.launch({executablePath:chrome,args:["--mute-audio","--enable-unsafe-swiftshader","--disable-background-timer-throttling","--disable-renderer-backgrounding"]});
 const errors=[];
 const games=[];
 const peanuts=process.argv.includes("--peanuts");
@@ -60,6 +60,9 @@ try {
   await b.locator(".room-code").fill(code);
   await b.getByText("Join",{exact:true}).click();
   await a.locator(".room-grid div").nth(1).waitFor();
+  await b.locator(".room-grid div").nth(1).waitFor();
+  assert.match(await a.locator("dialog").innerText(),/You're the host/);
+  assert.match(await b.locator("dialog").innerText(),/Callan is hosting/);
   await a.getByText("Start race",{exact:true}).click();
   console.log("Both drivers joined");
   await Promise.all(games.map(tab=>tab.waitForFunction(()=>parseInt(document.querySelector("#speed").textContent)>12)));
@@ -83,6 +86,11 @@ try {
     }
     await a.getByText("Start race",{exact:true}).waitFor();
     assert.equal(await a.locator("dialog h2").textContent(),"Room "+code);
+    await a.getByText("Leave",{exact:true}).click();
+    await b.getByText("Start race",{exact:true}).waitFor();
+    assert.match(await b.locator("dialog").innerText(),/You're the host/);
+    assert.equal(await b.locator("dialog h2").textContent(),"Room "+code);
+    console.log("PASS host change after rematch");
   }
   assert.deepEqual(errors,[]);
   console.log("PASS browser room, host start, two live drivers, pause and resume");

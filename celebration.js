@@ -4,6 +4,7 @@ import { pose } from "./motion.js";
 import { paceScale } from "./dynamics.js";
 import { names, colors } from "./models.js";
 import { gapText } from "./lap-pace.js";
+import { raceDistance } from "./race-finish.js";
 
 const $ = (s) => document.querySelector(s);
 const ordinal = (n) => n + (["", "st", "nd", "rd"][n] || "th");
@@ -37,19 +38,24 @@ export function parade({
     const seat = players.indexOf(r);
     const color = colors[r.id].toString(16).padStart(6, "0");
     const score = split && seat >= 0
-      ? `<small>P${seat + 1}${party ? " · ★ " + r.stars + "/6" : ""} · ${r.tags} tags</small>` : "";
-    return `<span class="${seat >= 0 ? "you" : ""}" style="--livery:#${color}"><i>${j + 1}</i> ${names[r.id]}${score}</span>`;
+      ? r.finished == null ? `<small>P${seat + 1} · Time's up</small>`
+        : `<small>P${seat + 1}${party ? " · ★ " + r.stars + "/6" : ""} · ${r.tags} tags</small>` : "";
+    const mark = r.finished != null ? formatTime(r.finished)
+      : Math.max(0, Math.min(99, Math.floor(100 * raceDistance(r) / route.length))) + "% of lap";
+    return `<span class="${seat >= 0 ? "you" : ""}" style="--livery:#${color}"><i>${j + 1}</i> ${names[r.id]}<small>${mark}</small>${score}</span>`;
   }).join("");
-  const newBest = best ? " · " + gapText(time - best, true) : "";
-  const stars = Math.max(...players.map(r => r.stars));
+  const newBest = best && me.finished != null ? " · " + gapText(me.finished - best, true) : "";
+  const finishers = players.filter(r => r.finished != null);
+  const stars = Math.max(0, ...finishers.map(r => r.stars));
   const note = newStars > 0 ? ` · +${newStars} for the star book!` : stars === 6 ? " · Perfect lap!" : "";
-  const champion = players.find(r => r.highFives === 3 && r.stars === 6);
-  const pal = champion ?? players.reduce((a, b) => a.highFives > b.highFives ? a : b);
+  const champion = finishers.find(r => r.highFives === 3 && r.stars === 6);
+  const pal = champion ?? finishers.reduce((a, b) => a.highFives > b.highFives ? a : b, finishers[0] ?? winner);
   const bonus = pal.highFives === 3 ? "Duck parade!" + (champion ? " Crown earned!" : "") : pal.highFives + "/3 high fives";
-  const prize = party ? `<span>${split ? "Team best " : ""}★ ${stars}/6${note} · ${bonus}</span>` : "";
+  const prize = party && finishers.length ? `<span>${split ? "Team best " : ""}★ ${stars}/6${note} · ${bonus}</span>` : "";
   const summary = split
-    ? `${players.length} players <i>◆</i> ${players.reduce((sum, r) => sum + r.tags, 0)} paint tags ${prize}`
-    : `${ordinal(rank)} place <i>◆</i> ${formatTime(time)}${newBest} · ${me.tags} paint tags ${prize}`;
+    ? `${players.length} players <i>◆</i> ${finishers.reduce((sum, r) => sum + r.tags, 0)} paint tags ${prize}`
+    : me.finished == null ? "Time's up"
+    : `${ordinal(rank)} place <i>◆</i> ${formatTime(me.finished)}${newBest} · ${me.tags} paint tags ${prize}`;
   card.innerHTML = `<div class="laurels"><small>★ &nbsp;Paintball Party&nbsp; ★</small><b>${names[winner.id]} wins!</b></div>
   <div class="finishing"><div class="result">${summary}</div>
   <div class="standings">${rows}</div>
@@ -105,6 +111,7 @@ export function parade({
   let elapsed = 0;
   function draw(dt) {
     elapsed += dt;
+    if (elapsed < .45 + dt) root.style?.setProperty("--finish-shade", Math.max(0, 1 - elapsed / .45));
     const d = 19 + elapsed * 27 * paceScale;
     const portrait = cam.aspect < 0.91;
     const { pos, f, side } = route.frame(d);

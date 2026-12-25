@@ -10,6 +10,12 @@ namespace SundayServiceKart
         // across the road. Releasing it keeps that line through the next turn.
         void Guide(SimKart r, SimPose road, float input, bool stop, out bool brake, out float steer)
         {
+            if (r.Exploring)
+            {
+                steer = input;
+                brake = stop;
+                return;
+            }
             float speed = r.Speed;
             float look = 9 + r.GroundSpeed * 0.27f;
             // In manual mode only the driver turns the wheels. Remember the
@@ -30,6 +36,8 @@ namespace SundayServiceKart
             float extent = !r.CPU && !manual && input != 0 ? 4.5f : 6.2f;
             r.GuideLane = Clamp(guide, -extent, extent);
             float lane = r.CPU ? 2.82f * Sin(r.Distance * 0.014f + r.Strategy * 3.77f) : r.GuideLane;
+            if (!r.CPU && !manual && r.Distance > Length-60)
+                lane *= .5f + .5f*Smooth((Length-r.Distance)/60);
             int targetCut = r.Cut;
             float targetD = r.Distance + look * Ratio(r.Cut);
             if (r.Cut >= 0)
@@ -66,7 +74,7 @@ namespace SundayServiceKart
                 foreach (SimKart other in Karts)
                 {
                     float gap = other.Distance - r.Distance;
-                    if (other.Cut>=0 || other.Finished>=0 || gap<=0 || gap>nearest ||
+                    if (other.Exploring || other.Cut>=0 || other.Finished>=0 || gap<=0 || gap>nearest ||
                         other.Speed>=speed || Math.Abs(r.Lane-other.Lane)>2.9f) continue;
                     nearest=gap;
                     obstacle=other;
@@ -100,9 +108,14 @@ namespace SundayServiceKart
             else if (r.CPU) steer = Clamp(4.1f * error - r.SteerRate * .13f, -1, 1);
             else
             {
-                // Limit feedback AFTER clipping the 0.18.1 wheel command.
-                // Even a large heading error cannot snap the wheel to full lock.
+                // Leave small steering changes alone. Catch a slide early
+                // if momentum would carry an assisted kart past the kerb,
+                // particularly on a jump or through a narrow shortcut.
                 float correction = Clamp(3.35f * error - r.SteerRate * .13f, -1, 1);
+                float width = r.Cut < 0 ? Pavement : CutPavement;
+                float coast = r.Lane + Sin(r.Motion-road.Yaw) * r.GroundSpeed * .32f;
+                float risk = Smooth((Math.Abs(coast)/width - .46f)*2);
+                float strength = AssistStrength + (1-AssistStrength)*risk;
                 // Follow the bend independently of lane or heading error.
                 // Estimate curvature over the near part of the sight line.
                 // The chord to the guide already includes half the bend.
@@ -110,7 +123,7 @@ namespace SundayServiceKart
                 float ahead = r.Distance + look * preview * Ratio(r.Cut);
                 float curve = Angle(CourseYaw(ahead, r.Cut) - road.Yaw) / preview;
                 float bend = curve * Clamp(r.GroundSpeed / (look * 1.6f) - .5f, 0, 1.1f);
-                steer = Clamp(bend + AssistStrength * correction, -1, 1);
+                steer = Clamp(bend + strength * correction, -1, 1);
             }
 
             // Read the next bend while there is still room to shed speed.
@@ -130,7 +143,7 @@ namespace SundayServiceKart
             }
             if (Math.Abs(error) > 0.62f) targetSpeed = Math.Min(targetSpeed, 20);
             brake = stop || (speed > targetSpeed + 2 && r.Boost <= Time);
-            if (stop) { r.ResetTimer = 0; return; }
+            if (!r.CPU || stop) { r.ResetTimer = 0; return; }
             // A rival can spin its wheels against the outside of a wall
             // with a healthy speedometer. Measure forward progress along
             // the ribbon so oscillation at a joint cannot defeat recovery.

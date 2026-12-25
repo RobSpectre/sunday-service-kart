@@ -1,6 +1,5 @@
-"""Build Paintball Party from one revision and publish portable players only."""
+"""Build Paintball Party from one revision and publish installers and offline extras."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,6 +8,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+import party_installers
+from party_installers import BASE, INSTALLERS, LINUX, MAC, WINDOWS, digest
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "UnityClient"
@@ -19,12 +21,9 @@ VERSION = re.search(r"^  bundleVersion: (\d+\.\d+\.\d+)$",
                     (PROJECT / "ProjectSettings/ProjectSettings.asset").read_text(), re.M)[1]
 TAG = "paintball-v" + VERSION
 URL = f"https://github.com/{REPO}/releases"
-BASE = "Sunday-Service-Kart-Paintball-"
 HTML = BASE + "Party.html"
 FILES = {
-    "Windows ZIP": BASE + "Windows.zip",
-    "macOS ZIP": BASE + "macOS.zip",
-    "Linux tar.gz": BASE + "Linux.tar.gz",
+    **INSTALLERS,
     "Offline HTML": HTML,
     "Race tickets": "race-tickets.pdf",
 }
@@ -54,21 +53,33 @@ def readme(update=False):
         raise ValueError("Update the README with npm run links:party")
 
 
-def digest(path):
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
-
-
 def checksums(folder):
     return "".join(f"{digest(folder / file)}  {file}\n" for file in FILES.values())
 
 
 def verify(folder):
+    files = list(folder.iterdir())
+    if ({p.name for p in files} != {*FILES.values(), SUMS}
+            or any(p.is_symlink() or not p.is_file() for p in files)):
+        raise ValueError("Unexpected or missing public release files")
+    for name, magic in ((WINDOWS, b"MZ"), (MAC, b"xar!"), (LINUX, b"\x7fELF")):
+        with (folder / name).open("rb") as stream:
+            if stream.read(len(magic)) != magic:
+                raise ValueError(f"Invalid installer format: {name}")
     if checksums(folder) != (folder / SUMS).read_text():
         raise ValueError("Distribution checksums do not match")
 
 
+def stage_public(release, stage, src, version):
+    party_installers.build(release, stage, version, src)
+    shutil.copyfile(release / "Sunday Service Kart - Paintball Party.html", stage / HTML)
+    shutil.copyfile(release / "race-tickets.pdf", stage / "race-tickets.pdf")
+    (stage / SUMS).write_text(checksums(stage))
+    verify(stage)
+
+
 def build(sha, folder):
+    party_installers.check_tools()
     editor_version = (PROJECT / "ProjectSettings/ProjectVersion.txt").read_text().split()[1]
     editor = Path(os.environ.get("UNITY_EDITOR", Path.home() / "Unity/Hub/Editor" / editor_version / "Editor/Unity"))
     if not os.access(editor, os.X_OK):
@@ -102,15 +113,13 @@ def build(sha, folder):
                 staged = Path(tmp_release) / asset.name
                 shutil.copyfile(asset, staged)
                 staged.replace(local / asset.name)
-        # Stage an explicit public file list. Keep server and Unity source archives local.
+        # Build only from this export's archives. The tool cache lives outside the export.
         with tempfile.TemporaryDirectory(dir=DIST) as staging:
             stage = Path(staging)
-            for file in FILES.values():
-                source = "Sunday Service Kart - Paintball Party.html" if file == HTML else file
-                shutil.copyfile(release / source, stage / file)
-            (stage / SUMS).write_text(checksums(stage))
-            verify(stage)
+            stage_public(release, stage, src, VERSION)
             folder.mkdir(exist_ok=True)
+            if {p.name for p in folder.iterdir()} - {*FILES.values(), SUMS}:
+                raise ValueError(f"Unexpected files in public staging folder: {folder}")
             for name in [*FILES.values(), SUMS]:
                 (stage / name).replace(folder / name)
     print("Verified", folder)
@@ -125,8 +134,11 @@ def publish(sha, folder):
         if output("git", "branch", "--show-current") != BRANCH or api(f"commits/{BRANCH}")["sha"] != sha:
             raise ValueError("Push the current kid-friendly commit before publishing")
     require_branch()
-    notes = links() + "\n\nExtract the entire archive and open the game. Keep its data folder alongside it. " \
-        "For the browser, save the HTML and open it locally. The portable players have no automatic updater.\n\n" \
+    notes = links() + "\n\nClose the game before installing. These installers are unsigned and have no automatic updater.\n\n" \
+        "- On Windows, run Setup and start Paintball Party from the Start menu.\n" \
+        "- On macOS, open the package and look in Applications → Sunday Service Kart Paintball.\n" \
+        f"- On Linux x86-64, run `chmod +x {LINUX} && ./{LINUX}` in the download folder, then open the game from your applications menu.\n" \
+        "- For the browser, save the HTML and open it locally.\n\n" \
         f"[Playing and controls](https://github.com/{REPO}/blob/{TAG}/UnityClient/README.md)"
     title = "Sunday Service Kart · Paintball Party " + VERSION
     # Never overwrite a published download. Resume an interrupted draft only for this commit.
