@@ -9,7 +9,7 @@ import { pose } from "./motion.js";
 import { handling } from "./models.js";
 import { courseCurve, advance } from "./routes.js";
 import { leaveRoad, explore, returnToRoad, drivingFrame } from "./free-drive.js";
-import { crossFlag, ranking, finishClock, rollOut, raceDistance, raceScore } from "./race-finish.js";
+import { crossFlag, drivingNotice, ranking, finishClock, rollOut, raceDistance, raceScore } from "./race-finish.js";
 import { localVenues } from "./catalog.js";
 import {
   boost,
@@ -407,6 +407,16 @@ for (const steer of [-0.8, 0, 0.8]) {
 }
 console.log("Slopes, variable landings, momentum and wheel contact passed.");
 
+// Start one ordinary free-drive tick on the specified stretch of pavement.
+// The last attached station and branch can be anywhere on this course.
+function driveOnto(route, old, d, cut = null, from = null, lane = 0, yawOffset = 0) {
+  const { pos, yaw } = route.frame(d, lane, cut);
+  const r = { ...racer(), d: old, cut: from, turn: 0, travel: 0, topSpeed: handling[6][0],
+    exploring: { x: pos.x, z: pos.z, yaw: yaw + yawOffset }, previousPose: {} };
+  explore(route, r, 60, 1/60, 0, false, handling[6]);
+  return r;
+}
+
 // Check the world position, including the lane translation at both seams.
 // Main-road metres jump faster on a shortcut, physical metres should not.
 for (const id of localVenues.keys()) {
@@ -425,7 +435,84 @@ for (const id of localVenues.keys()) {
     assert.ok(!kart.cut);
     advance(route,kart,cut.path.getLength()+.5);
     assert.ok(!kart.cut && Math.abs(kart.d-cut.end-.5)<1e-6);
+
+    // Rejoin along the branch, resume scaled progress, and merge
+    // with the main road using only the remaining physical shortcut metres.
+    for (const fraction of [.1, .5, .9]) {
+      const d = cut.start + fraction * cut.span;
+      const r = driveOnto(route, 0, d, cut);
+      assert.ok(!r.exploring && r.cut === cut, "Rejoin " + cut.name);
+      assert.ok(!r.previousPose && !drivingNotice(r, "R"));
+      assert.ok(Math.abs(raceDistance(r) - d - r.travel * cut.ratio) < .05, cut.name);
+      const old = r.d;
+      advance(route, r, 1);
+      assert.ok(Math.abs(r.d - old - cut.ratio) < 1e-6);
+      advance(route, r, (cut.end - r.d) / cut.ratio + .25);
+      assert.ok(!r.cut && Math.abs(r.d - cut.end - .25) < 1e-6);
+    }
+    const main = driveOnto(route, cut.start + 12, cut.end + 60, null, cut, -1.5);
+    assert.ok(!main.exploring && !main.cut && main.d > cut.end + 60 && Math.abs(main.x + 1.5) < .05);
+    assert.ok(main.finished == null && main.travel < 1);
+    const other = route.cuts.find(c => c !== cut);
+    const mid = cut.start + cut.span / 2;
+    const change = driveOnto(route, other.start + 15, mid, cut, other, 1.5);
+    assert.ok(!change.exploring && change.cut === cut && Math.abs(change.x - 1.5) < .05);
+    assert.ok(change.d > mid && change.d < mid + 1 && change.finished == null);
   }
+
+  // Run a full lap through both forks. The flag must fire once, only after
+  // the final merge, with the short physical distance credited in full.
+  const lap = { ...racer(), d: -15, cut: null };
+  const forks = [];
+  for (let tick = 1; tick < route.length + 20 && lap.finished == null; tick++) {
+    const old = lap.d, branch = lap.cut;
+    if (!branch && forks.length < route.cuts.length) lap.x = route.cuts[forks.length].lane;
+    const oldX = lap.x;
+    advance(route, lap, 1);
+    if (!branch && lap.cut) forks.push(lap.cut.name);
+    assert.ok(lap.d > old, "Stalled on " + localVenues[id]);
+    if (!branch) crossFlag(lap, old, oldX, route.length, tick/60, 1/60);
+  }
+  assert.deepEqual(forks, route.cuts.map(c => c.name));
+  const saved = route.cuts.reduce((sum, c) => sum + c.span - c.path.getLength(), 0);
+  assert.ok(Math.abs(lap.finished * 60 - (route.length + 15 - saved)) < 1e-6, localVenues[id]);
+
+  // The exact same piece of road is the starting grid and the final straight.
+  const length = route.length;
+  for (const old of [-15, -3, 0]) {
+    const grid = driveOnto(route, old, -9);
+    assert.ok(!grid.exploring && grid.d < 0 && grid.d > -9);
+    while (grid.d < 1) {
+      const before = grid.d;
+      advance(route, grid, .6);
+      assert.ok(!crossFlag(grid, before, grid.x, length, 1, 1/60));
+    }
+    const launch = driveOnto(route, old, -.1);
+    assert.ok(launch.d >= 0 && launch.d < 1 && launch.finished == null);
+  }
+  // A long shortcut can reach the approach from the first half. Only
+  // unstarted racers on the grid should see a negative station here.
+  for (const [old, remaining] of [[0, 40], [25, 9], [length / 4, 60]]) {
+    const approach = driveOnto(route, old, -remaining);
+    assert.ok(!approach.exploring && approach.d > length - remaining && approach.d < length,
+      localVenues[id] + " lost progress on the finish approach");
+    assert.equal(approach.finished, undefined);
+    for (let step = 1; step <= remaining; step++) {
+      const before = approach.d;
+      advance(route, approach, 1);
+      assert.equal(crossFlag(approach, before, approach.x, length, 60 + step/60, 1/60), step === remaining);
+    }
+    assert.ok(approach.finished > 60);
+  }
+  assert.ok(driveOnto(route, length / 4, -.1).finished > 59);
+  assert.equal(driveOnto(route, length / 4, .1).finished, undefined);
+  const late = driveOnto(route, length - 140, -2);
+  assert.ok(late.d > length - 2 && late.finished == null);
+  const before = late.d;
+  advance(route, late, 2);
+  assert.ok(crossFlag(late, before, late.x, length, 60, 1/60));
+  assert.ok(driveOnto(route, length - 140, -.1).finished > 59);
+  assert.equal(driveOnto(route, length - 140, 2).finished, undefined);
 }
 
 {
@@ -436,7 +523,7 @@ for (const id of localVenues.keys()) {
   advance(route, wide, 1);
   assert.ok(!wide.cut);
   for (const branch of [null, cut]) {
-    const start = branch ? (cut.start+cut.end)/2 : 100;
+    const start = branch ? (cut.start+cut.end)/2 : 600;
     const r = { ...racer(), assisted:false, d:start, cut:branch, x:branch ? 3.99 : 8.19,
       turn:1, heading:.4, lateral:10, travel:0, topSpeed:stats[0] };
     steerKart(r,dt,1,0,stats[2]);
@@ -445,10 +532,7 @@ for (const id of localVenues.keys()) {
     for (let i=0;i<150;i++) explore(route,r,i*dt,dt,0,false,stats);
     assert.ok(r.exploring && drivingFrame(route,r).pos.distanceTo(exit) > 30);
     assert.equal(raceDistance(r), start, "The field did not advance lap distance");
-    const road = route.frame(start+100,0,branch);
-    Object.assign(r.exploring, { x:road.pos.x, z:road.pos.z, yaw:road.yaw });
-    explore(route,r,3,dt,0,false,stats);
-    assert.equal(raceDistance(r), start, "A distant rejoin cannot skip a block");
+    assert.match(drivingNotice(r, "R"), /Exploring/);
     returnToRoad(r);
     assert.ok(!r.exploring && !r.x && r.cut === branch && r.d === start);
     r.x = branch ? 4.1 : 8.3;
@@ -458,6 +542,16 @@ for (const id of localVenues.keys()) {
     explore(route,r,4,dt,0,false,stats);
     assert.ok(!r.exploring && r.cut === branch && r.d > start && r.d < start+5);
   }
+  // Drive off Sharon's shoulder before the fork and meet Hayloft halfway
+  // through without steering back to the opening or pressing reset.
+  const r = { ...racer(), assisted:false, d:100, cut:null, x:8.19,
+    turn:1, heading:.4, lateral:10, travel:0, topSpeed:stats[0] };
+  steerKart(r,dt,1,0,stats[2]);
+  assert.ok(leaveRoad(route,r));
+  for (let i=0; i<360 && r.exploring; i++) explore(route,r,i*dt,dt,0,false,stats);
+  assert.ok(!r.exploring && r.cut === cut && r.d > cut.start + 80);
+  assert.ok(driveOnto(route, 100, 600, null, null, 0, Math.PI).exploring,
+    "Facing backwards should not snap a kart to forward motion");
 }
 {
   const dt = 1/60, time = 60, length = 1000;
@@ -469,8 +563,9 @@ for (const id of localVenues.keys()) {
   assert.ok(!cross(car(0),length-7));
   const missed = { ...car(0), x:10 };
   assert.ok(!cross(missed,length-.1) && raceDistance(missed) < length);
-  returnToRoad(missed);
-  assert.ok(missed.d <= length-10 && !missed.missedGate);
+  assert.equal(drivingNotice(missed,"R"), "");
+  const retry = { ...missed, x: 0, d: missed.d + .5 };
+  assert.ok(cross(retry, missed.d), "Steering back under the arch needs no reset");
   const first = car(2), second = car(3), late = car(1);
   assert.ok(cross(first,length-.2) && cross(second,length-.2) && cross(late,length-.9));
   assert.ok(Math.abs(first.finished - (time-dt*.8)) < 1e-8);

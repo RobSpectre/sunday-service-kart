@@ -157,7 +157,7 @@ export function splitSetup({
         : "Share a keyboard or press a button on each controller.";
     // Kids can set up their seats while someone connects another pad.
     pick("#localRace").disabled = !!missing;
-    pick("#localRace").textContent = turns ? "Get ready ▶" : "Race here ▶";
+    pick("#localRace").textContent = (turns ? "Get ready" : "Race here") + " · " + profile.cc + "cc ▶";
   }
   pick("#splitMode").onclick = () => { turns = false; refresh(); };
   pick("#turnMode").onclick = () => { turns = true; refresh(); };

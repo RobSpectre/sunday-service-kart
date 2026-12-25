@@ -236,38 +236,30 @@ namespace SundayServiceKart
             r.Z = p.Z - p.DX * r.Lane;
         }
 
-        // The local projection is only meaningful while beside this road.
-        // Out in the fields keep steering in world space and hold the exit
-        // station. Use the existing terrain index to find real pavement.
+        // Stay on the current road where pavement overlaps. From the
+        // shoulder, allow a direct merge onto either road. Reprojection
+        // updates progress and steering without moving the kart in XZ.
         SimPose DrivingSurface(SimKart k, float old, float startX, float startZ)
         {
             int origin = k.Cut;
+            bool besideRoad = false;
+            SimPose local = default(SimPose);
             if (!k.Exploring)
             {
-                var local = Locate(k,old);
-                if (Math.Abs(k.Lane) <= (k.Cut < 0 ? Shoulder : CutShoulder) &&
+                local = Locate(k,old);
+                besideRoad = Math.Abs(k.Lane) <= (k.Cut < 0 ? Shoulder : CutShoulder) &&
                     Math.Abs(k.Distance-old) <= 4 * Ratio(k.Cut) &&
-                    (k.Cut < 0 || Math.Abs(k.Lane) < 4.9f || DryLand(k.X,k.Z)))
-                {
-                    CheckRejoin(k);
-                    return local;
-                }
-                k.Cut = origin;
-                k.Distance = old;
-                k.Exploring = true;
-                k.BeyondShoulder = 0;
-                if (k.OnRamp) { k.OnRamp = false; k.Height = 0; k.QueuedTrick = 0; }
+                    (k.Cut < 0 || Math.Abs(k.Lane) < 4.9f || DryLand(k.X,k.Z));
+                if (besideRoad && (k.OnRoad || k.OnRamp)) return local;
             }
             // Slide to a stop at the edge of playable ground. Let the
             // driver turn away, or explicitly recall their kart.
-            if (!OnMap(k.X,k.Z) || (k.Air <= 0 && !DryLand(k.X,k.Z)))
+            if (!besideRoad && (!OnMap(k.X,k.Z) || (k.Air <= 0 && !DryLand(k.X,k.Z))))
             {
                 k.X = startX; k.Z = startZ;
                 k.Speed = 0;
                 k.ContactTick = Tick;
             }
-            float dx = k.X-startX, dz = k.Z-startZ;
-            k.BeyondShoulder += (float)Math.Sqrt(dx*dx+dz*dz);
             var cell = At(k.X,k.Z);
             float best = float.MaxValue, station = old, lane = 0;
             int cut = origin;
@@ -275,6 +267,7 @@ namespace SundayServiceKart
             if (cell != null) foreach (var edge in cell.Roads)
             {
                 int branch = edge.Line-1;
+                if (besideRoad && branch == k.Cut) continue;
                 float width = branch < 0 ? Pavement : CutPavement;
                 float d2 = SegmentDistance(edge,k.X,k.Z,out float d,out float x,out float z);
                 if (d2 > width*width || d2 > best || (d2 == best && branch != origin)) continue;
@@ -285,44 +278,28 @@ namespace SundayServiceKart
                 best = d2;
                 road = p;
                 lane = side;
-                station = old + Gap(d-old);
+                station = d;
                 cut = branch;
             }
             if (best == float.MaxValue)
             {
+                if (besideRoad) return local;
+                k.Cut = origin;
+                k.Distance = old;
+                k.Exploring = true;
+                if (k.OnRamp) { k.OnRamp = false; k.Height = 0; k.QueuedTrick = 0; }
                 var exit = Sample(old,0,origin);
                 k.Lane = (k.X-exit.X)*exit.DZ - (k.Z-exit.Z)*exit.DX;
                 return TerrainPose(k.X,k.Z,k.Heading);
             }
-            // Allow a nearby corner cut, scaled by actual travel on a
-            // shortcut. Circling off-road can't bank a whole skipped block.
-            float reach = Math.Min(48,5+k.BeyondShoulder*1.25f) * Math.Max(1,Ratio(origin));
-            if (!k.MissedGate && (station-old > reach || station >= Length ||
-                (cut >= 0 && cut != origin && station-Track.Cuts[cut].Start > 12)))
-                MissGate(k,old,origin);
+            // Use the absolute station, even for a shortcut spanning more
+            // than half a lap. Only the starting grid straddles zero.
+            if (old <= 0 && station >= Length-2*Shoulder) station -= Length;
             k.Distance = station;
             k.Cut = cut;
             k.GuideLane = k.Lane = lane;
             k.Exploring = false;
-            k.BeyondShoulder = 0;
-            CheckRejoin(k);
             return road;
-        }
-
-        void MissGate(SimKart k,float old,int cut)
-        {
-            k.MissedGate = true;
-            k.GateDistance = Math.Min(old,Length-12);
-            k.GateCut = cut;
-        }
-
-        void CheckRejoin(SimKart k)
-        {
-            if (!k.MissedGate || k.Cut != k.GateCut || !k.OnRoad) return;
-            float gap = Gap(k.Distance-k.GateDistance);
-            if (Math.Abs(gap) > 8 || k.GateDistance+gap >= Length) return;
-            k.Distance = k.GateDistance+gap;
-            k.MissedGate = false;
         }
     }
 }

@@ -174,7 +174,7 @@ function playerHUD(root, r, index, route, racers) {
   return (ground, time, place) => {
     text(rank, String(place));
     text(ordinal, suffix[place]);
-    text(lap, "Lap 1/1");
+    text(lap, `Lap 1/1 · ${r.cc}cc`);
     text(coins, String(r.coins).padStart(2, "0"));
     text(speed, String(Math.round(r.v / MPS_PER_MPH)));
     pane.classList.toggle("leading", place === 1);

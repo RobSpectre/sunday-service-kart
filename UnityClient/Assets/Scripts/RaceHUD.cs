@@ -363,7 +363,7 @@ namespace SundayServiceKart
         bool Guide(SimRace sim, SimKart k, bool rear, float x, float y, float s)
         {
             if (rear) { Label(block,"REAR",x,y+26*s,29*s,White,3*s); return true; }
-            if (k.Running || k.Exploring || k.MissedGate || k.Cut >= 0 || k.Finished >= 0) return false;
+            if (k.Running || k.Exploring || k.Cut >= 0 || k.Finished >= 0) return false;
             foreach (var cut in sim.Track.Cuts)
             {
                 float gap = sim.Wrap(cut.Start - k.Distance);
@@ -661,11 +661,11 @@ namespace SundayServiceKart
                     prompt=Guide(sim,k,rear,pane.center.x,top,s);
             }
             if(!prompt)Call(sim,k,waiting,pane,s);
-            if(!waiting && sim.Time>=0 && (k.MissedGate || k.Exploring) && !k.MustReturn)
+            if(!waiting && sim.Time>=0 && k.Exploring && !k.MustReturn)
             {
                 int device=Device(index);
                 string key=device>0?"View":device==Controls.Arrows?"Backspace":"R";
-                string message=(k.MissedGate?"Missed turn!  ":"Exploring  ")+key+" to return";
+                string message="Exploring  "+key+" to return";
                 Label(race,message,pane.center.x,pane.y+175*s,33*s,Gold,3*s);
             }
             if(!waiting && sim.WaitingForDrivers)

@@ -77,6 +77,7 @@ for (const [layout, controls] of Object.entries({
 })) {
   assert.deepEqual([...padState(pad.press(1), false, layout).keys], ["Enter"]);
   assert.deepEqual([...padState(pad.press(0), false, layout).keys], ["Escape"]);
+  assert.deepEqual([...padState(pad.press(8), false, layout).keys], ["KeyC"]);
   assert.deepEqual([...padState(pad.press(12), true, layout).keys], ["KeyQ"]);
   assert.deepEqual([...padState(pad.press(12), false, layout).keys], ["ArrowUp"]);
   for (const [i, key] of controls.entries())

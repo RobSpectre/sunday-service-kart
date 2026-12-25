@@ -214,6 +214,8 @@ for (let course=0; course<22; course++) {
   assert.equal(!!ada,ny,"Ada course "+course);
   if(ny) {
     assert.ok(ada.getObjectByName("Pink bone tag") && ada.getObjectByName("Plume"));
+    assert.equal(ada.getObjectByName("Tongue"),undefined);
+    assert.ok(zelda.root.getObjectByName("Tongue"));
     group.zelda(0,camera);
     assert.ok(ada.visible && ada.position.z>=3 && ada.position.z<=17);
     const first=pose(ada);

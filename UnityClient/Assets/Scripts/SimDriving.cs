@@ -20,10 +20,13 @@ namespace SundayServiceKart
 
         // The nearest segment can round to the start before the kart has
         // passed the arch. Sweep the actual motion across its finite width.
-        bool CrossFlag(SimKart k,float old,float x,float z)
+        bool CrossFlag(SimKart k,float old,float x,float z,bool rejoining)
         {
             float finish = Laps*Length;
-            if (old < finish-5 || old >= finish) return false;
+            // Negative stations belong to the grid. A driver may also come
+            // straight in from the grass, or loop around after passing wide.
+            if (rejoining ? old <= 0 : old < finish-5) return false;
+            if (Math.Abs(Gap(k.Distance)) > 5) return false;
             var flag = Sample(0);
             float before = (x-flag.X)*flag.DX + (z-flag.Z)*flag.DZ;
             float after = (k.X-flag.X)*flag.DX + (k.Z-flag.Z)*flag.DZ;
@@ -31,11 +34,7 @@ namespace SundayServiceKart
             {
                 float t = -before/(after-before);
                 float lane = (x+t*(k.X-x)-flag.X)*flag.DZ - (z+t*(k.Z-z)-flag.Z)*flag.DX;
-                if (Math.Abs(lane) > Pavement || after-before > 4)
-                {
-                    MissGate(k,old,-1);
-                    return true;
-                }
+                if (Math.Abs(lane) > Pavement || after-before > 4) return false;
                 float crossing = Math.Max(0,Time-Dt*(1-t));
                 if (crossing > Deadline) return true;
                 k.Finished = crossing;
@@ -46,11 +45,7 @@ namespace SundayServiceKart
                 Say(k,"Finish!",2);
                 return true;
             }
-            if (k.Distance >= finish)
-            {
-                if (after < 0) k.Distance = finish-.001f;
-                else MissGate(k,old,-1);
-            }
+            if (after < 0 && (k.Distance >= finish || k.Distance == 0)) k.Distance = finish-.001f;
             return false;
         }
 
@@ -119,14 +114,7 @@ namespace SundayServiceKart
 
         void Reset(SimKart r)
         {
-            // Return to the earned approach on the same branch, even after
-            // finding a completely different stretch of pavement.
-            if (r.MissedGate)
-            {
-                r.Distance = r.GateDistance;
-                r.Cut = r.GateCut;
-            }
-            r.MissedGate = r.Exploring = false;
+            r.Exploring = false;
             r.Recoveries++;
             r.GateStreak = 0;
             r.NextGate = -1;
@@ -154,7 +142,7 @@ namespace SundayServiceKart
 
         void Drive(SimKart r, int input)
         {
-            if (r.CPU && (r.Exploring || r.MissedGate)) { Reset(r); return; }
+            if (r.CPU && r.Exploring) { Reset(r); return; }
             if (r.CPU) input = 0;
             int edges = (input >> 5) & 1023;
             if ((edges & 128) != 0) { Reset(r); return; }

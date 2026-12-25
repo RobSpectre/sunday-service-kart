@@ -15,7 +15,29 @@ namespace SundayServiceKart
         enum Page { Title, Clubhouse, Garage, Drivers, Karts, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour, Opening, Online, Join, Connecting, Lobby }
         Page page, optionsFrom;
         int focus, count=1, course=SimRace.CloudCarnival, holdFrames;
-        int engineCC=50;
+        const string EngineKey="paintball-engine-cc";
+        static readonly int[] Classes={50,100,200};
+        int localEngineCC=50, roomCC=50;
+        // Room choices are temporary, even for the host. Start is authoritative.
+        int engineCC=>onlineRace?.cc ?? (online?roomCC:localEngineCC);
+        bool CanPickClass=>!online || (lobby?.host ?? (joinCode.Length==0));
+        static bool ValidClass(int cc)=>Array.IndexOf(Classes,cc)>=0;
+        static string ClassName(int cc)=>cc==50?"Cruise":cc==100?"Sport":"Expert";
+        int CycleClass(int dir)=>Classes[Mod(Array.IndexOf(Classes,engineCC)+dir,Classes.Length)];
+
+        void SetClass(int cc)
+        {
+            if(!CanPickClass || !ValidClass(cc) || cc==engineCC)return;
+            if(online)
+            {
+                roomCC=cc;
+                return;
+            }
+            localEngineCC=cc;
+            if(testingTurns)return;
+            PlayerPrefs.SetInt(EngineKey,cc);
+            PlayerPrefs.Save();
+        }
         readonly int[] picks={6,7,8,9};
         readonly Controls input=new Controls();
         int[] packet;
@@ -96,6 +118,8 @@ namespace SundayServiceKart
                 StartCoroutine(TestCourseLoads());
                 return;
             }
+            int savedCC=PlayerPrefs.GetInt(EngineKey,50);
+            if(ValidClass(savedCC))localEngineCC=savedCC;
             displayOutput.Restore(args);
             if(Array.IndexOf(args,"--skip-intro")>=0)Go(Page.Title);
             else StartOpening();

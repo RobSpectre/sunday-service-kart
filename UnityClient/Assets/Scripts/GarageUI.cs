@@ -27,7 +27,7 @@ namespace SundayServiceKart
                 case Page.Settings:return 10;
                 case Page.Pause:return 3+count;
                 case Page.Online:return 4+count;
-                case Page.Lobby:return lobby.host?3:1;
+                case Page.Lobby:return lobby.host?4:1;
                 case Page.Finish:return TakingTurns||room!=null?2:3;
                 default:return 1;
             }
@@ -368,7 +368,7 @@ namespace SundayServiceKart
                     Mathf.Clamp(Mathf.FloorToInt(100*k.RaceDistance/sim.Length),0,99)+"% of lap";
                 Text(mark,new Rect(x+313,y,165,mine?36:62),30,k.Finished>=0?Foam:Frost,body,TextAnchor.MiddleRight);
             }
-            Text(pb+(newStars>0?"   +"+newStars+" club star"+(newStars==1?"":"s"):""),new Rect(x,588,504,41),21,Sun,block);
+            Text(engineCC+"cc   "+pb+(newStars>0?"   +"+newStars+" club star"+(newStars==1?"":"s"):""),new Rect(x,588,504,41),21,Sun,block);
             Bar(0,new Rect(x+24,635,457,76),room!=null?"Back to room":TakingTurns?"Next player":"Race again",null,true);
             if(TakingTurns||room!=null)Bar(1,new Rect(x+24,733,457,68),"Main menu");
             else
@@ -402,7 +402,7 @@ namespace SundayServiceKart
                 CourseArt(new Rect(x,197,680,340),course);
                 var info=roster.Courses[course];
                 Text(info.Name,new Rect(x,545,680,84),54,Sun);
-                Text("One lap   /   Steer and splash!",new Rect(x,642,680,54),32,Foam,body);
+                Text(engineCC+"cc   /   "+ClassName(engineCC)+"   /   One lap",new Rect(x,642,680,54),32,Foam,body);
                 return;
             }
             Text("Pit lane",new Rect(x,244,680,110),65,Sun);

@@ -16,7 +16,7 @@ export function driftMeter(charge) {
 // Turbo targets were tuned around a 39 m/s kart. Faster cars keep the
 // same extra speed above their own limiter.
 export function turboSpeed(r, target) {
-  return target + Math.max(0, (r.topSpeed ?? 0) - 39);
+  return Math.max(39, r.topSpeed ?? 0) + (target - 39) * (r.classScale ?? 1);
 }
 export function boost(r, time, target, duration, kick = 0) {
   const speed = turboSpeed(r, target);
@@ -205,7 +205,9 @@ export function steerKart(
     if (target * r.x > 0) target *= clamp(margin / (r.cut ? 1.5 : 2.3), 0, 1);
     if (margin < 0) target += Math.sign(r.x) * margin * 5;
   }
-  if (assisted && !airborne && !r.sideHop) {
+  // A boosted 200cc jump can span the next corner. Keep the guide active
+  // through that landing and let the wheel respond sooner in the air.
+  if (assisted && (!airborne || r.cc === 200) && !r.sideHop) {
     // Blend only the verge correction. Never pull the kart into a lane
     // or add a shove when the player is already steering back in.
     const margin = (r.cut ? 3.15 : 5.88) - Math.abs(r.x);
@@ -226,7 +228,7 @@ export function steerKart(
   const traction = grounded ? (reverse ? 30 : 19) : opposite
     ? 22
     : airborne
-      ? 3.8
+      ? (r.cc === 200 ? 7 : 3.8)
       : sliding
         ? 12
         : r.catchTime

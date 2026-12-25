@@ -10,7 +10,9 @@ Close the game before installing. The installers are unsigned. You can install a
 
 1. Choose **Play solo** or **Play together**. For a shared game, select two to four players. Use the **Mode** row to switch between **Split screen** and **Take turns**.
 2. In split screen, assign a keyboard layout or a controller for each player. Pick a driver and a kart. The four costume racers are Callan, Gavin, Brian and Nolan. All ten drivers can use any of the 25 karts. Compare speed, launch, handling and braking as you browse.
-3. Choose one of the 22 courses. Each race is one lap at 50cc, with six karts on the road.
+3. Choose one of the 22 courses. Each race is one lap with six karts on the road.
+
+Pick **50cc Cruise**, **100cc Sport** or **200cc Expert** at the top of the driver, kart or course screen. Click an engine or press **G** or the controller’s **Y** button to cycle. The first race defaults to 50cc. The game remembers your choice. Online, the host picks one engine class for the room.
 
 Press a key to skip the opening ride. Your kart accelerates automatically. Drive through a question block to roll a kart item. Tap **F** or **LT** to use it. You can hold two items at a time. Press **G** to drop the current one. Keep an eye out for the rare Storm chaser if you're trailing the pack.
 
@@ -20,7 +22,7 @@ The driver and kart each have 100 HP. Empty either bar while driving and you'll 
 
 ## Online rooms
 
-1. Use Paintball Party 0.21.1 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
+1. Use Paintball Party 0.22.0 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
 2. Choose **Create room** and select drivers, karts and course. Give the six digits to your friends. Only share them with people you want in the room.
 3. Other players choose **Join room**, enter those digits, then pick their drivers and karts. If two players choose the same driver the newcomer gets an available one.
 4. Check the roster before choosing **Start race**. A room supports up to six drivers. The host's course and Clubhouse layout apply to everyone. Choose **Back to room** on every device to play again.
@@ -49,7 +51,7 @@ In **Take turns**, choose each driver in the **Play together** menu, then pick a
 
 Watch the meter above the lap strip. Follow close behind a kart to fill the draft meter. A quick turn through a bend builds drift sparks and a burst of speed on exit. Hold a straight jump to charge it and release to spring into the air.
 
-Follow a shortcut or turn off **Steering assist** to explore beyond the shoulder. Use the reset control to return if you get lost. Cross under the arch to lock in your place and coast past the flag. Other drivers have up to 30 seconds after the first human finishes. On the results screen, choose **Race again** for a rematch or **Next course** to keep your drivers and karts. On solo laps, watch for time comparisons with your best lap at a quarter, halfway and three quarters. Records stay separate for each course and block layout.
+Shortcuts are legal. Take one and rejoin the road to keep racing. Turn off **Steering assist** to explore beyond the shoulder. Use the reset control to return if you get lost. Cross under the arch to lock in your place and coast past the flag. Other drivers have up to 30 seconds at 50cc or 20 seconds at 100cc and 200cc after the first human finishes. On the results screen, choose **Race again** for a rematch or **Next course** to keep your drivers and karts. On solo laps, watch for time comparisons with your best lap at a quarter, halfway and three quarters. Records stay separate for each engine class, course and block layout.
 
 ## Steering assist and Clubhouse
 

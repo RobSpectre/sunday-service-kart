@@ -181,7 +181,7 @@ static partial class SimulationTests
                 "Stand in water or scenery "+id);
             runner.Gun=0;
             runner.Running=true;
-            runner.Exploring=runner.MissedGate=false;
+            runner.Exploring=false;
             Warp(race,runner,stand.Distance,0,0);
             int strafe=(stand.Lane<0?4:8)|SimRace.PackAim(0,0);
             for(int n=0;n<124 && runner.Gun==0;n++)Step(race,strafe);

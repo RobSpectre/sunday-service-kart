@@ -6,13 +6,13 @@ namespace SundayServiceKart
 {
     public sealed partial class ServiceKart
     {
-        internal const string RoomPath="/paintball-v2";
+        internal const string RoomPath="/paintball-v3";
         const int ManualSteering=1<<23;
         // Bit 14 is a reserved one-tick action ignored by older players.
         const int ReadySignal=1<<14;
         int compatibleSeats;
         string server, joinCode="";
-        bool online;
+        bool online, awaitingSettings;
         NativeRoom room;
         NativeRoom.Message lobby, onlineRace;
         SimInputBuffer frames;
@@ -20,6 +20,7 @@ namespace SundayServiceKart
         void OpenOnline()
         {
             turnSetup=false;
+            roomCC=localEngineCC;
             online=true;
             joinCode="";
             input.PreferMenuDevice();
@@ -32,6 +33,7 @@ namespace SundayServiceKart
             room?.Dispose();
             room=null;
             online=false;
+            awaitingSettings=false;
             lobby=onlineRace=null;
             frames=null;
         }
@@ -40,7 +42,7 @@ namespace SundayServiceKart
         {
             room=new NativeRoom();
             Go(Page.Connecting);
-            room.Connect(server,joinCode,new ArraySegment<int>(picks,0,count).ToArray(),course,
+            room.Connect(server,joinCode,new ArraySegment<int>(picks,0,count).ToArray(),course,engineCC,
                 new ArraySegment<int>(selectedKarts,0,count).ToArray(),partyEnabled?blocks:Array.Empty<int>());
         }
 
@@ -58,23 +60,36 @@ namespace SundayServiceKart
             while(room!=null && room.TryRead(out var m))
             {
                 if(m.type=="error"){Fail(m.message);return;}
+                if((m.type=="lobby" || m.type=="start") && !ValidClass(m.cc))
+                {
+                    Fail("The room sent an unknown engine class. Please rejoin.");return;
+                }
                 if(m.type=="lobby")
                 {
                     if(sim!=null || launchPending)DisposeWorld();
                     sound.MenuMusic();
                     frames=null;onlineRace=null;
-                    lobby=m;course=m.where;
+                    if(lobby!=null && lobby.host!=m.host)focus=0;
+                    // A host can make several changes before the first echo returns.
+                    // Keep the latest pair together until the relay catches up.
+                    if(!awaitingSettings || !m.host || (m.where==course && m.cc==roomCC))
+                    {
+                        course=m.where;roomCC=m.cc;awaitingSettings=false;
+                    }
+                    lobby=m;
                     Array.Copy(m.localIds,picks,count);
                     if(page!=Page.Lobby)Go(Page.Lobby);
                 }
                 else if(m.type=="host" && lobby!=null)
                 {
+                    if(page==Page.Lobby && lobby.host!=m.host)focus=0;
                     lobby.host=m.host;
                     lobby.hostId=m.hostId;
                     if(onlineRace!=null){onlineRace.host=m.host;onlineRace.hostId=m.hostId;}
                 }
                 else if(m.type=="start")
                 {
+                    awaitingSettings=false;
                     onlineRace=m;
                     compatibleSeats=0;
                     course=m.where;
@@ -129,9 +144,12 @@ namespace SundayServiceKart
         {
             if(page==Page.Lobby)
             {
-                if(!lobby.host || focus==2){if(press)Leave(Page.Title);return;}
-                if(focus==1)room.Course(Mod(course+dir,SimRace.CourseCount));
-                else if(press)room.StartRace();
+                if(!lobby.host || focus==3){if(press)Leave(Page.Title);return;}
+                if(focus==0){if(press)room.StartRace();return;}
+                if(focus==1)course=Mod(course+dir,SimRace.CourseCount);
+                else SetClass(CycleClass(dir));
+                awaitingSettings=true;
+                room?.Course(course,engineCC);
                 return;
             }
             if(focus==2){ChangeSeats(1+Mod(count-1+dir,4));return;}
@@ -212,11 +230,16 @@ namespace SundayServiceKart
                 new Rect(x,451,716,56),30,Frost,body);
             if(lobby.host)
             {
-                Bar(0,new Rect(x,519,716,71),"Start race",null,true);
-                Bar(1,new Rect(x,606,716,69),"Course",roster.Courses[course].Name);
+                Bar(0,new Rect(x,514,716,62),"Start race",null,true);
+                Bar(1,new Rect(x,585,716,60),"Course",roster.Courses[course].Name);
+                Bar(2,new Rect(x,654,716,60),"Engine",engineCC+"cc   /   "+ClassName(engineCC));
             }
-            else Text(roster.Courses[course].Name,new Rect(x,529,716,106),52,Sun);
-            Bar(lobby.host?2:0,new Rect(x+140,701,436,69),"Leave room");
+            else
+            {
+                Text(roster.Courses[course].Name,new Rect(x,517,716,90),52,Sun);
+                Text(engineCC+"cc   /   "+ClassName(engineCC),new Rect(x,609,716,65),37,Teal);
+            }
+            Bar(lobby.host?3:0,new Rect(x+140,726,436,60),"Leave room");
             Footer(lobby.drivers.Length+" / 6 drivers   •   "+lobby.devices+(lobby.devices==1?" device":" devices"));
         }
         string HostStatus()=>lobby.host?"You're the host.":roster.Drivers[lobby.hostId].Name+" is hosting.";

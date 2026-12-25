@@ -123,6 +123,38 @@ namespace SundayServiceKart
                 course=SimRace.CloudCarnival;
                 partyEnabled=true;
                 SimRace.DefaultPartyLayout.CopyTo(blocks,0);
+                // Exercise the picker without writing to the player's saved class.
+                Go(Page.Courses);
+                Send();
+                yield return null;
+                string cruise=RecordKey(course);
+                Check(engineCC==50 && CycleClass(-1)==200,"default engine and reverse wrap");
+                Send(GamepadButton.North);
+                yield return null;
+                string sport=RecordKey(course);
+                Check(page==Page.Courses && engineCC==100 && sport!=cruise,"pad engine selection");
+                Send();
+                pendingChoice=85;
+                yield return null;
+                Check(page==Page.Courses && engineCC==200 && CycleClass(1)==50 &&
+                    RecordKey(course)!=sport && RecordKey(course)!=cruise,"engine button and bests");
+                OpenOnline();
+                Check(engineCC==200,"host initial class");
+                SetClass(50);
+                lobby=new NativeRoom.Message{host=false,cc=50};
+                SetClass(100);
+                Check(engineCC==50 && !CanPickClass,"guest class lock");
+                lobby.host=true;
+                Go(Page.Lobby,2);
+                RoomChoice(1,false);
+                Check(engineCC==100 && RowCount()==4,"host class after handoff");
+                onlineRace=new NativeRoom.Message{cc=50};
+                Check(engineCC==50,"start class must win");
+                CloseOnline();
+                Check(engineCC==200,"room overwrote local class");
+                SetClass(50);
+                Check(RecordKey(course)==cruise,"lost original best");
+                Debug.Log("PASS engine picker, lap keys and temporary room class");
                 int[] drivers={6,7,8,9};
                 count=3;
                 picks[0]=0;
@@ -167,7 +199,7 @@ namespace SundayServiceKart
                     while(launchPending)yield return null;
                     Check(page==Page.Race && sim.Humans==1 && locals.Length==1 &&
                         race.View(0).rect==new Rect(0,0,1,1) && seed==23 && sim.Track.Id==SimRace.CloudCarnival &&
-                        input.Devices[0]==pad.deviceId,"shared setup");
+                        input.Devices[0]==pad.deviceId && sim.EngineCC==50,"shared setup");
                     var player=locals[0];
                     Check(player.Id==drivers[index] && player.Vehicle==starterKarts[player.Id]
                         && player.SteeringAssist==(index%2==0),"driver profile");

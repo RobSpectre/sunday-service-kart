@@ -17,7 +17,7 @@ namespace SundayServiceKart
         }
         void DrawTurnReady()
         {
-            Banner("Take turns","Player "+(TurnIndex+1)+" of "+TurnCount);
+            Banner("Take turns",engineCC+"cc   /   Player "+(TurnIndex+1)+" of "+TurnCount);
             float x=left+96;
             int id=TurnDriver,pet=pets[id];
             Box(new Rect(x,175,1208,595),Panel,25);
@@ -40,7 +40,7 @@ namespace SundayServiceKart
             float x=width-749+749*(1-Mathf.SmoothStep(0,1,Age*1.6f));
             Box(new Rect(x-15,54,741,785),Panel,24);
             Text("Family results",new Rect(x,71,705,90),66,Sun);
-            Text(roster.Courses[course].Name+"   /   "+TurnCount+" players",new Rect(x,163,705,56),34,Foam);
+            Text(roster.Courses[course].Name+"   /   "+engineCC+"cc   /   "+TurnCount+" players",new Rect(x,163,705,56),34,Foam);
             int fastest=int.MaxValue,paint=0,stars=0;
             foreach(var result in turnResults)
             {

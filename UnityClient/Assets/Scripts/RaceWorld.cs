@@ -413,7 +413,7 @@ namespace SundayServiceKart
                 ada?.Draw(sim,k,i,cameras[i]);
                 companions[i]?.Update(vehicles[k.Seat].transform,k,t,k.Stars,false,cameras[i]);
                 int pickups=sim.Trial?k.Coins:k.CollectedCoins;
-                guides[i].Draw(sim,k,k.Running || k.Exploring || k.MissedGate || controls.Rear[i]);
+                guides[i].Draw(sim,k,k.Running || k.Exploring || controls.Rear[i]);
                 if(t>=0)
                 {
                     if(onDirt[k.Seat]&&t>=nextRattle[i]&&k.Hit<=t)

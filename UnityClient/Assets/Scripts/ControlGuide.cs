@@ -86,6 +86,8 @@ namespace SundayServiceKart
             Text("In Block Party, take ramps, pop balloons and race through gates for stars.",
                 new Rect(left+70,778,1260,39),29,Foam,body);
             Box(new Rect(0,836,width,64),Panel);
+            if(Selecting && CanPickClass)
+                Text("Before the race, click an engine or press G or controller Y to switch.",new Rect(left+46,835,865,64),27,Teal,body,TextAnchor.MiddleLeft);
             var close=new Rect(left+950,835,402,64);
             if(ClickHelp(close)){ToggleHelp();return;}
             Text("ESC / A    CLOSE",close,25,Sun,block,TextAnchor.MiddleRight);

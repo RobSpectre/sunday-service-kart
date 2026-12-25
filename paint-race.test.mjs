@@ -2,7 +2,10 @@
 import assert from "node:assert/strict";
 import { Group } from "three";
 import { play } from "./race.js";
-import { vehicle, names } from "./models.js";
+import { vehicle, names, classHandling, MPS_PER_MPH } from "./models.js";
+import { drive } from "./dynamics.js";
+import { speedLimit, progressSpeed, turboSpeed } from "./driving.js";
+import { resetKart, startKart } from "./kart-party.js";
 import { cloudCarnival } from "./catalog.js";
 import { aimBits, readAim, readPressure } from "./foot-aim.js";
 
@@ -107,6 +110,29 @@ function lap(hz, split) {
   return result;
 }
 
+// Check real movement and kart changes, including the costume vehicles.
+let previous = 0;
+for (const [cc, scale, launch, turn, brake] of [[50,.68,.75,1,1], [100,1,1,1,1], [200,1.2,1.14,1.18,1.16]]) {
+  const stats = classHandling(cc);
+  assert.equal(stats[2][0], 186 * MPS_PER_MPH * scale);
+  const [top, accel, steer, brakes, grass] = stats[6];
+  assert.deepEqual([accel, steer, brakes, grass], [20*launch, 13*turn, 43*brake, 43*scale]);
+  const r = { id: 6, v: 0, x: 0, lateral: 0, classScale: scale, topSpeed: top };
+  startKart(r);
+  let distance = 0;
+  for (let tick = 0; tick < 600; tick++) {
+    drive(r, tick/60, 1/60, true, false, speedLimit(r, tick/60, top, grass), accel, brakes);
+    distance += progressSpeed(r, 0)/60;
+  }
+  assert.equal(r.v, top);
+  assert.ok(distance > previous);
+  previous = distance;
+  assert.equal(turboSpeed(r, 59), top + 20*scale);
+  r.onFoot = true;
+  r.kart.id = 2;
+  resetKart(r, 12);
+  assert.equal(r.topSpeed, stats[2][0]);
+}
 lap(60, false);
 assert.deepEqual(lap(20, true), lap(120, true));
 
@@ -128,11 +154,12 @@ for (let i = 0; i < 128; i++) {
   const canvas = new EventTarget();
   const game = play({
     renderer: { ...renderer, domElement: canvas, render(s) { scene = s; } },
-    network: { grid: [6,7], seed: 42, queue, input(bits) { packet = bits; } },
+    cc: 50, network: { cc: 200, grid: [6,7], seed: 42, queue, input(bits) { packet = bits; } },
     grid: [6,7,8,9,1,2], models, where: cloudCarnival, who: 6,
     plan: null, random: () => .25, shade: new Group(), beep() {},
   });
   for (let i = 0; i < 6; i++) frame(now += 100);
+  assert.match(document.querySelector("#hud").innerHTML, /200cc/, "Room speed overrides local choice");
   const riders = [];
   scene.traverse(o => { if (o.name === "rider") riders.push(o.parent); });
   assert.equal(riders[1].rotation.y, -Math.PI * 1.5, "Remote player aims left while moving right");

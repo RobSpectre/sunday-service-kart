@@ -46,6 +46,10 @@ try {
     if(process.env.SSK_SHOTS)await tab.screenshot({path:process.env.SSK_SHOTS+"/intro"+n+".jpg"});
     await tab.locator("#party-intro button").click();
     await tab.locator(".lineup button").nth(n).click();
+    // Each player starts with their own preference. The room must use
+    // the host's class for both racers without changing the guest's save.
+    await tab.locator("#engineCC").click();
+    await tab.locator(n ? '[data-cc="50"]' : '[data-cc="200"]').click();
     if(peanuts && !n){
       const course=tab.locator(".course b");
       for(let i=0;i<22 && await course.textContent()!=="Pumpkin Parade";i++)await tab.click("#next");
@@ -63,9 +67,12 @@ try {
   await b.locator(".room-grid div").nth(1).waitFor();
   assert.match(await a.locator("dialog").innerText(),/You're the host/);
   assert.match(await b.locator("dialog").innerText(),/Callan is hosting/);
+  for (const tab of games) assert.match(await tab.locator("dialog").innerText(),/200cc/);
   await a.getByText("Start race",{exact:true}).click();
   console.log("Both drivers joined");
   await Promise.all(games.map(tab=>tab.waitForFunction(()=>parseInt(document.querySelector("#speed").textContent)>12)));
+  for (const tab of games) assert.match(await tab.textContent("#hud"),/200cc/);
+  assert.equal(await b.textContent("#engineCC b"),"50cc");
   await a.keyboard.press("Escape");
   await a.getByText("Race still running").waitFor();
   await b.keyboard.down("f");
@@ -89,6 +96,7 @@ try {
     await a.getByText("Leave",{exact:true}).click();
     await b.getByText("Start race",{exact:true}).waitFor();
     assert.match(await b.locator("dialog").innerText(),/You're the host/);
+    assert.match(await b.locator("dialog").innerText(),/200cc/);
     assert.equal(await b.locator("dialog h2").textContent(),"Room "+code);
     console.log("PASS host change after rematch");
   }

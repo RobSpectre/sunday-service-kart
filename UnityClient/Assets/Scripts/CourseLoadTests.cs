@@ -76,7 +76,12 @@ namespace SundayServiceKart
             yield return CheckCourseLoad(2);
             if(JobsUtility.JobWorkerCount!=workers)
                 throw new System.InvalidOperationException("Solo race changed the next race's worker count");
+            localEngineCC=100;
+            yield return CheckCourseLoad(2);
             count=4;
+            localEngineCC=200;
+            yield return CheckCourseLoad(2);
+            localEngineCC=50;
             foreach(var cup in roster.Cups)
                 foreach(int id in cup.Tracks)
                 {
@@ -97,6 +102,8 @@ namespace SundayServiceKart
             while(launchPending)yield return null;
             if(page!=Page.Race || raceHUD==null || sim?.Track.Id!=id)
                 throw new System.InvalidOperationException($"Course {id} failed to launch. {error}");
+            if(sim.EngineCC!=engineCC || System.Array.Exists(sim.Karts,k=>k.ClassScale!=SimRace.ClassSpeed(engineCC)))
+                throw new System.InvalidOperationException($"Wrong engine class for {engineCC}cc grid");
             if(!sound.SongQueued || !sound.CurrentMusic)
                 throw new System.InvalidOperationException("Missing race music on course "+id);
             int[] paint=new int[count];

@@ -25,7 +25,7 @@ export function draft(r, racers, dt, time) {
     r.hit > time ||
     r.air ||
     r.rail ||
-    r.finished != null || r.exploring || r.missedGate
+    r.finished != null || r.exploring
   ) {
     r.draft = 0;
     return false;
@@ -36,7 +36,7 @@ export function draft(r, racers, dt, time) {
       lead.cut !== r.cut ||
       lead.v < 15 ||
       lead.air ||
-      lead.finished != null || lead.exploring || lead.missedGate
+      lead.finished != null || lead.exploring
     )
       return false;
     const distance = (lead.d - r.d) / (r.cut?.ratio || 1);

@@ -40,7 +40,8 @@ import {
   exhaust,
 } from "./driving.js";
 import * as T from "three";
-import { group, startingGrid, names, handling, MPS_PER_MPH } from "./models.js";
+import { group, startingGrid, names, classHandling, MPS_PER_MPH } from "./models.js";
+import { defaultCC, engineClass } from "./engine-class.js";
 import { kartRig, fitKart, runningPose, tumblePose } from "./kart-rig.js";
 import { recover, resetKart, stopped, switchKart, walk, runBack, tumble } from "./kart-party.js";
 import { actionHUD, paintHUD, paintHelp, paintStatus } from "./paint-hud.js";
@@ -65,6 +66,7 @@ export function play({
   plan = firstBuild,
   buddies = [],
   network,
+  cc = defaultCC,
   steering = [],
   firstSeat = 0,
   replayLabel,
@@ -85,6 +87,8 @@ export function play({
     cam = new T.PerspectiveCamera(60, 1, 0.08, where === cloudCarnival ? 290 : 210);
   const route = circuit(scene, where, false, plan),
     { frame, length, pads, world, sector } = route;
+  const selected = engineClass(network?.cc ?? cc) ?? engineClass(defaultCC);
+  const handling = classHandling(selected.cc);
   const seated = split?.drivers ?? [who];
   const humanCount = network?.grid.length ?? seated.length;
   const device = hardware(renderer);
@@ -126,6 +130,8 @@ export function play({
       draft: 0,
       d: -15 + Math.floor(j / 2) * 6,
       v: 0,
+      cc: selected.cc,
+      classScale: selected.speed,
       topSpeed: handling[id][0],
       boost: 0,
       hit: 0,
@@ -327,7 +333,7 @@ export function play({
   $("#pause").onclick = pause;
   let soloActions = 0;
   if (touch && !split) alert.addEventListener?.("pointerdown", () => {
-    if (!paused && !done && (me.exploring || me.missedGate)) soloActions |= 128;
+    if (!paused && !done && me.exploring) soloActions |= 128;
   }, opts);
   function requestSwap() {
     if (!paused && !done && time >= 0) soloActions |= 32;
@@ -517,7 +523,7 @@ export function play({
       const action = inputs ? (edge && bits >= 0 ? (bits >>> 5) & 511 : 0) : j ? 0 : soloActions;
       if (r.finished != null) continue;
       if (action & 128) {
-        if (r.driverHP && !r.returning && (r.exploring || r.missedGate)) returnToRoad(r);
+        if (r.driverHP && !r.returning && r.exploring) returnToRoad(r);
         resetKart(r, time);
       }
       else if (action & 32) switchKart(r, racers, time);
@@ -534,7 +540,7 @@ export function play({
         continue;
       }
       if (stopped(r)) continue;
-      if (r.cpu && !r.returning && (r.exploring || r.missedGate)) returnToRoad(r);
+      if (r.cpu && !r.returning && r.exploring) returnToRoad(r);
       const old = r.d, oldX = r.x;
       const [top, accel, steer, brakes, grass] = handling[r.kart.id];
       const { left } = sector(r.d);
@@ -546,7 +552,7 @@ export function play({
       const cpu = inputs ? bits < 0 : j !== 0;
       const local = players.includes(r);
       const braking = cpu
-        ? !r.cut && left < 56 && r.v > 38 && r.boost <= time
+        ? !r.cut && left < 56 && r.v > 38 * r.classScale && r.boost <= time
         : inputs
           ? bits & 2
           : keys.has("ArrowDown") || keys.has("KeyS");
@@ -578,7 +584,8 @@ export function play({
       if (tap || (action & 256) || (cpu && r.item != null && time >= r.useAt))
         loot.use(r, time, !!(action & 256));
       if (r.exploring) {
-        explore(route, r, time, dt, dir * pressure, braking, handling[r.kart.id]);
+        if (explore(route, r, time, dt, dir * pressure, braking, handling[r.kart.id], finish.deadline) && local)
+          beep(1046, .32);
         continue;
       }
       if (!cpu) {
@@ -663,10 +670,10 @@ export function play({
       if (!onCut && crossFlag(r, old, oldX, length, time, dt, finish.deadline) && local)
         beep(1046, .32);
       if (r.air || r.ramp || r.rail) followRoad(r, frame(r.d, r.x, r.cut));
-      if (r.finished == null && !r.missedGate) prizes.pick(r, old, time);
+      if (r.finished == null) prizes.pick(r, old, time);
       if (!onCut && r.cut && local) beep(830, 0.22);
       if (onCut && !r.cut) r.x = clamp(r.x, -8.2, 8.2);
-      if (!r.cut && !onCut && r.finished == null && !r.missedGate)
+      if (!r.cut && !onCut && r.finished == null)
         for (const p of pads) {
           const gap = wrap(p.d - old);
           if (gap <= 0 || gap > r.d - old + 1e-8 || r.air > 0 || r.rail)
@@ -708,7 +715,7 @@ export function play({
           perform(r, time, ["360", "Flip", "Roll"][r.id % 3]);
         flight(r, time, local, say);
       }
-      if (r.finished != null || r.missedGate) continue;
+      if (r.finished != null) continue;
       runStation(r, old, time);
       if (local || network && j < humanCount) meetPal(r, old, time);
       peanuts?.step(r, old, oldX, time, local && !cpu);
@@ -898,7 +905,7 @@ export function play({
       r.base.visible = gap >= (me.onFoot ? -12 : -3.3) && gap < 135;
     }
     const suffix = ["", "st", "nd", "rd", "th", "th", "th"][place];
-    const status = `<strong>${place}<sup>${suffix}</sup></strong><span>Lap 1/1</span>`;
+    const status = `<strong>${place}<sup>${suffix}</sup></strong><span>Lap 1/1 · ${me.cc}cc</span>`;
     if (hud.innerHTML !== status) hud.innerHTML = status;
     const offroad =
       !me.air && (me.exploring || Math.abs(me.x) > (me.cut ? 3.35 : 6.65));
@@ -913,7 +920,7 @@ export function play({
       const notice = !me.returning && drivingNotice(me, padActive() ? "View" : touch ? "Tap here" : "R");
       alert.textContent = notice || paintStatus(me, time) || alert.textContent;
     }
-    alert.classList?.toggle("recall", !!(touch && !me.returning && (me.exploring || me.missedGate)));
+    alert.classList?.toggle("recall", !!(touch && !me.returning && me.exploring));
     alert.classList?.toggle("notice", time > 1);
     speed.style?.setProperty("--fill", Math.min(1, me.v / me.topSpeed));
     speed.textContent = Math.round(me.v / MPS_PER_MPH) + " mph";

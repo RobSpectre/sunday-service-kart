@@ -5,6 +5,7 @@ import { baseballCap } from "./caps.js";
 import * as T from "three";
 import { group, part, box, ball, cyl, ring, line } from "./model-parts.js";
 import { costume, costumes, dress } from "./costumes.js";
+import { engineClasses, defaultCC } from "./engine-class.js";
 export { group, box, ball, cyl };
 export const names = ["Traffas", "Keegan", "Rob", "Jess", "Brock", "Curly"];
 export const cars = [
@@ -38,6 +39,14 @@ for (const outfit of costumes) {
   colors.push(outfit.color);
   handling.push(handling[outfit.kart]);
 }
+// Build once for all chassis, including the costume crew. Never mutate the
+// base ratings when switching between a local lap and an online room.
+const classStats = new Map(engineClasses.map(c => [c.cc, handling.map(
+  ([top, launch, turn, brakes, grass, specialty]) => [
+    top * c.speed, launch * c.launch, turn * c.turn, brakes * c.brake, grass * c.speed, specialty,
+  ],
+)]));
+export const classHandling = cc => classStats.get(cc) ?? classStats.get(defaultCC);
 export function startingGrid(seats, guest = 0) {
   const visitors = [...regulars.slice(guest), ...regulars.slice(0, guest)];
   return [...new Set([...seats, ...crew, ...visitors])].slice(0, 6);

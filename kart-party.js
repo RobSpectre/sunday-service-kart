@@ -72,7 +72,7 @@ function board(r, time) {
   r.onFoot = false;
   r.returning = false;
   r.recallAt = Infinity;
-  r.topSpeed = handling[r.kart.id][0];
+  r.topSpeed = handling[r.kart.id][0] * (r.classScale ?? 1);
   r.swapUntil = time + 1;
   r.previousPose = null;
 }

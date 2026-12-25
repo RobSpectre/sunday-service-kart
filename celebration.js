@@ -56,7 +56,7 @@ export function parade({
     ? `${players.length} players <i>◆</i> ${finishers.reduce((sum, r) => sum + r.tags, 0)} paint tags ${prize}`
     : me.finished == null ? "Time's up"
     : `${ordinal(rank)} place <i>◆</i> ${formatTime(me.finished)}${newBest} · ${me.tags} paint tags ${prize}`;
-  card.innerHTML = `<div class="laurels"><small>★ &nbsp;Paintball Party&nbsp; ★</small><b>${names[winner.id]} wins!</b></div>
+  card.innerHTML = `<div class="laurels"><small>★ Paintball Party · ${me.cc}cc ★</small><b>${names[winner.id]} wins!</b></div>
   <div class="finishing"><div class="result">${summary}</div>
   <div class="standings">${rows}</div>
   <div class="again"><button id="rematch">${replayLabel}</button>${nextCourse ? '<button id="nextCourse">Next course</button>' : ""}<button id="select">${nextCourse ? "Menu" : "Main menu"}</button></div></div>`;

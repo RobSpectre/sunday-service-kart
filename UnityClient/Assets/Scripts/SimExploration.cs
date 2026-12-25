@@ -277,7 +277,7 @@ namespace SundayServiceKart
             // finish stripe, cannot advance a timing point or take a fork.
             if (!k.MustReturn)
             {
-                // Use the same off-road gates and pavement re-entry as a kart.
+                // Use the same pavement re-entry as a kart.
                 var road = DrivingSurface(k,k.Distance,start.X,start.Z);
                 k.RoadYaw = road.Yaw;
                 k.GuideLane = k.Lane;

@@ -4,6 +4,65 @@ using SundayServiceKart;
 
 static partial class SimulationTests
 {
+    // Put only the wheels on new pavement. Let the simulation work out
+    // which branch and station they reached from their last road position.
+    static void RejoinAt(SimRace race, SimKart k, float station, int cut = -1)
+    {
+        var p = race.Sample(station,0,cut);
+        k.X = p.X; k.Z = p.Z; k.Y = p.Y;
+        k.Motion = k.Heading = p.Yaw;
+        k.Speed = 30;
+        k.Exploring = true;
+        Step(race,1);
+        Check(k.OnRoad && k.Cut == cut && Math.Abs(k.Distance-station)<1.5f &&
+            Math.Abs(k.X-p.X)+Math.Abs(k.Z-p.Z)<1 && k.Recoveries==0,
+            $"Rejoin {race.Track.Id}/{cut} at {station} became {k.Cut} at {k.Distance}");
+    }
+
+    static void ShortcutRejoins(SimTrack track)
+    {
+        for (int i=0;i<track.Cuts.Length;i++)
+        {
+            var c = track.Cuts[i];
+            var race = Trial(track);
+            var k = race.Karts[0];
+            Warp(race,k,40,0);
+            float mid = (c.Start+c.End)*.5f;
+            // Drive diagonally from outside the pavement into the middle
+            // of the cut, bypassing the normal entrance at c.Start.
+            int side = Math.Sign(c.Lane);
+            var edge = race.Sample(mid,side*(SimRace.CutPavement+.55f),i);
+            k.X = edge.X; k.Z = edge.Z; k.Y = edge.Y;
+            k.Motion = k.Heading = edge.Yaw-side*.65f;
+            k.Exploring = true;
+            for (int tick=0;tick<15 && k.Exploring;tick++) Step(race,1);
+            Check(k.OnRoad && k.Cut==i && k.RaceDistance>mid && k.RaceDistance<mid+6 && k.Coins==0,
+                $"Side entry {track.Id}/{i} got branch {k.Cut} at {k.Distance}");
+            for (int tick=0;tick<600 && k.Cut==i;tick++)
+            {
+                float x=k.X,z=k.Z;
+                Step(race,1);
+                Check(Math.Abs(k.X-x)+Math.Abs(k.Z-z)<2.5f && k.Recoveries==0,
+                    $"Jump while driving shortcut {track.Id}/{i}");
+            }
+            Check(k.Cut<0 && !k.Exploring && k.RaceDistance>=c.End-1,
+                $"Shortcut exit {track.Id}/{i} stuck at {k.Distance}, expected {c.End}");
+            Step(race,1,15);
+            Check(k.RaceDistance>c.End+2,"No progress beyond merge "+track.Id);
+            RejoinAt(race,k,mid,i);
+            RejoinAt(race,k,c.End+25);
+            Check(k.RaceDistance>c.End+25 && k.Finished<0,"Main road rejoin "+track.Id);
+        }
+        var lap = Trial(track);
+        var driver = lap.Karts[0];
+        Step(lap,1,120);
+        Check(driver.Distance>0 && driver.Finished<0,"Finished at launch "+track.Id);
+        RejoinAt(lap,driver,lap.Length-12);
+        Check(driver.Finished<0,"Projection scored a finish "+track.Id);
+        Step(lap,1,60);
+        Check(driver.Finished>0 && driver.Place==1,"Finish after long shortcut "+track.Id);
+    }
+
     static void FreeDrivingAndFinish()
     {
         const int recall = 128 << 5;
@@ -15,15 +74,15 @@ static partial class SimulationTests
         Step(solo,1,110);
         Check(k.Exploring && k.X > 40 && k.Recoveries == 0 && Math.Abs(k.RaceDistance-90)<1,
             "Leaving the shoulder reset the car or credited the field");
-        float exit = k.RaceDistance;
         k.X = 8; k.Z = 250;
         k.Heading = k.Motion = 0;
         Step(solo,1,12);
-        Check(!k.Exploring && k.MissedGate && k.RaceDistance == exit && k.Distance > 250,
-            "Skipped road credited after a distant rejoin");
+        Check(k.OnRoad && k.RaceDistance > 250 && k.Recoveries == 0,
+            "Distant rejoin did not count");
+        float joined = k.Distance;
         Step(solo,recall);
-        Check(k.Recoveries == 1 && k.OnRoad && k.Distance == exit && !k.MissedGate && k.Lane == 0,
-            "Recall failed to restore earned position");
+        Check(k.Recoveries == 1 && k.OnRoad && k.Distance == joined && k.Lane == 0,
+            "Recall moved the player back to the old road");
         var fork = Trial(Track(0));
         var cut = fork.Track.Cuts[0];
         float mid = (cut.Start+cut.End)*.5f;
@@ -37,15 +96,25 @@ static partial class SimulationTests
 
         Warp(solo,k,solo.Length-.1f,11,40);
         Step(solo,1);
-        Check(k.MissedGate && k.Finished < 0,"Passing beside the arch counted");
-        Step(solo,recall);
-        Check(k.Distance < solo.Length-5,"Missed flag did not leave a run-up");
+        Check(k.Finished < 0 && k.Distance > solo.Length,"Passing beside the arch counted or reset");
         Warp(solo,k,solo.Length+.1f,0,40);
         Step(solo,1);
         Check(k.Finished < 0,"Movement already past the line counted");
         k.Heading = k.Motion = (float)Math.PI;
         Step(solo,1,4);
         Check(k.Finished < 0,"Reverse crossing counted");
+        Warp(solo,k,solo.Length-.1f,0,40);
+        Step(solo,1);
+        Check(k.Finished>=0 && k.Recoveries==1,"Legal retry required a reset");
+
+        var launch = Trial(Runway());
+        var starter = launch.Karts[0];
+        RejoinAt(launch,starter,-2);
+        Step(launch,1,15);
+        Check(starter.Distance>0 && starter.Finished<0,"Off-road launch scored a phantom finish");
+        Warp(launch,starter,100,0);
+        RejoinAt(launch,starter,launch.Length-.1f);
+        Check(starter.Finished>=0,"Physical crossing on the rejoin tick did not count");
 
         var sim = new SimRace(Runway(),new[]{6,7,8,9,0,1});
         int[] keys = {2,2,2,2,2,2};
@@ -63,7 +132,13 @@ static partial class SimulationTests
         }
         Warp(sim,sim.Karts[3],410,0,0);
         Warp(sim,sim.Karts[4],600,0,0);
+        var cutter = sim.Karts[5];
+        Warp(sim,cutter,80,0,0);
+        cutter.Exploring = true;
+        cutter.Z = 520;
         sim.Step(keys);
+        Check(cutter.Place==5 && cutter.RaceDistance==520 && cutter.Coins==0 && cutter.Recoveries==0,
+            "Shortcut did not change standings immediately or awarded skipped pickups");
         var winner = sim.Karts[1];
         float stamp = winner.Finished;
         Check(stamp > sim.Time-SimRace.Dt && stamp == sim.Karts[2].Finished && stamp < sim.Karts[0].Finished &&
@@ -76,7 +151,7 @@ static partial class SimulationTests
             "Winner took input, stopped, or ended a shared race early");
         for(int i=0;i<1100 && !sim.Complete;i++) sim.Step(keys);
         Check(sim.Complete && Math.Abs(sim.Time-stamp-20)<.02f &&
-            sim.Karts[4].Finished < 0 && sim.Karts[4].Place == 4 && sim.Karts[3].Place == 5,
+            sim.Karts[4].Finished < 0 && sim.Karts[4].Place == 4 && cutter.Place==5 && sim.Karts[3].Place==6,
             "Grace period or unfinished standings");
         int tick = sim.Tick;
         sim.Step(keys);
@@ -91,7 +166,7 @@ static partial class SimulationTests
         Check(!child.Complete && child.Karts[0].Finished > 0,"Skipped the finish celebration");
         Step(child,2,155);
         Check(child.Complete && child.Time-child.Karts[0].Finished < 2.53f,"Waited for CPUs");
-        Console.WriteLine("Free driving, shortcut recovery, finish sweep, places, rollout and grace period passed.");
+        Console.WriteLine("Free driving, legal shortcuts, finish sweep, places, rollout and grace period passed.");
     }
 
     // Replay the same starting grids for each driving style. Count how much

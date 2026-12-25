@@ -1,15 +1,16 @@
 import { names } from "./models.js";
 import { localVenues } from "./catalog.js";
+import { defaultCC, engineClass } from "./engine-class.js";
 
 const $ = selector => document.querySelector(selector);
 // The shared relay preserves bit 14 as a one-tick action. Older clients
 // ignore it. Signal on the first server tick, even if drawing is stalled.
 const readySignal = 1<<14;
-export function onlineMenu({show, who, where, image, plan, start, clear}) {
+export function onlineMenu({show, who, where, cc = defaultCC, image, plan, start, clear}) {
   const dialog = $("dialog");
   function menu() {
     show("Online", `<p>Race as <b>${names[who]}</b> with up to five friends. Everyone needs the browser edition.</p>
-      <p>Create a room on ${localVenues[where]} or enter a friend's code.</p>
+      <p>Create a room on ${localVenues[where]} at <b>${cc}cc</b> or enter a friend's code to race at their speed.</p>
       <input class="room-code" aria-label="Room code" inputmode="numeric" maxlength="6" placeholder="6 digits" autocomplete="off">`,
       {Back:()=>{}, "Create room":()=>connect(""), Join:()=>connect(code.value)});
     const code = $(".room-code"), join = $("dialog footer").lastChild;
@@ -57,6 +58,8 @@ export function onlineMenu({show, who, where, image, plan, start, clear}) {
       }
       if ((m.type==="start" || m.type==="lobby") && !localVenues[m.where])
         return error("That course needs another edition. Create a new room.");
+      if ((m.type==="start" || m.type==="lobby") && !engineClass(m.cc))
+        return error("That engine class is unavailable. Create a new room.");
       if (m.type==="lobby") {
         clearTimeout(timer);
         if (race) {race=null;clear();}
@@ -65,7 +68,7 @@ export function onlineMenu({show, who, where, image, plan, start, clear}) {
         if (m.host) buttons["Start race"]=()=>send("start");
         show("Room "+m.code,`<p>Share the six digits with your friends.</p>
           <div class="room-grid">${m.drivers.map(id=>`<div><img alt="" src="${image("Driver",id)}">${names[id]}${id===m.localIds[0]?" ★":""}</div>`).join("")}</div>
-          <p>${localVenues[m.where]} · ${m.drivers.length} / 6 drivers</p>
+          <p>${localVenues[m.where]} · <b>${m.cc}cc</b> · ${m.drivers.length} / 6 drivers</p>
           <p>${hosting()} ${m.host?"Start when everyone is here.":"Waiting for the start…"}</p>`, buttons);
       } else if (m.type==="start") {
         dialog.close();
@@ -101,9 +104,9 @@ export function onlineMenu({show, who, where, image, plan, start, clear}) {
     const url=location.hostname==="localhost" || location.hostname==="127.0.0.1" ?
       (location.protocol==="https:"?"wss://":"ws://")+location.host : "wss://sunday-service-kart.onrender.com";
     try {
-      socket=new WebSocket(url+"/paintball-web-v2");
+      socket=new WebSocket(url+"/paintball-web-v3");
       timer=setTimeout(()=>error("Server unavailable. Try again in a minute."),90000);
-      socket.onopen=()=>send(code?"join":"create",{code,drivers:[who],vehicles:[who],where,layout:plan??[]});
+      socket.onopen=()=>send(code?"join":"create",{code,drivers:[who],vehicles:[who],where,layout:plan??[],...(code?{}:{cc})});
       socket.onmessage=receive;
       socket.onclose=()=>error("Connection lost. Please rejoin between laps.");
     } catch { error("Could not reach the room server."); }

@@ -24,10 +24,8 @@ namespace SundayServiceKart
         internal float BaseSpeed;
         // Absolute race-clock times. Air, unlike these timers, is remaining flight time.
         public float Boost, Hit, Shield, Finished = -1, Magnet, Turbo, MessageUntil;
-        public bool Exploring, MissedGate;
-        internal float GateDistance;
-        internal int GateCut;
-        public float RaceDistance => MissedGate ? GateDistance : Distance;
+        public bool Exploring;
+        public float RaceDistance => Distance;
         public bool OnRoad => !Exploring && Math.Abs(Lane) <= (Cut < 0 ? SimRace.Pavement : SimRace.CutPavement);
         public float BumpedAt = -100, BumpForce;
         public float TaggedAt = -100;
@@ -256,7 +254,7 @@ namespace SundayServiceKart
                 ItemInput(r,bits);
                 if (r.Flying || r.Hit > Time) continue;
                 float old = r.Distance, startX = r.X, startZ = r.Z;
-                bool rejoining = r.Exploring || r.MissedGate;
+                bool rejoining = r.Exploring;
                 int branch = r.Cut, recoveries = r.Recoveries;
                 if (r.Running)
                 {
@@ -265,16 +263,19 @@ namespace SundayServiceKart
                     if (r.MustReturn) continue;
                 }
                 else Drive(r,bits);
-                if (rejoining || r.Exploring || r.MissedGate || recoveries != r.Recoveries) continue;
-                if (branch < 0 && r.Cut < 0 && CrossFlag(r,old,startX,startZ)) continue;
+                if (r.Exploring || recoveries != r.Recoveries) continue;
+                if (r.Cut < 0 && (branch < 0 || rejoining) && CrossFlag(r,old,startX,startZ,rejoining)) continue;
+                // A rejoin changes the standing immediately. Only actual
+                // road travel can collect anything between two stations.
+                bool sameRoad = !rejoining && branch == r.Cut && r.Distance-old <= 4*Ratio(r.Cut);
                 if (Stations.Length != 0 && r.Finished < 0)
                 {
-                    float from = branch == r.Cut ? old : r.Distance;
+                    float from = sameRoad ? old : r.Distance;
                     UpdateStation(r, from);
                     if (!r.Running) MeetPal(r, from);
                 }
                 if (r.Distance <= old || r.Finished >= 0) continue;
-                if (branch == r.Cut && !r.Running) Collect(r,old);
+                if (sameRoad && !r.Running) Collect(r,old);
             }
             UpdateItems();
             UpdatePaint(controls);
@@ -298,7 +299,7 @@ namespace SundayServiceKart
 
         void Draft(SimKart r)
         {
-            if (r.Exploring || r.MissedGate || r.Running || r.Speed < 14 || r.Boost > Time || r.Air > 0 || r.Rail || r.Finished >= 0)
+            if (r.Exploring || r.Running || r.Speed < 14 || r.Boost > Time || r.Air > 0 || r.Rail || r.Finished >= 0)
             {
                 r.Draft = 0;
                 return;
@@ -306,7 +307,7 @@ namespace SundayServiceKart
             bool wake = false;
             foreach (SimKart lead in Karts)
             {
-                if (lead == r || lead.Exploring || lead.MissedGate || lead.Running || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Finished >= 0) continue;
+                if (lead == r || lead.Exploring || lead.Running || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Finished >= 0) continue;
                 if (Cos(lead.Motion - r.Motion) < .8f || Cos(lead.Motion - lead.RoadYaw) < .5f) continue;
                 float gap = (lead.Distance - r.Distance) / Ratio(r.Cut);
                 if (gap > 3.1f && gap < 30 && Math.Abs(lead.Lane - r.Lane) < 1.65f + gap * 0.032f)

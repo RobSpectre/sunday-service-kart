@@ -52,7 +52,7 @@ try {
   await press(9);
   await page.waitForSelector("dialog[open]",{state:"hidden"});
   await page.waitForSelector("#rematch");
-  const marks=await page.evaluate(()=>JSON.parse(localStorage.getItem("ssk.v2.party.lap.20.123123.pace")));
+  const marks=await page.evaluate(()=>JSON.parse(localStorage.getItem("ssk.v2.party.lap.20.123123.50cc.pace")));
   assert.equal(marks.length,4);
   for(let i=0;i<4;i++)assert.ok(marks[i]>(marks[i-1]||0));
   console.log("First finish",marks);

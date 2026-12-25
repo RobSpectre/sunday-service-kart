@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { lapPace, gapText } from "./lap-pace.js";
 import { read, save } from "./championship.js";
-import { lapKey, hasCrown, recordStars } from "./party-profile.js";
+import { lapKey, hasCrown, recordStars, loadProfile, setClass } from "./party-profile.js";
 import { firstBuild } from "./block-party.js";
 import { placePals, startPals, meetPal, pawRadius } from "./high-five.js";
 import { steerKart, boost } from "./driving.js";
@@ -10,6 +10,17 @@ import { names, vehicle, startingGrid } from "./models.js";
 import { MeshStandardMaterial } from "three";
 import { rememberPose, displayPose } from "./motion.js";
 
+assert.equal(loadProfile().cc, 50);
+for (const bad of [0, -1, "200", 150, null]) {
+  save("party.cc", bad);
+  assert.equal(loadProfile().cc, 50);
+}
+setClass(100);
+assert.equal(loadProfile().cc, 100);
+assert.equal(lapKey(3,firstBuild), "party.lap.3.123123");
+setClass(200);
+assert.equal(loadProfile().cc, 200);
+setClass(50);
 const key=lapKey(3,firstBuild);
 recordStars(3,[{stars:6,highFives:2},{stars:5,highFives:3}]);
 assert.equal(hasCrown(3),false);
@@ -24,6 +35,14 @@ let lap=lapPace(key);
 const play = (times) => times.map((time,i)=>lap.check((i+1)/4,time));
 assert.deepEqual(play([11,23,31]),[undefined,undefined,undefined]);
 lap.finish(43);
+for (const cc of [100,200]) {
+  const other=lapPace(lapKey(3,firstBuild,cc));
+  assert.equal(other.best,null);
+  assert.equal(other.check(.25,8),undefined);
+  other.finish(cc === 100 ? 40 : 35);
+}
+assert.equal(lapPace(lapKey(3,firstBuild,100)).best,40);
+assert.equal(lapPace(lapKey(3,firstBuild,200)).best,35);
 assert.equal(lapPace(lapKey(3,null)).best,null);
 assert.equal(lapPace(lapKey(3,[1,0,1,0,1,0])).best,null);
 lap=lapPace(key);

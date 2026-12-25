@@ -1,9 +1,9 @@
 # Sunday Service Kart · Paintball Party
 
 <!-- paintball-downloads -->
-## [Download Paintball Party 0.21.1](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.21.1)
+## [Download Paintball Party 0.22.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.22.0)
 
-[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.1/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.1/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.1/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.1/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.1/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.21.1/SHA256SUMS.txt)
+[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
 Close the game before installing. Run Setup on Windows or open the package on macOS. On Linux x86-64, in your download folder, run `chmod +x Sunday-Service-Kart-Paintball-Linux.run && ./Sunday-Service-Kart-Paintball-Linux.run`. The installers are unsigned and updates are manual. The [desktop guide](UnityClient/README.md) covers setup and controls. For the browser game, save the offline HTML and open it locally.
@@ -16,7 +16,7 @@ Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a g
 
 ## Race online
 
-Use version 0.21.1 on every device. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
+Use version 0.22.0 on every device. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
 
 1. On desktop, choose **Online → Create room**, select your driver, kart and course, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
 2. On the other devices, choose **Online → Join room**, enter the code and pick your drivers and karts.
@@ -28,9 +28,11 @@ Both editions use the original game's room server. Paintball Party rooms have no
 
 ## Pick a kart and race
 
+Choose **50cc Cruise**, **100cc Sport** or **200cc Expert**. Start with 50cc for an easier first lap. On desktop, click a class or press **G** or **Y** on the controller while picking a driver, kart or course. In the browser, choose **Engine** or press **C**. The game remembers your choice and keeps best laps separate by class. The host picks the speed for everyone online.
+
 Compare speed, launch, handling and braking on the desktop kart screen. Each player sees ratings for their own driver and kart. In the browser, open **Kart stats** or press **K** to compare signature rides. Choose **Pick** to switch drivers.
 
-Follow the shortcut signs, or turn off **Steering assist** to explore beyond the shoulder. You can return to the course yourself or use the reset control. Cross the line under the arch to finish. Your place locks in, then the kart coasts past the flag. After the first human finishes, other players have 30 seconds on desktop or 20 seconds in the browser to finish.
+Shortcuts count toward your lap. Rejoin the road where you like and keep racing. Turn off **Steering assist** to explore beyond the shoulder. You can use the reset control if you need a hand getting back. Cross the line under the arch to finish. Your place locks in, then the kart coasts past the flag. After the first human finishes, other players have 30 seconds at 50cc on desktop and 20 seconds in other races to finish.
 
 ## Question blocks and paint blasters
 
@@ -48,7 +50,7 @@ On **Sharon**, **Times Square** and **Pumpkin Parade**, watch the right shoulder
 
 ## Look for Ada and Zelda
 
-Watch for **Ada** on the right just past the starting arch in East Village, Battery Park, Times Square, Williamsburg Waterfront and Two Bridges. Look for her white blaze, fluffy tail and pink bone tag. Two Bridges is a desktop course.
+Watch for **Ada** on the right just past the starting arch in East Village, Battery Park, Times Square, Williamsburg Waterfront and Two Bridges. Look for her white blaze, pink bone tag and the little fang on the left side of her underbite. Two Bridges is a desktop course.
 
 ![Zelda running at the Cloud Carnival finish line](docs/zelda.png)
 

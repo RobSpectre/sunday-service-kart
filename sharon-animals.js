@@ -165,9 +165,14 @@ export function makeAda() {
     }
   }
   oval(cream,0,-.289,.357,.375,.22,.287);
-  oval(ink,0,-.24,.529,.275,.131,.17);
-  // A tiny tooth peeking up from the lower lip.
-  rod(ivory,[-.204,-.293,.651],[-.18,-.177,.677],.044,.008);
+  // Ada's chin sits in front of her whiskers. Her left canine peeks
+  // up from that lip (positive X, on the right when we face her).
+  oval(cream,0,-.348,.548,.283,.135,.217);
+  oval(silver,0,-.304,.643,.23,.084,.137);
+  oval(ink,0,-.237,.609,.269,.078,.164);
+  curve(0x39333e,[[-.205,-.256,.705],[0,-.288,.773],[.205,-.256,.705]],.026);
+  rod(ivory,[.131,-.279,.751],[.16,-.204,.777],.038,.01,12);
+  oval(ivory,.16,-.204,.777,.01);
   for(const s of sides) {
     oval(0xe8ded4,s*.137,-.07,.539,.226,.181,.192);
     for(let j=0;j<4;j++)
@@ -192,9 +197,6 @@ export function makeAda() {
     oval(cream,s*.218-.035,-.034,.165,.018);
   }
   const eyes=segment(head,"Eyes",0,.127,.457);
-  oval(0xf47489,0,-.051,.018,.107,.112,.062);
-  oval(0xff9ea4,0,-.115,.037,.09,.066,.046);
-  const tongue=segment(head,"Tongue",.026,-.286,.656);
   curve(slate,[[0,0,0],[0,.25,-.283],[0,.477,-.287]],.151);
   const tail=segment(body,"Tail",0,.13,-.838);
   curve(cream,[[0,0,0],[0,.162,-.046],[0,.366,.167],[0,.296,.535]],.16);
@@ -207,7 +209,7 @@ export function makeAda() {
     rod(i%2?cream:0xe7e3df,end,[x*1.1,end[1]-.178,end[2]+.126],.067,.014);
   }
   const tip=segment(tail,"Plume",0,.477,-.287);
-  return dogStride(draw,{body,head,ears,eyes,tongue,tail,tip},true);
+  return dogStride(draw,{body,head,ears,eyes,tail,tip},true);
 }
 
 export function makeZelda() {
@@ -400,8 +402,10 @@ function dogStride(draw,{body,head,ears,eyes,tongue,tail,tip},ada) {
     const blink = Math.abs((time + 1.591) % 2.76);
     eyes.scale.y =
       0.076 + 0.924 * smoothstep(Math.min(blink, 2.76 - blink), 0.005, 0.082);
-    tongue.rotation.x = 0.013 + 0.197 * sin(gait + 0.41);
-    tongue.rotation.z = 0.15 * sin(gait * 0.5);
+    if (tongue) {
+      tongue.rotation.x = 0.013 + 0.197 * sin(gait + 0.41);
+      tongue.rotation.z = 0.15 * sin(gait * 0.5);
+    }
     tail.rotation.y = 0.606 * sin(time * 12.99);
     tail.rotation.x = 0.124 + 0.16 * sin(gait - 0.426);
     tip.rotation.y = 0.554 * sin(time * 12.99 - 0.789);

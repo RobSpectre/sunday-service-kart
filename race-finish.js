@@ -3,7 +3,7 @@ import { paceScale } from "./dynamics.js";
 import { clock } from "./championship.js";
 
 const grace = 20, celebration = 2.5;
-export const raceDistance = r => r.missedGate?.d ?? r.d;
+export const raceDistance = r => r.d;
 
 // Preserve seat indices for split screens. Only a completed lap supplies
 // a score to the star book, crown check or personal best.
@@ -24,11 +24,13 @@ export function ranking(a, b) {
 // Test the actual movement in this tick, after all boarding and recalls.
 // Both ends of an official shortcut are upstream of the line.
 export function crossFlag(r, old, oldX, length, time, dt, deadline = Infinity) {
-  if (r.finished != null || r.cut || r.exploring || r.missedGate ||
+  if (r.finished != null || r.cut || r.exploring ||
       old >= length || r.d < length || r.d <= old) return false;
   const fraction = (length - old) / (r.d - old);
   if (Math.abs(MathUtils.lerp(oldX, r.x, fraction)) > 8 || r.d - old > 4) {
-    r.missedGate = { d: Math.min(old, length - 12), cut: null };
+    // Don't pass the line on a teleport or outside the arch. The next
+    // ordinary step under the arch can finish without a recall.
+    r.d = old;
     return false;
   }
   const crossing = Math.max(0, time - (1 - fraction) * dt);
@@ -86,7 +88,7 @@ export function finishClock() {
 export function drivingNotice(r, reset) {
   if (r.finished != null) return "Finish! " + clock(r.finished) +
     (r.secondsLeft != null ? " · " + r.secondsLeft + "s left" : "");
-  if (!r.returning && (r.missedGate || r.exploring)) return (r.missedGate ? "Missed turn" : "Exploring") +
-    " · " + reset + " to return" + (r.secondsLeft != null ? " · " + r.secondsLeft + "s" : "");
+  if (!r.returning && r.exploring) return "Exploring · " + reset + " to return" +
+    (r.secondsLeft != null ? " · " + r.secondsLeft + "s" : "");
   return r.secondsLeft != null ? r.secondsLeft + "s to finish!" : "";
 }

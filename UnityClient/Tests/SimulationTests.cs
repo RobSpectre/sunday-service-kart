@@ -333,6 +333,7 @@ static partial class SimulationTests
         }
         bool prairie = id == 0 || id == 1 || id == 4 || id == 5;
         Check(prairie ? crest > 4 && crest - dip < 9 : crest - dip > 13, "Elevation profile " + id);
+        ShortcutRejoins(track);
         for (int i = 0; i < track.Cuts.Length; i++)
         {
             SimCut c = track.Cuts[i];
@@ -542,6 +543,7 @@ static partial class SimulationTests
             Check(k.Lap == 1, "Unexpected extra lap");
             if (k.Seat >= race.Humans) continue;
             Check(k.Id == k.Seat + 6 && k.Vehicle == vehicles[k.Seat], "Kart changed");
+            Check(k.Recoveries==0,$"Automatic recovery on course {id}, {cc}cc, seat {k.Seat}");
             Check(k.Finished > 0 && race.Complete,
                 $"Course {id}, {cc}cc, seat {k.Seat} stuck at {k.Distance:F1}m, lane {k.Lane:F1}, cut {k.Cut}");
         }

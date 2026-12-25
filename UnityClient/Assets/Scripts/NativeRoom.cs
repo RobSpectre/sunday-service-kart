@@ -16,7 +16,7 @@ namespace SundayServiceKart
         {
             public string type, code, message;
             public int[] drivers, localIds, grid, inputs, vehicles, layout;
-            public int where, frame, devices, hostId;
+            public int where, cc, frame, devices, hostId;
             public uint seed;
             public bool host;
         }
@@ -25,7 +25,7 @@ namespace SundayServiceKart
         {
             public string type, code;
             public int[] drivers, inputs, vehicles, layout;
-            public int where;
+            public int where, cc;
         }
 
         readonly ConcurrentQueue<Message> incoming = new ConcurrentQueue<Message>();
@@ -36,7 +36,7 @@ namespace SundayServiceKart
         int[] held;
         bool stopped;
 
-        public void Connect(string url, string code, int[] drivers, int where, int[] vehicles, int[] layout)
+        public void Connect(string url, string code, int[] drivers, int where, int cc, int[] vehicles, int[] layout)
         {
             if (stopped || held != null) throw new InvalidOperationException("Create a new room connection.");
             if (drivers == null || drivers.Length < 1 || drivers.Length > 4)
@@ -62,7 +62,8 @@ namespace SundayServiceKart
             Send(new Request
             {
                 type = code.Length == 0 ? "create" : "join",
-                code = code, drivers = drivers, where = where, vehicles = vehicles, layout = layout
+                code = code, drivers = drivers, where = where, cc = code.Length == 0 ? cc : 0,
+                vehicles = vehicles, layout = layout
             });
             // Socket I/O must continue answering pings and receiving ordered
             // ticks even while Unity is paused or the window is unfocused.
@@ -76,7 +77,7 @@ namespace SundayServiceKart
             return true;
         }
 
-        public void Course(int where) => Send(new Request {type="course", where=where});
+        public void Course(int where, int cc) => Send(new Request {type="course", where=where, cc=cc});
         public void StartRace() => Send(new Request {type="start"});
         public void Loaded() => Send(new Request {type="loaded"});
         public void Back() => Send(new Request {type="back"});

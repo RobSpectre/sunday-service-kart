@@ -34,16 +34,23 @@ try {
   await page.evaluate(() => document.fonts.ready);
   assert.deepEqual(await page.locator(".lineup button").allTextContents(),
     ["Callan", "Gavin", "Brian", "Nolan"]);
+  assert.equal(await page.textContent("#engineCC b"), "50cc");
   await shot("wide");
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("mobile");
+  await page.click("#engineCC");
+  assert.deepEqual(await page.locator(".engines b").allTextContents(), ["50cc","100cc","200cc"]);
+  await page.click('[data-cc="200"]');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("ssk.v2.party.cc"))), 200);
   await page.click("#kartStats");
-  assert.match(await page.locator(".kart-stats figcaption").textContent(), /Callan/);
-  assert.match(await page.locator(".kart-stats strong").first().textContent(), /mph/);
+  assert.match(await page.locator(".kart-stats figcaption").textContent(), /Callan.*200cc/);
+  assert.equal(await page.locator(".kart-stats strong").first().textContent(), "209 mph");
   await page.getByText("Next", {exact:true}).click();
   assert.match(await page.locator(".kart-stats figcaption").textContent(), /Gavin/);
   await shot("stats");
   await page.getByText("Back", {exact:true}).click();
+  await page.keyboard.press("c");
+  assert.equal(await page.textContent("#engineCC b"), "50cc");
   assert.equal(await page.locator(".lineup [aria-pressed=true]").textContent(), "Callan");
   await page.click("#more");
   assert.equal(await page.locator(".lineup button").count(), 6);
@@ -64,6 +71,7 @@ try {
   await page.waitForSelector("#race canvas:not(#map)");
   await shot("grid");
   await page.waitForFunction(() => parseInt(document.querySelector("#speed").textContent) > 15);
+  assert.match(await page.textContent("#hud"), /50cc/);
   await page.waitForSelector('#item[data-state="ready"]');
   assert.ok(await page.locator("#item .reel-strip i").count());
   await shot("race");
@@ -95,6 +103,7 @@ try {
   assert.equal(await page.locator("#pauseAssist button").getAttribute("aria-pressed"), "false");
   await page.getByText("Exit race", {exact:true}).click();
   assert.equal(await page.locator("#assist").getAttribute("aria-pressed"), "false");
+  await page.keyboard.press("c");
   await page.click("#splitScreen");
   await page.waitForSelector("#localRace");
   await page.selectOption("#localCount", "4");
@@ -108,6 +117,7 @@ try {
   await page.waitForSelector(".sv-pane");
   assert.equal(await page.locator(".sv-pane").count(), 2);
   assert.deepEqual(await page.locator(".sv-tag span").allTextContents(), ["Nolan", "Callan"]);
+  await page.waitForFunction(() => [...document.querySelectorAll(".sv-rank span")].every(el => el.textContent.includes("100cc")));
   await shot("split");
   await page.click("#pause");
   await page.waitForSelector("#pauseAssist button");

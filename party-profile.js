@@ -1,5 +1,6 @@
 import { read, save } from "./championship.js";
 import { firstBuild, validBuild } from "./block-party.js";
+import { defaultCC, engineClass } from "./engine-class.js";
 
 const preference = (key, fallback, validate) => {
   const stored = read("party." + key);
@@ -14,6 +15,7 @@ export function loadProfile() {
   const seat = preference("assist", [], Array.isArray);
   const pet = preference("buddies", [], Array.isArray);
   return {
+    cc: preference("cc", defaultCC, engineClass),
     assist: Array.from({ length: 4 }, (_, i) => seat[i] !== false),
     buddies: Array.from({ length: 10 }, (_, i) =>
       choice(pet[i]) ? pet[i] : i >= 6 ? i - 6 : i % 4),
@@ -23,6 +25,12 @@ export function loadProfile() {
 }
 
 export const profile = loadProfile();
+
+export function setClass(cc) {
+  if (!engineClass(cc)) return;
+  profile.cc = cc;
+  save("party.cc", cc);
+}
 
 export function setAssist(seat, on) {
   profile.assist[seat] = on;
@@ -44,8 +52,9 @@ export function setBuild(build, enabled = true) {
 }
 
 export const buildCode = plan => plan.map(type => type + 1).join("");
-export const lapKey = (where, plan) =>
-  "party.lap." + where + (plan ? "." + buildCode(plan) : "");
+// Keep the old unscaled best and all four splits at their original 100cc.
+export const lapKey = (where, plan, cc = profile.cc) =>
+  "party.lap." + where + (plan ? "." + buildCode(plan) : "") + (cc === 100 ? "" : "." + cc + "cc");
 export const bestStars = course => preference("stars." + course, 0, clean);
 
 export const bestFives = course => preference("paws." + course, 0, n => clean(n) && n <= 3);

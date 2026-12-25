@@ -2,9 +2,10 @@
 // Service Kart. Only the socket budget, heartbeat and 60 Hz clock are shared.
 import { randomBytes, randomInt } from "node:crypto";
 
-// v2 carries held aim alongside steering. Keep legacy lockstep clients on
-// their own routes so they can never simulate different rules on one grid.
-export const partyRoutes = new Set(["/paintball-v1", "/paintball-web-v1", "/paintball-v2", "/paintball-web-v2"]);
+// Lockstep clients can only share a grid if they simulate the same rules.
+// v2 added manual aim. v3 adds engine classes and free shortcut re-entry.
+export const partyRoutes = new Set([1,2,3].flatMap(v => [`/paintball-v${v}`, `/paintball-web-v${v}`]));
+const validClass = cc => cc === 50 || cc === 100 || cc === 200;
 const valid = (n, limit) => Number.isInteger(n) && n >= 0 && n < limit;
 const drivers = [6,7,8,9,0,1,2,3,4,5];
 const field = room => room.people.flatMap(p => p.seats);
@@ -27,7 +28,7 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
       p.back = p.loaded = false;
       send(p, { type: "lobby", code: room.code, ...role(room,p),
         devices: room.people.length, drivers: ids(seats), vehicles: seats.map(s => s.vehicle),
-        localIds: ids(p.seats), where: room.where, layout: room.layout });
+        localIds: ids(p.seats), where: room.where, layout: room.layout, cc: room.cc });
     }
   }
   function finish(room) {
@@ -63,7 +64,9 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
               !m.layout.every(n => valid(n,3))) return reject("Check your course and blocks.");
           let code;
           do { code = String(randomInt(1000000)).padStart(6,"0"); } while (rooms.has(code));
-          room = {code, route, v2:route.endsWith("-v2"), people:[], where:m.where, layout:m.layout};
+          const version = Number(route.split("-v").pop());
+          room = {code, route, version, people:[], where:m.where, layout:m.layout};
+          if (version >= 3) room.cc = validClass(m.cc) ? m.cc : 50;
           rooms.set(code,room);
         } else {
           const match = rooms.get(m.code);
@@ -85,9 +88,10 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
         if (p !== room.people[0]) return;
         if (m.type === "course" && valid(m.where,22)) {
           room.where = m.where;
+          if (room.version >= 3 && validClass(m.cc)) room.cc = m.cc;
           return lobby(room);
         }
-        if (m.type !== "start" || (!room.v2 && room.people.length < 2)) return;
+        if (m.type !== "start" || (room.version === 1 && room.people.length < 2)) return;
         room.phase = "loading";
         room.until = now + loadingTimeout;
         room.grid = field(room);
@@ -95,7 +99,7 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
         for (const seat of room.grid) seat.held = seat.taps = 0;
         const seed = randomBytes(4).readUInt32LE();
         for (const q of room.people) send(q, {type:"start",seed,grid:ids(room.grid),...role(room,q),
-          localIds:ids(q.seats),vehicles:room.grid.map(s => s.vehicle),where:room.where,layout:room.layout});
+          localIds:ids(q.seats),vehicles:room.grid.map(s => s.vehicle),where:room.where,layout:room.layout,cc:room.cc});
         return;
       }
       if (room.phase === "loading") {
@@ -115,7 +119,7 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
         return finish(room);
       }
       if (m.type !== "input" || !Array.isArray(m.inputs) || m.inputs.length !== p.seats.length ||
-          !m.inputs.every(n => valid(n,room.v2 ? 2**31 : 1<<24))) return;
+          !m.inputs.every(n => valid(n,room.version >= 2 ? 2**31 : 1<<24))) return;
       p.seats.forEach((seat,i) => {
         const bits = m.inputs[i];
         // One-shot commands survive a press and release within one tick.
@@ -135,7 +139,7 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
       finish(room);
       // Do not send a lobby or re-index anyone in a running race. Include
       // players already waiting on the results screen in the handoff.
-      if (wasHost && room.phase === "race" && room.v2)
+      if (wasHost && room.phase === "race" && room.version >= 2)
         for (const q of room.people) send(q,{type:"host",...role(room,q)});
     });
   }

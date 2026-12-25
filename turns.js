@@ -58,7 +58,7 @@ export function showTurn({ show, round, image, go, home, beep }) {
       </div>`).join("");
     show("Family results", `
       <section id="familyResults" class="${profile.enabled ? "" : "classic"}">
-        <p>${localVenues[where]} · ${drivers.length} players</p>
+        <p>${localVenues[where]} · ${profile.cc}cc · ${drivers.length} players</p>
         <div class="turn-row turn-head"><span></span><span>Driver</span><span>Lap</span><span>Tags</span>${profile.enabled ? "<span>Stars</span>" : ""}</div>
         ${rows}
       </section>`, {
@@ -75,7 +75,7 @@ export function showTurn({ show, round, image, go, home, beep }) {
         </div>
         <aside>
           <strong>${names[id]}’s turn</strong>
-          <p>${localVenues[where]} · One lap</p>
+          <p>${localVenues[where]} · ${profile.cc}cc · One lap</p>
           <p>${seat ? "Pass the controls, then press Race." : "Press Race when you're ready."}</p>
           <button id="turnAssist"></button>
         </aside>
