@@ -15,7 +15,7 @@ import { rewards, preload, launch, draft } from "./rewards.js";
 import { parade } from "./celebration.js";
 import { pose } from "./motion.js";
 import { advance } from "./routes.js";
-import { detail } from "./detail.js";
+import { detail, disposeCourse } from "./detail.js";
 import {
   boost,
   turboSpeed,
@@ -970,23 +970,10 @@ export function play({
         b.onpointerdown = b.onpointerup = b.onpointercancel = b.onlostpointercapture = null;
       }
       renderer.renderLists?.dispose();
-      world.traverse((o) => {
-        if (o.isInstancedMesh) {
-          o.dispose();
-          o.material.dispose();
-        }
-        if (
-          o.material?.map?.isCanvasTexture &&
-          o.material.isMeshBasicMaterial
-        ) {
-          o.material.map.dispose();
-          o.material.dispose();
-        }
-      });
+      disposeCourse(world);
       radar.dispose();
 
-      for (const root of [world, ...racers.map((r) => r.m)])
-        root.traverse((m) => m.geometry?.dispose());
+      for (const r of racers) r.m.traverse((m) => m.geometry?.dispose());
     },
   };
 }

@@ -70,7 +70,14 @@ try {
     await page.waitForTimeout(1700);
     await snap(name+"-lap");
     assert.deepEqual(errors,[]);
-    await page.click("#rematch");
+    if (i === 0) {
+      await page.focus("#rematch");
+      await page.keyboard.down("Enter");
+      await page.waitForSelector("#passPad");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      assert.equal(await page.isVisible("#passPad"), true, "Wait for the next driver to press Race");
+    } else await page.click("#rematch");
   }
   await page.waitForSelector("#familyResults");
   assert.deepEqual(await page.locator(".turn-row strong").allTextContents(),names);

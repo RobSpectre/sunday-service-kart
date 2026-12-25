@@ -16,6 +16,7 @@ and D or the arrow keys. Hold F to splash paint. Press Esc to pause
 or change steering assist for each player. Open the Clubhouse to pick
 a flying buddy or build a race. Try typing 332211 in Build a race.
 Choose Play together and Take turns to share a single controller.
+Print race-tickets.pdf for four challenges or use the pictures on screen.
 
 To serve the game over HTTP, run node server.mjs with Node.js 22.12 or newer
 from the extracted directory. Then open http://localhost:8080/ in a browser.
@@ -27,4 +28,5 @@ with ZipFile(destination, "w", ZIP_DEFLATED) as bundle:
         bundle.write(root / name, name)
     bundle.writestr("README.txt", howto)
     bundle.write(root / "public/credits.txt", "credits.txt")
+    bundle.write(root / "docs/race-tickets.pdf", "race-tickets.pdf")
 print(destination)

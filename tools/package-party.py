@@ -19,6 +19,7 @@ DESKTOP = runpy.run_path(str(TOOLS / "unity-package.py"))
 HTML = "Sunday Service Kart - Paintball Party.html"
 SERVER = "Sunday-Service-Kart-Paintball-Server.zip"
 SUMS = "SHA256SUMS.txt"
+TICKETS = "race-tickets.pdf"
 
 
 def digest(path):
@@ -41,10 +42,14 @@ def check_paths(names, file):
 def verify(folder):
     web = folder / HTML
     DESKTOP["require"](web)
-    files = [web, folder / SERVER]
+    tickets = folder / TICKETS
+    DESKTOP["require"](tickets)
+    files = [web, folder / SERVER, tickets]
     with zipfile.ZipFile(files[1]) as archive:
-        if set(archive.namelist()) != {"server.mjs", "Sunday Service Kart.html", "README.txt", "credits.txt"}:
+        if set(archive.namelist()) != {"server.mjs", "Sunday Service Kart.html", "README.txt", "credits.txt", TICKETS}:
             raise ValueError("Unexpected server package contents")
+        if archive.read(TICKETS) != tickets.read_bytes():
+            raise ValueError("Server and standalone tickets differ")
         if archive.testzip() or archive.read("Sunday Service Kart.html") != web.read_bytes():
             raise ValueError("Server and standalone game differ")
     for target, suffix in DESKTOP["ARCHIVES"].items():
@@ -64,6 +69,8 @@ def verify(folder):
                     raise ValueError(f"Corrupt ZIP member: {bad}")
                 names = archive.namelist()
         check_paths(names, file.name)
+        if not any(name.endswith("/" + TICKETS) for name in names):
+            raise ValueError(f"Missing race tickets in {file.name}")
         paths = [p for p in names if "/StreamingAssets/Routes/" in p and p.endswith(".json")]
         if len(paths) != DESKTOP["COURSES"]:
             raise ValueError(f"Incomplete route set in {file.name}")
@@ -75,6 +82,7 @@ def assemble():
     with tempfile.TemporaryDirectory(dir=RELEASE) as tmp:
         stage = Path(tmp)
         shutil.copyfile(ROOT / "Sunday Service Kart.html", stage / HTML)
+        shutil.copyfile(ROOT / "docs" / TICKETS, stage / TICKETS)
         for tool in ("package-server.py", "unity-package.py"):
             subprocess.run([sys.executable, TOOLS / tool, "--output-dir", stage], cwd=ROOT, check=True)
         files, checksums = verify(stage)

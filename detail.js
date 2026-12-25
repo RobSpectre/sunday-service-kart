@@ -126,9 +126,32 @@ export function surface(style) {
   cache.set(style, tex);
   return tex;
 }
+
+// Scenery batches and individual landmarks share geometry and materials.
+// Sign canvases belong to the course. Tiled surfaces (including water on
+// unlit river meshes) and the farm's road textures are reused across races.
+export function disposeCourse(world) {
+  const geometry = new Set(), materials = new Set(), signs = new Set();
+  const surfaces = new Set(cache.values());
+  world.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose();
+    if (o.geometry) geometry.add(o.geometry);
+    if (Array.isArray(o.material)) {
+      for (const material of o.material) materials.add(material);
+    } else if (o.material) materials.add(o.material);
+  });
+  for (const material of materials) {
+    const map = material.map;
+    if (material.isMeshBasicMaterial && map?.isCanvasTexture && !surfaces.has(map))
+      signs.add(map);
+    material.dispose();
+  }
+  for (const map of signs) map.dispose();
+  for (const shape of geometry) shape.dispose();
+}
+
 export function detail(scene, renderer, where, world) {
   if (!renderer.shadowMap) return () => {};
-  const sceneMaterials = new Set();
   const exposure = where === 10 ? 0.29 : where === 7 ? 0.11 : 0;
   const reflections = exposure
     ? surface(where === 7 ? "specter" : "marquee")
@@ -143,10 +166,6 @@ export function detail(scene, renderer, where, world) {
       tarmac.material.emissiveIntensity = exposure;
     }
   }
-  world.traverse((o) => {
-    if (o.isMesh && !o.isInstancedMesh && o.material.isMeshLambertMaterial)
-      sceneMaterials.add(o.material);
-  });
   const sun = scene.children.find((o) => o.isDirectionalLight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -211,7 +230,6 @@ export function detail(scene, renderer, where, world) {
   function lighting(position, direction) {
     if (!position) {
       weather();
-      for (const m of sceneMaterials) m.dispose();
       sun.shadow.dispose();
       sky.geometry.dispose();
       sky.material.uniforms.horizon.value.dispose();

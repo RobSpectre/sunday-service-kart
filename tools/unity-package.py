@@ -193,7 +193,7 @@ def tree(root, path, name):
 def contents(project, target):
     top = "UnityClient" if target == "source" else "Sunday Service Kart Paintball"
     yield project, top
-    for path in (project / "README.md", project.parent / "public/credits.txt"):
+    for path in (project / "README.md", project.parent / "public/credits.txt", project.parent / "docs/race-tickets.pdf"):
         require(path)
         yield path, f"{top}/{path.name}"
 

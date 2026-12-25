@@ -24,6 +24,8 @@ Open **Clubhouse** from the title to choose a flying buddy, mix a race or look t
 
 There are six stars to collect each lap. Your best single lap on each track goes in your family's star book. Stars, lap times and buddy choices stay on the device.
 
+Try the four printable challenges in `race-tickets.pdf`, included next to this guide in the desktop downloads. Each code works on every course. Match the six pictures in **Build a race** if you're playing with a controller.
+
 ## Controls
 
 Use the arrow keys or the stick to move through menus. Confirm with Enter or B and go back with Esc or A. Press F1 or the controller View button in a menu to see the controls for your chosen layout.

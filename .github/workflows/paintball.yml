@@ -31,6 +31,7 @@ jobs:
           name: Paintball-Party-Offline
           path: |
             Sunday Service Kart.html
+            docs/race-tickets.pdf
             public/credits.txt
           if-no-files-found: error
           retention-days: 14

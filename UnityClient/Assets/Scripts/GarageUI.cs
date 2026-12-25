@@ -67,6 +67,12 @@ namespace SundayServiceKart
         }
         void Choose(int dir,bool press)
         {
+            // A held direction repeats. Left selects Off, right selects On,
+            // and confirming the switch toggles it once.
+            void AdjustAssist(int seat)
+            {
+                if(press || assist[ProfileSeat(seat)]!=(dir>0))ToggleAssist(seat);
+            }
             switch(page)
             {
                 case Page.Title:
@@ -84,11 +90,11 @@ namespace SundayServiceKart
                 case Page.Garage:
                     if(press&&(focus==0||focus==LaunchButton))StartFromGarage();
                     else if(focus==0)ChangeSeats(2+Mod(count-2+dir,3));
-                    else if(focus==1)turnSetup=!turnSetup;
+                    else if(focus==1)turnSetup=press ? !turnSetup : dir>0;
                     else if(focus<LaunchButton)
                     {
                         int seat=(focus-2)/2;
-                        if(focus%2==1)ToggleAssist(seat);
+                        if(focus%2==1)AdjustAssist(seat);
                         else if(turnSetup)CycleTurnDriver(seat,dir);
                         else input.Swap(seat,dir);
                     }
@@ -112,7 +118,7 @@ namespace SundayServiceKart
                     else if(focus==2){audioOutput.Cycle(dir);sound.Tone(4);}
                     else if(focus==3)RaceGraphics.Cycle(dir);
                     else if(focus==4)displayOutput.Cycle(dir);
-                    else if(focus==5)ToggleAssist(0);
+                    else if(focus==5)AdjustAssist(0);
                     else if(press){if(focus==6)Go(Page.Credits);else Back();}
                     break;
                 case Page.Pause:

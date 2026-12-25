@@ -258,6 +258,11 @@ async function start(split, round) {
 }
 $("#start").onclick = () => start();
 window.addEventListener("keydown", event => {
+  // One press per button, even if Enter is still down when a handoff opens.
+  if (event.repeat && event.key === "Enter" && event.target?.tagName === "BUTTON") {
+    event.preventDefault();
+    return;
+  }
   if (modal.open || game || loading || event.altKey || event.ctrlKey || event.metaKey) return;
   const { code } = event;
   if (code === "Enter" || code === "Space") {

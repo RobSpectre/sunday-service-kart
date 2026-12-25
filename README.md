@@ -30,6 +30,17 @@ Open the **Clubhouse** any time before a race. In the browser, press B on a keyb
 - **Buddies** lets you pair any driver with Pip, Twinkle, Sprout or Zip. A buddy follows along and celebrates your stars. Choose **No buddy** to race solo.
 - **Star book** keeps the best number of stars any family member earned in a single lap on each course. Pick a course here to try for all six. Your stars stay on this device.
 
+### Family race tickets
+
+Print the [four race tickets](docs/race-tickets.pdf) and give each racer a challenge. In **Clubhouse → Build a race**, type the code or match the six pictures. Choose any course, color in the stars you earn and trade tickets for the next lap.
+
+| Driver and buddy | Code | Challenge |
+| --- | --- | --- |
+| Callan and Pip | `111111` | Fly through six star hoops. |
+| Gavin and Twinkle | `222222` | Pop a balloon in each group. |
+| Brian and Sprout | `333333` | Alternate between the left and right gates. |
+| Nolan and Zip | `332211` | Try two gates, two balloon groups and two jumps. |
+
 ![Pip, Twinkle, Sprout and Zip](docs/flying-buddies.png)
 
 ## Play in a browser

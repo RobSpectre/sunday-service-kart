@@ -128,6 +128,23 @@ namespace SundayServiceKart
                 picks[0]=0;
                 selectedKarts[0]=4;
                 for(int i=0;i<assist.Length;i++)assist[i]=i%2==0;
+                // Model two pulses from a held key without relying on frame timing.
+                void RepeatDirection(int dir){Choose(dir,false);Choose(dir,false);}
+                Go(Page.Garage,1);
+                RepeatDirection(1);
+                Check(turnSetup,"held right should select Take turns");
+                RepeatDirection(-1);
+                Check(!turnSetup,"held left should select split screen");
+                focus=5; // P2 assist
+                RepeatDirection(1);
+                Check(assist[1] && assist[0],"held right should enable P2 assist");
+                RepeatDirection(-1);
+                Check(!assist[1] && assist[0],"held left should disable P2 assist");
+                Go(Page.Settings,5);
+                RepeatDirection(-1);
+                Check(!assist[0],"held left should disable P1 assist in Options");
+                Choose(1,true);
+                Check(assist[0],"confirm should toggle assist");
                 Check(!StartTurns(new[]{1,1}) && !StartTurns(new[]{-1,1}) &&
                     !StartTurns(new[]{1}) && !StartTurns(new[]{1,2,3,4,5}),"invalid lineup accepted");
                 Check(StartTurns(drivers),"valid lineup rejected");

@@ -29,7 +29,12 @@ try {
   await page.waitForSelector(".lineup button");
   await snap("home");
   await pressed("#assist", true);
-  await page.click("#assist");
+  // A held key should switch steering once and leave that preference saved.
+  await page.focus("#assist");
+  await page.keyboard.down("Enter");
+  await pressed("#assist", false);
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await pressed("#assist", false);
   await page.keyboard.press("b");
   assert.equal(await page.locator("#slots button").count(), 6);
@@ -87,6 +92,13 @@ try {
   await page.click("#localRace");
   await pressed("#turnAssist", false);
   assert.equal(await page.textContent("#passPad strong"),"Nolan’s turn");
+  await page.focus("#turnAssist");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await pressed("#turnAssist", true);
+  await page.click("#turnAssist");
+  await pressed("#turnAssist", false);
   await snap("shared");
   await page.keyboard.press("Escape");
   await page.click("#assist");
