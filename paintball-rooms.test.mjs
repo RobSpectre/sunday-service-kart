@@ -81,19 +81,21 @@ try {
   assert.equal((await b.read("lobby")).host,true);
   // A split-screen host's passengers must never become the next host.
   // Disconnect in each phase, including a rematch with one client waiting.
-  for (const path of ["/paintball-v2","/paintball-web-v2"]) {
+  for (const path of ["/paintball-v2","/paintball-web-v2","/paintball-v3","/paintball-web-v3"]) {
+    const classes=path.endsWith("-v3");
     const connect=()=>open(path,path.includes("web")?"null":undefined);
     const creator=await connect();
-    creator.send("create",spec);
+    creator.send("create",{...spec,cc:100});
     const first=await creator.read("lobby");
     assert.ok(first.host);
+    assert.equal(first.cc,classes ? 100 : undefined);
     const seat=async id=>{
       const p=await connect();
       p.send("join",{code:first.code,drivers:[id],vehicles:[id]});
       assert.equal((await p.read("lobby")).host,false);
       return p;
     };
-    const old=await open(path.replace("v2","v1"),path.includes("web")?"null":undefined);
+    const old=await open(path.replace(/v\d$/,classes?"v2":"v1"),path.includes("web")?"null":undefined);
     old.send("join",{code:first.code,drivers:[1],vehicles:[2]});
     await old.read("error");
     const next=await seat(3);
@@ -101,15 +103,18 @@ try {
     const promoted=await next.read("lobby");
     assert.equal(promoted.host,true);
     assert.equal(promoted.hostId,3);
+    assert.equal(promoted.cc,first.cc);
     const last=await seat(4);
     const guest=await seat(5);
     await last.read("lobby");
-    next.send("course",{where:9});
-    assert.equal((await last.read("lobby")).where,9);
+    next.send("course",{where:9,cc:200});
+    const picked=await last.read("lobby");
+    assert.equal(picked.where,9);
+    assert.equal(picked.cc,classes ? 200 : undefined);
     await guest.read("lobby");
     next.send("start");
     await last.read("start");
-    await guest.read("start");
+    assert.equal((await guest.read("start")).cc,picked.cc);
     next.close();
     assert.equal((await last.read("lobby")).host,true);
     assert.equal((await guest.read("lobby")).hostId,4);
@@ -127,7 +132,9 @@ try {
     assert.deepEqual(await guest.read("host"),{type:"host",host:true,hostId:5});
     assert.deepEqual((await guest.read("tick")).inputs,[-1,angle]);
     guest.send("back");
-    assert.equal((await guest.read("lobby")).host,true);
+    const rematch=await guest.read("lobby");
+    assert.equal(rematch.host,true);
+    assert.equal(rematch.cc,picked.cc);
     const returning=await seat(2);
     guest.send("start");
     await Promise.all([guest.read("start"),returning.read("start")]);
@@ -140,6 +147,24 @@ try {
     assert.deepEqual((await returning.read("start")).grid,[2]);
     returning.close();
   }
+  for (const path of ["/paintball-v3","/paintball-web-v3"]) {
+    const master=await open(path), peer=await open(path);
+    master.send("create",{...spec,cc:"200"});
+    const lobby=await master.read("lobby");
+    assert.equal(lobby.cc,50);
+    peer.send("join",{...spec,code:lobby.code,cc:200});
+    assert.equal((await peer.read("lobby")).cc,50);
+    await master.read("lobby");
+    peer.send("course",{where:2,cc:100});
+    master.send("course",{where:4,cc:999});
+    assert.equal((await peer.read("lobby")).cc,50);
+    master.send("start");
+    assert.equal((await peer.read("start")).cc,50);
+    master.close(); peer.close();
+  }
+  await assert.rejects(open("/paintball-v3","null"),/403/);
+  await assert.rejects(open("/paintball-web-v3","https://other.example"),/403/);
+  console.log("PASS synced 50/100/200cc, host-only choices, class retention and v3 isolation");
   await assert.rejects(open("/paintball-v2","null"),/403/);
   await assert.rejects(open("/paintball-web-v2","https://other.example"),/403/);
   console.log("PASS v2 host succession, private routes, held aim, CPU handoff, solo rematch");
