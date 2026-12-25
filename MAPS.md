@@ -2,6 +2,8 @@
 
 Cloud Carnival (course 20) is a fictional, heart-shaped circuit in the sky. The toy castle, wheel, coaster and hot-air balloons are original scenery built in [cloud-carnival.js](cloud-carnival.js). Its two shortcuts are Ribbon and Carousel. The desktop game groups it with the Air Capitol courses. It has its own Playground category in the browser.
 
+Pumpkin Parade (course 21) is a fictional fall festival in Maple Hollow, Kansas. The road traces the outline of a pumpkin. Cider Press and Lantern Loft cut across its shoulders. The [costume parade](pumpkin-parade.js) features candy floats, paper lanterns and a smiling pumpkin king.
+
 Circuits 4–11 in [cup-routes.js](cup-routes.js) use local metres east and south. Each course has its own origin. I took selected road points and junctions from the Census Bureau’s [2024 TIGER/Line ROADS files](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2024.html) and shaped closed racing circuits around them. The coordinate conversion uses 111,320 × cos(origin latitude) metres per degree of longitude and 111,100 metres per degree of latitude.
 
 The elevation profiles in [elevation.js](elevation.js) and the river crossings are designed for racing. Heights, grades and bridge locations are fictional. Barber County stays mostly level except for short approaches to steel and timber bridges. The Air Capitol courses dip under a freight line and climb a river span, an abandoned parking garage and a factory ramp. New York has smaller changes along the waterfront and through city blocks. Grades affect acceleration, braking and where a kart lands.

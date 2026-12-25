@@ -380,9 +380,9 @@ namespace SundayServiceKart
             foliage.EnableKeyword("KART_FOLIAGE");
             gardenRandom=new System.Random(id*739+27);
             if(id>=15&&course)AnimateLandmarks(course);
-            // The floating course brings its own islands, without ground
-            // districts, houses or trees beneath the suspended raceway.
-            if(id==SimRace.CloudCarnival){BuildAudience();return;}
+            // These venues already have complete hand-placed scenery. Don't
+            // build a city below the clouds or over the pumpkin festival.
+            if(id==SimRace.CloudCarnival || id==SimRace.PumpkinParade){BuildAudience();return;}
             Reserve();
             // A single island at a fixed station, independent of the length
             // and number of waterfront districts.

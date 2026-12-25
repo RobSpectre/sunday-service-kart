@@ -47,9 +47,11 @@ export const desktopCups = [
   { name: "Cosmo", state: "International", color: "#8aff94", tracks: [15, 16, 17, 18, 19] },
 ];
 export const cloudCarnival = 20;
+export const pumpkinParade = 21;
 const places = {
   13: "Hutchinson, KS", 15: "England", 16: "Russia", 17: "Czechia", 18: "China", 19: "Japan",
   [cloudCarnival]: "In the clouds",
+  [pumpkinParade]: "Maple Hollow, KS",
 };
 function listCircuits(names, groups) {
   return names.map((name, id) => {
@@ -69,21 +71,25 @@ export const desktopCircuits = listCircuits(desktopVenues, desktopCups);
 // Local bonus courses don't change the IDs or cup sizes sent to older rooms.
 // Browser menus iterate localCups. The eight desktop-only IDs between 11
 // and Cloud Carnival retain their original slots in the name lookup.
-const playground = { name: "Playground", state: places[cloudCarnival], color: "#76d9ff", tracks: [cloudCarnival] };
-export const localVenues = [...desktopVenues, "Cloud Carnival"];
+const playground = { name: "Playground", state: "Bonus courses", color: "#76d9ff", tracks: [cloudCarnival, pumpkinParade] };
+export const localVenues = [...desktopVenues, "Cloud Carnival", "Pumpkin Parade"];
 export const localCups = [...cups, playground];
 export const localCircuits = [
   ...desktopCircuits,
-  { id: cloudCarnival, name: localVenues[cloudCarnival], cup: cups.length, place: playground.state, round: 0 },
+  ...playground.tracks.map((id, round) =>
+    ({ id, name: localVenues[id], cup: cups.length, place: places[id], round })),
 ];
+// The new rounds are in Barber County and Air Capitol respectively.
+const extraRounds = [pumpkinParade, cloudCarnival];
 export const localDesktopCups = desktopCups.map((cup, i) =>
-  i === 1 ? { ...cup, tracks: [...cup.tracks, cloudCarnival] } : cup);
+  i < extraRounds.length ? { ...cup, tracks: [...cup.tracks, extraRounds[i]] } : cup);
 export const localDesktopCircuits = listCircuits(localVenues, localDesktopCups);
 
 // Leave 15 metres clear for a shortcut entrance. Keep the shorter grind
 // on approaches such as Sharon's opening straight.
 export function padLength(d, rail, cuts, course, street) {
   // Keep the six broad approaches free for every Block Party layout.
+  if (course === pumpkinParade && [3, 4, 6, 8].includes(street)) return 0;
   if (course === cloudCarnival) {
     if ([2, 4, 6, 8].includes(street)) return 0;
     if ((street === 0 && d > 100) || (street === 9 && d > 3000)) return 0;

@@ -29,7 +29,7 @@ namespace SundayServiceKart
             var tile=new Rect(dx+4,722,164,62);
             Box(tile,Teal,10);
             Color color=Ink;
-            Text("City tour",new Rect(dx+9,723,154,32),25,color);
+            Text("Scenic tour",new Rect(dx+9,723,154,32),25,color);
             Text("T   /   LB",new Rect(dx+9,754,154,27),17,color,block);
             Hit(86,tile);
         }
@@ -50,9 +50,9 @@ namespace SundayServiceKart
             {
                 var track=ReadCourse(id);
                 if(track.Landmarks==null||track.Landmarks.Length==0)
-                    throw new InvalidOperationException("Missing city tour.");
+                    throw new InvalidOperationException("Missing scenic tour.");
                 tourMap=new SimRace(track,new[]{0},23,true);
-                tourRoot=new GameObject("Cosmo Cup • City tour");
+                tourRoot=new GameObject("Scenic tour");
                 var city=KartArt.Course(id);
                 city.transform.SetParent(tourRoot.transform,false);
                 var info=roster.Courses[id];
@@ -171,7 +171,7 @@ namespace SundayServiceKart
                 Box(r,ink,13);Text(text,r,25,Foam,block);Hit(code,r);
             }
             Box(new Rect(x,43,251,57),Sun,13);
-            Text("COSMO CUP",new Rect(x,43,251,57),30,Ink,block);
+            Text("SCENIC TOUR",new Rect(x,43,251,57),28,Ink,block);
             Button(1,"BACK",x+1168,43,136);
             Box(new Rect(x,692,1304,154),ink,21);
             Text(roster.Courses[track.Id].Name.ToUpperInvariant()+"     /     "+(tourStop+1).ToString("00")+" OF "+track.Landmarks.Length,
@@ -181,7 +181,7 @@ namespace SundayServiceKart
             Button(5,tourAuto?"PAUSE":"PLAY",x+950,712,240);
             Button(3,">",x+1197,712,75);
             var city=new Rect(x+868,771,404,58);
-            Text("UP / DOWN    Change city",city,27,Sun,body);
+            Text("UP / DOWN    Change course",city,27,Sun,body);
             Hit(4,city);
         }
     }

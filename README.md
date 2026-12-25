@@ -6,6 +6,13 @@ Pick a driver, choose a course and race one lap. Play solo or share a screen wit
 
 Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a green explorer outfit and Nolan wears a black flight suit with a red visor ring. Choose **More drivers** in the browser to find the original six racers.
 
+## Try the new courses
+
+| Cloud Carnival | Pumpkin Parade |
+| --- | --- |
+| ![Toy castle, rainbow blocks and balloons](UnityClient/Assets/Resources/UI/CloudCarnival.png) | ![The Pumpkin King in a festival of lights](UnityClient/Assets/Resources/UI/PumpkinParade.png) |
+| Catch the star above the rainbow ramp. Look for the giant duck and the sky coaster. | Follow the lanterns past the candy floats. Try the Cider Press and Lantern Loft shortcuts. |
+
 ## Play together
 
 Choose **Split screen** to race at the same time. Two players can share a keyboard. Add a controller for each extra player.
@@ -27,7 +34,7 @@ Open the **Clubhouse** any time before a race. In the browser, press B on a keyb
 
 ## Play in a browser
 
-Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file works offline. Choose **Race!** for a solo game, or **Play together** for two to four racers. There are 13 courses, starting with Cloud Carnival.
+Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file works offline. Choose **Race!** for a solo game, or **Play together** for two to four racers. There are 14 courses, starting with Cloud Carnival and Pumpkin Parade.
 
 | Action | First keyboard player | Second keyboard player |
 | --- | --- | --- |
@@ -41,7 +48,7 @@ Solo drivers can also steer with the arrows or the on-screen buttons. On a contr
 
 ## Play on desktop
 
-The [desktop guide](UnityClient/README.md) covers the Unity edition, with all ten drivers, 25 selectable karts and 21 courses. Both editions use local play. The desktop game has its own settings and build folder.
+The [desktop guide](UnityClient/README.md) covers the Unity edition, with all ten drivers, 25 selectable karts and 22 courses. Both editions use local play. The desktop game has its own settings and build folder.
 
 ## Build from source
 
@@ -54,6 +61,6 @@ npm run build
 
 Open the resulting `Sunday Service Kart.html`. GitHub Actions also builds the offline game for pushes to `kid-friendly`. Download **Paintball-Party-Offline** from a successful **Build Paintball Party** run and extract the ZIP. For development, use `npm run dev`. For static hosting, see [Hosting](HOSTING.md).
 
-Run `npm test` for the course, handling, input and race simulations. After building, run `npm run test:browser` with Chrome or Chromium installed. The longer `npm run test:turns` check drives all four players through complete laps. Set `CHROME_PATH` if the browser lives outside the standard Linux locations.
+Run `npm test` for the course, handling, input and race simulations. After building, run `npm run test:browser` with Chrome or Chromium installed. The longer `npm run test:turns` check drives all four players through complete laps. Run `npm run test:tour` for an extended playtest across every browser course. Set `CHROME_PATH` if the browser lives outside the standard Linux locations.
 
 See [development notes](HANDOFF.md), [course sources](MAPS.md) and [third-party notices](public/credits.txt).

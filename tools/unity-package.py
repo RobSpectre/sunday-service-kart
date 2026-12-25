@@ -17,7 +17,7 @@ import zipfile
 
 PROJECT = Path(__file__).resolve().parents[1] / "UnityClient"
 VEHICLES = 25
-COURSES = 21
+COURSES = 22
 DRIVERS = 10
 ARCHIVES = {
     "linux": "Linux.tar.gz",
@@ -157,6 +157,7 @@ def check_source(project):
         require(resources / "UI" / f"Prize{i}.png")
     require(resources / "VictoryMoves.json")
     require(resources / "UI/CloudCarnival.png")
+    require(resources / "UI/PumpkinParade.png")
     require(resources / "UI/Logo.png")
     require(resources / "UI/Finales.png")
     require(resources / "UI/Cosmo.png")

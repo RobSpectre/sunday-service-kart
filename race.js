@@ -847,6 +847,7 @@ export function play({
     });
   }
   let slowFrames = 0,
+    missedFrames = 0,
     remainder = 0;
   function loop(now) {
     if (
@@ -860,6 +861,14 @@ export function play({
       renderer.setPixelRatio(Math.max(1, renderer.getPixelRatio() * 0.8));
     }
     if (now - last < 25) slowFrames = Math.max(0, slowFrames - 1);
+    // A long loading frame or a pause should never lower the quality.
+    // On slower devices, trim the shadow buffer after reducing supersampling.
+    if (!paused && !done && renderer.shadowMap && renderer.getPixelRatio() <= 1) {
+      if (now - last > 46 && ++missedFrames >= 24) {
+        missedFrames = 0;
+        lighting.reduceShadows();
+      } else if (now - last < 36) missedFrames = Math.max(0, missedFrames - 2);
+    }
     const frameDt = clamp((now - last) / 1000, 0, 0.18);
     let dt = frameDt;
     last = now;
@@ -956,6 +965,11 @@ export function play({
       });
       cancelAnimationFrame(raf);
       events.abort();
+      $("#pause").onclick = null;
+      for (const b of [itemButton, hopButton, ...document.querySelectorAll("[data-key]")]) {
+        b.onpointerdown = b.onpointerup = b.onpointercancel = b.onlostpointercapture = null;
+      }
+      renderer.renderLists?.dispose();
       world.traverse((o) => {
         if (o.isInstancedMesh) {
           o.dispose();

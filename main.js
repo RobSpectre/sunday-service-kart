@@ -13,7 +13,8 @@ import "./split-view.css";
 import "./party.css";
 import * as T from "three";
 import { names, colors, vehicle, startingGrid, crew, regulars } from "./models.js";
-import { localCircuits as circuits, localCups as cups, localVenues as venues, cloudCarnival } from "./catalog.js";
+import { localCircuits as circuits, localCups as cups, localVenues as venues,
+  cloudCarnival, pumpkinParade } from "./catalog.js";
 import { read, save } from "./championship.js";
 import { getLayout, installGamepad, isControllerEvent } from "./gamepad.js";
 import { splitSetup } from "./split-setup.js";
@@ -28,11 +29,23 @@ import sheet from "./circuit-art.webp?inline";
 
 const $ = selector => document.querySelector(selector);
 const modal = $("dialog");
+// Paused race controls capture the whole race. Release them before a
+// handoff. A new dialog may already have opened by the time close fires.
+modal.addEventListener("close", () => {
+  if (modal.open) return;
+  modal.oncancel = null;
+  $("dialog > div").replaceChildren();
+  $("dialog footer").replaceChildren();
+});
 const tracks = cups.flatMap(cup => cup.tracks);
-const images = import.meta.glob("./UnityClient/Assets/Resources/UI/{Build,Driver,Buddy,Station,CloudCarnival,Prize}*.png", {
+const images = import.meta.glob("./UnityClient/Assets/Resources/UI/{Build,Driver,Buddy,Station,CloudCarnival,PumpkinParade,Prize}*.png", {
   eager: true, query: "?inline", import: "default",
 });
 const image = (kind, id) => images[`./UnityClient/Assets/Resources/UI/${kind}${id}.png`];
+const bonusArt = {
+  [cloudCarnival]: image("CloudCarnival", ""),
+  [pumpkinParade]: image("PumpkinParade", ""),
+};
 document.documentElement.style.setProperty("--sheet", "url(" + sheet + ")");
 const models = [];
 let lineup = crew, who = crew[0], where = cloudCarnival, game, renderer, audio, mixer, savedSplit;
@@ -92,10 +105,10 @@ $("#more").onclick = () => {
 function artwork(el, id) {
   const { cup, round } = circuits[id];
   const shot = el.matches(".shot") ? el : el.querySelector(".shot");
-  const cloud = id === cloudCarnival;
-  shot.style.backgroundImage = cloud ? "url(" + image("CloudCarnival", "") + ")" : "";
-  shot.style.backgroundSize = cloud ? "cover" : "";
-  shot.style.backgroundPosition = cloud ? "center" : "";
+  const art = bonusArt[id];
+  shot.style.backgroundImage = art ? "url(" + art + ")" : "";
+  shot.style.backgroundSize = art ? "cover" : "";
+  shot.style.backgroundPosition = art ? "center" : "";
   el.style.setProperty("--sx", cup * 50 + "%");
   el.style.setProperty("--sy", (round * 100) / 3 + "%");
 }

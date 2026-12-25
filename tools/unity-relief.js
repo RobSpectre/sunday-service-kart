@@ -27,6 +27,8 @@ const contours = [
   [[530, 2, 144, -38], [1150, 3, 132, -23], [1780, 3, 142, 35], [2290, -2, 150, 36], [3110, 3, 152, -45], [4130, 3, 134, 38]],
   // Bank the upper corners and the turn around the castle inward.
   [[1036, 1.8, 137, -49], [1612, 1.5, 143, 54], [2188, 1.8, 137, -49]],
+  // Gently bank both outside corners of Pumpkin Parade.
+  [[852, 1.4, 143, -53], [2016, 1.4, 143, -53]],
 ];
 
 export function relief(route, id) {
@@ -127,5 +129,8 @@ export function roadSections(id, r) {
     case 20: return [[st[1].start, st[1].end, "tiles", 0x287dbc, 1],
       [st[4].start, st[5].end, "tiles", 0x8757bc, 1],
       [st[8].start, st[8].end, "tiles", 0x287dbc, 1]];
+    case 21: return [[st[1].start, st[1].end, "brick", 0xaf6751, .97],
+      [st[5].start, st[5].end, "stone", 0x786a83, .98],
+      [st[9].start, st[9].end, "brick", 0xaf6751, .97]];
   }
 }

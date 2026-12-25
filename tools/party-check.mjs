@@ -43,7 +43,10 @@ try {
   await page.keyboard.press("ArrowRight");
   assert.equal(await page.locator(".course b").textContent(), "Cloud Carnival");
   await page.keyboard.press("ArrowDown");
+  assert.equal(await page.locator(".course b").textContent(), "Pumpkin Parade");
+  await page.keyboard.press("ArrowDown");
   assert.equal(await page.locator(".course b").textContent(), "Sharon");
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   assert.equal(await page.locator(".lineup [aria-pressed=true]").textContent(), "Gavin");
   await page.click("#start");

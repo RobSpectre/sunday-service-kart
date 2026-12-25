@@ -208,6 +208,11 @@ const contours = [
   [[282, 4, 170], [560, -3, 156], [830, 5, 185], [1090, 7, 190],
     [1360, 3, 166], [1612, -5, 174], [1880, 4, 161], [2150, 8, 190],
     [2450, 4, 175], [2730, -4, 171], [2990, 4, 175]],
+  // Pumpkin Parade. The two branches share the hillside by the orchard
+  // and the hollow below the grove. Leave the starting grid level.
+  [[249, 2.8, 148], [550, -3, 165], [901, 6.5, 216],
+    [1180, 1.8, 144], [1428, 5, 176], [1704, -2, 148],
+    [1890, 2.5, 136], [2174, -4.5, 170], [2480, 3.2, 176]],
 ];
 
 // Catmull-Rom reconstruction shares the slope at adjacent cell edges.

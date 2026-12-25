@@ -6,9 +6,11 @@ Extract the whole archive. Keep the game and its data folder together. Open `Sun
 
 1. Choose **Play solo** or **Play together**. For a shared game, select two to four players. Use the **Mode** row to switch between **Split screen** and **Take turns**.
 2. In split screen, assign a keyboard layout or a controller for each player. Pick a driver and a kart. The four costume racers are Callan, Gavin, Brian and Nolan. All ten drivers can use any of the 25 karts.
-3. Choose one of the 21 courses. Each race is one lap at 50cc, with six karts on the road.
+3. Choose one of the 22 courses. Each race is one lap at 50cc, with six karts on the road.
 
 Your kart accelerates and helps with corners. Collect coins and question boxes for automatic bonuses. Hold the paint button to splash a kart in front and earn a short boost. A splash leaves the other kart in control. The race waits for every local driver to finish.
+
+Find **Cloud Carnival** under Air Capitol and **Pumpkin Parade** under Barber County. With either selected, press T or LB for a scenic tour. Use left and right to look around and Esc or A to return.
 
 ## One controller for everyone
 
@@ -57,6 +59,10 @@ python3 tools/unity-package.py linux
 
 The packager validates the game files and writes to `UnityClient/Builds/Paintball/Release`. It also accepts `windows`, `mac` or `source`.
 
+## Local game set
+
+After building the offline page and all three desktop players, run `python3 tools/package-party.py` from the repository root. This collects the standalone page, server ZIP, Windows, Linux, macOS, prepared Unity project and SHA-256 checksums in `UnityClient/Builds/Paintball/Release`. To verify an existing set, run `python3 tools/package-party.py --check`. These commands stay local.
+
 ## Verify changes
 
 With the .NET 8 SDK available, run these from the repository root after preparing the game.
@@ -68,4 +74,4 @@ npm run test:unity -- --classes
 npm run test:unity -- --balance-all
 ```
 
-Launch the built player with `--test-course-loads` to check the garage, solo launch and all 21 courses in four-player split screen. Run it separately with `--test-controls` and keep the game window focused to check the three controller layouts. Run `--test-turns` in a focused window to verify four handoffs and saved steering preferences with a virtual controller. All three checks exit automatically.
+Launch the built player with `--test-course-loads` to check the garage, solo launch and all 22 courses in four-player split screen. Run it separately with `--test-controls` and keep the game window focused to check the three controller layouts. Run `--test-turns` in a focused window to verify four handoffs and saved steering preferences with a virtual controller. All three checks exit automatically.

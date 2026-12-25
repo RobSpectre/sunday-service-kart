@@ -368,7 +368,8 @@ namespace SundayServiceKart
             "Brooklyn Bridge   /   Manhattan Bridge",
             "Thames   /   Tower Bridge", "White nights   /   Palace Square",
             "Charles Bridge   /   Prague Castle", "Civic Center   /   Neon skyline",
-            "Shibuya   /   Tokyo Tower", "Toy castle   /   Balloons   /   Sky coaster"
+            "Shibuya   /   Tokyo Tower", "Toy castle   /   Balloons   /   Sky coaster",
+            "Glowing pumpkins   /   Candy floats   /   Fall festival"
         };
 
         void Courses()

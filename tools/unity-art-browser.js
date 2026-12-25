@@ -3,7 +3,7 @@ import { character, chassis, portrait, driverPortraits } from "./unity-art-drive
 import { buddyModel } from "../buddy-art.js";
 import { stationModel } from "../station-art.js";
 import { circuit } from "../courses.js";
-import { cloudCarnival } from "../catalog.js";
+import { cloudCarnival, pumpkinParade } from "../catalog.js";
 import { crateEffects } from "../crate-effects.js";
 import { rewards } from "../rewards.js";
 import { surface } from "../detail.js";
@@ -114,7 +114,7 @@ export async function convert(kind, id) {
   const posed = car || driver || buddy;
   const route = world && circuit(new T.Scene(), id);
   if (world) shoulders(route, id);
-  if (world && id !== cloudCarnival) courseFurniture(route, id);
+  if (world && id !== cloudCarnival && id !== pumpkinParade) courseFurniture(route, id);
   const root = world
     ? route.world
     : car ? chassis(id) : driver ? character(id) : buddy ? buddyModel(id) : item(id);

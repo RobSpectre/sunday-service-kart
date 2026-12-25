@@ -3,7 +3,7 @@ import { box, ball, group, cyl } from "./scenery-parts.js";
 
 // Wrap a hand-drawn band around the sky so the horizon survives distance fog.
 import { palettes } from "./lighting-presets.js";
-import { cloudCarnival } from "./catalog.js";
+import { cloudCarnival, pumpkinParade } from "./catalog.js";
 export function panorama(venue) {
   const id = palettes[venue].background;
   const canvas = document.createElement("canvas"),
@@ -28,6 +28,15 @@ export function panorama(venue) {
   }
   const night = id === 3;
   const carnival = venue === cloudCarnival;
+  const harvest = venue === pumpkinParade;
+  if (harvest) {
+    const twilight = c.createLinearGradient(0, 404, 0, 794);
+    twilight.addColorStop(0, "#342571");
+    twilight.addColorStop(.5, "#653f9b");
+    twilight.addColorStop(.77, "#ce668c");
+    twilight.addColorStop(1, "#ffb87b");
+    rect(twilight, 0, 0, w, h);
+  }
   if (night)
     for (let j = 0; j < 1100; j++)
       disc("#fff9cc", rand() * w, rand() * 630, 0.4 + rand());
@@ -48,11 +57,15 @@ export function panorama(venue) {
         12 + (3 - Math.abs(k)) * rand() * 13,
       );
   }
-  const x = ((910 + venue * 657) % 3760) + 110,
-    y = [446, 610, 400, 512][id];
+  const x = harvest ? 204 : ((910 + venue * 657) % 3760) + 110,
+    y = harvest ? 628 : [446, 610, 400, 512][id];
   for (let r = 110; r > 30; r -= 6) disc("#fff8c20a", x, y, r);
-  disc(night ? "#f6eaff" : "#fff7bf", x, y, id === 1 ? 52 : 29);
-  if (night) disc("#432c79", x - 11, y - 8, 25);
+  disc(harvest ? "#ffecbb" : night ? "#f6eaff" : "#fff7bf", x, y, harvest ? 43 : id === 1 ? 52 : 29);
+  if (harvest) {
+    disc("#ffdb9a", x - 14, y - 7, 11);
+    disc("#ffdb9a", x + 14, y + 11, 7);
+    disc("#ffdb9a", x + 3, y + 23, 4);
+  } else if (night) disc("#432c79", x - 11, y - 8, 25);
   if (carnival) {
     // Three cloud shelves wrap beneath the floating raceway. The overhead
     // clouds above are shared with the rest of the sunny circuits.
@@ -66,6 +79,19 @@ export function panorama(venue) {
         const r=40+rand()*60;
         disc(cloud,x,y,1.7*r,r*.53);
         disc(cloud,x+r*.41,y-23,r*.71,r*.67);
+      }
+    }
+  } else if (harvest) {
+    for (let layer = 0; layer < 2; layer++) {
+      const tint = layer ? "#542d72" : "#874884";
+      for (let x = 0; x < w; x += 33) {
+        const y = 755 + layer * 22 + 11 * Math.sin(16 * Math.PI * x / w + layer);
+        disc(tint, x, y, 55, 29);
+        if (rand() < .45) {
+          rect(tint, x, y-35, 36, 34);
+          for (let i = 0; i <= 18; i++) rect(tint, x+i, y-35-i, 36-i*2, 2);
+          for (let i = 0; i < 3; i++) rect("#ffcc85",x+5+i*11,y-28,4,6);
+        }
       }
     }
   } else for (let layer = 0; layer < 3; layer++) {
@@ -208,7 +234,7 @@ export function taxi(a) {
       );
   }
 }
-export function spectators(a, i) {
+export function spectators(a, i, round = ball) {
   a.userData.spectators = i;
   for (let j = -3; j <= 3; j++) {
     const b = group(a, 0.32 * Math.sin(j), 0, j * 1.28),
@@ -216,13 +242,13 @@ export function spectators(a, i) {
       skin = [0xfac280, 0x9f5435, 0xfdd2ad][(i + j + 3) % 3];
     b.scale.setScalar(0.87 + 0.16 * Math.cos(i + j));
     box(b, dark, 0, 0.46, 0, 0.52, 0.92, 0.49);
-    ball(b, shirt, 0, 1.15, 0, 0.48, 0.64, 0.47);
-    ball(b, skin, 0, 1.99, 0, 0.54);
-    ball(b, shirt, 0, 2.27, 0, 0.58, 0.32, 0.58);
+    round(b, shirt, 0, 1.15, 0, 0.48, 0.64, 0.47);
+    round(b, skin, 0, 1.99, 0, 0.54);
+    round(b, shirt, 0, 2.27, 0, 0.58, 0.32, 0.58);
     for (const t of [-1, 1]) {
-      ball(b, dark, 0.5, 2, 0.18 * t, 0.066);
+      round(b, dark, 0.5, 2, 0.18 * t, 0.066);
       box(b, shirt, 0, 1.58, 0.69 * t, 0.23, 1.18, 0.26).rotation.x = 0.68 * t;
-      ball(b, skin, 0, 2.05, 0.99 * t, 0.19);
+      round(b, skin, 0, 2.05, 0.99 * t, 0.19);
     }
   }
 }

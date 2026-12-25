@@ -13,7 +13,7 @@ export { courseCurve };
 import { group, box, cyl, ball, batch, luminous } from "./scenery-parts.js";
 import { palettes } from "./lighting-presets.js";
 import { landscapeTrack } from "./track-worlds.js";
-import { venues, localVenues, cloudCarnival, racePads } from "./catalog.js";
+import { venues, localVenues, cloudCarnival, pumpkinParade, racePads } from "./catalog.js";
 import { placeStations, RAMP } from "./block-party.js";
 const V = T.Vector3,
   white = 0xfff6dd,
@@ -77,17 +77,18 @@ export function circuit(scene, id, trial = false, plan = null) {
   }
   const city = id >= 2;
   const carnival = id === cloudCarnival;
+  const autumn = id === pumpkinParade;
   const { sky, sun: keylight, ground, night, road, curb } = palettes[id];
   scene.background = new T.Color(sky);
-  scene.fog = new T.Fog(sky, carnival ? 140 : id === 7 ? 30 : 75, carnival ? 280 : id === 7 ? 138 : 202);
+  scene.fog = new T.Fog(sky, carnival ? 140 : autumn ? 96 : id === 7 ? 30 : 75, carnival ? 280 : id === 7 ? 138 : 202);
   scene.add(
     new T.HemisphereLight(
       id === 7 ? 0xcbd9ff : night ? 0xd1d9ff : 0xfffaff,
-      carnival ? 0xb3dafe : id === 10 ? 0xec95ff : 0xb5aeb3,
-      carnival ? 2.21 : night ? 1.6 : 1.91,
+      carnival ? 0xb3dafe : autumn ? 0xffaca5 : id === 10 ? 0xec95ff : 0xb5aeb3,
+      carnival ? 2.21 : autumn ? 1.98 : night ? 1.6 : 1.91,
     ),
   );
-  const sun = new T.DirectionalLight(keylight, night ? 1.1 : 2);
+  const sun = new T.DirectionalLight(keylight, autumn ? 1.58 : night ? 1.1 : 2);
   sun.position.set(-30, 50, 20);
   scene.add(sun);
   if (!carnival) makeTerrain(
@@ -487,13 +488,13 @@ export function circuit(scene, id, trial = false, plan = null) {
       box(a, ink, 0, 1.5, 0, 0.14, 3, 0.14);
       sign(
         a,
-        distance === 55 ? (carnival ? "TURN" : "BRAKE") : dir > 0 ? ">>>" : "<<<",
+        distance === 55 ? (carnival || autumn ? "TURN" : "BRAKE") : dir > 0 ? ">>>" : "<<<",
         0,
         3,
         0,
         4.2,
         1.9,
-        carnival ? "#6525b1" : "#d22a2a",
+        carnival ? "#6525b1" : autumn ? "#622762" : "#d22a2a",
       );
       for (const s of [-1, 1])
         box(a, 0xff6145, s * 5.6 - dir * 9.5, 0.019, 0, 2.52, 0.024, 0.7);
@@ -786,9 +787,9 @@ export function circuit(scene, id, trial = false, plan = null) {
     0,
     7.3,
     -0.25,
-    id === 11 || carnival ? 14 : 11.5,
+    id === 11 || carnival || autumn ? 14 : 11.5,
     2.3,
-    carnival ? "#6826ad" : id === 7 ? "#3c1455" : id === 10 ? "#9b0f68" : "#173278",
+    carnival ? "#6826ad" : autumn ? "#763087" : id === 7 ? "#3c1455" : id === 10 ? "#9b0f68" : "#173278",
   );
   if (id < 4) dress(route, id, at, sign, id === 0 ? sharonParcel : undefined);
   else landscapeTrack({ route, id, at, world, sign, block, tree });

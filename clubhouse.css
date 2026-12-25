@@ -195,7 +195,7 @@ dialog:has(#clubRoom) footer button {
 #noBuddy { margin-top: .6em }
 #starBook { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.3vh 1.1vw }
 #starBook .bonus { grid-column: 2 / -1; display: flex; align-items: center; gap: 1.1vw }
-#starBook .bonus .shot { width: 19%; max-height: 7vh }
+#starBook .bonus .shot { width: 25%; max-height: 7vh }
 #clubRoom #starBook p { margin: auto }
 #starBook h3 { font: 400 clamp(16px,3.5vh,29px) var(--type); margin: 0 0 .2em }
 #clubRoom #starBook button {
@@ -211,6 +211,12 @@ dialog:has(#clubRoom) footer button {
 #starBook .shot { aspect-ratio: 1.5; width: 25%; max-height: 6.5vh; flex-shrink: 0; border-radius: .35em }
 #starBook small { margin-left:auto; color: var(--sun); white-space: nowrap; padding-right: .41em }
 #starBook .complete { border-color: #ffcd17 !important }
+@media (orientation: landscape) {
+  #starBook .bonus h3 { display: none }
+  #starBook .bonus button { min-width:0; flex:1 }
+  #starBook .bonus button:first-of-type { border-color: #5edfff }
+  #starBook .bonus button:last-of-type { border-color: #ffa656 }
+}
 @media(max-aspect-ratio: 1/1) {
   dialog:has(#clubRoom) h2 { font-size: min(8.5vw,46px); margin-bottom: .62em }
   dialog:has(#clubRoom) footer button { padding: .3em .8em; font-size: clamp(15px,4.6vw,25px) }

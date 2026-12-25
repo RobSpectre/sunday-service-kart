@@ -707,4 +707,35 @@ export const cupRoutes = {
     ],
     cuts: [[3, "Ribbon shortcut"], [7, "Carousel shortcut"]],
   },
+  // Pumpkin Parade follows the round shoulders of a pumpkin and curls
+  // up the stem. The two shortcuts cut across the shoulders.
+  21: {
+    sectors: [
+      [95, 324, "Candy Cottage Row"],
+      [-271, 324, "King's Parade"],
+      [-486, 98, "Cinnamon Bend"],
+      [-486, -180, "Hayrack Hill"],
+      [-250, -180, "Lantern Lane"],
+      [-126, -412, "Carousel Court"],
+      [117, -418, "Costume Crossing"],
+      [244, -185, "Patch Parkway"],
+      [480, -185, "Firefly Grove"],
+      [480, 98, "Balloon Boulevard"],
+      [209, 324, "Taffy Terrace"],
+    ],
+    shape: {
+      1: [[.46, -10]],
+      9: [[.52, -12]],
+    },
+    marks: [
+      [0, .50, "Candy Cottage", -1], [0, .84, "Maple Market", 1],
+      [1, .41, "Pumpkin King Square", 1], [1, .85, "Cider Cart", -1],
+      [2, .31, "Cinnamon Windmill", -1], [3, .26, "Hayrack Hill", -1],
+      [3, .67, "Apple Orchard", 1], [4, .55, "Lantern Lane", -1],
+      [5, .48, "Candy Carousel", 1], [6, .50, "Costume Clubhouse", -1],
+      [7, .32, "Pumpkin Patch", 1], [8, .21, "Firefly Grove", -1],
+      [9, .17, "Pumpkin Balloon Barn", -1], [10, .12, "Taffy Trolley", 1],
+    ],
+    cuts: [[3, "Cider Press"], [8, "Lantern Loft"]],
+  },
 };

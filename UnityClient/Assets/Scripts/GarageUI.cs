@@ -131,7 +131,7 @@ namespace SundayServiceKart
                 case Page.Credits:case Page.Failure:if(press)Back();break;
             }
         }
-        Texture2D skyPicture,logo,atlas,finales,cosmo,tokyo,cloudCard;
+        Texture2D skyPicture,logo,atlas,finales,cosmo,tokyo,cloudCard,pumpkinCard;
         readonly Texture2D[] portraits=new Texture2D[SimRace.DriverCount];
         GUIStyle display,body,block;
         readonly GUIContent content=new GUIContent();
@@ -147,6 +147,7 @@ namespace SundayServiceKart
             LoadSelectionArt();
             logo=Resources.Load<Texture2D>("UI/Logo");
             cloudCard=Resources.Load<Texture2D>("UI/CloudCarnival");
+            pumpkinCard=Resources.Load<Texture2D>("UI/PumpkinParade");
             for(int i=0;i<turnPrizes.Length;i++)turnPrizes[i]=Resources.Load<Texture2D>("UI/Prize"+i);
             atlas=Resources.Load<Texture2D>("UI/Atlas");
             tokyo=Resources.Load<Texture2D>("UI/Tokyo");
@@ -244,6 +245,7 @@ namespace SundayServiceKart
         void CourseArt(Rect r,int id)
         {
             if(!Drawing)return;
+            if(id==SimRace.PumpkinParade){GUI.DrawTexture(r,pumpkinCard,ScaleMode.ScaleAndCrop);return;}
             if(id==SimRace.CloudCarnival){GUI.DrawTexture(r,cloudCard,ScaleMode.ScaleAndCrop);return;}
             if(id==SimRace.Tokyo){GUI.DrawTexture(r,tokyo,ScaleMode.ScaleAndCrop);return;}
             if(id>=15)

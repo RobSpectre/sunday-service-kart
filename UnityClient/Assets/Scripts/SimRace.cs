@@ -70,7 +70,7 @@ namespace SundayServiceKart
         // list of seat indices. Driver IDs also index the full roster.
         public const int DriverCount = 10, GridSize = 6, Laps = 1;
         const int FirstCostume = 6;
-        public const int CourseCount = 21, Tokyo = 19, CloudCarnival = 20;
+        public const int CourseCount = 22, Tokyo = 19, CloudCarnival = 20, PumpkinParade = 21;
         public const int NewGlenn = 6, FunkWagon = 22, Granada = 23, Delta88 = 24, VehicleCount = 25;
         public readonly int EngineCC;
         public static int NormalizeClass(int cc) => cc == 50 || cc == 200 ? cc : 100;

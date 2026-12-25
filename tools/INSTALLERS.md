@@ -1,5 +1,7 @@
 # Packaging the desktop installers
 
+These installer instructions apply to the original game on `main`. For this branch use the [Paintball Party build guide](../UnityClient/README.md) and `python3 tools/package-party.py` for local archives.
+
 Build all three 64-bit players from the same revision. Check that the Windows and macOS version files match Unity's bundle version. Run `python3 tools/prepare-desktop-release.py` on the signing machine to make the portable archives, source project and signed Linux update.
 
 ## Windows

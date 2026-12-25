@@ -138,13 +138,15 @@ static partial class SimulationTests
                 (paints || s.Type != SimStation.Pop)), $"Wrong stars on course {id}, seat {k.Seat}");
         }
         Console.WriteLine($"Party {id,2}, four players and two rivals passed in {race.Time:F1}s.");
-        if (id == SimRace.CloudCarnival) CloudCarnivalSolo(track);
+        if (id == SimRace.CloudCarnival || id == SimRace.PumpkinParade) PlaygroundSolo(track);
     }
 
     // A family can fill every slot with a favorite activity. Drive the
     // resulting laps with no input except holding paint on balloon laps.
-    static void CloudCarnivalSolo(SimTrack track)
+    static void PlaygroundSolo(SimTrack track)
     {
+        Check(track.Landmarks.Length == 14 && track.Landmarks.Select(l => l.Name).Distinct().Count() == 14,
+            "Missing bonus course sights " + track.Id);
         foreach (int type in new[] { SimStation.Ramp, SimStation.Pop, SimStation.Gate })
         {
             int[] layout = Enumerable.Repeat(type, SimRace.PartyCount).ToArray();
@@ -153,7 +155,7 @@ static partial class SimulationTests
             while (!race.Complete && race.Time < RaceBudget(180,50)) race.Step(input);
             var player = race.Karts[0];
             Check(player.Finished > 0 && player.Recoveries == 0 && player.Stars == SimRace.PartyCount,
-                $"Cloud Carnival solo, activity {type}, {player.Stars} stars, {player.Recoveries} recoveries");
+                $"Course {track.Id} solo, activity {type}, {player.Stars} stars, {player.Recoveries} recoveries");
         }
     }
 }

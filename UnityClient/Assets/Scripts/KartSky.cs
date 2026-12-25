@@ -44,8 +44,10 @@ namespace SundayServiceKart
             bool mesa = course == 1 || course == 5 || course == 12;
             bool prairie = course == 0 || course == 4 || course == 8;
             int family = prairie ? 0 : mesa ? 1 : night ? 3 : 2;
-            float azimuth = (((910 + course * 657) % 3760 + 110) / 4096f - .5f) * 2 * Mathf.PI;
-            Vector3 direction = new Vector3(Mathf.Cos(azimuth), mesa ? .29f : .49f, -Mathf.Sin(azimuth)).normalized;
+            bool harvest = course == SimRace.PumpkinParade;
+            float disc = harvest ? 204 : (910 + course * 657) % 3760 + 110;
+            float azimuth = (disc / 4096f - .5f) * 2 * Mathf.PI;
+            Vector3 direction = new Vector3(Mathf.Cos(azimuth), harvest ? .25f : mesa ? .29f : .49f, -Mathf.Sin(azimuth)).normalized;
             bool carnival = course == SimRace.CloudCarnival;
             horizon = carnival ? null : Panorama(rand, family, course);
             clouds = CloudBank(rand);
@@ -57,10 +59,11 @@ namespace SundayServiceKart
             skybox.SetColor("_GlowTint", RGB(sun));
             skybox.SetVector("_SunDir", direction);
             skybox.SetFloat("_Night", night ? 1 : 0);
+            skybox.SetFloat("_Harvest", harvest ? 1 : 0);
             // Sink the city below eye level. The river's downhill approach
             // exposes more of the distant bank than the coastal circuits.
-            skybox.SetFloat("_CityDrop", carnival ? -1 : family < 2 ? 0 : course == 6 ? .147f : .105f);
-            skybox.SetFloat("_SunSize", mesa ? .078f : .049f);
+            skybox.SetFloat("_CityDrop", carnival ? -1 : harvest ? .043f : family < 2 ? 0 : course == 6 ? .147f : .105f);
+            skybox.SetFloat("_SunSize", harvest ? .066f : mesa ? .078f : .049f);
             RenderSettings.skybox = skybox;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
@@ -70,7 +73,7 @@ namespace SundayServiceKart
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = RGB(course == 7 ? 0xcbd9ff : night ? 0xd1d9ff : 0xfffaff);
             RenderSettings.ambientEquatorColor = Color.Lerp(RGB(sky), RGB(0xfffaff), carnival ? .55f : .42f);
-            RenderSettings.ambientGroundColor = RGB(carnival ? 0xb3dafe : course == 10 || course == 18 ? 0xec95ff : 0xb5aeb3);
+            RenderSettings.ambientGroundColor = RGB(carnival ? 0xb3dafe : harvest ? 0xffaca5 : course == 10 || course == 18 ? 0xec95ff : 0xb5aeb3);
 
             key = new GameObject("Course sunlight");
             key.transform.SetParent(root, false);
@@ -81,7 +84,7 @@ namespace SundayServiceKart
             var light = key.AddComponent<Light>();
             light.type = LightType.Directional;
             light.color = RGB(sun);
-            light.intensity = night ? .83f : 1.45f;
+            light.intensity = harvest ? 1.16f : night ? .83f : 1.45f;
             light.shadows = LightShadows.Soft;
             light.shadowStrength = night ? .57f : .84f;
             light.shadowBias = .045f;
@@ -89,11 +92,12 @@ namespace SundayServiceKart
             light.shadowResolution = LightShadowResolution.FromQualitySettings;
             RenderSettings.sun = light;
 
-            bool confetti = carnival || course == 10 || course == 18, spirits = course == 7;
+            bool confetti = carnival || course == 10 || course == 18, spirits = course == 7 || harvest;
             bool leaves = course == 4 || course == 5 || course == 6 || course == 9 || course == 11 ||
                 course >= 13 && course <= 17;
             int count = carnival ? 155 : confetti ? 550 : spirits ? 190 : leaves ? 104 : 60;
             var swatches = confetti ? new[] { 0xff2694, 0x26fcff, 0xffdf47, 0xf2eaff }
+                : harvest ? new[] { 0xfff2a4, 0xffd566, 0xffac58 }
                 : spirits ? new[] { 0x7fffe6, 0x8ad4ff, 0xeb8cff }
                 : leaves ? new[] { 0xffc526, 0xee7722, 0xa9e235 }
                 : new[] { 0xfff8c4, 0xffec97, 0xfffad6 };
@@ -142,6 +146,28 @@ namespace SundayServiceKart
             {
                 for (int j = Math.Max(y, 0); j < Math.Min(y + h, Height); ++j)
                     for (int i = x; i < x + w; ++i) pixels[j * Width + (i & (Width - 1))] = color;
+            }
+            if (course == SimRace.PumpkinParade)
+            {
+                // Houses on the next hill echo the lit gables beside the track.
+                for (int layer = 0; layer < 2; layer++)
+                {
+                    var color = RGB(layer == 0 ? 0x874884 : 0x542d72);
+                    for (int x = 0; x < Width; x += 33)
+                    {
+                        int y = 61 - layer * 22 + Mathf.RoundToInt(11 * Mathf.Sin(16 * Mathf.PI * x / Width + layer));
+                        for (int i = -55; i <= 55; i++)
+                        {
+                            int h = Mathf.RoundToInt(29 * Mathf.Sqrt(Mathf.Max(0, 1 - i * i / 3025f)));
+                            Block(x + i, 0, 1, y + h, color);
+                        }
+                        if (rand.NextDouble() > .45) continue;
+                        Block(x, y, 36, 35, color);
+                        for (int i = 0; i < 18; i++) Block(x + i, y + 35 + i, 36 - 2 * i, 1, color);
+                        for (int k = 0; k < 3; k++) Block(x + 5 + 11 * k, y + 26, 4, 6, RGB(0xffcc85));
+                    }
+                }
+                return Band("Cottage lights", pixels);
             }
             for (int layer = 0; layer < 3; ++layer)
             {

@@ -2,7 +2,7 @@ import { buddyNames } from "./buddies.js";
 import { firstBuild, pieces } from "./block-party.js";
 import { profile, setBuild, setPet, bestStars, buildCode } from "./party-profile.js";
 import { crew, regulars, names, colors } from "./models.js";
-import { localCups as cups, localVenues as venues } from "./catalog.js";
+import { localCups as cups, localVenues as venues, cloudCarnival } from "./catalog.js";
 import "./clubhouse.css";
 
 const $ = selector => document.querySelector(selector);
@@ -173,7 +173,7 @@ export function openClub({ show, image, artwork, who, onDone, beep }) {
       <div id="starBook">
         <p class="club-hint">Team best &nbsp; ★ ${count()} / ${total}</p>
         ${[cups.at(-1), ...cups.slice(0,-1)].map(cup =>
-        `<div class="${cup.tracks.length === 1 ? "bonus" : ""}"><h3 style="color:${cup.color}">${cup.name}</h3>${cup.tracks.map(id =>
+        `<div class="${cup.tracks.includes(cloudCarnival) ? "bonus" : ""}"><h3 style="color:${cup.color}">${cup.name}</h3>${cup.tracks.map(id =>
           `<button value="${id}" class="${bestStars(id) === 6 ? "complete" : ""}">
             <div class="shot"></div><span>${venues[id]}</span><small>★ ${bestStars(id)}/6</small>
           </button>`).join("")}</div>`).join("")}</div>

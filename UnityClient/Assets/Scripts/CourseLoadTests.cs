@@ -34,6 +34,20 @@ namespace SundayServiceKart
             for(int i=0;i<lineup.Length;i++)
                 if(!portraits[i] || !standingDrivers[i] || string.IsNullOrEmpty(roster.Drivers[i].Name))
                     throw new System.InvalidOperationException("Missing driver "+i);
+            if(!cloudCard || !pumpkinCard || courseDetails.Length!=SimRace.CourseCount ||
+                MissingArt(petIcons) || MissingArt(blockIcons) || MissingArt(turnPrizes))
+                throw new System.InvalidOperationException("Missing Clubhouse, course or prize art");
+            var seen=new bool[SimRace.CourseCount];
+            for(int c=0;c<roster.Cups.Length;c++)
+                foreach(int id in roster.Cups[c].Tracks)
+                {
+                    if(seen[id] || roster.Courses[id].Cup!=c)
+                        throw new System.InvalidOperationException("Incorrect picker group for "+id);
+                    seen[id]=true;
+                }
+            if(System.Array.IndexOf(seen,false)>=0)
+                throw new System.InvalidOperationException("Course missing from picker");
+            Debug.Log("PASS Clubhouse art, prize cards and course selector");
             int workers=JobsUtility.JobWorkerCount;
             count=1;
             selectedKarts[0]=starterKarts[picks[0]];
@@ -51,6 +65,8 @@ namespace SundayServiceKart
             Debug.Log("PASS course loads");
             Application.Quit(0);
         }
+
+        static bool MissingArt(Texture2D[] textures) => System.Array.Exists(textures,t=>!t);
 
         IEnumerator CheckCourseLoad(int id)
         {

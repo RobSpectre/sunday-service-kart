@@ -1,5 +1,5 @@
 import { palettes } from "./lighting-presets.js";
-import { cloudCarnival } from "./catalog.js";
+import { cloudCarnival, pumpkinParade } from "./catalog.js";
 import { panorama } from "./scenery.js";
 import * as T from "three";
 const cache = new Map();
@@ -208,7 +208,7 @@ export function detail(scene, renderer, where, world) {
   sky.renderOrder = -1;
   scene.add(sky);
   const weather = atmosphere(scene, where);
-  return (position, direction) => {
+  function lighting(position, direction) {
     if (!position) {
       weather();
       for (const m of sceneMaterials) m.dispose();
@@ -230,16 +230,25 @@ export function detail(scene, renderer, where, world) {
     sun.shadow.needsUpdate = true;
     sun.target.position.copy(position).addScaledVector(direction, 19);
     sun.position.copy(sun.target.position).add(offset);
+  }
+  lighting.reduceShadows = () => {
+    const shadow = sun.shadow;
+    const size = shadow.mapSize.x / 2;
+    if (size < 512) return;
+    shadow.mapSize.set(size, size);
+    shadow.map?.setSize(size, size);
+    shadow.needsUpdate = true;
   };
+  return lighting;
 }
 
 // A moving world-space volume wraps behind the camera. Each paper strip
 // falls independently of the player's steering.
 function atmosphere(scene, id) {
   const paper = id === 10 || id === cloudCarnival,
-    ghost = id === 7;
+    ghost = id === 7 || id === pumpkinParade;
   if (!paper && !ghost && ![4, 5, 6, 9, 11].includes(id)) return () => {};
-  const colors = paper
+  const colors = id === pumpkinParade ? [0xfff2a4, 0xffd566, 0xffac58] : paper
     ? [0xff2694, 0x26fcff, 0xffdf47, 0xf2eaff]
     : ghost
       ? [0x7fffe6, 0x8ad4ff, 0xeb8cff]

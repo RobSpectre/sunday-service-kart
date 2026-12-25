@@ -12,6 +12,7 @@
     "start": "node server.mjs",
     "test:rooms": "node rooms.test.mjs && node --test tools/split-room.test.mjs",
     "test:drift": "node tools/drift-benchmark.mjs --all",
+    "test:tour": "node tools/party-tour.mjs",
     "test:turns": "node tools/turns-check.mjs",
     "test:browser": "node tools/clubhouse-check.mjs && node tools/party-check.mjs"
   },

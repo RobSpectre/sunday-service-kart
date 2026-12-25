@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { courseCurve, advance } from "../routes.js";
 import { cupRoutes } from "../cup-routes.js";
 import {
-  circuits, cups, desktopCircuits, desktopCups, padLength, racePads, cloudCarnival,
+  circuits, cups, desktopCircuits, desktopCups, padLength, racePads, cloudCarnival, pumpkinParade,
   localVenues, localCircuits, localCups, localDesktopCircuits, localDesktopCups,
 } from "../catalog.js";
 import { channels } from "../east-river.js";
@@ -23,16 +23,22 @@ for (const { id, cup, round } of desktopCircuits) {
   if (id >= 4) assert.ok(cupRoutes[id]);
 }
 
-// The bonus has one stable ID on both builds. IDs 12–19 stay desktop only.
+// The bonus tracks use stable IDs on both builds. IDs 12–19 stay desktop only.
 assert.equal(cloudCarnival, 20);
 assert.equal(localVenues[cloudCarnival], "Cloud Carnival");
+assert.equal(pumpkinParade, 21);
+assert.equal(localVenues[pumpkinParade], "Pumpkin Parade");
+assert.deepEqual(localCups.at(-1).tracks, [cloudCarnival, pumpkinParade]);
+assert.deepEqual(localDesktopCups[0].tracks, [...desktopCups[0].tracks, pumpkinParade]);
+assert.deepEqual(localDesktopCups[1].tracks, [...desktopCups[1].tracks, cloudCarnival]);
+assert.deepEqual(localDesktopCups.slice(2), desktopCups.slice(2));
 assert.deepEqual(localDesktopCircuits.slice(0, 20), desktopCircuits);
 for (const [groups, lookup, existing] of [
   [localCups, localCircuits, circuits], [localDesktopCups, localDesktopCircuits, desktopCircuits],
 ]) {
   const ids = groups.flatMap(g => g.tracks);
   assert.equal(new Set(ids).size, ids.length);
-  assert.deepEqual(ids.slice().sort((a,b) => a - b), [...existing.map(c => c.id), cloudCarnival]);
+  assert.deepEqual(ids.slice().sort((a,b) => a - b), [...existing.map(c => c.id), cloudCarnival, pumpkinParade]);
   for (const id of ids) {
     const { cup, round, name } = lookup[id];
     assert.equal(groups[cup].tracks[round], id);
@@ -93,13 +99,21 @@ for (const key of Object.keys(cupRoutes)) {
     for (const direction of ["LEFT", "RIGHT"])
       assert.ok(turns.filter(s => s.sign === direction).length >= 2, "Lost Tokyo drift opportunities");
   }
-  if (id === cloudCarnival) {
+  if (id === cloudCarnival || id === pumpkinParade) {
     assert.equal(landmarks.length, 14);
-    assert.equal(palettes[id].night, false);
+    assert.equal(palettes[id].night, id === pumpkinParade);
     assert.deepEqual(new Set(racePads(id, route).map(p => p.type)), new Set(["rail", "crate", "jump"]));
     assert.ok(roadSections(id, route).length >= 3);
     for (let d = 0; d < length; d += 3)
       assert.ok(Math.abs(frame(d).grade) < .12, "Steep approach at " + d);
+  }
+  if (id === pumpkinParade) {
+    assert.ok(length >= 2500 && length <= 3000);
+    assert.deepEqual(cuts.map(c => c.name), ["Cider Press", "Lantern Loft"]);
+    assert.ok(cuts.every(c => c.span - c.path.getLength() > 40));
+    for (const c of [null, ...cuts])
+      for (let d = c?.start ?? 0; d < (c?.end ?? length); d += 3)
+        assert.ok(Math.abs(frame(d, 0, c).grade) < .08, "Steep parade route at " + d);
   }
   assert.ok(point(0).distanceTo(point(length)) < 1e-6);
   assert.equal(cuts.length, 2);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { courseCurve } from "./routes.js";
+import { cloudCarnival, pumpkinParade, localCups } from "./catalog.js";
 import { bridges } from "./elevation.js";
 import { followRoad } from "./dynamics.js";
 import { hop, takeoff, flight, perform } from "./driving.js";
@@ -27,10 +28,10 @@ function checkFlight(frame, d, short) {
   assert.fail("Jump overstayed its landing");
 }
 
-for (let id = 0; id < 12; id++) {
+for (const id of localCups.flatMap(cup => cup.tracks)) {
   const { frame, point, length, height, cuts, sector } = courseCurve(id);
   const bridge = bridges[id];
-  const city = id === 3 || id >= 9;
+  const city = id === 3 || (id >= 9 && id <= 11);
   // Terrain lookup is immutable for the lifetime of a course. A rematch
   // can use the cached raster without modifying either set of control points.
   assert.equal(height, courseCurve(id).height);
@@ -123,6 +124,9 @@ for (let id = 0; id < 12; id++) {
       assert.ok(heading.angleTo(frame(d).f) < 0.11);
     for (const section of cuts)
       assert.ok(section.end < center - half || section.start > center + half);
+  } else if (id === cloudCarnival || id === pumpkinParade) {
+    assert.ok(maxGrade < .08 && high - low > 10);
+    assert.ok(totalAscent > 20 && totalAscent < 55);
   } else if (city) {
     assert.ok(maxGrade > 0.025 && maxGrade < 0.055);
     assert.ok(totalAscent > 10 && totalAscent < 35);

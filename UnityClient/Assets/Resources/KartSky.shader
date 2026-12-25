@@ -9,6 +9,7 @@ Shader "Sunday Service Kart/Race Sky"
         _GlowTint ("Key light", Color) = (1,0.95,0.8,1)
         _SunDir ("Sun direction", Vector) = (-0.69,0.43,0.6,0)
         _Night ("Night", Float) = 0
+        _Harvest ("Harvest moon", Float) = 0
         _CityDrop ("City base below horizon (radians)", Float) = 0
         _SunSize ("Solar radius", Float) = 0.05
         _Kind ("Weather", Float) = 0
@@ -108,7 +109,7 @@ Shader "Sunday Service Kart/Race Sky"
             sampler2D _Clouds, _Horizon;
             half3 _Haze, _Zenith, _GlowTint;
             float3 _SunDir;
-            float _Night, _SunSize, _CityDrop;
+            float _Night, _SunSize, _CityDrop, _Harvest;
 
             struct SkyPixel
             {
@@ -144,20 +145,36 @@ Shader "Sunday Service Kart/Race Sky"
                 float elevation = asin(clamp(d.y,-1,1));
                 float t = _Time.y;
                 half3 sky = lerp(_Haze, _Zenith, smoothstep(0, .67, d.y));
+                if (_Harvest > .5)
+                {
+                    half3 blush = lerp(_Haze, half3(.81,.4,.55), smoothstep(0,.15,d.y));
+                    sky = lerp(blush, _Zenith, smoothstep(.15,.42,d.y));
+                }
                 float radius = distance(d, _SunDir);
                 float blur = max(.0015, fwidth(radius));
                 float disk = 1 - smoothstep(_SunSize - blur, _SunSize + blur, radius);
                 float halo = exp2(-radius * radius * 14) * .26 + exp2(-radius * 17) * .55;
+                half3 discColor = lerp(half3(1,.98,.74), half3(.99,.93,1), _Night);
                 if (_Night > .5)
                 {
                     float3 side = normalize(cross(float3(0,1,0), _SunDir));
                     float3 shade = normalize(_SunDir + side * .024 + float3(0,.017,0));
-                    disk *= smoothstep(.04 - blur, .04 + blur, distance(d,shade));
+                    if (_Harvest > .5)
+                    {
+                        // A full golden moon over the starting straight. Use
+                        // three softly edged spots to give the disc depth.
+                        float2 uv = float2(dot(d,side),d.y-_SunDir.y) / _SunSize;
+                        float spot = min(distance(uv,float2(-.33,.16))-.26,
+                            min(distance(uv,float2(.33,-.26))-.16,distance(uv,float2(.07,-.53))-.096));
+                        discColor = lerp(half3(1,.86,.6),half3(1,.93,.73),smoothstep(-.02,.02,spot));
+                        halo *= 2;
+                    }
+                    else disk *= smoothstep(.04 - blur, .04 + blur, distance(d,shade));
                     sky += starfield(float2(u * 128, elevation * 23)) * smoothstep(.1,.4,d.y)
                          * smoothstep(.06,.14,radius) * half3(.86,.88,1);
                 }
                 sky += _GlowTint * halo * lerp(1, .24, _Night);
-                sky = lerp(sky, lerp(half3(1,.98,.74), half3(.99,.93,1), _Night), disk);
+                sky = lerp(sky, discColor, disk);
 
                 float2 cloudUV = float2(u - t * .0016, elevation * 1.12 - .068);
                 half3 cloud = tex2D(_Clouds, cloudUV).rgb;

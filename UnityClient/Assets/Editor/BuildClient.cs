@@ -113,6 +113,7 @@ namespace SundayServiceKart
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Cosmo.png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Tokyo.png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "CloudCarnival.png"));
+            RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "PumpkinParade.png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "VictoryMoves.json"));
             string art = Path.Combine(assets, "KartArt");
             for (int i = 0; i < SimRace.DriverCount; ++i)

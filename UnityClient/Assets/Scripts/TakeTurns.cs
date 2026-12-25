@@ -100,6 +100,10 @@ namespace SundayServiceKart
         IEnumerator TestTurns()
         {
             testingTurns=true;
+            var args=Environment.GetCommandLineArgs();
+            int capture=Array.IndexOf(args,"--test-party-views");
+            string shots=capture>=0 && capture+1<args.Length ? args[capture+1] : null;
+            if(shots!=null)System.IO.Directory.CreateDirectory(shots);
             Application.logMessageReceived+=CheckCourseLog;
             AudioListener.volume=0;
             yield return null;
@@ -135,6 +139,11 @@ namespace SundayServiceKart
                     Check(page==Page.TurnReady && sim==null && TurnIndex==index &&
                         TurnDriver==drivers[index] && count==1,"handoff");
                     Check(AssistLabel(0)==(index%2==0?"On":"Off"),"wrong assist profile");
+                    if(shots!=null)
+                    {
+                        yield return new WaitForEndOfFrame();
+                        SavePlayerView(shots,"ready-"+index);
+                    }
                     Send(GamepadButton.East);
                     yield return null;
                     Send();
@@ -177,6 +186,12 @@ namespace SundayServiceKart
                         result.Stars==(index%2==0?6:4),"incorrect lap result");
                     Debug.Log($"PASS turn {index+1} driver={player.Id} stars={result.Stars} time={result.Time:F2}");
                     yield return null;
+                    if(shots!=null)
+                    {
+                        yield return new WaitForSecondsRealtime(.8f);
+                        yield return new WaitForEndOfFrame();
+                        SavePlayerView(shots,"result-"+index);
+                    }
                     Send(GamepadButton.East);
                     yield return null;
                 }

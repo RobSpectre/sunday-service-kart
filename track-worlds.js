@@ -6,8 +6,9 @@ import { keeper, keeperBridge } from "./keeper.js";
 import { eastRiverBridges, bridgeParks } from "./two-bridges.js";
 import { gypHills, mesa } from "./red-hills.js";
 import { cosmo } from "./cosmo.js";
-import { cloudCarnival } from "./catalog.js";
+import { cloudCarnival, pumpkinParade } from "./catalog.js";
 import { carnivalWorld } from "./cloud-carnival.js";
+import { pumpkinWorld } from "./pumpkin-parade.js";
 import { hutchinson } from "./hutchinson.js";
 import { ribbon } from "./terrain.js";
 import * as T from "three";
@@ -1089,6 +1090,10 @@ export function landscapeTrack({ route, id, at, world, sign, block }) {
   }
   if (id === cloudCarnival) {
     carnivalWorld({ world, route, at, sign, clear });
+    return;
+  }
+  if (id === pumpkinParade) {
+    pumpkinWorld({ world, route, at, sign, clear });
     return;
   }
   if (id >= 15) {

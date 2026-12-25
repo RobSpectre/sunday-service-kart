@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Group } from "three";
 import { advance, courseCurve } from "./routes.js";
-import { cloudCarnival, localDesktopCircuits, racePads } from "./catalog.js";
+import { cloudCarnival, pumpkinParade, localDesktopCircuits, racePads } from "./catalog.js";
 import { flight, progressSpeed, steerKart, takeoff } from "./driving.js";
 import { followRoad } from "./dynamics.js";
 import { paintballs } from "./paintballs.js";
@@ -40,14 +40,16 @@ for (const { id, name } of localDesktopCircuits) {
     for (const p of route.pads)
       assert.ok(p.type === "crate" ? s.d <= p.d - 25 || s.d >= p.d + 15 :
         s.d <= p.d - 48 || s.d >= p.d + p.size + 55, at + " near a " + p.type);
-    if (id === cloudCarnival) {
+    if (id === cloudCarnival || id === pumpkinParade) {
       // Every slot can become a ramp without hiding an ordinary pad.
       const launches = route.pads.filter(p => p.type !== "crate");
       assert.ok(launches.every(p => s.d <= p.d - 85 || s.d >= p.d + p.size + 85), at);
-      assert.ok(Math.abs(s.d - (i + .5) * route.length / 6) < 60, at + " spacing");
+      const tolerance = id === pumpkinParade ? 90 : 60;
+      assert.ok(Math.abs(s.d - (i + .5) * route.length / 6) < tolerance, at + " spacing");
     }
+    const maxBend = id === pumpkinParade ? .18 : .35;
     for (const offset of [-30, -20, -10, 10, 20, 30])
-      assert.ok(route.frame(s.d).f.dot(route.frame(s.d + offset).f) >= Math.cos(.35), at + " on a bend");
+      assert.ok(route.frame(s.d).f.dot(route.frame(s.d + offset).f) >= Math.cos(maxBend), at + " on a bend");
   }
 }
 
@@ -65,22 +67,22 @@ function cross(r, d, time = 1, gap = 1) {
   runStation(r, d - gap, time);
 }
 
-// Run the same unsteered kart through both lobes. Turning assist off gives
+// Run the same unsteered kart on each bonus course. Turning assist off gives
 // the driver the whole road, while the assisted kart stays near the ramps.
-{
-  const heart = courseCurve(cloudCarnival);
+for (const id of [cloudCarnival, pumpkinParade]) {
+  const course = courseCurve(id);
   function widestLine(assisted) {
     const r = { d: 0, x: -2.6, turn: 0, v: 64 };
     let widest = 0;
-    for (let tick = 0; tick < 6000 && r.d < heart.length; tick++) {
-      const ground = heart.frame(r.d, r.x, r.cut);
+    for (let tick = 0; tick < 6000 && r.d < course.length; tick++) {
+      const ground = course.frame(r.d, r.x, r.cut);
       followRoad(r, ground);
-      const bend = heart.frame(r.d + 5, 0, r.cut).f.dot(ground.side);
+      const bend = course.frame(r.d + 5, 0, r.cut).f.dot(ground.side);
       steerKart(r, 1 / 60, 0, bend, 12, false, assisted);
-      advance(heart, r, progressSpeed(r, bend) / 60);
+      advance(course, r, progressSpeed(r, bend) / 60);
       widest = Math.max(widest, Math.abs(r.x));
     }
-    assert.ok(r.d >= heart.length);
+    assert.ok(r.d >= course.length);
     return widest;
   }
   assert.ok(widestLine(true) < 6.5);

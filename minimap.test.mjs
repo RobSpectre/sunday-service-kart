@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { courseCurve } from "./routes.js";
+import { localCups } from "./catalog.js";
 import { spreadBadges } from "./minimap.js";
 
 const pin = (r, u, v) => ({ r, u, v });
@@ -21,7 +22,8 @@ function check(pins) {
 }
 // Worst case on the grid: six drivers practically sharing a point. Follow
 // a pack alongside the map edges, through turns, and into alternate routes.
-for (let id = 0; id < 12; id++) {
+const courses = localCups.flatMap(cup => cup.tracks);
+for (const id of courses) {
   const { length, point, cuts, map } = courseCurve(id);
   const pins = Array.from({ length: 6 }, (_, i) => pin(i ? 13 : 17, 112, 112));
   function place(pos) {
@@ -44,5 +46,5 @@ assert.ok(
   "Clear badges return to the true position",
 );
 console.log(
-  "All 12 map layouts, dense groups, edge constraints and shortcuts passed.",
+  `All ${courses.length} map layouts, dense groups, edge constraints and shortcuts passed.`,
 );

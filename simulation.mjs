@@ -1,6 +1,6 @@
 import { play } from "./race.js";
 import { vehicle, names } from "./models.js";
-import { cloudCarnival, localCups } from "./catalog.js";
+import { cloudCarnival, pumpkinParade, localCups } from "./catalog.js";
 import { Group } from "three";
 import assert from "node:assert/strict";
 // Repeatable rival speeds for the steering and pickup regression.
@@ -51,10 +51,11 @@ for (const model of models)
   });
 assert.deepEqual(names.slice(6), ["Callan", "Gavin", "Brian", "Nolan"]);
 let tags = 0;
-// Keep the old seeded race order and try both play styles on the bonus course.
+// Keep the old seeded race order and try both play styles on the bonus courses.
 const tracks = localCups.flatMap(c => c.tracks).sort((a, b) => a - b);
-const laps = tracks.map(where => ({ where, paint: where % 2 === 1 }));
-laps.push({ where: cloudCarnival, paint: true });
+const laps = tracks.flatMap(where => where === cloudCarnival || where === pumpkinParade
+  ? [{ where, paint: false }, { where, paint: true }]
+  : [{ where, paint: where % 2 === 1 }]);
 for (const { where, paint } of laps) {
   let result;
   const switches = [];

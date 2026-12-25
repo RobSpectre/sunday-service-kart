@@ -9,6 +9,19 @@ namespace SundayServiceKart
     {
         bool testingPartyViews;
 
+        static void SavePlayerView(string directory,string name)
+        {
+            var picture=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+            string path=Path.Combine(directory,name+".png");
+            try
+            {
+                picture.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0,false);
+                picture.Apply(false);
+                File.WriteAllBytes(path,picture.EncodeToPNG());
+            }
+            finally {Destroy(picture);}
+        }
+
         // Opt-in player check. Drive actual assisted races, then read the
         // composed framebuffer (including HUD and split-screen cameras).
         // No menu selections, records or unlocks are applied by this test.
@@ -20,12 +33,13 @@ namespace SundayServiceKart
             AudioListener.volume=0;
             partyEnabled=true;
             yield return null;
-            foreach(int id in new[]{2,3,SimRace.CloudCarnival})
+            foreach(int id in new[]{2,3,SimRace.CloudCarnival,SimRace.PumpkinParade})
             {
                 bool carnival=id==SimRace.CloudCarnival;
+                bool harvest=id==SimRace.PumpkinParade;
                 int seats=count=id==3?4:1;
                 course=id;
-                string prefix=carnival?"cloud":seats==1?"solo":"split";
+                string prefix=carnival?"cloud":harvest?"pumpkin":seats==1?"solo":"split";
                 int[] drivers=new int[seats],vehicles=new int[seats];
                 packet=new int[seats];
                 for(int i=0;i<seats;i++)
@@ -69,25 +83,20 @@ namespace SundayServiceKart
                     if(paradeAge>0)race.Parade(paradeAge);
                     else race.Render(.14f);
                     yield return new WaitForEndOfFrame();
-                    var picture=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
-                    string path=Path.Combine(directory,prefix+"-"+label+".png");
-                    try
-                    {
-                        picture.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0,false);
-                        picture.Apply(false);
-                        File.WriteAllBytes(path,picture.EncodeToPNG());
-                    }
-                    finally {Destroy(picture);}
+                    SavePlayerView(directory,prefix+"-"+label);
                     Debug.Log($"PARTY {prefix}/{label} tick={sim.Tick} distance={lead.Distance:F1} stars={lead.Stars}");
                 }
 
-                if(carnival)
+                if(carnival || harvest)
                 {
                     // Inspect each animated landmark from the ordinary chase
                     // camera. The wider frames include the road and rail joins.
-                    foreach(var mark in new (int D,string Name)[]{
-                        (-10,"grid"),(488,"sleepy"),(610,"coaster"),
-                        (1498,"castle"),(2212,"wheel"),(2570,"rainbow")})
+                    var stops = carnival
+                        ? new (int D,string Name)[]{(-10,"grid"),(488,"sleepy"),(610,"coaster"),
+                            (1498,"castle"),(2212,"wheel"),(2570,"rainbow")}
+                        : new (int D,string Name)[]{(-10,"grid"),(30,"cottages"),(323,"king"),
+                            (573,"windmill"),(1358,"carousel"),(2237,"barn")};
+                    foreach(var mark in stops)
                     {
                         while(lead.Distance<mark.D)Advance();
                         yield return Capture(mark.Name);
@@ -128,7 +137,7 @@ namespace SundayServiceKart
                 Go(Page.Finish);
                 opened=Time.unscaledTime-.94f;
                 yield return Capture("parade",.94f);
-                if(!carnival)
+                if(!carnival && !harvest)
                 {
                     yield return Capture("parade-2",1.63f);
                     yield return Capture("parade-3",2.33f);
