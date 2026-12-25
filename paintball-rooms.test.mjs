@@ -81,8 +81,8 @@ try {
   assert.equal((await b.read("lobby")).host,true);
   // A split-screen host's passengers must never become the next host.
   // Disconnect in each phase, including a rematch with one client waiting.
-  for (const path of ["/paintball-v2","/paintball-web-v2","/paintball-v3","/paintball-web-v3"]) {
-    const classes=path.endsWith("-v3");
+  for (const path of ["/paintball-v2","/paintball-web-v2","/paintball-v3","/paintball-web-v3","/paintball-v4","/paintball-web-v4"]) {
+    const classes=!path.endsWith("-v2");
     const connect=()=>open(path,path.includes("web")?"null":undefined);
     const creator=await connect();
     creator.send("create",{...spec,cc:100});
@@ -95,7 +95,7 @@ try {
       assert.equal((await p.read("lobby")).host,false);
       return p;
     };
-    const old=await open(path.replace(/v\d$/,classes?"v2":"v1"),path.includes("web")?"null":undefined);
+    const old=await open(path.replace(/v(\d)$/,(_,v)=>"v"+(Number(v)-1)),path.includes("web")?"null":undefined);
     old.send("join",{code:first.code,drivers:[1],vehicles:[2]});
     await old.read("error");
     const next=await seat(3);
@@ -147,7 +147,7 @@ try {
     assert.deepEqual((await returning.read("start")).grid,[2]);
     returning.close();
   }
-  for (const path of ["/paintball-v3","/paintball-web-v3"]) {
+  for (const path of ["/paintball-v3","/paintball-web-v3","/paintball-v4","/paintball-web-v4"]) {
     const master=await open(path), peer=await open(path);
     master.send("create",{...spec,cc:"200"});
     const lobby=await master.read("lobby");
@@ -164,7 +164,9 @@ try {
   }
   await assert.rejects(open("/paintball-v3","null"),/403/);
   await assert.rejects(open("/paintball-web-v3","https://other.example"),/403/);
-  console.log("PASS synced 50/100/200cc, host-only choices, class retention and v3 isolation");
+  await assert.rejects(open("/paintball-v4","null"),/403/);
+  await assert.rejects(open("/paintball-web-v4","https://other.example"),/403/);
+  console.log("PASS synced 50/100/200cc, host-only choices, class retention and v3/v4 isolation");
   await assert.rejects(open("/paintball-v2","null"),/403/);
   await assert.rejects(open("/paintball-web-v2","https://other.example"),/403/);
   console.log("PASS v2 host succession, private routes, held aim, CPU handoff, solo rematch");
