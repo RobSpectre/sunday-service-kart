@@ -63,7 +63,7 @@ export function driver(i) {
     return root;
   }
   const skin = [0xffbb86, 0xf9ae7b, 0xf5ad82, 0xffc19a, 0xffc393, 0xffbf9b][i],
-    hair = [0x663114, 0x482323, 0x2c1820, 0x100d19, 0x9a4316, 0x482032][i],
+    hair = [0x663114, 0x482323, 0x2c1820, 0xc72b18, 0x9a4316, 0x482032][i],
     col = suitColor(i),
     girl = i === 3 || i === 5;
   const { welt, panel, chest } = raceSuit(g, i, col);
