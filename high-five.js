@@ -39,7 +39,7 @@ export function placePals({ length, cuts, pads, stations, frame }, course) {
 
 export function startPals(r, pals) {
   r.pals = pals;
-  r.palIndex = r.highFives = 0;
+  r.palIndex = r.highFives = r.greeted = 0;
   r.fiveAt = -100;
 }
 
@@ -48,7 +48,9 @@ export function meetPal(r, old, time) {
   if (!pal || r.d < pal.d || r.finished != null) return;
   r.palIndex++;
   if (r.cut || old >= pal.d || r.d-old > 4 || Math.abs(r.x-pal.x) > pawRadius || r.height > 4) return;
-  r.highFives++;
+  const bit = 1 << pal.friend;
+  if (!(r.greeted & bit)) r.highFives++;
+  r.greeted |= bit;
   r.fiveAt = time;
   r.fiveName = friends[pal.friend];
   boost(r, time, 50, 1.25, 4);

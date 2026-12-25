@@ -15,6 +15,26 @@ namespace SundayServiceKart
             if(other>=0)picks[other]=current;
             picks[seat]=next;
         }
+        // One set of controls moves through the cards in player order.
+        void TurnKartInput(int click)
+        {
+            if(input.Back){SelectionBack(0);return;}
+            if(click>=0 && click<focus)
+            {
+                focus=click;
+                for(int i=focus;i<count;i++)stages[i]=1;
+                sound.Tone(1);
+                return;
+            }
+            int dir=click==30+focus?-1:click==40+focus?1:input.X!=0?input.X:input.Y;
+            if(input.Accept || click==focus)
+            {
+                Pick(focus,"confirm",1);
+                if(page==Page.Karts)focus++;
+            }
+            else if(dir!=0)Pick(focus,"cycle",1,dir);
+        }
+
         void DrawTurnReady()
         {
             Banner("Take turns",engineCC+"cc   /   Player "+(TurnIndex+1)+" of "+TurnCount);
@@ -27,13 +47,13 @@ namespace SundayServiceKart
             if(pet>=0)Picture(petIcons[pet],x+422,574+Mathf.Sin(Age*3)*10,222);
             x+=562;
             Text(roster.Drivers[id].Name+"'s turn",new Rect(x,216,603,115),81,Sun);
-            Text(roster.Courses[course].Name+"    /    One lap",new Rect(x,322,603,68),36,Teal,body);
-            Text(TurnIndex==0?"Press Race when you're ready.":"Pass the controls, then press Race.",
-                new Rect(x,387,603,54),34,Foam,body);
+            Text(roster.Courses[course].Name+"    /    "+SimRace.Laps+" laps",new Rect(x,322,603,56),36,Teal,body);
+            Picture(kartIcons[selectedKarts[0]],x+84,412,100);
+            Text(vehicleNames[selectedKarts[0]],new Rect(x+145,380,419,60),34,Foam);
             Bar(0,new Rect(x+20,461,563,87),"Race!",null,true);
             Bar(1,new Rect(x+20,566,563,70),"Steering assist    "+AssistLabel(0));
             Bar(2,new Rect(x+20,654,563,63),"Main menu");
-            Footer("One controller or keyboard for everyone.");
+            Footer(TurnIndex==0?"Pick Race when you're ready.":"Pass the controls, then pick Race.");
         }
         void DrawTurnResults()
         {
@@ -50,7 +70,7 @@ namespace SundayServiceKart
             }
             float lap=partyEnabled?262:349,tags=partyEnabled?443:529;
             Text("Driver",new Rect(x,234,245,46),22,Teal,block);
-            Text("Lap",new Rect(x+lap,234,161,46),22,Teal,block);
+            Text("Race time",new Rect(x+lap,234,161,46),22,Teal,block);
             Text("Tags",new Rect(x+tags,234,117,46),22,Teal,block);
             if(partyEnabled)Text("Stars",new Rect(x+573,234,118,46),22,Teal,block);
             for(int i=0;i<TurnCount;i++)

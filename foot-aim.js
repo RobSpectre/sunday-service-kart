@@ -1,13 +1,19 @@
-import { Plane, Raycaster, Vector3 } from "three";
+import { Raycaster, Vector3 } from "three";
+import { balloonTargets, flightTime, paintHeight } from "./paint-aim.js";
 
-// Zero points up the road. The 128 headings use only bits 24 through 30.
-// Keep the same rounding locally, in each split pane and on the relay.
-const unit = 2 * Math.PI / 128;
+// Zero points up the road. In v4 rooms, use the three low bits of
+// walking pressure for fine aim. Kart steering keeps all eight bits.
+// The relay holds bits 15–22 and 24–30. Bit 23 is steering assist.
+const unit = 2 * Math.PI / 1024;
 export function aimBits(radians) {
-  return (Math.round(radians / unit) & 127) << 24;
+  const heading = Math.round(radians / unit) & 1023;
+  return (heading >>> 3) << 24 | (heading & 7) << 15;
 }
-export const readAim = bits => ((bits >>> 24) & 127) * unit;
-export const readPressure = bits => (((bits >>> 15) & 255) || 255) / 255;
+export const readAim = bits => (((bits >>> 24) << 3) | ((bits >>> 15) & 7)) * unit;
+export const pressureBits = (pressure, walking) => walking
+  ? Math.round(31 * pressure / 255) << 18 : pressure << 15;
+export const readPressure = (bits, walking) => walking
+  ? (((bits >>> 18) & 31) || 31) / 31 : (((bits >>> 15) & 255) || 255) / 255;
 
 export function stickAxes(pad) {
   const [, y = 0, right = 0, down = 0] = pad.axes;
@@ -17,19 +23,34 @@ export function stickAxes(pad) {
   };
 }
 
-// Project onto the plane through the marker, using this seat's live camera.
-// Points above the horizon still give a useful far-away direction.
-const ray = new Raycaster(), plane = new Plane(), point = new Vector3();
-export function pointerAim(camera, r, x, y) {
+// Intersect the cursor ray with the same terrain-relative arc that paint
+// follows. A flat plane misses badly beside a bank or on a steep ramp.
+const ray = new Raycaster(), point = new Vector3();
+export function pointerAim(camera, r, x, y, route) {
   const { f, side } = r.shown.ground;
   const origin = r.base.position;
-  plane.normal.set(0, 1, 0);
-  plane.constant = -origin.y - 1.4;
   ray.setFromCamera({ x, y }, camera);
-  if (!ray.ray.intersectPlane(plane, point)) ray.ray.at(150, point);
+  if (route) for (const { pos, distance } of balloonTargets(route, r)) {
+    if (ray.ray.distanceSqToPoint(pos) > 1.5 ** 2) continue;
+    point.copy(pos).sub(origin);
+    r.aimDepth = distance;
+    return Math.atan2(point.dot(side), point.dot(f));
+  }
+  const range = (r.marker?.speed ?? 66) * flightTime;
+  let low = 0, high = range + camera.position.distanceTo(origin);
+  for (let i = 0; i < 15; i++) {
+    const t = (low + high) / 2;
+    ray.ray.at(t, point);
+    const distance = Math.hypot(point.x - origin.x, point.z - origin.z);
+    const height = route ? paintHeight(route, point.x, point.z, distance, range) : origin.y + 1.4;
+    if (point.y > height) low = t;
+    else high = t;
+  }
   point.sub(origin);
   point.y = 0;
-  return point.lengthSq() > .04 ? Math.atan2(point.dot(side), point.dot(f)) : null;
+  if (point.lengthSq() <= .04) return null;
+  r.aimDepth = Math.min(range, point.length());
+  return Math.atan2(point.dot(side), point.dot(f));
 }
 
 // Pull up far enough to see the verge and the approach from behind. Keep

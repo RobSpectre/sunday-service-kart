@@ -16,17 +16,29 @@ const start = () => ({
   coins: 0,
   cut: null,
 });
-for (const t of [-2.4, -1.01, -1, -0.66, -0.09]) {
+for (const t of [-3, -2.01, -2, -1.5, -1.01, -1, -0.66, -0.09]) {
   const r = start();
   preload(r, true, t);
   preload(r, true, -0.04);
-  assert.equal(launch(r, true, 0.01), t >= -1);
-  assert.equal(r.v > 0, t >= -1);
+  const boost = t >= -2 && t < -1;
+  assert.equal(launch(r, true, 0), boost);
+  assert.equal(r.v > 0, boost);
+  assert.equal(launch(r, true, .01), false);
 }
 const restart = start();
-preload(restart, true, -1);
+preload(restart, true, -1.5);
 preload(restart, false, -0.1);
-assert.equal(launch(restart, false, 0), false);
+assert.equal(launch(restart, true, 0), false);
+const early = start();
+preload(early, true, -3);
+preload(early, false, -2);
+preload(early, true, -1.8);
+assert.equal(launch(early, true, 0), true);
+const braked = start();
+preload(braked, true, -2);
+preload(braked, true, -1.8, true);
+preload(braked, true, -1.7);
+assert.equal(launch(braked, true, 0), false);
 
 const lead = { ...start(), v: 58, d: 17 };
 const chaser = { ...start(), v: 56 };

@@ -235,7 +235,7 @@ export function steerKart(
           ? 19
           : 12;
   const previous = r.lateral || 0;
-  const camber = r.air ? 0 : -9.81 * (r.cross || 0);
+  const camber = r.air || !r.v ? 0 : -9.81 * (r.cross || 0);
   r.lateral = damp(previous, target, traction, dt) + dt * camber;
   r.sideForce = (r.lateral - previous) / dt + curveRate * gripSpeed;
   r.x += r.lateral * dt * paceScale;

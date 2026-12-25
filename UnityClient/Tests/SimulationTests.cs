@@ -9,7 +9,7 @@ static partial class SimulationTests
     // The reference runs used 0.68 m of travel per speedometer metre.
     // Keep the same distance budget for slower classes and race pacing.
     static float RaceBudget(float seconds,int cc=100) =>
-        seconds*.68f/(SimRace.PaceScale*SimRace.ClassSpeed(cc));
+        seconds*SimRace.Laps*.68f/(SimRace.PaceScale*SimRace.ClassSpeed(cc));
 
     static void Check(bool ok, string issue)
     {
@@ -232,7 +232,7 @@ static partial class SimulationTests
     static void DraftAndContact()
     {
         var sim = new SimRace(Runway(), new[] { 2, 4, 0, 1, 5, 3 });
-        var packet = new int[6];
+        int[] packet = {1,1,0,0,0,0};
         for (int i = 0; i < 180; i++) sim.Step(packet);
         var follow = sim.Karts[0];
         var lead = sim.Karts[1];
@@ -297,9 +297,9 @@ static partial class SimulationTests
         var a = new SimRace(Track(0), new[] { 3, 2, 5 }, 0xf8313165u);
         var b = new SimRace(Track(0), new[] { 3, 2, 5 }, 0xf8313165u);
         int[] controls = { 1, 1, -1 };
-        for (int frame = 0; frame < 1800; frame++)
+        for (int frame = 0; !a.Complete && a.Time<RaceBudget(226); frame++)
         {
-            controls[0] = 1 | ((frame / 55) % 2 == 0 ? 4 : 8) | (124 << 15) |
+            controls[0] = frame>=1800 ? 1 : 1 | ((frame / 55) % 2 == 0 ? 4 : 8) | (124 << 15) |
                 (frame % 540 == 340 || frame % 540 == 360 ? SimRace.BoardBit : 0) |
                 (frame % 240 == 0 ? 1 << 5 : 0) | (frame % 47 == 0 ? 64 << 5 : 0);
             a.Step(controls);
@@ -309,13 +309,16 @@ static partial class SimulationTests
                 var x = a.Karts[i];
                 var y = b.Karts[i];
                 Check(x.X == y.X && x.Z == y.Z && x.Yaw == y.Yaw && x.Speed == y.Speed &&
-                    x.Distance == y.Distance && x.Place == y.Place && x.UsedItem == y.UsedItem && x.PaintTags == y.PaintTags &&
+                    x.Distance == y.Distance && x.Place == y.Place && x.Lap == y.Lap && x.Finished == y.Finished &&
+                    x.UsedItem == y.UsedItem && x.PaintTags == y.PaintTags &&
                     x.Gun == y.Gun && x.KartId == y.KartId && x.Running == y.Running &&
                     x.DriverHP == y.DriverHP && x.KartHP == y.KartHP && x.ParkedDistance == y.ParkedDistance,
                     "Packed input replay diverged");
             }
         }
-        Check(a.Karts[2].Distance > 400, "Vacant seat did not switch to a CPU");
+        Check(a.Complete && b.Complete && a.Karts.Take(2).All(k=>k.Lap==SimRace.Laps && k.Finished>0),
+            "Packed replay did not complete three laps");
+        Check(a.Karts[2].RaceDistance > a.Length, "Vacant seat did not switch to a CPU");
     }
 
     static void Routes(int id)
@@ -363,7 +366,7 @@ static partial class SimulationTests
         var manual = sim.Karts[0];
         var guided = sim.Karts[1];
         manual.SteeringAssist = sim.Karts[2].SteeringAssist = sim.Karts[3].SteeringAssist = false;
-        int[] input = {0,0,4,8 | (105 << 15)};
+        int[] input = {1,1,1 | 4,1 | 8 | (105 << 15)};
         for (int i = 0; i < 179; i++) sim.Step(input);
         for (int i = 0; i < 4; i++) Warp(sim,sim.Karts[i],50 + i*50,0,26);
         manual.Heading = manual.Motion = guided.Heading = guided.Motion = .26f;
@@ -408,19 +411,19 @@ static partial class SimulationTests
             Step(race,0,179);
             var player = race.Karts[0];
             Check(player.Speed == 0 && player.Distance == -15, "Seated countdown");
-            Step(race,0,100);
-            Check(player.Speed > 20 && player.Distance > -15, "Auto acceleration");
+            Step(race,1,100);
+            Check(player.Speed > 20 && player.Distance > -15, "Held gas failed to accelerate");
             Step(race,2,120);
             float stopped = player.Distance;
             Step(race,2,30);
             Check(player.Speed == 0 && Math.Abs(player.Distance-stopped)<.01f, "Hold brake to stop");
-            Step(race,8 << 5,60);
+            Step(race,1 | (8 << 5),60);
             Check(player.Speed > 0 && player.Distance > stopped && player.Vehicle == driver && player.Id == driver, "Retired actions interfered");
         }
         var steer = Trial(Runway(),6);
-        Step(steer,8,160);
+        Step(steer,1 | 8,160);
         Check(steer.Karts[0].Lane > 3 && steer.Karts[0].OnRoad, "Right arrow");
-        Step(steer,4,160);
+        Step(steer,1 | 4,160);
         Check(steer.Karts[0].Lane < -3 && steer.Karts[0].OnRoad, "Left arrow");
         Step(steer,32);
         Check(steer.Karts[0].Air > 0,"Tap to hop");
@@ -532,15 +535,15 @@ static partial class SimulationTests
     {
         int[] vehicles = {0,4,6,24};
         var race = new SimRace(Track(id),new[] {6,7,8,9},seed,vehicles:vehicles,engineCC:cc);
-        int[] controls = {0, Paint, 1, 0};
+        int[] controls = {1, Paint | 1, 1, 1};
         while (!race.Complete && race.Time < RaceBudget(226,cc))
         {
-            controls[3] = (race.Tick / 180 % 2 == 0 ? 4 : 8) | (race.Tick % 82 == 0 ? 32 : 0);
+            controls[3] = 1 | (race.Tick / 180 % 2 == 0 ? 4 : 8) | (race.Tick % 82 == 0 ? 32 : 0);
             race.Step(controls);
         }
         foreach (var k in race.Karts)
         {
-            Check(k.Lap == 1, "Unexpected extra lap");
+            Check(k.Lap <= SimRace.Laps && (k.Finished<0 || k.Lap==SimRace.Laps), "Unexpected lap");
             if (k.Seat >= race.Humans) continue;
             Check(k.Id == k.Seat + 6 && k.Vehicle == vehicles[k.Seat], "Kart changed");
             Check(k.Recoveries==0,$"Automatic recovery on course {id}, {cc}cc, seat {k.Seat}");
@@ -560,7 +563,7 @@ static partial class SimulationTests
         for (int i = 0; i < race.Order.Length; i++)
         {
             var k = race.Karts[race.Order[i]];
-            Check(k.Place == i + 1 && k.Lap == 1 && k.Finished >= previous, "CPU standings");
+            Check(k.Place == i + 1 && k.Lap == SimRace.Laps && k.Finished >= previous, "CPU standings");
             Check(float.IsFinite(k.X + k.Y + k.Z + k.Speed + k.Pitch + k.Yaw + k.Roll), "Invalid kart pose");
             previous = k.Finished;
         }
@@ -569,11 +572,13 @@ static partial class SimulationTests
 
     static void Main(string[] args)
     {
+        if (args.Contains("--controls")) { DrivingControls(); DriversAndControls(); SteeringModes(); Replay(); return; }
         if (args.Contains("--items")) { PaintPartyTests(); Paintball(); Pickups(); PartyTests(); Replay(); return; }
         if (args.Contains("--peanuts")) { PeanutTests(); return; }
         if (args.Contains("--playtest")) { DrivingTests(); return; }
         if (args.Contains("--driving"))
         {
+            DrivingControls();
             FreeDrivingAndFinish();
             SteeringModes();
             for (int id = 0; id < SimRace.CourseCount; id++)
@@ -597,6 +602,7 @@ static partial class SimulationTests
             HandlingBenchmark(args.Contains("--classes"));
             return;
         }
+        DrivingControls();
         FreeDrivingAndFinish();
         SteeringModes();
         PartyTests();

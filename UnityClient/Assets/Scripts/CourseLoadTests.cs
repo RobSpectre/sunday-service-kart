@@ -6,10 +6,15 @@ namespace SundayServiceKart
 {
     public sealed partial class ServiceKart
     {
+        bool testingCourseLoads;
         // Run in the desktop player so the test includes the exported models,
         // fitted parts, split-screen cameras and HUD that the simulation omits.
         IEnumerator TestCourseLoads()
         {
+            testingCourseLoads=true;
+            partyEnabled=true;
+            SimRace.DefaultPartyLayout.CopyTo(blocks,0);
+            for(int i=0;i<assist.Length;i++)assist[i]=true;
             Application.logMessageReceived += CheckCourseLog;
             // Guard the shared-memory case even on dedicated GPU test hosts.
             foreach(string gpu in new[]{"Intel(R) UHD Graphics 620","Intel HD Graphics 530",
@@ -76,12 +81,9 @@ namespace SundayServiceKart
             yield return CheckCourseLoad(2);
             if(JobsUtility.JobWorkerCount!=workers)
                 throw new System.InvalidOperationException("Solo race changed the next race's worker count");
-            localEngineCC=100;
-            yield return CheckCourseLoad(2);
+            yield return CheckCourseLoad(2,100);
             count=4;
-            localEngineCC=200;
-            yield return CheckCourseLoad(2);
-            localEngineCC=50;
+            yield return CheckCourseLoad(2,200);
             foreach(var cup in roster.Cups)
                 foreach(int id in cup.Tracks)
                 {
@@ -95,9 +97,22 @@ namespace SundayServiceKart
 
         static bool MissingArt(Texture2D[] textures) => System.Array.Exists(textures,t=>!t);
 
-        IEnumerator CheckCourseLoad(int id)
+        IEnumerator CheckCourseLoad(int id,int cc=50)
         {
             course=id;
+            // No physical pads are required to confirm the four local seats.
+            System.Array.Clear(stages,0,stages.Length);
+            Go(Page.Drivers);
+            for(int seat=0;seat<count;seat++)Pick(seat,"confirm",0);
+            if(page!=Page.Karts)throw new System.InvalidOperationException("Driver picker skipped Kart");
+            for(int seat=0;seat<count;seat++)Pick(seat,"confirm",1);
+            if(page!=Page.Engine)throw new System.InvalidOperationException("Kart picker skipped Engine");
+            pendingChoice=FirstEngine+System.Array.IndexOf(Classes,cc);
+            SelectionInput();
+            pendingChoice=NextButton;
+            SelectionInput();
+            if(page!=Page.Courses || engineCC!=cc)
+                throw new System.InvalidOperationException("Engine picker failed to open Course at "+cc+"cc");
             Load(raceSeed:42);
             while(launchPending)yield return null;
             if(page!=Page.Race || raceHUD==null || sim?.Track.Id!=id)
@@ -111,16 +126,27 @@ namespace SundayServiceKart
             {
                 if(locals[i].Id!=picks[i] || locals[i].Vehicle!=selectedKarts[i] || race.View(i).orthographic)
                     throw new System.InvalidOperationException("Unexpected driver, kart or camera");
+                if(KartStats(picks[i],selectedKarts[i],cc).mph!=Mathf.RoundToInt(locals[i].TopSpeed/SimRace.MpsPerMph))
+                    throw new System.InvalidOperationException("Engine preview disagrees with kart speed");
                 paint[i]=64<<5;
             }
             // Render the countdown and paint effects, including four separate local views.
             yield return null;
+            while(sim.Tick<179)Step(paint);
+            for(int i=0;i<count;i++)paint[i]|=SimRace.GasBit;
             while(sim.Tick<330)Step(paint);
             if(sound.SongQueued)throw new System.InvalidOperationException("Music missed green light");
+            race.Render(0);
             yield return null;
             foreach(var k in locals)
-                if(k.Distance<=0)throw new System.InvalidOperationException("Auto gas failed on course "+id);
-            Debug.Log($"PASS course {id} with {count} local player(s)");
+                if(k.Distance<=0)throw new System.InvalidOperationException("Throttle failed on course "+id);
+            // Fast-forward the rest on the same grid, without rendering every tick.
+            for(int i=0;i<count;i++)paint[i]=SimRace.GasBit;
+            while(!sim.Complete && sim.Time<330*SimRace.Laps)sim.Step(paint);
+            foreach(var k in locals)
+                if(!sim.Complete || k.Lap!=3 || k.Finished<=0)
+                    throw new System.InvalidOperationException($"Course {id} P{k.Seat+1} missed the three-lap finish");
+            Debug.Log($"PASS course {id} with {count} local player(s), {cc}cc, {SimRace.Laps} laps");
             DisposeWorld();
             Go(Page.Title);
             yield return null;

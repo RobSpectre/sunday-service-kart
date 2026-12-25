@@ -1,13 +1,14 @@
 // Run the browser race and both local split cameras without a server or GPU.
 import assert from "node:assert/strict";
-import { Group } from "three";
+import { Group, Vector3 } from "three";
+import { chaseDirection, displayPose, rememberPose } from "./motion.js";
 import { play } from "./race.js";
 import { vehicle, names, classHandling, MPS_PER_MPH } from "./models.js";
 import { drive } from "./dynamics.js";
 import { speedLimit, progressSpeed, turboSpeed } from "./driving.js";
 import { resetKart, startKart } from "./kart-party.js";
 import { cloudCarnival } from "./catalog.js";
-import { aimBits, readAim, readPressure } from "./foot-aim.js";
+import { aimBits, readAim, pressureBits, readPressure } from "./foot-aim.js";
 
 const panels = [];
 function element() {
@@ -136,19 +137,107 @@ for (const [cc, scale, launch, turn, brake] of [[50,.68,.75,1,1], [100,1,1,1,1],
 lap(60, false);
 assert.deepEqual(lap(20, true), lap(120, true));
 
+{
+  const buttons = ["ArrowUp","ArrowDown","KeyQ"].map(key => ({
+    dataset:{key}, setPointerCapture() {},
+  }));
+  document.querySelectorAll = selector => selector === "[data-key]" ? buttons : [];
+  let speed, facing;
+  const game = play({
+    renderer: { ...renderer, render(scene, cam) { facing = cam.getWorldDirection(new Vector3()); } },
+    models, where: cloudCarnival, who: 6, plan: null, random: () => .25,
+    shade: new Group(), beep() {}, engine(v) { speed = v; },
+  });
+  const run = n => { for (let i=0;i<n;i++) frame(now += 100); };
+  run(32);
+  assert.equal(speed, 0, "No automatic gas at GO");
+  const before = facing;
+  buttons[2].onpointerdown({pointerId:3});
+  run(1);
+  assert.ok(before.dot(facing) < 0);
+  buttons[2].onpointerup();
+  run(1);
+  assert.ok(before.dot(facing) > .99);
+  buttons[0].onpointerdown({pointerId:1});
+  run(6);
+  const top = speed;
+  assert.ok(top > 0);
+  buttons[0].onpointercancel();
+  run(2);
+  assert.ok(speed > 0 && speed < top, "Releasing gas coasts");
+  buttons[1].onpointerdown({pointerId:2});
+  key("KeyW");
+  run(6);
+  assert.equal(speed, 0, "Brake wins over gas");
+  buttons[1].onlostpointercapture();
+  run(2);
+  assert.ok(speed > 0);
+  key("KeyW","keyup");
+  game.dispose();
+  document.querySelectorAll = () => [];
+}
+
+{
+  const game = play({
+    renderer, models, where:cloudCarnival, who:6, plan:null, random:()=>.25,
+    split:{ drivers:[6,7], devices:["wasd","arrows"], controls:()=>"" },
+    shade:new Group(), beep() {},
+  });
+  const panes = document.querySelector("#race").children.findLast(el=>el.className==="sv-deck").children;
+  key("KeyW");
+  for (let i=0;i<10;i++) frame(now+=100);
+  key("ArrowUp");
+  for (let i=0;i<21;i++) frame(now+=100);
+  assert.equal(panes[0].querySelector(".sv-pedal").textContent,"");
+  assert.equal(panes[1].querySelector(".sv-pedal").textContent,"Rocket start!");
+  key("KeyW","keyup");
+  key("ArrowUp","keyup");
+  game.dispose();
+}
+
+// Exercise the actual 60 Hz grid, including the last tick on each light.
+for (const [first, cancel, expectBoost] of [[59,0,false],[60,0,true],[119,0,true],
+    [120,0,false],[60,130,false],[60,180,false],[181,0,false]]) {
+  const queue = Array.from({length:180}, (_,i) => [i+1 >= first && i+1 !== cancel ? 1 : 0]);
+  let speed, rocket;
+  const game = play({
+    renderer, models, where: cloudCarnival, who: 6, grid: [6,7,8,9,1,2],
+    network: { grid: [6], seed: 42, queue, input() {} },
+    plan: null, random: () => .25, shade: new Group(), beep() {},
+    engine(v, drift, boost) { speed = v; rocket = boost; },
+  });
+  for (let i = 0; i < 6 && queue.length; i++) frame(now += 100);
+  assert.equal(queue.length, 0);
+  assert.equal(rocket, expectBoost, "Grid tick " + first + " release " + cancel);
+  assert.equal(speed > 0, first <= 180 && cancel !== 180);
+  game.dispose();
+}
+{
+  const r = {d:0,x:0,travel:0,height:0,heading:0,exploring:{x:0,z:0,yaw:Math.PI-.003}};
+  const chase = new Vector3(0,0,1);
+  for (let i=0; i<120; i++) {
+    rememberPose(r);
+    r.exploring.yaw *= -1;
+    const yaw = displayPose(r,.5).exploring.yaw;
+    assert.ok(Math.cos(yaw) < -.999);
+    chaseDirection(chase, new Vector3(Math.sin(yaw),0,Math.cos(yaw)),1/60);
+    assert.ok(chase.z < -.999, "No camera spin when facing against traffic");
+  }
+}
 // Reproduce a remote player's stick aim without a socket. The extra bits
 // must never leak into steering, a jump, or the compatibility signal.
-for (let i = 0; i < 128; i++) {
-  const bits = aimBits(i * Math.PI / 64) | 1 << 23 | 91 << 15 | 4;
+assert.equal(readPressure(pressureBits(91, false)),91/255);
+for (let i = 0; i < 1024; i++) {
+  const bits = aimBits(i * Math.PI / 512) | 1 << 23 | pressureBits(91, true) | 4;
   assert.ok(bits >= 0 && bits < 2**31);
   assert.equal(bits & (1 << 14), 0);
-  assert.equal(readPressure(bits), 91 / 255);
-  assert.equal(readAim(bits), i * Math.PI / 64);
+  assert.equal(readPressure(bits, true), 11 / 31);
+  assert.equal(readAim(bits), i * Math.PI / 512);
 }
 {
   const queue = Array.from({length: 192}, (_, tick) => {
     const board = tick === 184 ? 32 << 5 : 0;
-    return [board, board | (1 << 14) | aimBits(-Math.PI / 2) | (64 << 15) | 8];
+    return [board, board | (1 << 14) | aimBits(-Math.PI / 2) | pressureBits(64, true) | 8];
   });
   let packet, scene;
   const canvas = new EventTarget();

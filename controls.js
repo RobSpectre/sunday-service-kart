@@ -4,6 +4,27 @@ const presets = {
   letters: ["A / Y", "B", "RB / RT", "LT", "LB", "X / D-pad ↑"],
   classic: ["RT", "LT", "A", "B", "LB", "X / D-pad ↑"],
 };
+export const padKeys = () => presets[getLayout()];
+
+export function pedalHelp() {
+  const [gas, brake, , , , rear] = padKeys();
+  return `<p><b>Gas</b> · Hold W, ↑, ${gas} on a pad or Gas on screen.
+    Press when <b>2</b> appears and hold through GO for a rocket start!</p>
+    <p><b>Brake</b> · S, ↓, ${brake} on a pad or Brake. Release gas to coast.
+    Hold Q, ${rear} on a pad or Rear to look back.</p>`;
+}
+
+export function pedalHint(r, time, key) {
+  if (r.onFoot || r.finished != null || r.ejection) return "";
+  if (time < -2) return r.gasDown ? "Release for boost" : key + " on 2";
+  if (time < 0) {
+    if (r.armed) return "Ready! Keep holding";
+    if (r.gasDown) return "Normal start";
+    return "Hold " + key + (time < -1 ? " now!" : " to go");
+  }
+  if (time < .84 && r.launch != null) return "Rocket start!";
+  return time > .84 && r.v < .1 && !r.braking && !r.exploring ? "Hold " + key + " to go" : "";
+}
 const labels = [
   "Accelerate",
   "Brake",

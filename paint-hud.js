@@ -3,7 +3,7 @@ import { nearbyKart, kartOffset } from "./kart-party.js";
 import { itemReel } from "./pickups.js";
 
 export const paintHelp = "<p>Drive through ? blocks for items. Tap to use one or hold under balloons to pop them. Press G or click the left stick to drop an item.</p>" +
-  "<p>E or LB hops out or into a nearby kart. Walk with WASD, arrows or the left stick. Pick up a blaster off-road on foot. Aim with the mouse or right stick, then hold the action button or click to paint.</p>" +
+  "<p>E or LB hops out or into a nearby kart. Walk with WASD, arrows or the left stick. Pick up a blaster off-road on foot. Aim with the mouse or right stick. Follow the dots to the ring, then hold the action button or click to paint.</p>" +
   "<p>At zero driver or kart HP, run back after you land. R or View calls a spare only on a normal walk. In split play, the arrows seat uses comma for the kart, Backspace to reset and semicolon to drop.</p>";
 
 export function actionHUD(button, beep) {

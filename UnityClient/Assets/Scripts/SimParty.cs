@@ -21,6 +21,7 @@ namespace SundayServiceKart
     {
         // Progress belongs to each driver. No shared triggers or cooldowns.
         int starMask;
+        internal int BoostedStations;
         public int Stars { get; private set; }
         public int StarStation { get; private set; } = -1;
         public int StarSlot { get; private set; } = -1;
@@ -127,14 +128,21 @@ namespace SundayServiceKart
             bool crossing = !k.Running && k.Cut < 0 && k.Distance - old < 4;
             foreach (var station in Stations)
             {
-                if (k.HasStar(station.Index)) continue;
+                // Ramps and turbo lanes work every lap. The six stars are
+                // unique across the race, with another chance at misses.
+                bool won = k.HasStar(station.Index);
                 float end = station.D + (station.Type == SimStation.Ramp ? HoopOffset : 0);
                 if (crossing && old < end && k.Distance >= end)
                 {
                     if (station.Type == SimStation.Gate && Math.Abs(k.Lane) <= 8.4f && k.Height < 5.5f)
                     {
-                        if (k.CollectStar(station, k.Lane < 0 ? 0 : 1, Time))
+                        int bit = 1 << station.Index;
+                        if ((k.BoostedStations & bit) == 0)
+                        {
+                            k.BoostedStations |= bit;
+                            k.CollectStar(station, k.Lane < 0 ? 0 : 1, Time);
                             Boost(k, 52, 1.5f, 4);
+                        }
                     }
                     else if (station.Type == SimStation.Ramp && k.Air > 0 && Math.Abs(k.Lane) <= 6.5f &&
                         k.Height >= 1 && k.Height <= 7)
@@ -144,6 +152,7 @@ namespace SundayServiceKart
                 if (crossing && station.Type == SimStation.Ramp && old < station.D && k.Distance >= station.D &&
                     !k.Rail && !k.OnRamp && k.Air <= 0 && Math.Abs(k.Lane) <= 6.5f)
                     StartRamp(k,station.D,0);
+                if (won) continue;
                 k.UpcomingStation = station.Index;
                 k.StationGap = Math.Max(0, station.D - k.Distance);
                 break;

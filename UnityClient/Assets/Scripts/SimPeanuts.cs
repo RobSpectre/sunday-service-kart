@@ -37,33 +37,42 @@ namespace SundayServiceKart
 
         const int WindupTicks = 36, FlightTicks = 38;
         const float PeanutSpinDuration = .6f;
-        int launchTick, spunKarts, spunDrivers;
+        int launchTick, volleyLap, spunKarts, spunDrivers;
 
-        bool ApproachingToasty()
+        int ApproachingToasty()
         {
             // All peers know the same occupied seats. Local cameras must
             // never change the tick on which a shared hazard becomes live.
-            bool human = false, cpuInRange = false;
+            bool human = false;
+            int cpuLap = 0;
             foreach (var k in Karts)
             {
                 if (k.Finished >= 0) continue;
                 if (!k.CPU) human = true;
                 float gap = Peanuts[0].Distance - k.Distance;
-                if (k.Cut >= 0 || gap < 0 || gap > Math.Max(68,2.15f*k.GroundSpeed)) continue;
-                if (!k.CPU) return true;
-                cpuInRange = true;
+                if (k.Lap <= volleyLap || k.Exploring || k.Cut >= 0 || gap < 0 || gap > Math.Max(68,2.15f*k.GroundSpeed)) continue;
+                if (!k.CPU) return k.Lap;
+                cpuLap = Math.Max(cpuLap,k.Lap);
             }
-            return !human && cpuInRange;
+            return human ? 0 : cpuLap;
         }
 
         void UpdatePeanuts()
         {
-            if (PeanutCall == 0)
+            int approach = volleyLap < Laps ? ApproachingToasty() : 0;
+            if (approach > 0)
             {
-                if (!ApproachingToasty()) return;
+                volleyLap = approach;
+                PeanutThrowTime = -100;
+                foreach (var nut in Peanuts)
+                {
+                    nut.Active = false;
+                    nut.Progress = nut.Height = 0;
+                }
                 PeanutCall++;
                 launchTick = Tick + WindupTicks;
             }
+            if (PeanutCall == 0) return;
             int age = Tick - launchTick;
             if (age < 0) return;
             if (age == 0) PeanutThrowTime = Time;
@@ -80,15 +89,19 @@ namespace SundayServiceKart
             // of the single presentation turn. Leave both outside lanes open.
             foreach (var k in Karts)
             {
-                if (k.Finished >= 0 || k.Running || k.Cut >= 0 || k.Air > 0 || k.OnRamp || k.Rail ||
-                    k.Hit > Time || (spunKarts & (1 << k.KartId)) != 0 ||
-                    (spunDrivers & (1 << k.Seat)) != 0) continue;
+                // One hit per kart and driver per lap, even with swaps or
+                // a slower racer still approaching the previous volley.
+                int offset = (k.Lap-1)*GridSize;
+                int kartBit = 1 << (offset+k.KartId), driverBit = 1 << (offset+k.Seat);
+                if (k.Finished >= 0 || k.Lap > volleyLap || k.Running || k.Exploring || k.Cut >= 0 ||
+                    k.Air > 0 || k.OnRamp || k.Rail || k.Hit > Time ||
+                    (spunKarts & kartBit) != 0 || (spunDrivers & driverBit) != 0) continue;
                 foreach (var nut in Peanuts)
                 {
                     if (nut.Progress < 1 || Math.Abs(k.Distance-nut.Distance) > 1.6f ||
                         Math.Abs(k.Lane-nut.Lane) > 1.35f) continue;
-                    spunKarts |= 1 << k.KartId;
-                    spunDrivers |= 1 << k.Seat;
+                    spunKarts |= kartBit;
+                    spunDrivers |= driverBit;
                     k.Speed *= .68f;
                     k.PeanutSpinUntil = Time + PeanutSpinDuration;
                     break;

@@ -46,19 +46,17 @@ try {
     if(process.env.SSK_SHOTS)await tab.screenshot({path:process.env.SSK_SHOTS+"/intro"+n+".jpg"});
     await tab.locator("#party-intro button").click();
     await tab.locator(".lineup button").nth(n).click();
-    // Each player starts with their own preference. The room must use
-    // the host's class for both racers without changing the guest's save.
-    await tab.locator("#engineCC").click();
-    await tab.locator(n ? '[data-cc="50"]' : '[data-cc="200"]').click();
-    if(peanuts && !n){
-      const course=tab.locator(".course b");
-      for(let i=0;i<22 && await course.textContent()!=="Pumpkin Parade";i++)await tab.click("#next");
-      assert.equal(await course.textContent(),"Pumpkin Parade");
-    }
     await tab.locator("#partyOnline").click();
   }
   const [a,b]=games;
   await a.getByText("Create room",{exact:true}).click();
+  await a.locator('[data-cc="200"]').click();
+  if(peanuts){
+    const course=a.locator(".course b");
+    for(let i=0;i<22 && await course.textContent()!=="Pumpkin Parade";i++)await a.click("#next");
+    assert.equal(await course.textContent(),"Pumpkin Parade");
+  }
+  await a.click("#start");
   await a.locator("dialog h2").filter({hasText:/Room \d{6}/}).waitFor();
   const code=(await a.locator("dialog h2").textContent()).slice(-6);
   await b.locator(".room-code").fill(code);
@@ -70,6 +68,10 @@ try {
   for (const tab of games) assert.match(await tab.locator("dialog").innerText(),/200cc/);
   await a.getByText("Start race",{exact:true}).click();
   console.log("Both drivers joined");
+  for(const tab of games) {
+    await tab.waitForSelector("#race canvas:not(#map)");
+    await tab.keyboard.down("w");
+  }
   await Promise.all(games.map(tab=>tab.waitForFunction(()=>parseInt(document.querySelector("#speed").textContent)>12)));
   for (const tab of games) assert.match(await tab.textContent("#hud"),/200cc/);
   assert.equal(await b.textContent("#engineCC b"),"50cc");
@@ -77,8 +79,13 @@ try {
   await a.getByText("Race still running").waitFor();
   await b.keyboard.down("f");
   await a.getByText("Resume",{exact:true}).click();
+  await a.keyboard.down("w");
   if(process.env.SSK_SHOTS)for(const [i,tab] of games.entries())await tab.screenshot({path:process.env.SSK_SHOTS+"/browser"+i+".jpg"});
   if(peanuts || process.argv.includes("--lap")){
+    for (const lap of [2,3]) {
+      await Promise.all(games.map(tab=>tab.locator("#hud").filter({hasText:"Lap "+lap+"/3"}).waitFor({timeout:240000})));
+      console.log("Both drivers on lap",lap);
+    }
     await Promise.all(games.map(tab=>tab.locator(".again button").first().waitFor({timeout:240000})));
     const order=await Promise.all(games.map(async tab=>
       (await tab.locator("#podium").innerText()).split("\n").filter(row=>/^[1-6] /.test(row))));

@@ -203,7 +203,7 @@ namespace SundayServiceKart
             if(delta.sqrMagnitude>1 || mouse.leftButton.wasPressedThisFrame)CaptureMouse(owner);
             if(captured!=owner)return;
             float dt=Mathf.Max(.001f,Time.unscaledDeltaTime);
-            mouseRate=Vector2.Lerp(mouseRate,delta/dt,1-Mathf.Exp(-dt*48));
+            mouseRate=Vector2.Lerp(mouseRate,delta/dt,1-Mathf.Exp(-dt*60));
         }
 
         static float MouseAxis(float speed)
@@ -259,7 +259,7 @@ namespace SundayServiceKart
                         stickAim[i]=true;
                         if(captured==i)CaptureMouse(-1);
                     }
-                    if(stickAim[i])aim=SimRace.PackAim(stick.x,stick.y);
+                    if(stickAim[i] || players[i].Gun>0)aim=SimRace.PackAim(stick.x,stick.y);
                 }
                 else discard=pad.dpad.up.isPressed && pad.leftShoulder.wasPressedThisFrame;
             }
@@ -286,7 +286,7 @@ namespace SundayServiceKart
             {
                 if(walk && captured==i)
                 {
-                    aim=SimRace.PackAim(MouseAxis(mouseRate.x/1350),MouseAxis(mouseRate.y/820));
+                    aim=SimRace.PackAim(MouseAxis(mouseRate.x/1350),MouseAxis(mouseRate.y/820)) | SimRace.MouseAimBit;
                     ActiveDevice[i]=Devices[i]==Arrows?Arrows:Wasd;
                 }
                 item|=pointer.leftButton.isPressed||pointer.leftButton.wasPressedThisFrame;
@@ -301,8 +301,9 @@ namespace SundayServiceKart
             int side=steer<-.018f?-1:steer>.018f?1:0;
             int actions=(board?32:0)|(item?64:0)|(reset?128:0);
             if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
-            return aim|(discard?SimRace.DiscardBit:0)|(gas?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
-                (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15);
+            int pressure=side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255);
+            return aim|(discard?SimRace.DiscardBit:0)|(gas?SimRace.GasBit:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold&&!walk?16:0)|
+                (actions<<5)|SimRace.PackSteering(pressure,walk);
         }
         void StopMotors(int seat)
         {

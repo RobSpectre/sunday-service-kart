@@ -91,11 +91,11 @@ function rejoin(route, r) {
   r.exploring = r.previousPose = null;
 }
 
-export function explore(route, r, time, dt, input, brake, stats, deadline) {
+export function explore(route, r, time, dt, input, brake, stats, deadline, gas = false) {
   const [top, accel, steer, brakes, grass] = stats;
   const p = r.exploring;
   followRoad(r, drivingFrame(route, r));
-  drive(r, time, dt, !brake, brake, speedLimit(r, time, top, grass), accel, brakes);
+  drive(r, time, dt, gas, brake, speedLimit(r, time, top, grass), accel, brakes);
   r.turn = MathUtils.damp(r.turn, input, 14, dt);
   p.yaw -= dt * r.turn * steer * .125 * (p.blocked ? 1 : Math.min(1, r.v / 5)) * (brake ? 1.2 : 1);
   const step = r.v * dt * paceScale * r.run;

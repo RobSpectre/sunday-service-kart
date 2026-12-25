@@ -93,9 +93,8 @@ namespace SundayServiceKart
                 var g=Gates[i];
                 float gap=Wrap(g.Distance-old);
                 if (gap<=0 || gap>k.Distance-old) continue;
-                int lap=1+(int)Math.Floor((old+gap)/Length);
-                if (lap<=g.Crossed[k.Seat]) continue;
-                g.Crossed[k.Seat]=lap;
+                if (k.Lap<=g.Crossed[k.Seat]) continue;
+                g.Crossed[k.Seat]=k.Lap;
                 bool aligned=Math.Abs(k.Lane-g.Lane)<2.72f;
                 if (g.Kind==SimGate.Air)
                 {

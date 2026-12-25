@@ -28,16 +28,9 @@
         <button id="partyOnline">Online</button>
       </div>
       <div class="go">
-        <div class="course">
-          <button id="prev" aria-label="Previous course">‹</button>
-          <div class="shot"></div>
-          <span aria-live="polite"><small>Course</small><b></b></span>
-          <button id="next" aria-label="Next course">›</button>
-        </div>
-        <button id="engineCC" aria-keyshortcuts="C" aria-haspopup="dialog" aria-live="polite">
-          <small>Engine ▾</small><b></b>
+        <button id="engineCC" aria-keyshortcuts="C" aria-haspopup="dialog">
+          Choose engine <b></b> <i aria-hidden="true">▶</i>
         </button>
-        <button id="start">Race! <i aria-hidden="true">▶</i></button>
       </div>
       <div id="drivers" hidden></div>
     </main>
@@ -60,12 +53,14 @@
       </div>
       <button id="pause" aria-label="Pause">Ⅱ</button>
       <div id="alert"></div>
+      <div id="gasHint"></div>
       <div id="speed"></div>
       <div id="touch">
-        <button data-key="ArrowLeft">◀</button
-        ><button data-key="ArrowRight">▶</button
-        ><button data-key="ArrowDown">Brake</button
-        >
+        <button data-key="ArrowLeft" aria-label="Steer left">◀</button>
+        <button data-key="ArrowRight" aria-label="Steer right">▶</button>
+        <button data-key="KeyQ" aria-label="Look back">Rear</button>
+        <button data-key="ArrowDown">Brake</button>
+        <button data-key="ArrowUp">Gas</button>
       </div>
     </section>
     <div id="loading" hidden>

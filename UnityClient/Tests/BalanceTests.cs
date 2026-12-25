@@ -22,7 +22,7 @@ static partial class SimulationTests
             {
                 var k = Trial(Runway(),driver,model);
                 var car = k.Karts[0];
-                Step(k,1,29);
+                Step(k,1,30);
                 Check(Math.Abs(car.Speed-SimRace.Accel[model]*pilot.Launch*.5f)<.01f,"Incorrect launch for "+driver+"/"+model);
             }
         }
@@ -47,8 +47,8 @@ static partial class SimulationTests
             Parallel.For(0,count,new ParallelOptions {MaxDegreeOfParallelism=8},pair=>{
                 var sim=Trial(track, pair/cars, pair%cars,cc);
                 var car=sim.Karts[0];
-                var packet=new int[1];
-                while(car.RaceDistance<sim.Length && sim.Time<timeout)
+                var packet=new[] {1};
+                while(car.Finished<0 && sim.Time<timeout)
                 {
                     if(sim.Tick%4==0)
                     {
@@ -61,17 +61,17 @@ static partial class SimulationTests
                     }
                     sim.Step(packet);
                 }
-                laps[pair]=sim.Time;
+                laps[pair]=car.Finished>0 ? car.Finished : timeout;
             });
             double mean=laps.Average();
             int first=Array.IndexOf(laps,laps.Min()),last=Array.IndexOf(laps,laps.Max());
             Console.WriteLine($"Course {id,2} {laps.Min():F2} to {laps.Max():F2}s   best {first/cars}/{first%cars}   last {last/cars}/{last%cars}");
-            Check(laps.Max()<timeout,"A balance lap failed to finish on "+id);
+            Check(laps.Max()<timeout,"A balance race failed to finish on "+id);
             worst=Math.Max(worst,laps.Max()/laps.Min()-1);
             for(int i=0;i<count;i++) { total[i]+=laps[i]/mean; if(laps[i]==laps.Min())wins[i]++; }
         }
         int fastest=Array.IndexOf(total,total.Min()),slowest=Array.IndexOf(total,total.Max());
-        Console.WriteLine($"{cc}cc, {courses*count} laps. Fastest {fastest/cars}/{fastest%cars}, slowest {slowest/cars}/{slowest%cars}. Normalized spread {(total.Max()/total.Min()-1)*100:F2}%, worst course {worst*100:F2}%, most wins {wins.Max()}/{courses}");
+        Console.WriteLine($"{cc}cc, {courses*count} races. Fastest {fastest/cars}/{fastest%cars}, slowest {slowest/cars}/{slowest%cars}. Normalized spread {(total.Max()/total.Min()-1)*100:F2}%, worst course {worst*100:F2}%, most wins {wins.Max()}/{courses}");
         for(int v=0;v<cars;v++)
         {
             var pace=Enumerable.Range(0,drivers).Select(d=>total[d*cars+v]/courses).Average();

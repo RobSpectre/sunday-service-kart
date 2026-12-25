@@ -389,6 +389,10 @@ namespace SundayServiceKart
                 float punch = Mathf.Exp(-6*Mathf.Repeat(time,1));
                 string number = time < 0 ? Number(Mathf.CeilToInt(-time)) : "GO!";
                 Label(race,number,x,y,(155+35*punch)*s,Gold,9*s);
+                if (time < 0 && k.RocketReady)
+                    Label(race,"HOLD GAS!",x,y+120*s,36*s,Mint,4*s);
+                else if (sim.RocketWindow && !k.GasDown)
+                    Label(race,"GAS NOW!",x,y+120*s,36*s,Gold,4*s);
                 return;
             }
             if (k.Finished >= 0)
@@ -474,17 +478,19 @@ namespace SundayServiceKart
         {
             if(k.Gun==0 || k.Flying)return;
             var camera=world.View(index);
-            var ray=Quaternion.Euler(-k.AimPitch*Mathf.Rad2Deg,k.Heading*Mathf.Rad2Deg,0)*Vector3.forward;
-            var point=camera.WorldToViewportPoint(new Vector3(k.X,k.Y+1.4f,k.Z)+ray*28);
-            if(point.z<0 || point.x<.06f || point.x>.94f || point.y<.2f || point.y>.8f)return;
+            var aim=k.PaintSight;
+            var point=camera.WorldToViewportPoint(new Vector3(aim.X,aim.Y,aim.Z));
+            if(point.z<=0 || point.x<0 || point.x>1 || point.y<0 || point.y>1)return;
             float x=pane.x+point.x*pane.width, y=pane.yMax-point.y*pane.height;
+            float radius=(k.PaintLocked?10:13)*s;
             for(int i=0;i<4;i++)
             {
                 float a=i*Mathf.PI*.5f;
-                float u=x+13*s*Mathf.Sin(a), v=y+13*s*Mathf.Cos(a);
+                float u=x+radius*Mathf.Sin(a), v=y+radius*Mathf.Cos(a);
                 Box(u-5*s,v-5*s,10*s,10*s,Ink,5*s);
-                Box(u-3*s,v-3*s,6*s,6*s,White,3*s);
+                Box(u-3*s,v-3*s,6*s,6*s,k.PaintLocked?Gold:White,3*s);
             }
+            Box(x-5*s,y-5*s,10*s,10*s,Ink,5*s);
             Box(x-3*s,y-3*s,6*s,6*s,Mint,3*s);
         }
 
@@ -552,15 +558,21 @@ namespace SundayServiceKart
             Label(condensed,recall,center+59*s,y+17*s,25*s,White,0,189*s);
         }
 
+        static readonly string[] LapLabels = Series(SimRace.Laps+1,i=>
+            i==SimRace.Laps?"FINAL LAP":"LAP "+i+"/"+SimRace.Laps);
+
         void LapProgress(SimRace sim,SimKart k,float x,float bottom,float s)
         {
-            float progress=Mathf.Clamp01(k.RaceDistance/(SimRace.Laps*sim.Length));
+            float progress=Mathf.Clamp01(k.RaceDistance/sim.RaceLength);
             if(k.Finished>=0)progress=1;
-            float start=x-170*s, end=x+147*s, y=bottom-32*s;
-            Box(start-12*s,y-12*s,359*s,24*s,Ink,12*s);
+            float start=x-95*s, end=x+163*s, y=bottom-32*s;
+            Box(x-235*s,y-21*s,128*s,42*s,Ink,16*s);
+            Label(condensed,LapLabels[k.Lap],x-171*s,y,27*s,k.Lap==SimRace.Laps?Gold:White,0,115*s);
+            Box(start-12*s,y-12*s,end-start+47*s,24*s,Ink,12*s);
             Box(start,y-5*s,end-start,10*s,Navy);
             if(progress>0)Box(start,y-5*s,(end-start)*progress,10*s,Gold);
-            // A checkered finish flag at the end of the single lap.
+            for(int lap=1;lap<SimRace.Laps;lap++)
+                Box(Mathf.Lerp(start,end,lap/(float)SimRace.Laps)-2*s,y-10*s,4*s,20*s,White);
             Box(end-2*s,y-39*s,35*s,44*s,Ink,3*s);
             for(int row=0;row<3;row++)
                 for(int col=row%2;col<4;col+=2)

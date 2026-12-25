@@ -24,17 +24,17 @@ static partial class SimulationTests
         var k = race.Karts[0];
         Step(race,0,180);
         Warp(race,k,ramp.D - .1f,0,48);
-        Step(race,0);
+        Step(race,1);
         Check(k.OnRamp && k.UpcomingStation == 0 && k.StationGap == 0, "Hands-free ramp entry");
-        for (int i = 0; i < 60 && k.Stars == 0; i++) Step(race,0);
+        for (int i = 0; i < 60 && k.Stars == 0; i++) Step(race,1);
         var hoop = race.StationTarget(ramp);
         Check(k.Air > 0 && Math.Abs(k.Z - hoop.Z) < 1 && Math.Abs(k.Y + 1 - hoop.Y) < 2 &&
             k.Stars == 1 && k.HasStar(0) && k.StarAt == race.Time && k.UpcomingStation == 1,
             "Hoop credit must coincide with an airborne crossing");
-        Step(race,0,60);
+        Step(race,1,60);
         var next = race.Stations[3];
         Warp(race,k,next.D + 17.9f,0,48);
-        Step(race,0);
+        Step(race,1);
         Check(k.Stars == 1 && !k.HasStar(3), "A ground-level drive under the hoop earned a star");
         PartyGates();
         PartyPaint();
@@ -44,7 +44,7 @@ static partial class SimulationTests
     static void PartyGates()
     {
         var race = new SimRace(Runway(),new[] {6,7,8,9,0,1},partyLayout:Enumerable.Repeat(SimStation.Gate,6).ToArray());
-        int[] controls = {0,0,0,0,2,2};
+        int[] controls = {1,1,1,1,2,2};
         for (int i = 0; i < 180; i++) race.Step(controls);
         float d = race.Stations[0].D;
         var left = race.Karts[0];
@@ -148,7 +148,7 @@ static partial class SimulationTests
             var target = race.StationTarget(s);
             Check(!race.SolidAt(target.X,target.Y,target.Z,1.8f), $"Scenery blocking {id}/{s.Index}");
         }
-        int[] controls = {0,Paint,0,Paint};
+        int[] controls = {1,Paint | 1,1,Paint | 1};
         while (!race.Complete && race.Time < RaceBudget(226,50)) race.Step(controls);
         Check(race.Complete && race.Karts.Take(4).All(k => k.Finished > 0), "Unfinished party " + id);
         foreach (var k in race.Karts)
@@ -161,7 +161,7 @@ static partial class SimulationTests
     }
 
     // A family can fill every slot with a favorite activity. Drive the
-    // resulting laps with no input except holding paint on balloon laps.
+    // resulting laps holding gas, with the action button on balloon laps.
     static void PlaygroundSolo(SimTrack track)
     {
         Check(track.Landmarks.Length == 14 && track.Landmarks.Select(l => l.Name).Distinct().Count() == 14,
@@ -170,7 +170,7 @@ static partial class SimulationTests
         {
             int[] layout = Enumerable.Repeat(type, SimRace.PartyCount).ToArray();
             var race = new SimRace(track,new[] {6},17,engineCC:50,partyLayout:layout);
-            var input = new[] {type == SimStation.Pop ? Paint : 0};
+            var input = new[] {type == SimStation.Pop ? Paint | 1 : 1};
             while (!race.Complete && race.Time < RaceBudget(180,50)) race.Step(input);
             var player = race.Karts[0];
             Check(player.Finished > 0 && player.Recoveries == 0 && player.Stars == (type==SimStation.Pop?0:SimRace.PartyCount),

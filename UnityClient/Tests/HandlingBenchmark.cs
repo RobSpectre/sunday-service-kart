@@ -4,7 +4,7 @@ using SundayServiceKart;
 
 static partial class SimulationTests
 {
-    // One standing start lap per course, from the same grid as a real time trial.
+    // One three-lap race per course, from the same grid as a real time trial.
     // Inputs are held between decisions. Count presses and releases, and
     // report time off pavement so fewer corrections can't mask excursions.
     static void HandlingBenchmark(bool allClasses)
@@ -24,7 +24,7 @@ static partial class SimulationTests
                 var k = sim.Karts[0];
                 int[] packet = { 1 };
                 int last = 0;
-                while (sim.Time < RaceBudget(155,cc) && k.RaceDistance < sim.Length)
+                while (sim.Time < RaceBudget(155,cc) && k.Finished < 0)
                 {
                     if (sim.Tick % frames == 0)
                     {
@@ -44,7 +44,7 @@ static partial class SimulationTests
                     lane += Math.Min(15, Math.Abs(k.Lane));
                     samples++;
                 }
-                Check(k.RaceDistance >= sim.Length, "Handling benchmark did not complete course " + id);
+                Check(k.Finished>0 && k.Lap==SimRace.Laps, "Handling benchmark did not complete course " + id);
                 seconds += sim.Time;
                 recoveries += k.Recoveries;
             }

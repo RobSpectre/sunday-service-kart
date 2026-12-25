@@ -8,6 +8,7 @@ namespace SundayServiceKart
         public int PalIndex { get; internal set; }
         public bool WonCrown => Stars==SimRace.PartyCount && HighFives==3;
         public int HighFives { get; internal set; }
+        internal int Greeted;
         public float FiveAt { get; internal set; } = -100;
     }
 
@@ -77,7 +78,14 @@ namespace SundayServiceKart
             k.PalIndex++;
             if (k.Cut>=0 || old>=pal.D || k.Distance-old>4 ||
                 Math.Abs(k.Lane-pal.Lane)>PawRadius || k.Height>4) return;
-            k.HighFives++;
+            // Friends can cheer a driver on each pass. Each distinct
+            // friend contributes once to the three-paw crown.
+            int friend = 1 << pal.Friend;
+            if ((k.Greeted & friend)==0)
+            {
+                k.Greeted |= friend;
+                k.HighFives++;
+            }
             k.FiveAt=Time;
             Boost(k,50,1.25f,4);
         }

@@ -28,10 +28,13 @@ try {
   await page.click("#club");
   await page.keyboard.type(process.env.SSK_CODE || "131313");
   await page.getByText("Done", {exact:true}).click();
+  await page.click("#engineCC");
+  await page.click('[data-cc="50"]');
   if (process.env.SSK_PUMPKIN) await page.keyboard.press("ArrowDown");
   await page.click("#start");
   const stars = page.locator("#partyStars");
   await page.waitForSelector("#race canvas:not(#map)");
+  await page.keyboard.down("w");
   await page.keyboard.down("f");
   for (let i=1;i<=3;i++) {
     await page.waitForFunction(()=>document.querySelector("#rematch") ||
@@ -55,6 +58,7 @@ try {
     if (i===3) await shot("flock");
   }
   await page.waitForSelector("#rematch");
+  await page.keyboard.up("w");
   await page.keyboard.up("f");
   const summary = await page.textContent(".result");
   console.log(summary);

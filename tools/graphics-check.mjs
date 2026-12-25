@@ -33,10 +33,14 @@ try {
     };
   });
   await page.goto(url);
+  await page.tap("#engineCC");
+  await page.tap('[data-cc="50"]');
   await page.tap("#start");
   await page.getByText("Graphics unavailable").waitFor();
   await page.click("dialog footer button");
   await page.evaluate(() => { window.noGL = false; });
+  await page.tap("#engineCC");
+  await page.tap('[data-cc="50"]');
   await page.tap("#start");
   const canvas = page.locator("#race canvas:not(#map)");
   await canvas.waitFor();
@@ -44,7 +48,11 @@ try {
   assert.equal(await pixels(), 390 * 844);
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForFunction(() => document.querySelector("#race canvas:not(#map)").width === 844);
+  const gas = await page.locator('#touch [data-key="ArrowUp"]').boundingBox();
+  await page.mouse.move(gas.x + gas.width/2, gas.y + gas.height/2);
+  await page.mouse.down();
   await page.waitForFunction(() => parseInt(document.querySelector("#speed").textContent) > 40);
+  await page.mouse.up();
   await canvas.evaluate(c => {
     window.loss = c.getContext("webgl2").getExtension("WEBGL_lose_context");
     window.loss.loseContext();
@@ -81,6 +89,7 @@ try {
     navigator.getGamepads = () => window.pads;
   });
   await page.click("#splitScreen");
+  await page.click('[data-cc="50"]');
   await page.selectOption("#localCount","4");
   await page.click("#localRace");
   await page.waitForSelector(".sv-pane");

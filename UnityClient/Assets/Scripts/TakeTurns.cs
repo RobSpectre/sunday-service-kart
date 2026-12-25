@@ -8,7 +8,7 @@ namespace SundayServiceKart
 {
     public sealed partial class ServiceKart
     {
-        // Every lap uses the solo camera, controls and parade. Only values are
+        // Every race uses the solo camera, controls and parade. Only values are
         // retained across handoffs so the old race world can be released.
         struct TurnResult
         {
@@ -17,6 +17,7 @@ namespace SundayServiceKart
         }
 
         int[] turnDrivers = Array.Empty<int>();
+        readonly int[] turnKarts = new int[4];
         TurnResult[] turnResults = Array.Empty<TurnResult>();
         int turnSeed, previousCount, previousDriver, previousKart, previousZoom;
         readonly int[] previousDevices = new int[4];
@@ -27,7 +28,7 @@ namespace SundayServiceKart
         bool LastTurn => TurnIndex==TurnCount-1;
         int TurnDriver => turnDrivers[TurnIndex];
 
-        bool StartTurns(int[] drivers)
+        bool StartTurns(int[] drivers,int[] karts=null)
         {
             if(TakingTurns || drivers==null || drivers.Length<2 || drivers.Length>picks.Length)
                 return false;
@@ -35,6 +36,9 @@ namespace SundayServiceKart
                 if(drivers[i]<0 || drivers[i]>=SimRace.DriverCount || Array.IndexOf(drivers,drivers[i])!=i)
                     return false;
 
+            if(karts!=null && karts.Length<drivers.Length)return false;
+            // P1's slot is reused at each handoff. Snapshot the full lineup first.
+            for(int i=0;i<drivers.Length;i++)turnKarts[i]=karts==null?starterKarts[drivers[i]]:karts[i];
             previousCount=count;
             previousDriver=picks[0];
             previousKart=selectedKarts[0];
@@ -53,7 +57,7 @@ namespace SundayServiceKart
             DisposeWorld();
             TurnIndex=index;
             picks[0]=TurnDriver;
-            selectedKarts[0]=starterKarts[TurnDriver];
+            selectedKarts[0]=turnKarts[index];
             Go(Page.TurnReady);
         }
 
@@ -123,21 +127,47 @@ namespace SundayServiceKart
                 course=SimRace.CloudCarnival;
                 partyEnabled=true;
                 SimRace.DefaultPartyLayout.CopyTo(blocks,0);
-                // Exercise the picker without writing to the player's saved class.
-                Go(Page.Courses);
+                // Walk the actual pages with a shared pad and the mouse hit targets.
+                StartFromGarage();
+                Send();
+                yield return null;
+                Check(page==Page.Drivers,"solo driver selection");
+                Send(GamepadButton.East);
+                yield return null;
+                Check(page==Page.Karts,"driver to kart");
+                Send();
+                yield return null;
+                Send(GamepadButton.East);
+                yield return null;
                 Send();
                 yield return null;
                 string cruise=RecordKey(course);
-                Check(engineCC==50 && CycleClass(-1)==200,"default engine and reverse wrap");
-                Send(GamepadButton.North);
+                Check(page==Page.Engine && focus==0 && CycleClass(-1)==200 &&
+                    cruise.StartsWith("paintball-race-3-50-",StringComparison.Ordinal),"engine order and three-lap record key");
+                Send(GamepadButton.DpadRight);
+                yield return null;
+                Check(page==Page.Engine && focus==1 && engineCC==50,"preview changed the saved class");
+                Send(GamepadButton.East);
                 yield return null;
                 string sport=RecordKey(course);
                 Check(page==Page.Courses && engineCC==100 && sport!=cruise,"pad engine selection");
                 Send();
-                pendingChoice=85;
+                yield return null;
+                Send(GamepadButton.South);
+                yield return null;
+                Check(page==Page.Engine && focus==1,"course back to engine");
+                Send();
+                yield return null;
+                pendingChoice=FirstEngine+2;
+                yield return null;
+                Check(page==Page.Engine && focus==2,"engine card click");
+                pendingChoice=NextButton;
                 yield return null;
                 Check(page==Page.Courses && engineCC==200 && CycleClass(1)==50 &&
                     RecordKey(course)!=sport && RecordKey(course)!=cruise,"engine button and bests");
+                pendingChoice=BackButton;SelectionInput();
+                pendingChoice=BackButton;SelectionInput();
+                Check(page==Page.Karts && stages[0]==1,"engine back to kart");
                 OpenOnline();
                 Check(engineCC==200,"host initial class");
                 SetClass(50);
@@ -154,7 +184,7 @@ namespace SundayServiceKart
                 Check(engineCC==200,"room overwrote local class");
                 SetClass(50);
                 Check(RecordKey(course)==cruise,"lost original best");
-                Debug.Log("PASS engine picker, lap keys and temporary room class");
+                Debug.Log("PASS engine picker, three-lap race keys and temporary room class");
                 int[] drivers={6,7,8,9};
                 count=3;
                 picks[0]=0;
@@ -226,11 +256,14 @@ namespace SundayServiceKart
                     packet[0]=input.Read(0,true);
                     if(((packet[0]&(64<<5))!=0)!=(index%2==0))
                         throw new InvalidOperationException("Action button changed seats");
-                    while(!sim.Complete && sim.Time<220)
+                    while(!sim.Complete && sim.Time<220*SimRace.Laps)
                     {
-                        packet[0]=index%2==0?BalloonCheckInput(sim,player):0;
+                        int action=index%2==0?BalloonCheckInput(sim,player):0;
+                        if(!player.Running && sim.Tick>=179)action|=SimRace.GasBit;
+                        packet[0]=action;
                         Step(packet);
                     }
+                    Check(sim.Complete && player.Lap==3 && player.Finished>0,"three-lap finish");
                     Send();
                     yield return null;
                     Check(page==Page.Finish && LastTurn==(index==3),"finish and parade");
@@ -238,7 +271,7 @@ namespace SundayServiceKart
                     Check(result.Driver==player.Id && result.Time==player.Finished && result.Time>0 &&
                         result.Tags==player.PaintTags && result.Tags==0 &&
                         result.Place==player.Place && result.Stars==player.Stars &&
-                        result.Stars==(index%2==0?6:4),"incorrect lap result");
+                        result.Stars==(index%2==0?6:4),"incorrect race result");
                     Debug.Log($"PASS turn {index+1} driver={player.Id} stars={result.Stars} time={result.Time:F2}");
                     yield return null;
                     if(shots!=null)
@@ -261,12 +294,25 @@ namespace SundayServiceKart
                 yield return null;
                 Check(!TakingTurns && count==3 && picks[0]==0 && selectedKarts[0]==4,"restore on back");
 
+                Send();
+                yield return null;
                 partyEnabled=false;
-                Check(StartTurns(new[]{3,5}),"second group");
+                turnSetup=true;
+                count=2;picks[0]=3;picks[1]=5;
+                StartFromGarage();
+                Check(page==Page.Karts && focus==0,"shared kart selection");
+                TurnKartInput(40);
+                TurnKartInput(0);
+                TurnKartInput(1);
+                Check(page==Page.Engine,"shared engine selection");
+                pendingChoice=NextButton;SelectionInput();
+                Check(page==Page.Courses,"shared course selection");
+                pendingChoice=NextButton;SelectionInput();
+                Check(page==Page.TurnReady && TurnCount==2 && selectedKarts[0]==4,"second group and chosen kart");
                 BeginTurn();
                 Send();
                 while(launchPending)yield return null;
-                Check(page==Page.Race && sim.Stations.Length==0 && !locals[0].SteeringAssist,
+                Check(page==Page.Race && sim.Stations.Length==0 && locals[0].Vehicle==4 && !locals[0].SteeringAssist,
                     "classic mode or assist after replay");
                 Pause();
                 focus=count+2;

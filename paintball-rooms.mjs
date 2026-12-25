@@ -3,8 +3,9 @@
 import { randomBytes, randomInt } from "node:crypto";
 
 // Lockstep clients can only share a grid if they simulate the same rules.
-// v2 added manual aim. v3 adds engine classes and free shortcut re-entry.
-export const partyRoutes = new Set([1,2,3].flatMap(v => [`/paintball-v${v}`, `/paintball-web-v${v}`]));
+// v2 added manual aim. v3 added engine classes and free shortcut re-entry.
+// v4 races last three laps and require manual throttle from the grid.
+export const partyRoutes = new Set([1,2,3,4].flatMap(v => [`/paintball-v${v}`, `/paintball-web-v${v}`]));
 const validClass = cc => cc === 50 || cc === 100 || cc === 200;
 const valid = (n, limit) => Number.isInteger(n) && n >= 0 && n < limit;
 const drivers = [6,7,8,9,0,1,2,3,4,5];

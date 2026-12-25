@@ -22,6 +22,7 @@ import { localCircuits as circuits, localCups as cups, localVenues as venues,
   cloudCarnival, pumpkinParade } from "./catalog.js";
 import { read, save, clock } from "./championship.js";
 import { getLayout, installGamepad, isControllerEvent } from "./gamepad.js";
+import { pedalHelp } from "./controls.js";
 import { splitSetup } from "./split-setup.js";
 import { createMixer } from "./race-sound.js";
 import { partyMusic } from "./party-music.js";
@@ -156,13 +157,16 @@ function artwork(el, id) {
 }
 function course(delta = 0) {
   where = tracks[(tracks.indexOf(where) + delta + tracks.length) % tracks.length];
-  $(".course b").textContent = venues[where];
-  artwork($(".course"), where);
+  const picker = $("dialog .course");
+  if (picker) {
+    picker.querySelector("b").textContent = venues[where];
+    artwork(picker, where);
+    const best = lapPace(lapKey(where, profile.enabled ? profile.build : null)).best;
+    $("#courseBest").textContent = best ? "Your best · " + clock(best) : "Set your first time!";
+  }
   refreshClub(image, where);
   if (delta) beep(405);
 }
-$("#prev").onclick = () => course(-1);
-$("#next").onclick = () => course(1);
 displayLineup();
 course();
 
@@ -192,25 +196,59 @@ function pickClass(cc) {
   beep(430 + cc);
 }
 displayClass();
-$("#engineCC").onclick = () => {
-  const plan = profile.enabled ? profile.build : null;
+function chooseEngine(next, back = () => {}) {
   const choices = engineClasses.map(({ cc, name }) => {
-    const best = lapPace(lapKey(where, plan, cc)).best;
     const mph = Math.round(classHandling(cc)[who][0] / MPS_PER_MPH);
     return `<button data-cc="${cc}" aria-pressed="${cc === profile.cc}">
-      <b>${cc}cc</b><span>${name} · ${mph} mph</span><small>${best ? clock(best) : "—"}</small></button>`;
+      <b>${cc}cc</b><span>${name}</span><small>${mph} mph</small></button>`;
   });
-  show("Choose an engine", `<p>${names[who]}'s top speed and your best lap on ${venues[where]}</p>
-    <div class="engines">${choices.join("")}</div>`, { Back: () => {} });
+  show("Choose an engine", `<p>${names[who]}'s top speed · 3 laps</p>
+    <div class="engines">${choices.join("")}</div>`, { Back: back });
   for (const button of modal.querySelectorAll("[data-cc]")) {
     button.onclick = () => {
       modal.close();
       pickClass(Number(button.dataset.cc));
-      $("#start").focus({ preventScroll: true });
+      next();
     };
   }
   $(".engines [aria-pressed=true]").focus();
-};
+}
+
+function raceSetup(go, label = "Race!", back) {
+  const engines = () => chooseEngine(courses, back);
+  function courses() {
+    show("Choose a course", `<p>${profile.cc}cc ${engineClass(profile.cc).name} · 3 laps</p>
+      <div class="course">
+        <button id="prev" aria-label="Previous course">‹</button>
+        <div class="shot"></div>
+        <span aria-live="polite"><b></b><small id="courseBest"></small><small id="courseStars"></small></span>
+        <button id="next" aria-label="Next course">›</button>
+      </div>
+      <button id="start">${label} <i aria-hidden="true">▶</i></button>`, { Back: engines });
+    $("#prev").onclick = () => course(-1);
+    $("#next").onclick = () => course(1);
+    $("#start").onclick = () => { modal.close(); go(where, profile.cc); };
+    course();
+    $("#start").focus({ preventScroll: true });
+  }
+  engines();
+}
+$("#engineCC").onclick = () => raceSetup(() => start());
+
+modal.addEventListener("keydown", event => {
+  if (!["ArrowUp","ArrowLeft","ArrowDown","ArrowRight"].includes(event.code)) return;
+  const step = ["ArrowLeft","ArrowUp"].includes(event.code) ? -1 : 1;
+  const choices = [...modal.querySelectorAll(".engines button")];
+  if (choices.length) {
+    const i = choices.indexOf(document.activeElement);
+    choices[(i + step + choices.length) % choices.length].focus();
+  } else if (modal.querySelector(".course")) {
+    course(step);
+    $("#start").focus({ preventScroll: true });
+  } else return;
+  event.preventDefault();
+});
+
 // In the browser each driver starts in their signature car. Let players
 // compare rides without losing their chosen driver until they confirm.
 // Keep the same scale across classes, using the strongest kart per stat.
@@ -238,40 +276,43 @@ $("#club").onclick = () => {
   openClub({ show, image, artwork, who, beep, onDone(id) {
     if (Number.isInteger(id)) where = id;
     course();
-    $("#start").focus({ preventScroll: true });
+    $("#engineCC").focus({ preventScroll: true });
   } });
 };
 $("#controller").onclick = () => {
   show("How to play",
-  `<p>Pick a driver and race one lap. Your kart goes by itself!</p>
+  `${pedalHelp()}
   <button id="soloAssist"></button>
   <button class="graphics"></button><button class="music-level"></button>
   <p><b>Steer</b> with A and D, the arrows or a controller stick.</p>
-  <p>Choose <b>Engine</b> to see your best laps. Press C or View on a controller to switch speeds.</p>
+  <p>Choose your <b>engine</b> with C or View, then pick a course. Race three laps!</p>
   <p>Choose <b>Kart stats</b> or press K to compare rides.</p>
   <p>Use items or paint with <b>F</b> or ${getLayout() === "classic" ? "B" : "LT"}. Switch steering assist off to explore. Press R to return to the road.</p>
   ${paintHelp}
   <p>Press O for Online. Give the code to friends using the same browser edition.</p>
   <p>Use Play together to race side by side or take turns with one controller.</p>
   <p>Tap Space to hop. Hold it through a turn and release for a turbo. Press Esc to pause.</p>
-  <p>Steer over the three glowing paw prints for high fives. Try for all three in one lap!</p>
+  <p>Steer over the three glowing paw prints for high fives. Try for all three in one race!</p>
   <p>Press B on the keyboard or X on a controller for the Clubhouse. Build a lap, choose a buddy and collect six stars!</p>`,
   { "Got it": () => {} });
   assistToggle($("#soloAssist"), 0, profile.assist[0], (i, on) => { setAssist(i, on); bindSteering(); });
   graphicsButton($("dialog .graphics"));
   musicButton();
 };
-$("#splitScreen").onclick = () => splitSetup({
-  show, artwork, who, where, saved: savedSplit, back: bindSteering,
-  race(setup) {
-    modal.close();
-    savedSplit = setup;
-    where = setup.where;
-    course();
-    if (setup.turns) ready(familyRound(setup));
-    else start(setup);
-  },
-});
+$("#splitScreen").onclick = () => chooseEngine(localSetup, bindSteering);
+function localSetup() {
+  splitSetup({
+    show, artwork, who, where, saved: savedSplit, back: () => $("#splitScreen").click(),
+    race(setup) {
+      modal.close();
+      savedSplit = setup;
+      where = setup.where;
+      course();
+      if (setup.turns) ready(familyRound(setup));
+      else start(setup);
+    },
+  });
+}
 
 const shadow = document.createElement("canvas");
 shadow.width = shadow.height = 128;
@@ -309,7 +350,7 @@ function getRenderer(seats = 1) {
 }
 $("#partyOnline").onclick = () => {
   beep();
-  onlineMenu({show, who, where, cc:profile.cc, image, plan:profile.enabled ? profile.build.slice() : null,
+  onlineMenu({show, who, where, raceSetup, cc:profile.cc, image, plan:profile.enabled ? profile.build.slice() : null,
     start(net) {
       where = net.where;
       course();
@@ -336,7 +377,7 @@ async function start(split, round, network) {
   artwork($("#loading"), where);
   // Room speed belongs to this race only. Keep the family's local choice.
   const cc = network?.cc ?? profile.cc;
-  $("#loadingInfo").innerHTML = `<b>${venues[where]}</b><small>${cc}cc · One lap</small>`;
+  $("#loadingInfo").innerHTML = `<b>${venues[where]}</b><small>${cc}cc · 3 laps</small>`;
   const layout = network ? network.layout : profile.enabled ? profile.build : [];
   $("#loadingBlocks").innerHTML = layout.length
     ? layout.map(id => `<img alt="" src="${image("Station",id)}">`).join("") : "";
@@ -347,6 +388,7 @@ async function start(split, round, network) {
   game = null;
   try {
     if (network && !network.active()) return;
+    $("#race").dataset.course = venues[where];
     getRenderer(split?.drivers.length ?? 1);
     // Construct only the six karts that make this starting grid.
     const turn = round?.seat;
@@ -397,7 +439,6 @@ async function start(split, round, network) {
     loading = false;
   }
 }
-$("#start").onclick = () => start();
 window.addEventListener("keydown", event => {
   // One press per button, even if Enter is still down when a handoff opens.
   if (event.repeat && event.key === "Enter" && event.target?.tagName === "BUTTON") {
@@ -409,18 +450,13 @@ window.addEventListener("keydown", event => {
   if (code === "Enter" || code === "Space") {
     if (event.target.tagName === "BUTTON" && !isControllerEvent(event) &&
         !event.target.closest(".lineup [aria-pressed=true]")) return;
-    if (!event.repeat) start();
+    if (!event.repeat) $("#engineCC").click();
   } else if (["ArrowLeft","KeyA","ArrowRight","KeyD"].includes(code)) {
     const step = code === "ArrowLeft" || code === "KeyA" ? -1 : 1;
     choose(lineup[(lineup.indexOf(who) + step + lineup.length) % lineup.length]);
     beep();
-  } else if (["ArrowUp","KeyW","ArrowDown","KeyS"].includes(code)) {
-    course(code === "ArrowUp" || code === "KeyW" ? -1 : 1);
   } else if (code === "KeyQ") $("#more").click();
-  else if (code === "KeyC" && !event.repeat) {
-    const i = engineClasses.indexOf(engineClass(profile.cc));
-    pickClass(engineClasses[(i + 1) % engineClasses.length].cc);
-  }
+  else if (code === "KeyC" && !event.repeat) $("#engineCC").click();
   else if (code === "KeyK" && !event.repeat) $("#kartStats").click();
   else if (code === "KeyE") $("#splitScreen").click();
   else if (code === "KeyO" && !event.repeat) $("#partyOnline").click();

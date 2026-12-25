@@ -2,15 +2,18 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { boost } from "./driving.js";
 
-// Input is sampled from the same stream as steering, including the grid phase.
-export function preload(r, gas, time) {
-  if (!gas) r.pedalAt = null;
-  else r.pedalAt ??= time;
-  r.armed = r.pedalAt != null && r.pedalAt >= -1 && r.pedalAt < 0;
+// Only a fresh press during the second light counts. Keep the start of
+// this uninterrupted hold, so holding through 3 or tapping on 1 won't arm.
+export function preload(r, gas, time, brake = false) {
+  if (!gas || brake) r.armed = false;
+  else if (!r.gasDown) r.armed = time >= -2 && time < -1;
+  r.gasDown = gas;
 }
 
 export function launch(r, gas, time) {
-  if (!r.armed || !gas) return false;
+  const ready = r.armed && gas;
+  r.armed = false;
+  if (!ready) return false;
   boost(r, time, 49, 1.27);
   r.launch = time;
   return true;

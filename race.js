@@ -4,9 +4,10 @@ import { minimap } from "./minimap.js";
 import { contact, drive, followRoad, paceScale, turboPulse } from "./dynamics.js";
 import { kartItems } from "./kart-items.js";
 import { itemIcons } from "./pickups.js";
-import { aimBits, readAim, readPressure, pointerAim, footCamera } from "./foot-aim.js";
+import { aimBits, readAim, pressureBits, readPressure, pointerAim, footCamera } from "./foot-aim.js";
 import { adaptiveResolution, renderBudget, graphicsButton, graphicsTier, graphicsMode, hardware } from "./race-graphics.js";
 import { paintballs } from "./paintballs.js";
+import { stickLead } from "./paint-aim.js";
 import { peanutChallenge } from "./peanut-challenge.js";
 import { peanutView } from "./peanut-view.js";
 import { shoutPeanut } from "./peanut-voice.js";
@@ -17,12 +18,13 @@ import { starStrip } from "./party-hud.js";
 import { createBuddy } from "./buddies.js";
 import { firstBuild, runStation, startStars } from "./block-party.js";
 import { clock } from "./championship.js";
-import { stickPressure, getLayout, padActive, footSticks } from "./gamepad.js";
+import { stickPressure, getLayout, padActive, footSticks, isControllerEvent } from "./gamepad.js";
+import { padKeys, pedalHelp, pedalHint } from "./controls.js";
 import { rewards, preload, launch, draft } from "./rewards.js";
 import { parade } from "./celebration.js";
-import { crossFlag, drivingNotice, finishClock, raceDistance, raceScore, ranking, rollOut } from "./race-finish.js";
+import { crossFlag, drivingNotice, finishClock, raceDistance, raceLaps, raceScore, ranking, rollOut } from "./race-finish.js";
 import { drivingFrame, explore, leaveRoad, returnToRoad } from "./free-drive.js";
-import { pose, rememberPose, displayPose } from "./motion.js";
+import { pose, rememberPose, displayPose, chaseDirection } from "./motion.js";
 import { advance } from "./routes.js";
 import { detail, disposeCourse } from "./detail.js";
 import {
@@ -128,6 +130,7 @@ export function play({
       cpu: j >= humanCount,
       coins: 0,
       draft: 0,
+      lap: 1, completedDistance: 0,
       d: -15 + Math.floor(j / 2) * 6,
       v: 0,
       cc: selected.cc,
@@ -201,6 +204,11 @@ export function play({
     .map((r) => exhaust(r, scene, route, players.includes(r)));
   const hopButton = $("#hop"),
     charge = $("#charge");
+  const gasHint = $("#gasHint");
+  // Releasing one device must not cancel a pedal still held on another.
+  const pressedOn = code => keys.has(code) || keys.has("Pad" + code) || keys.has("Touch" + code);
+  const gasDown = () => keys.has("KeyW") || pressedOn("ArrowUp");
+  const brakeDown = () => keys.has("KeyS") || pressedOn("ArrowDown");
   const holding = () =>
     keys.has("Space") ||
     keys.has("TouchHop") ||
@@ -214,7 +222,7 @@ export function play({
   function jumpPressed() {
     if (paused || done || time < 0) return;
     const side = direction();
-    const brake = keys.has("ArrowDown") || keys.has("KeyS");
+    const brake = brakeDown();
     if (network) soloActions |= (side<0 ? 2 : side>0 ? 4 : 1) | (brake ? 16 : 0);
     else doJump(me, side, brake);
   }
@@ -258,7 +266,7 @@ export function play({
     const message = lost
       ? "Waiting for graphics to reconnect. You can also restart or leave the race."
       : missing ? "P" + missing + " pad offline. Reconnect or press Start on a new pad."
-      : "Karts accelerate automatically. Hold forward to run on foot.";
+      : "Press gas on 2 and hold through GO for a rocket start. Hold forward to run on foot.";
     const status = $("#displayStatus");
     if (status.textContent !== message) {
       status.textContent = message;
@@ -281,7 +289,7 @@ export function play({
   }, opts);
   const drivingKeys = () => split
     ? `<p id="seatHints">${split.controls()}</p>`
-    : "<p>Steer with A and D or the arrows. Tap Space to hop. Use F or " + (getLayout() === "classic" ? "B" : "LT") + " for items and paint.</p>";
+    : pedalHelp() + "<p>Steer with A and D or the arrows. Tap Space to hop. Use F or " + (getLayout() === "classic" ? "B" : "LT") + " for items and paint.</p>";
   function pause() {
     if (paused || done || $("dialog").open) return;
     splitInput?.suspend(true);
@@ -400,22 +408,26 @@ export function play({
       return;
     }
     if (e.code.startsWith("Arrow")) e.preventDefault();
-    if (e.type === "keydown") keys.add(e.code);
-    else keys.delete(e.code);
+    const shared = e.code.startsWith("Arrow") || e.code === "KeyQ";
+    const code = shared && isControllerEvent(e) ? "Pad" + e.code : e.code;
+    if (e.type === "keydown") keys.add(code);
+    else keys.delete(code);
   }
   window.addEventListener("keydown", key, opts);
   window.addEventListener("keyup", key, opts);
   if (!split) window.addEventListener("blur", pause, opts);
   for (let b of document.querySelectorAll("[data-key]")) {
+    const code = "Touch" + b.dataset.key;
     b.onpointerdown = (e) => {
+      if (paused || done || split) return;
       b.setPointerCapture(e.pointerId);
-      keys.add(b.dataset.key);
+      keys.add(code);
     };
     b.onlostpointercapture =
       b.onpointerup =
       b.onpointercancel =
         () => {
-          keys.delete(b.dataset.key);
+          keys.delete(code);
         };
   }
   function say(msg, hz) {
@@ -430,8 +442,8 @@ export function play({
   if ($("#race").style?.setProperty) itemIcons($("#race"));
   const drawAction = !split && actionHUD(itemButton, beep);
   let peanuts, toasty;
-  function drawItems(viewer, time) {
-    paintMatch.draw(viewer, time);
+  function drawItems(viewer, time, camera) {
+    paintMatch.draw(viewer, time, camera);
     toasty?.draw(viewer, time);
   }
   const paintPanel = !split && paintHUD($("#race"), me, racers, requestSwap);
@@ -440,11 +452,14 @@ export function play({
   // heading to the simulation, never the local camera or pointer position.
   function pointer(e) {
     if (paused || done || e.pointerType === "touch") return;
-    const x = e.clientX / innerWidth, y = e.clientY / innerHeight;
+    const bounds = renderer.domElement.getBoundingClientRect?.();
+    const x = (e.clientX - (bounds?.left ?? 0)) / (bounds?.width || innerWidth);
+    const y = (e.clientY - (bounds?.top ?? 0)) / (bounds?.height || innerHeight);
     const pane = views ? views.atPointer(x, y) : { r: me, cam, x, y };
     if (!pane?.r.onFoot || !pane.r.shown || pane.r.ejection) return;
-    const angle = pointerAim(pane.cam, pane.r, pane.x * 2 - 1, 1 - pane.y * 2);
-    if (angle != null) pane.r.localAim = angle;
+    // Reproject a resting cursor as the player moves or the terrain slopes.
+    for (const r of players) r.cursor = null;
+    pane.r.cursor = { cam: pane.cam, x: pane.x * 2 - 1, y: 1 - pane.y * 2 };
     if (e.type === "pointerdown" && e.button === 0) {
       mouseSeat = pane.r;
       if (views) held[players.indexOf(mouseSeat)] |= 64 << 5;
@@ -458,9 +473,22 @@ export function play({
   const actionDown = () => keys.has("KeyF") || keys.has("TouchPaint") || (me.onFoot && mouseSeat === me);
   function footInput(r, sticks, rear) {
     if (!r.onFoot || r.ejection) return 0;
-    if (sticks?.aim != null) r.localAim = sticks.aim + (rear ? Math.PI : 0);
+    if (sticks?.aim != null) {
+      r.cursor = null;
+      r.aimDepth = null;
+      r.stickAt = time;
+      r.localAim = sticks.aim + (rear ? Math.PI : 0);
+    } else if (r.cursor) {
+      const { cam, x, y } = r.cursor;
+      r.localAim = pointerAim(cam, r, x, y, route) ?? r.localAim;
+    }
+    const angle = r.localAim ?? 0;
+    // As in the desktop game, a deliberate stick movement always wins.
+    // Once released, allow a short pause before leading a moving kart.
+    r.inputAim = r.marker && !r.cursor && time - r.stickAt >= 8 / 60
+      ? stickLead(route, r, racers, time, angle) : angle;
     const axis = sticks?.walk ?? 0;
-    return aimBits(r.localAim ?? 0) | (axis > 0 ? 1 : axis < 0 ? 2 : 0);
+    return aimBits(r.inputAim) | (axis > 0 ? 1 : axis < 0 ? 2 : 0);
   }
   itemButton.onpointerdown = (e) => {
     if (e.button !== 0) return;
@@ -477,24 +505,26 @@ export function play({
   const wrap = (d) => ((d % length) + length) % length;
   function direction() {
     return (
-      Number(keys.has("ArrowRight") || keys.has("KeyD")) -
-      Number(keys.has("ArrowLeft") || keys.has("KeyA"))
+      Number(pressedOn("ArrowRight") || keys.has("KeyD")) -
+      Number(pressedOn("ArrowLeft") || keys.has("KeyA"))
     );
   }
   let complete = false;
   const finish = finishClock();
   const quiet = () => {};
   function step(dt, inputs, edge) {
-    let previous = time;
-    time += dt;
+    const previous = time;
+    // Match the desktop grid ticks. The second light spans ticks 60–119.
+    time = previous < 0 ? Math.round((previous + dt) * 60) / 60 : previous + dt;
     if (previous < 0) {
       for (const [i, r] of racers.entries()) {
         const bits = inputs?.[i] ?? -1;
         const gas = inputs
           ? bits >= 0 && !!(bits & 1)
-          : i === 0 && (keys.has("KeyW") || keys.has("ArrowUp"));
-        if (time < 0) preload(r, gas, time);
-        else launch(r, gas, time);
+          : i === 0 && gasDown();
+        const brake = inputs ? !!(bits & 2) : i === 0 && brakeDown();
+        preload(r, gas, time, brake);
+        if (time === 0) launch(r, gas, time);
       }
     }
     if (time < 0) {
@@ -509,7 +539,7 @@ export function play({
     }
     if (previous < 0) {
       music?.start();
-      say(me.launch != null ? "Rocket start!" : "GO!", 920);
+      say("GO!", 920);
     }
     // Resolve every seat's edge in grid order before moving any kart. A
     // simultaneous claim can never depend on whose screen is rendering.
@@ -551,13 +581,14 @@ export function play({
       const bits = inputs?.[j] ?? -1;
       const cpu = inputs ? bits < 0 : j !== 0;
       const local = players.includes(r);
+      const gas = cpu || (inputs ? !!(bits & 1) : gasDown());
       const braking = cpu
         ? !r.cut && left < 56 && r.v > 38 * r.classScale && r.boost <= time
         : inputs
-          ? bits & 2
-          : keys.has("ArrowDown") || keys.has("KeyS");
+          ? !!(bits & 2)
+          : brakeDown();
       const dir = cpu ? 0 : inputs ? (bits & 4 ? -1 : bits & 8 ? 1 : 0) : direction();
-      const pressure = inputs ? readPressure(bits) : stickPressure();
+      const pressure = inputs ? readPressure(bits, network && r.onFoot) : stickPressure();
       const action = cpu ? 0 : inputs ? (bits >>> 5) & 511 : taps | (actionDown() ? 64 : 0);
       const pressed = !!(action & 64);
       const tap = pressed && !r.actionHeld && !(action & (32 | 128));
@@ -569,9 +600,9 @@ export function play({
           if (r.returning) runBack(r, route, racers, time, dt);
           continue;
         }
-        const foot = inputs ? bits : footInput(r, footSticks(), keys.has("KeyQ"));
-        r.aim = readAim(foot);
-        const forward = foot & (1 | 16) || !inputs && (keys.has("KeyW") || keys.has("ArrowUp") || holding());
+        const foot = inputs ? bits : footInput(r, footSticks(), pressedOn("KeyQ"));
+        r.aim = network ? readAim(foot) : r.inputAim ?? readAim(foot);
+        const forward = gas || (foot & (1 | 16)) || (!inputs && holding());
         walk(r, route, dt, dir * pressure, braking || (foot & 2) ? -1 : forward ? 1 : 0);
         if (!r.returning) crossFlag(r, old, oldX, length, time, dt, finish.deadline);
         paintMatch.pick(r, time);
@@ -584,7 +615,7 @@ export function play({
       if (tap || (action & 256) || (cpu && r.item != null && time >= r.useAt))
         loot.use(r, time, !!(action & 256));
       if (r.exploring) {
-        if (explore(route, r, time, dt, dir * pressure, braking, handling[r.kart.id], finish.deadline) && local)
+        if (explore(route, r, time, dt, dir * pressure, braking, handling[r.kart.id], finish.deadline, gas) && local)
           beep(1046, .32);
         continue;
       }
@@ -662,7 +693,7 @@ export function play({
       if (!cpu && leaveRoad(route, r)) continue;
       if (r.cut) r.x = clamp(r.x, -4, 4);
       const cap = speedLimit(r, time, top, grass, cpu, j);
-      drive(r, time, dt, !braking, braking, cap, accel, brakes);
+      drive(r, time, dt, gas, braking, cap, accel, brakes);
       const onCut = !!r.cut;
       r.travel += r.v * dt * paceScale;
       r.bump = T.MathUtils.damp(r.bump || 0, 0, 7, dt);
@@ -702,7 +733,7 @@ export function play({
       if (r.rail) {
         r.x = T.MathUtils.damp(r.x, r.rail.x, 22, dt);
         r.lateral = 0;
-        r.v = T.MathUtils.damp(r.v, Math.max(r.v, turboSpeed(r, 46)), 4, dt);
+        if (!braking) r.v = T.MathUtils.damp(r.v, Math.max(r.v, turboSpeed(r, 46)), 4, dt);
         r.height = 1.06;
         if (r.d >= r.rail.end) takeoff(r, time);
       }
@@ -744,7 +775,7 @@ export function play({
         contact(a, b, dt);
       }
     complete = finish.update(racers, time);
-    const delta = pace?.check(raceDistance(me) / length, time);
+    const delta = pace?.check(raceDistance(me) / (length * raceLaps), time);
     if (gap && delta != null) {
       gap.textContent = gapText(delta);
       gap.className = delta <= 0 ? "ahead" : "";
@@ -852,11 +883,10 @@ export function play({
     );
     chase.rise = damp(chase.rise, me.shown.height, 10, dt);
     // Ease around tight apexes without pinning the camera to the kart's yaw.
-    if (!chase.heading.lengthSq()) chase.heading.copy(f);
-    chase.heading.lerp(f, 1 - Math.exp(-11 * dt)).normalize();
+    chaseDirection(chase.heading, f, dt);
     const forward = f.clone().lerp(chase.heading, 0.52).normalize();
     const sway = portrait ? 0.53 : 1;
-    const rear = keys.has("KeyQ");
+    const rear = pressedOn("KeyQ");
     const look = rear ? -1 : 1;
     const zoom = [0, 2.2, -1.42][view];
     cam.position
@@ -905,7 +935,7 @@ export function play({
       r.base.visible = gap >= (me.onFoot ? -12 : -3.3) && gap < 135;
     }
     const suffix = ["", "st", "nd", "rd", "th", "th", "th"][place];
-    const status = `<strong>${place}<sup>${suffix}</sup></strong><span>Lap 1/1 · ${me.cc}cc</span>`;
+    const status = `<strong>${place}<sup>${suffix}</sup></strong><span>Lap ${me.lap}/${raceLaps} · ${me.cc}cc</span>`;
     if (hud.innerHTML !== status) hud.innerHTML = status;
     const offroad =
       !me.air && (me.exploring || Math.abs(me.x) > (me.cut ? 3.35 : 6.65));
@@ -917,7 +947,7 @@ export function play({
           ? message
           : "";
     if (time >= 0) {
-      const notice = !me.returning && drivingNotice(me, padActive() ? "View" : touch ? "Tap here" : "R");
+      const notice = !me.returning && drivingNotice(me, padActive() ? "View" : touch ? "Tap here" : "R", time);
       alert.textContent = notice || paintStatus(me, time) || alert.textContent;
     }
     alert.classList?.toggle("recall", !!(touch && !me.returning && me.exploring));
@@ -956,12 +986,15 @@ export function play({
       road.dataset.distance =
         cue === "fork" ? Math.ceil(wrap(fork.start - me.d)) + "m" : "";
     const pad = padActive();
+    const hintKey = pad ? padKeys()[0] : touch ? "Gas" : "W / ↑";
+    const pedal = pedalHint(me, time, hintKey);
+    if (gasHint.textContent !== pedal) gasHint.textContent = pedal;
     const classic = getLayout() === "classic";
     const paintKey = pad ? (classic ? "B" : "LT") : "F";
     drawAction(me, time, touch && !pad ? "" : paintKey, pad ? "LS" : "G");
     drawStars(time, touch && !pad ? "Item" : paintKey, rear);
     playground?.draw(me, time, rear);
-    drawItems(me, time);
+    drawItems(me, time, cam);
     paintPanel.update(time, pad ? "LB" : touch ? "" : "E");
     const prompt = me.onFoot ? "Run · Space" : jumpPrompt(me, time);
     const binding = pad ? (classic ? "A" : "RB") : "Space";
@@ -987,6 +1020,7 @@ export function play({
   if (split)
     players.forEach((r, i) => {
       const device = split.devices[i];
+      r.gasKey = device === "wasd" ? "W" : device === "arrows" ? "↑" : padKeys()[0];
       r.swapKey = device === "wasd" ? "E" : device === "arrows" ? "," : "LB";
       r.dropKey = device === "wasd" ? "G" : device === "arrows" ? ";" : "LS";
       r.resetKey = device === "wasd" ? "R" : device === "arrows" ? "Backspace" : "View";
@@ -1043,13 +1077,12 @@ export function play({
   }
   let remainder = 0, streaming = false;
   function onlineControls() {
-    const side = direction(), brake = keys.has("ArrowDown") || keys.has("KeyS");
-    const gas = keys.has("KeyW") || keys.has("ArrowUp");
+    const side = direction(), brake = brakeDown(), gas = gasDown();
     const paint = actionDown();
     const mask = (gas ? 1 : 0) | (brake ? 2 : 0) | (side<0 ? 4 : side>0 ? 8 : 0) | (holding() ? 16 : 0);
     const pressure = side ? Math.round(255*stickPressure()) : 0;
-    const bits = mask | ((soloActions | (paint ? 64 : 0))<<5) | (pressure<<15) |
-      footInput(me, footSticks(), keys.has("KeyQ"));
+    const bits = mask | ((soloActions | (paint ? 64 : 0))<<5) | pressureBits(pressure, me.onFoot) |
+      footInput(me, footSticks(), pressedOn("KeyQ"));
     network.input((paused ? 0 : bits) | (steering[0] ? 0 : 1<<23));
     soloActions = 0;
   }

@@ -1,4 +1,4 @@
-import { getLayout } from "./gamepad.js";
+import { padKeys } from "./controls.js";
 import { availableDevices, defaultDevices } from "./split-input.js";
 import { names, colors, cars } from "./models.js";
 import { localCups as cups, localVenues as venues } from "./catalog.js";
@@ -32,11 +32,11 @@ export function courseOptions(where) {
 
 const hint = (id) =>
   id === "wasd"
-    ? "A/D steer · F item/paint · E kart"
+    ? "W gas · S brake · A/D steer · Q rear · F item/paint · E kart"
     : id === "arrows"
-      ? "← → steer · Enter item/paint · , kart"
+      ? "↑ gas · ↓ brake · ← → steer · / rear · Enter item/paint · , kart"
       : id
-        ? (getLayout() === "classic" ? "B" : "LT") + " item/paint · LB kart"
+        ? `${padKeys()[0]} gas · ${padKeys()[1]} brake · ${padKeys()[5]} rear · ${padKeys()[3]} item/paint · LB kart`
         : "Press a controller button";
 
 function swap(slots, i, value) {
@@ -151,7 +151,7 @@ export function splitSetup({
     pick("#splitMode").setAttribute("aria-pressed", String(!turns));
     pick("#turnMode").setAttribute("aria-pressed", String(turns));
     pick("#crewNote").textContent = turns
-      ? "Pass one controller or share the keyboard. One full lap each!"
+      ? "Pass one controller or share the keyboard. Three laps each!"
       : missing
         ? `Connect ${missing} more controller${missing === 1 ? "" : "s"} or choose Take turns.`
         : "Share a keyboard or press a button on each controller.";

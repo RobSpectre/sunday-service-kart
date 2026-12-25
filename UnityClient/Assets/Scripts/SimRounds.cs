@@ -19,6 +19,10 @@ namespace SundayServiceKart
         public float ConfirmedAt = -100;
         public int PaintTags;
         public bool ManualAim, MustReturn, Flying;
+        internal bool MouseAim, PaintLocked;
+        internal int LockSeat = -1, LockGun, FreeAimUntil;
+        internal float WalkVX, WalkVZ;
+        internal SimPose PaintSight;
         public float AimPitch, LaunchedAt = -100;
         internal float ThrowX, ThrowZ, Tumble, SpinSpeed;
         internal int Bounces;
@@ -44,6 +48,7 @@ namespace SundayServiceKart
     public sealed partial class SimRace
     {
         public const int PaintCooldown = 27, TrailTicks = 10;
+        internal const float SightHeight = 1.6f;
         const float PaintRadius = .23f, BalloonRadius = 1.8f;
         // Original projectile IDs, cadence in ticks, range, flight speed,
         // dispersion and marks. Zero means this driver hasn't found a gun.
@@ -88,14 +93,20 @@ namespace SundayServiceKart
             int keep = 0;
             foreach (var k in Karts)
             {
-                if (!k.Running || k.Flying || k.Finished >= 0 || k.Hit > Time || GunSpec(k.Gun) == null) continue;
+                if (!k.Running || k.Flying || k.Finished >= 0 || k.Hit > Time || GunSpec(k.Gun) == null)
+                {
+                    k.LockSeat = -1;
+                    continue;
+                }
                 // Space out computer throws. A held player button repeats
                 // at a comfortable pace without requiring precise timing.
                 bool paint = k.CPU ? (Tick + 21*k.Seat)%153 == 0 || NearBalloons(k) :
                     (Read(controls,k.Seat) & (64 << 5)) != 0;
                 bool burst = k.Gun == Carbine && k.BurstLeft > 0;
-                if ((paint || burst) && Tick - k.LastPulseTick >= (burst ? 3 : GunCooldown(k.Gun)))
-                    Launch(k,burst);
+                bool fire = (paint || burst) && Tick - k.LastPulseTick >= (burst ? 3 : GunCooldown(k.Gun));
+                if (k.CPU && !fire) continue;
+                var ball = AimPaint(k,paint,Read(controls,k.Seat));
+                if (fire && (!k.CPU || burst || k.PaintLocked)) Launch(k,ball,burst);
             }
 
             for (int i = 0; i < Rounds.Count; i++)
@@ -109,24 +120,45 @@ namespace SundayServiceKart
                 lastBody[k.Seat] = new SimPose { X = k.X, Y = k.Y, Z = k.Z };
         }
 
-        void Launch(SimKart k, bool burst)
+        // Resolve once after every seat has moved. The HUD reads this tick's
+        // solution without changing locks, consuming randomness or firing.
+        SimRound AimPaint(SimKart k, bool paint, int bits)
         {
             float sx = Sin(k.Heading), sz = Cos(k.Heading);
             var spec = Markers[k.Gun];
-            const float reach = .5f;
-            var from = new SimPose { X = k.X + sx*reach, Y = k.Y + 1.4f, Z = k.Z + sz*reach };
-            var origin = new SimPose { X = k.X, Y = from.Y, Z = k.Z };
-            if (ClearFraction(origin,from,PaintRadius) < 1) from = origin;
+            var from = new SimPose { X = k.X, Y = k.Y + SightHeight, Z = k.Z };
             float speed = spec.Speed;
             var ball = new SimRound {
                 Seat = k.Seat, Fired = Tick, From = from, At = from, Target = -1,
                 Gun = k.Gun, Remaining = spec.Range, Passed = -1,
                 AimStation = -1, Station = -1, Slot = -1,
                 VX = sx*speed*Cos(k.AimPitch), VZ = sz*speed*Cos(k.AimPitch),
-                VY = k.ManualAim ? speed*Sin(k.AimPitch) : 3 - speed*Sin(k.Pitch)
+                VY = speed*Sin(k.AimPitch)
             };
-            if (!AimBalloon(k, ref ball, speed) && !k.ManualAim &&
-                !AimKart(k, ref ball, speed, sx, sz) && k.CPU && !burst) return;
+            bool assist = !k.MouseAim && (!k.ManualAim || Tick >= k.FreeAimUntil);
+            int target = -1;
+            if (assist && !AimBalloon(k,ref ball,speed))
+                target = AimKart(k,ref ball,speed,sx,sz);
+            k.PaintSight = PreviewPaint(ref ball,out int hit);
+            k.PaintLocked = ball.AimStation >= 0 || hit >= 0;
+            k.LockSeat = k.ManualAim && target == hit ? target : -1;
+            // Follow only while firing with a resting stick. Even a small
+            // correction leaves rotation entirely in the player's hands.
+            if (k.LockSeat >= 0 && paint && (bits & (0x7f000000 | 16)) == PackAim(0,0))
+            {
+                var other = Karts[target];
+                float x = other.X-k.X, z = other.Z-k.Z;
+                float pitch = Bearing(other.Y+1.1f-from.Y,(float)Math.Sqrt(x*x+z*z));
+                k.Heading = k.Motion = Angle(k.Heading + Clamp(Angle(Bearing(x,z)-k.Heading)*.28f,-.05f,.05f));
+                k.AimPitch = Clamp(k.AimPitch + Clamp((pitch-k.AimPitch)*.28f,-.025f,.025f),-.49f,.62f);
+            }
+            return ball;
+        }
+
+        void Launch(SimKart k, SimRound ball, bool burst)
+        {
+            var spec = Markers[k.Gun];
+            float speed = spec.Speed, sx = Sin(k.Heading), sz = Cos(k.Heading);
             k.LastPulseTick = Tick;
             if (k.Gun == Carbine) k.BurstLeft = burst ? k.BurstLeft - 1 : 2;
 
@@ -136,6 +168,9 @@ namespace SundayServiceKart
             int count = k.Gun == Shotgun ? 3 : 1;
             for (int i = 0; i < count; i++)
             {
+                // The centre bead goes exactly where the sight predicted.
+                // Triple Scoop still fans out its two outer beads.
+                if (i == 0 && !k.CPU) { Rounds.Add(ball); continue; }
                 state = Next(state);
                 float angle = Tau*((state >> 8)/16777216f + i/(float)count);
                 state = Next(state);
@@ -178,56 +213,108 @@ namespace SundayServiceKart
             var from = ball.From;
             float x = target.X - from.X, y = target.Y - from.Y, z = target.Z - from.Z;
             if (ClearFraction(from,target,PaintRadius) < 1) return false;
-            float flight = Math.Max(.001f,(float)Math.Sqrt(x*x+y*y+z*z) / speed);
-            ball.VX = x/flight;
-            ball.VZ = z/flight;
-            ball.VY = y/flight + Drop(ball.Gun)*flight;
+            float flight = (float)Math.Sqrt(x*x+y*y+z*z) / speed;
+            if (flight < .001f || flight*speed > ball.Remaining) return false;
+            y += Drop(ball.Gun)*flight*flight;
+            float scale = speed/(float)Math.Sqrt(x*x+y*y+z*z);
+            ball.VX = x*scale;
+            ball.VZ = z*scale;
+            ball.VY = y*scale;
             ball.AimStation = k.UpcomingStation;
             ball.Slot = slot;
             return true;
         }
 
-        bool AimKart(SimKart k, ref SimRound ball, float speed, float sx, float sz)
+        static void PaintVelocity(SimKart k,out float vx,out float vz)
         {
-            // Lead the nearest visible kart ahead. For turns, forecast along
-            // its current racing line instead of projecting through walls.
-            var from = ball.From;
-            float nearest = ball.Remaining;
-            foreach (var other in Karts)
-            {
-                if (k == other || other.Finished >= 0 || other.Shield > Time || other.Hit > Time) continue;
-                float x = other.X - from.X, z = other.Z - from.Z;
-                float along = x*sx + z*sz;
-                if (along < 0 || along >= nearest || Math.Abs(x*sz - z*sx) > 2.8f + .44f*along) continue;
-                var to = new SimPose { X = other.X, Y = other.Y + 1, Z = other.Z };
-                if (ClearFraction(from,to,PaintRadius) < 1) continue;
-                float forward = other.Running ? 0 : other.GroundSpeed;
-                float flight = Math.Max(.001f,along / Math.Max(10,speed - forward));
-                for (int j = 0; j < 3; j++)
-                {
-                    to = Sample(other.Distance + forward*flight*Ratio(other.Cut),other.Lane,other.Cut);
-                    x = to.X - from.X;
-                    z = to.Z - from.Z;
-                    flight = Math.Max(.001f,(float)Math.Sqrt(x*x+z*z)/speed);
-                }
-                if (flight*speed > ball.Remaining || x*sx+z*sz < 0) continue;
-                ball.VX = x/flight;
-                ball.VZ = z/flight;
-                ball.VY = (to.Y + other.Height + 1 - from.Y)/flight + Drop(ball.Gun)*flight;
-                nearest = along;
-            }
-            return nearest < ball.Remaining;
+            vx = k.Running ? k.WalkVX : Sin(k.Motion)*k.GroundSpeed;
+            vz = k.Running ? k.WalkVZ : Cos(k.Motion)*k.GroundSpeed;
         }
+
+        SimPose FutureBody(SimKart k,float seconds)
+        {
+            PaintVelocity(k,out float vx,out float vz);
+            float x = k.X+vx*seconds, z = k.Z+vz*seconds, y = k.Y;
+            if (k.Air > 0)
+                y += Math.Max(-k.Height,seconds*(k.VerticalSpeed-.5f*Gravity(k)*seconds));
+            else if (Track.Terrain != null)
+                y += Track.Ground(x,z)-Track.Ground(k.X,k.Z);
+            return new SimPose { X=x, Y=y, Z=z };
+        }
+
+        // Solve |offset + velocity*t| = speed*t, then refine for grade,
+        // jumps and paint drop. The first segment flies on the release tick.
+        bool Intercept(SimRound ball, SimKart other, float speed, out SimPose point)
+        {
+            point = default(SimPose);
+            PaintVelocity(other,out float vx,out float vz);
+            float x = other.X-ball.From.X, z = other.Z-ball.From.Z, y = other.Y+1.1f-ball.From.Y;
+            float dot = x*vx+z*vz, gap = speed*speed-vx*vx-vz*vz;
+            float d2 = x*x+y*y+z*z, disc = dot*dot+gap*d2;
+            if (disc < 0 || Math.Sqrt(disc) <= dot) return false;
+            float t = d2/((float)Math.Sqrt(disc)-dot);
+            for (int pass=0;pass<3;pass++)
+            {
+                point = FutureBody(other,Math.Max(0,t-Dt));
+                point.Y += 1.1f+Drop(ball.Gun)*t*t;
+                x = point.X-ball.From.X; y = point.Y-ball.From.Y; z = point.Z-ball.From.Z;
+                t = (float)Math.Sqrt(x*x+y*y+z*z)/speed;
+            }
+            return t > .0001f && speed*t <= ball.Remaining;
+        }
+
+        int AimKart(SimKart k, ref SimRound ball, float speed, float sx, float sz)
+        {
+            var from = ball.From;
+            float best = float.PositiveInfinity;
+            int seat = -1;
+            int locked = k.ManualAim && k.Gun == k.LockGun ? k.LockSeat : -1;
+            for (int i = locked >= 0 ? -1 : 0; i < Karts.Length; i++)
+            {
+                if (i == locked) continue;
+                var other = Karts[i < 0 ? locked : i];
+                if (k == other || other.Finished >= 0 || other.Shield > Time || other.Hit > Time || HoopApproach(other)) continue;
+                float x = other.X-from.X, z = other.Z-from.Z, y = other.Y+1.1f-from.Y;
+                float along = x*sx + z*sz;
+                float d2 = x*x+y*y+z*z;
+                if (along <= 0 || d2 > ball.Remaining*ball.Remaining) continue;
+                float score = along;
+                if (k.ManualAim)
+                {
+                    float range = along*Cos(k.AimPitch)+y*Sin(k.AimPitch);
+                    float cone = k.Gun==Sniper ? (i<0 ? .22f : .13f) : (i<0 ? .34f : .21f);
+                    float miss = (float)Math.Sqrt(Math.Max(0,d2-range*range));
+                    float radius = .95f+range*cone;
+                    if (range <= 0 || miss > radius) continue;
+                    float gap = Math.Max(0,miss-BodyRadius(other))/radius;
+                    score = gap*gap+.16f*range/ball.Remaining;
+                }
+                else if (Math.Abs(x*sz-z*sx) > 2.8f+.44f*along || Math.Abs(y)>4+.12f*along) continue;
+                var body = new SimPose { X=other.X, Y=other.Y+1.1f, Z=other.Z };
+                if (score >= best || ClearFraction(from,body,PaintRadius) < 1 ||
+                    !Intercept(ball,other,speed,out var to)) continue;
+                x = to.X-from.X; y = to.Y-from.Y; z = to.Z-from.Z;
+                if (x*sx+z*sz <= 0) continue;
+                float scale = speed/(float)Math.Sqrt(x*x+y*y+z*z);
+                ball.VX = x*scale; ball.VY = y*scale; ball.VZ = z*scale;
+                seat = other.Seat;
+                best = score;
+                if (i < 0) break;
+            }
+            return seat;
+        }
+
+        static float BodyRadius(SimKart k) => k.Running ? .87f : 1.6f;
 
         // Sweep against moving karts in relative space to avoid skipping a
         // fast crossing. Ignore resets, which can teleport across the track.
-        static float Entry(SimPose from, SimPose to, SimPose prev, SimKart k)
+        static float Entry(SimPose from, SimPose to, SimPose prev, SimPose body, float radius)
         {
-            float ox = k.X-prev.X, oy = k.Y-prev.Y, oz = k.Z-prev.Z;
+            float ox = body.X-prev.X, oy = body.Y-prev.Y, oz = body.Z-prev.Z;
             if (ox*ox+oy*oy+oz*oz > 9) ox = oy = oz = 0;
-            float x = from.X-k.X+ox, z = from.Z-k.Z+oz, y = from.Y-k.Y+oy-1.1f;
+            float x = from.X-body.X+ox, z = from.Z-body.Z+oz, y = from.Y-body.Y+oy-1.1f;
             float dx = to.X-from.X-ox, dz = to.Z-from.Z-oz, dy = to.Y-from.Y-oy;
-            return SphereEntry(x,y,z,dx,dy,dz,k.Running ? .87f : 1.6f);
+            return SphereEntry(x,y,z,dx,dy,dz,radius);
         }
 
         static float SphereEntry(float x,float y,float z,float dx,float dy,float dz,float radius)
@@ -240,14 +327,16 @@ namespace SundayServiceKart
             return (-dot - (float)Math.Sqrt(discriminant))/length;
         }
 
-        void AdvancePaint(ref SimRound ball)
+        // Preview and live paint use identical fixed steps, cover, floor and
+        // swept hit volumes. Only live flight can tag a racer or pop a balloon.
+        float PaintSegment(ref SimRound ball, out SimPose b)
         {
             var a = ball.From = ball.At;
             float speed = Markers[ball.Gun].Speed;
             float travel = Math.Min(ball.Remaining, speed*Dt);
             float dt = travel / speed, drop = Drop(ball.Gun)*dt;
             ball.Remaining -= travel;
-            var b = new SimPose {
+            b = new SimPose {
                 X = a.X + ball.VX*dt, Z = a.Z + ball.VZ*dt,
                 Y = a.Y + (ball.VY - drop)*dt
             };
@@ -255,6 +344,55 @@ namespace SundayServiceKart
             float limit = ClearFraction(a,b,PaintRadius);
             float floor = TerrainPose(b.X,b.Z,0).Y + PaintRadius;
             if (b.Y < floor && a.Y > b.Y) limit = Math.Min(limit,Clamp((a.Y-floor)/(a.Y-b.Y),0,1));
+            return limit;
+        }
+
+        static float BalloonEntry(SimPose a,SimPose b,SimPose p) =>
+            SphereEntry(a.X-p.X,a.Y-p.Y,a.Z-p.Z,b.X-a.X,b.Y-a.Y,b.Z-a.Z,BalloonRadius+PaintRadius);
+
+        SimPose PreviewPaint(ref SimRound shot,out int hit)
+        {
+            var owner = Karts[shot.Seat];
+            var ball = shot;
+            bool free = ball.AimStation < 0 && NearBalloons(owner);
+            float seconds = 0;
+            hit = -1;
+            while (ball.Remaining > 0)
+            {
+                float limit = PaintSegment(ref ball,out var b);
+                var a = ball.From;
+                if (ball.AimStation >= 0)
+                {
+                    var p = StationTarget(Stations[ball.AimStation],ball.Slot);
+                    limit = Math.Min(limit,BalloonEntry(a,b,p));
+                }
+                else
+                {
+                    hit = PaintTarget(ball,a,b,ref limit,seconds);
+                    // A mouse shot only claims a private balloon on its
+                    // actual path. Never pull the barrel off the pointer.
+                    if (free) for (int i=0;i<3;i++)
+                    {
+                        var p = StationTarget(Stations[owner.UpcomingStation],i);
+                        float t = BalloonEntry(a,b,p);
+                        if (t >= limit) continue;
+                        limit = t;
+                        hit = -1;
+                        shot.AimStation = owner.UpcomingStation;
+                        shot.Slot = i;
+                    }
+                }
+                if (limit < 1) return Between(a,b,limit);
+                ball.At = b;
+                seconds += Dt;
+            }
+            return ball.At;
+        }
+
+        void AdvancePaint(ref SimRound ball)
+        {
+            float limit = PaintSegment(ref ball,out var b);
+            var a = ball.From;
             var owner = Karts[ball.Seat];
             if (ball.AimStation >= 0)
             {
@@ -262,7 +400,7 @@ namespace SundayServiceKart
                 // intercept a throw, but the road and scenery still can.
                 var station = Stations[ball.AimStation];
                 var p = StationTarget(station,ball.Slot);
-                float t = SphereEntry(a.X-p.X,a.Y-p.Y,a.Z-p.Z,b.X-a.X,b.Y-a.Y,b.Z-a.Z,BalloonRadius+PaintRadius);
+                float t = BalloonEntry(a,b,p);
                 if (t < limit)
                 {
                     limit = t;
@@ -310,13 +448,16 @@ namespace SundayServiceKart
                 Tag(ref ball,Karts[ball.Target],ball.Gun == Lever ? 2 : marks);
         }
 
-        int PaintTarget(SimRound ball, SimPose a, SimPose b, ref float limit)
+        int PaintTarget(SimRound ball, SimPose a, SimPose b, ref float limit, float prediction = -1)
         {
             int target = -1;
             foreach (var k in Karts)
             {
                 if (k.Seat == ball.Seat || k.Seat == ball.Passed || k.Finished >= 0 || k.Hit > Time) continue;
-                float t = Entry(a,b,lastBody[k.Seat],k);
+                var body = prediction > 0 ? FutureBody(k,prediction) : new SimPose { X=k.X, Y=k.Y, Z=k.Z };
+                var prev = prediction > 0 ? FutureBody(k,prediction-Dt) :
+                    ball.Fired == Tick ? body : lastBody[k.Seat];
+                float t = Entry(a,b,prev,body,BodyRadius(k));
                 if (t >= limit) continue;
                 limit = t;
                 target = k.Seat;

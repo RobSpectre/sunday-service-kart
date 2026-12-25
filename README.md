@@ -1,38 +1,40 @@
 # Sunday Service Kart · Paintball Party
 
 <!-- paintball-downloads -->
-## [Download Paintball Party 0.22.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.22.0)
+## [Download Paintball Party 0.23.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.23.0)
 
-[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.22.0/SHA256SUMS.txt)
+[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
 Close the game before installing. Run Setup on Windows or open the package on macOS. On Linux x86-64, in your download folder, run `chmod +x Sunday-Service-Kart-Paintball-Linux.run && ./Sunday-Service-Kart-Paintball-Linux.run`. The installers are unsigned and updates are manual. The [desktop guide](UnityClient/README.md) covers setup and controls. For the browser game, save the offline HTML and open it locally.
 
 ![Callan, Gavin, Brian and Nolan in their Halloween costumes](docs/costume-drivers.png)
 
-Watch the opening ride or press a key to skip. Pick a driver, choose a course and race one lap. Play solo, share a screen with up to three friends or race online. The kart accelerates automatically. Steering corrections are 70% lighter than in 0.18.1. You can turn them off per player.
+Watch the opening ride or press a key to skip. Pick a driver, choose your engine and race three laps on a course. Play solo, share a screen with up to three friends or race online. Steering corrections are 70% lighter than in 0.18.1. You can turn them off per player.
 
 Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a green explorer outfit and Nolan wears a black flight suit with a red visor ring. Choose **More drivers** in the browser to find the original six racers.
 
 ## Race online
 
-Use version 0.22.0 on every device. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
+Use version 0.23.0 on every device. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
 
-1. On desktop, choose **Online → Create room**, select your driver, kart and course, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
+1. On desktop, choose **Online → Create room**, select your driver, kart, engine and course, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
 2. On the other devices, choose **Online → Join room**, enter the code and pick your drivers and karts.
-3. Check who's on the grid and choose **Start race** on the host. Up to six drivers can race. **Back to room** brings everyone together for another lap.
+3. Check who's on the grid and choose **Start race** on the host. Up to six drivers can race. **Back to room** brings everyone together for another race.
 
-In the browser, pick a driver and course first, then choose **Online** or press **O**. Each browser brings one driver. Create a room or enter the code and choose **Join**.
+In the browser, pick a driver, then choose **Online** or press **O**. Each browser brings one driver. Create a room to choose an engine and course, or enter the code and choose **Join**.
 
 Both editions use the original game's room server. Paintball Party rooms have no public directory or chat. Anyone with the code and matching edition can join before the start, so give it only to friends. Opening the pause menu leaves the online race running. If a player disconnects, a computer driver takes over. If the host leaves, the longest-connected remaining device becomes host. The new host can start a rematch even if everyone else has left.
 
 ## Pick a kart and race
 
-Choose **50cc Cruise**, **100cc Sport** or **200cc Expert**. Start with 50cc for an easier first lap. On desktop, click a class or press **G** or **Y** on the controller while picking a driver, kart or course. In the browser, choose **Engine** or press **C**. The game remembers your choice and keeps best laps separate by class. The host picks the speed for everyone online.
+After choosing your driver and kart, pick **50cc Cruise**, **100cc Sport** or **200cc Expert** on the engine screen. Click a class, or move with the arrows or stick and confirm with **Enter** or **B**. Then choose your course. Go back one screen to change the engine. In the browser, select **Choose engine** or press **C** after choosing a driver. The host sets the speed for everyone online.
+
+**Hold the gas to drive.** Use **W**, **↑**, **B / X** on the default controller layout or the on-screen **Gas** button. For a rocket start, wait until the second light shows **2**, then press and hold the gas through **GO**. Holding it from **3** gives a normal start. Release to coast. Use **S** or **↓** to brake. The chase camera stays steady when you back up. Hold **Q** to look behind you.
 
 Compare speed, launch, handling and braking on the desktop kart screen. Each player sees ratings for their own driver and kart. In the browser, open **Kart stats** or press **K** to compare signature rides. Choose **Pick** to switch drivers.
 
-Shortcuts count toward your lap. Rejoin the road where you like and keep racing. Turn off **Steering assist** to explore beyond the shoulder. You can use the reset control if you need a hand getting back. Cross the line under the arch to finish. Your place locks in, then the kart coasts past the flag. After the first human finishes, other players have 30 seconds at 50cc on desktop and 20 seconds in other races to finish.
+Shortcuts count toward your lap. Rejoin the road where you like and keep racing. Turn off **Steering assist** to explore beyond the shoulder. You can use the reset control if you need a hand getting back. Cross the line under the arch three times. Your place locks in on the third crossing, then the kart coasts past the flag. The first human finisher starts a countdown for the rest of the field.
 
 ## Question blocks and paint blasters
 
@@ -40,7 +42,7 @@ Drive through a **?** block to roll a kart item. You can carry two. Tap **F** to
 
 Both games use the original 17 regular prize draws with kid-friendly effects. Alongside the boosts and shields you'll find a puzzle cube, mud pail, tumbleweed, hot cider, rooster, cowbell, corn volley, twister, prickly pear, pumpkin bounce, bouncy mallet, paint balloon, paint barrel and splash pad.
 
-Press **E** to hop out. Walk up to a blaster stand beside the road to collect a paintball gun. Move with **WASD** or the left stick, aim with the **mouse or right stick**, and hold **F** or the fire control to paint. Your gun stays with you when you board a kart. You can only fire it on foot.
+Press **E** to hop out. Walk up to a blaster stand beside the road to collect a paintball gun. Move with **WASD** or the left stick, aim with the **mouse or right stick**, and hold **F** or the fire control to paint. The sight follows the paintball’s path. Let the right stick rest near a moving kart for help leading it, or move the stick to aim freely. Your gun stays with you when you board a kart. You can only fire it on foot.
 
 Press **E** beside a parked or occupied kart to hop in. If someone takes your ride, you get a spare. Drivers and karts each have 100 HP. Empty either bar while driving and the kart spins, the driver tumbles out and you have to run back and hop in. You can't call a spare to skip that run.
 
@@ -54,7 +56,7 @@ Watch for **Ada** on the right just past the starting arch in East Village, Batt
 
 ![Zelda running at the Cloud Carnival finish line](docs/zelda.png)
 
-Watch the right side of the finish line on the last stretch. One chocolate Labrador runs a loop there, shared across the split-screen views.
+Watch the right side of the finish line on the last stretch of lap three. One chocolate Labrador runs a loop there, shared across the split-screen views.
 
 ## Music
 
@@ -71,28 +73,28 @@ The original title music, twelve course themes, four Air Capitol encores and the
 
 ![Callan lines up a high five from Biscuit on Pumpkin Parade](docs/paw-pals.png)
 
-On a Block Party lap, watch for an arrow and steer onto the glowing paw. Poppy the cat, Biscuit the pup and Sprig the frog each give a speed boost. Find all three in one lap and Waffles brings the duck parade.
+On a Block Party lap, watch for an arrow and steer onto the glowing paw. Poppy the cat, Biscuit the pup and Sprig the frog each give a speed boost. Find all three during a race and Waffles brings the duck parade.
 
-Collect all six stars and three high fives **with one kart in the same lap** to earn a crown. Look in the family Star book, then come back to see who is wearing it. For a different surprise, try `131313` in **Clubhouse → Build a race**.
+Collect all six stars and three high fives **with one driver in the same race** to earn a crown. Look in the family Star book, then come back to see who is wearing it. For a different surprise, try `131313` in **Clubhouse → Build a race**.
 
-After the flag, pick **Race again** for another try or **Next course** to keep the same drivers and move on. A solo rematch shows how far ahead or behind you are at three points on the lap. Each course and block layout has its own best time.
+After the flag, pick **Race again** for another try or **Next course** to keep the same drivers and move on. A solo rematch shows how far ahead or behind you are at three points in the race. Each class, course and block layout has its own three-lap record. Previous one-lap times stay separate.
 
 ## Play together
 
 Choose **Split screen** to race at the same time. Two players can share a keyboard. Add a controller for each extra player.
 
-Choose **Take turns** to play a whole round with one keyboard or controller. Pick two to four drivers and a course. Pass the controls at each handoff and press **Race!** when the next driver is ready. Everyone gets a full-screen lap, with their own steering setting. The family results show trophies for the fastest lap, most paint tags and most stars. Ties share a prize.
+Choose **Take turns** to play a whole round with one keyboard or controller. Pick two to four drivers and a course. Pass the controls at each handoff and press **Race!** when the next driver is ready. Everyone gets a full-screen race, with their own steering setting. The family results show trophies for the fastest race, most paint tags and most stars. Ties share a prize.
 
 ## Make it your race
 
-**Steering assist** starts on. Use the title screen in the browser or **Options** on desktop to switch it off. In split screen, each racer has a separate switch. You can also pause with Esc, change your setting and resume the same lap. Auto gas stays on either way. Your device remembers the setting for each seat.
+**Steering assist** starts on. Use the title screen in the browser or **Options** on desktop to switch it off. In split screen, each racer has a separate switch. You can also pause with Esc, change your setting and resume the same lap. You control the gas either way. Your device remembers the setting for each seat.
 
 Open the **Clubhouse** any time before a race. In the browser, press B on a keyboard or X on a controller.
 
-- **Build a race** by choosing six blocks. Fly through the star on a Sky ramp, pop balloons with paint on foot, or steer through either Turbo gate. Pick **Mix it up!** for a surprise, or turn blocks off for a classic lap.
+- **Build a race** by choosing six blocks. Fly through the star on a Sky ramp, pop balloons with paint on foot, or steer through either Turbo gate. Pick **Mix it up!** for a surprise, or turn blocks off for a classic race.
 - **Try a friend's build** by typing six numbers on the Build a race screen. Try `332211` for two gates, two balloon groups and two jumps. You can also tap each block to match the numbers.
 - **Buddies** lets you pair any driver with Pip, Twinkle, Sprout or Zip. A buddy follows along and celebrates your stars. Choose **No buddy** to race solo.
-- **Star book** keeps the best number of stars any family member earned in a single lap on each course. Pick a course here to try for all six. Your stars stay on this device.
+- **Star book** keeps the best number of stars any family member earned in a single race on each course. Pick a course here to try for all six. Your stars stay on this device.
 
 ### Family race tickets
 
@@ -109,10 +111,11 @@ Print the [four race tickets](docs/race-tickets.pdf) and give each racer a chall
 
 ## Play in a browser
 
-Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file works offline. Choose **Race!** for a solo game, or **Play together** for two to four racers. There are 14 courses, starting with Cloud Carnival and Pumpkin Parade.
+Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file works offline. Select **Choose engine** for a solo game, or **Play together** for two to four racers. There are 14 courses, starting with Cloud Carnival and Pumpkin Parade.
 
 | Action | First keyboard player | Second keyboard player |
 | --- | --- | --- |
+| Accelerate | W | Up |
 | Steer | A / D | Left / Right |
 | Use an item or paint on foot | F | Enter |
 | Drop an item | G | Semicolon |

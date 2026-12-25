@@ -73,7 +73,7 @@ namespace SundayServiceKart
                 nearest=18;
                 foreach (SimKart other in Karts)
                 {
-                    float gap = other.Distance - r.Distance;
+                    float gap = Gap(other.Distance - r.Distance);
                     if (other.Exploring || other.Cut>=0 || other.Finished>=0 || gap<=0 || gap>nearest ||
                         other.Speed>=speed || Math.Abs(r.Lane-other.Lane)>2.9f) continue;
                     nearest=gap;

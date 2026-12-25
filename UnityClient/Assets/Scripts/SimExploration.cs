@@ -212,28 +212,48 @@ namespace SundayServiceKart
         }
 
         // Bits 24..30 are held, never edges. Zero keeps keyboard assistance.
-        // A centred manual stick has a distinct value so releasing it holds
-        // the last bearing. Bit 23 remains steering assist and 14 is reserved.
+        // The room strips action edges (5..14) between updates. On foot
+        // reserve the low steering bit for the mouse, keeping 7 strafe bits.
+        public const int MouseAimBit = 1 << 15;
+        internal static int PackSteering(int pressure,bool walking) =>
+            (pressure & (walking ? 254 : 255)) << 15;
+
+        // Keep the sign, steering-assist (23) and room-ready (14) bits free.
+        // On foot jump uses its press edge only, so the kart's charge bit
+        // carries a half-step of pitch. Centre and full deflection are unchanged.
         public static int PackAim(float x,float y)
         {
             int yaw = 8+(int)Math.Round(Clamp(x,-1,1)*7);
-            int pitch = 4+(int)Math.Round(Clamp(y,-1,1)*3);
-            return (yaw | (pitch << 4)) << 24;
+            int pitch = 8+(int)Math.Round(Clamp(y,-1,1)*6);
+            return (yaw << 24) | ((pitch >> 1) << 28) | ((pitch & 1) << 4);
         }
 
-        static float AimResponse(int value,int center)
+        static float AimResponse(int value,int steps)
         {
-            float a = value == 0 ? 0 : (value-center)/(float)(center-1);
+            float a = value == 0 ? 0 : (value-8)/(float)steps;
             return a*(.29f+.71f*Math.Abs(a));
         }
 
-        static void ReadAim(SimKart k,int bits)
+        void ReadAim(SimKart k,int bits)
         {
             int axes = (bits >> 24) & 127;
             k.ManualAim = axes != 0;
+            k.MouseAim = k.ManualAim && (bits & MouseAimBit) != 0;
+            if (!k.ManualAim || k.MouseAim || k.LockGun != k.Gun)
+            {
+                k.LockSeat = -1;
+                k.LockGun = k.Gun;
+                k.FreeAimUntil = 0;
+            }
             if (!k.ManualAim) { k.AimPitch = 0; return; }
-            k.Heading = Angle(k.Heading + AimResponse(axes & 15,8)*3.8f*Dt);
-            k.AimPitch = Clamp(k.AimPitch + AimResponse(axes >> 4,4)*1.9f*Dt,-.49f,.62f);
+            float x = AimResponse(axes & 15,7), y = AimResponse(((axes >> 4) << 1) | ((bits >> 4) & 1),6);
+            if (!k.MouseAim && x*x+y*y > .045f)
+            {
+                k.LockSeat = -1;
+                k.FreeAimUntil = Tick+8;
+            }
+            k.Heading = Angle(k.Heading + x*3.8f*Dt);
+            k.AimPitch = Clamp(k.AimPitch + y*1.9f*Dt,-.49f,.62f);
         }
 
         SimPose FootGround(float x,float z,float yaw) => TerrainPose(x,z,yaw);
@@ -255,8 +275,8 @@ namespace SundayServiceKart
             if (k.Air <= 0 && (bits & (7 << 5)) != 0) Takeoff(k,start,true);
             float forward = ((bits & 1) != 0 ? 1 : 0) - ((bits & 2) != 0 ? 1 : 0);
             float side = (bits & 4) != 0 ? -1 : (bits & 8) != 0 ? 1 : 0;
-            int pressure = (bits >> 15) & 255;
-            if (pressure > 0) side *= pressure / 255f;
+            int pressure = (bits >> 16) & 127;
+            if (pressure > 0) side *= pressure / 127f;
             float step = 9 * Dt / (float)Math.Sqrt(Math.Max(1,forward*forward + side*side));
             float dx = (Sin(yaw)*forward + Cos(yaw)*side)*step;
             float dz = (Cos(yaw)*forward - Sin(yaw)*side)*step;
@@ -269,6 +289,8 @@ namespace SundayServiceKart
                 if (!ClearStep(start,p)) p = start;
             }
             dx = p.X-k.X; dz = p.Z-k.Z;
+            k.WalkVX = dx/Dt;
+            k.WalkVZ = dz/Dt;
             float travel = (float)Math.Sqrt(dx*dx+dz*dz);
             k.Travel += travel;
             k.Speed = travel / (Dt*PaceScale);

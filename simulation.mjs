@@ -83,16 +83,20 @@ for (const { where, paint, hz } of laps) {
     onSteering: (seat, on) => switches.push([seat, on]),
     onFinish: (finish) => (result = finish),
   });
-  // Leave the steering and acceleration to the assists. Alternate between
-  // hands-off races and holding the item button to pop balloons.
+  // Hold from the first light for a normal start, then let steering assist
+  // guide the kart. Pause clears inputs, so resume the throttle as well.
+  const gas = () => listeners.keydown({ type: "keydown", code: "KeyW", preventDefault() {} });
+  gas();
   if (paint) listeners.keydown({ type: "keydown", code: "KeyF", preventDefault() {} });
   const tryPause = where === cloudCarnival && !paint;
   let response=0, held="";
-  for (let j = 0; j < (hz ? hz*100 : 3000) && !result; j++) {
+  const seenLaps = new Set();
+  for (let j = 0; j < (hz ? hz*390 : 9500) && !result; j++) {
     if (tryPause && (j === 74 || j === 82)) {
       labels["#pause"].onclick();
       listeners.assist.onclick();
       listeners.resume();
+      gas();
     }
     if (paws) {
       const tip=labels["#partyStars"].tip || "";
@@ -108,9 +112,12 @@ for (const { where, paint, hz } of laps) {
       }
     }
     listeners.frame((time += hz ? 1000/hz : paws ? 100 : 175));
+    const lap = hud.innerHTML?.match(/Lap (\d)\/3/);
+    if (lap) seenLaps.add(lap[1]);
   }
   if (tryPause) assert.deepEqual(switches, [[0, false], [0, true]]);
-  assert.ok(result?.time > 0 && hud.innerHTML.includes("Lap 1/1"));
+  assert.deepEqual([...seenLaps], ["1","2","3"]);
+  assert.ok(result?.time > 0 && hud.innerHTML.includes("Lap 3/3"));
   assert.ok(hud.innerHTML.includes(cc + "cc"));
   assert.equal(new Set(result.ids).size, 6);
   assert.ok(names.slice(6).every(name => result.order.includes(name)));

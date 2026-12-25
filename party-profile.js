@@ -54,7 +54,7 @@ export function setBuild(build, enabled = true) {
 export const buildCode = plan => plan.map(type => type + 1).join("");
 // Keep the old unscaled best and all four splits at their original 100cc.
 export const lapKey = (where, plan, cc = profile.cc) =>
-  "party.lap." + where + (plan ? "." + buildCode(plan) : "") + (cc === 100 ? "" : "." + cc + "cc");
+  "party.race3." + where + (plan ? "." + buildCode(plan) : "") + (cc === 100 ? "" : "." + cc + "cc");
 export const bestStars = course => preference("stars." + course, 0, clean);
 
 export const bestFives = course => preference("paws." + course, 0, n => clean(n) && n <= 3);

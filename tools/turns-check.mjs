@@ -33,6 +33,7 @@ try {
   await page.goto(pathToFileURL(resolve("Sunday Service Kart.html")).href);
   await page.click("#mute");
   await page.click("#splitScreen");
+  await page.click('[data-cc="50"]');
   await page.click("#turnMode");
   await page.selectOption("#localCount","4");
   await page.selectOption("#localCourse",process.env.SSK_COURSE || "20");
@@ -49,9 +50,11 @@ try {
     await snap(name + "-ready");
     await button("Race!").click();
     await page.waitForSelector("#race canvas:not(#map)");
+    await page.keyboard.down("w");
     await page.waitForFunction(() => parseInt(document.querySelector("#speed").textContent)>15);
     await snap(name + "-grid");
     if (i===1) {
+      await page.keyboard.up("w");
       await page.click("#pause");
       const toggle = button("P2 steering assist");
       await enabled(toggle,false);
@@ -59,10 +62,12 @@ try {
       await enabled(toggle,true);
       await snap("assist");
       await button("Resume").click();
+      await page.keyboard.down("w");
     }
     if (i%2===0) await page.keyboard.down("f");
     await page.waitForSelector("#rematch",{timeout:1800000});
     await page.keyboard.up("f");
+    await page.keyboard.up("w");
     assert.equal(await page.textContent("#rematch"),i===3?"See results":"Next player");
     const summary = await page.textContent(".result");
     console.log(name,summary);
@@ -82,7 +87,7 @@ try {
   await page.waitForSelector("#familyResults");
   assert.deepEqual(await page.locator(".turn-row strong").allTextContents(),names);
   assert.equal(await page.locator('[alt="Most stars"]').count(),2);
-  assert.ok(await page.locator('[alt="Fastest lap"]').count()>0);
+  assert.ok(await page.locator('[alt="Fastest race"]').count()>0);
   assert.ok(await page.locator('[alt="Most tags"]').count()>0);
   for (const [name,width,height] of [["desk",1280,720],["portrait",390,844],["short",844,390],["small",320,568]]) {
     await page.setViewportSize({width,height});

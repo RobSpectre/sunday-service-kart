@@ -12,7 +12,7 @@ namespace SundayServiceKart
 
     public sealed partial class ServiceKart : MonoBehaviour
     {
-        enum Page { Title, Clubhouse, Garage, Drivers, Karts, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour, Opening, Online, Join, Connecting, Lobby }
+        enum Page { Title, Clubhouse, Garage, Drivers, Karts, Engine, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour, Opening, Online, Join, Connecting, Lobby }
         Page page, optionsFrom;
         int focus, count=1, course=SimRace.CloudCarnival, holdFrames;
         const string EngineKey="paintball-engine-cc";
@@ -34,7 +34,7 @@ namespace SundayServiceKart
                 return;
             }
             localEngineCC=cc;
-            if(testingTurns)return;
+            if(testingTurns || testingCourseLoads)return;
             PlayerPrefs.SetInt(EngineKey,cc);
             PlayerPrefs.Save();
         }
@@ -129,7 +129,8 @@ namespace SundayServiceKart
             if(next==Page.Title || next==Page.TurnReady || (next==Page.Garage && race==null))
                 sound.MenuMusic();
             if(page==Page.Karts&&next!=Page.Karts)CloseGarage();
-            page=next;focus=select;pendingChoice=-1;opened=Time.unscaledTime;holdFrames=1;
+            page=next;focus=next==Page.Engine?Array.IndexOf(Classes,engineCC):select;
+            pendingChoice=-1;opened=Time.unscaledTime;holdFrames=1;
             if(!AllowsHelp)helpOpen=false;
         }
         void DisposeWorld()
@@ -242,7 +243,7 @@ namespace SundayServiceKart
                 sound.ShoutPeanut();
                 raceHUD.PeanutCaptionUntil=sim.Time+2.05f;
             }
-            raceHUD.Pace?.Check(locals[0].RaceDistance,sim.Length,sim.Time);
+            raceHUD.Pace?.Check(locals[0].RaceDistance,sim.RaceLength,sim.Time);
             if(sim.Tick==60||sim.Tick==120)sound.Tone(2);
             if(sim.Tick==180){sound.Tone(6);sound.StartMusic();}
         }
@@ -292,6 +293,8 @@ namespace SundayServiceKart
             if(page==Page.Garage||page==Page.Online||Selecting)input.Refresh(count);
             if(page==Page.Race)
             {
+                // The course test supplies every tick, including the green light.
+                if(testingCourseLoads)return;
                 if(input.LostPad(count) || input.Pause&&Age>.18f){Pause();return;}
                 if(room!=null){input.ReadMouse(locals);SendControls(true);return;}
                 Drive();

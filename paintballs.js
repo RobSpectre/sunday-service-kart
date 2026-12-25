@@ -4,6 +4,7 @@ import { aimAtBalloon, collectStar, POP } from "./block-party.js";
 import { markerGeometry, markers } from "./paint-markers.js";
 import { splash, startKart, stopped } from "./kart-party.js";
 import { drivingFrame } from "./free-drive.js";
+import { paintLine, paintPoint, firstTag } from "./paint-aim.js";
 
 // One stand on alternating verges. Leave room to collect a blaster and
 // line up a shot before each Paint Pop, even on an all-balloon build.
@@ -76,10 +77,14 @@ export function paintballs(scene, route, racers, me, say) {
   const paints = new Map();
   const shine = new T.MeshBasicMaterial({ color: 0xffffff });
   const sight = new T.Group();
-  for (let i = 0; i < 4; i++) drop(sight, mint, .07 + i * .021).position.z = 1.5 + i * .55;
-  const tip = new T.Mesh(new T.ConeGeometry(.31, .68, 8), shine);
-  tip.rotation.x = Math.PI / 2;
-  tip.position.z = 3.74;
+  const dots = Array.from({length: 14}, () => drop(sight, mint, .07));
+  const reticle = new T.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false });
+  const tip = new T.Mesh(new T.RingGeometry(.77, 1, 32), reticle);
+  tip.name = "paint-reticle";
+  tip.renderOrder = 10;
+  const center = drop(tip, reticle, .18);
+  center.renderOrder = 10;
+  const projected = new T.Vector3();
   sight.add(tip);
   signGroup.add(sight);
   for (const r of racers) {
@@ -126,17 +131,12 @@ export function paintballs(scene, route, racers, me, say) {
     return m;
   }
 
-  function launch(owner, marker, balloon, side = 0, tagged = null) {
-    const angle = owner.aim + side * .155;
-    const frame = drivingFrame(route, owner);
+  function launch(owner, marker, line, tagged = null) {
     const ball = drop(scene, paints.get(owner), marker.size ?? .39);
-    ball.position.copy(frame.pos);
-    const dir = frame.f.clone().multiplyScalar(Math.cos(angle)).addScaledVector(frame.side, Math.sin(angle));
+    paintPoint(route, line, 0, ball.position);
     drop(ball, shine, 0.28).position.set(0.32, 0.58, -0.7);
     shots.push({
-      owner, ball, d: owner.d, cut: owner.cut,
-      speed: marker.speed, age: 0, marker, balloon, tagged,
-      dir,
+      owner, ball, line, cut: owner.cut, distance: 0, marker, tagged,
     });
   }
 
@@ -145,12 +145,13 @@ export function paintballs(scene, route, racers, me, say) {
         time + 1e-9 < owner.paintReady || owner.finished != null || stopped(owner)) return;
     const { marker } = owner;
     owner.paintReady = time + (owner.cpu ? 2.4 : marker.ticks / 60);
-    const balloon = aimAtBalloon(owner);
-    if (marker.spread && !balloon) {
+    const line = paintLine(route, owner);
+    if (marker.spread && !line.balloon) {
       const tagged = new Set();
-      for (const side of [-1, 1, 0]) launch(owner, marker, null, side, tagged);
-    } else launch(owner, marker, balloon);
-    if (marker.burst && !balloon) {
+      for (const side of [-1, 1]) launch(owner, marker, paintLine(route, owner, side * .155), tagged);
+      launch(owner, marker, line, tagged);
+    } else launch(owner, marker, line);
+    if (marker.burst && !line.balloon) {
       owner.burstLeft = 2;
       owner.nextBurst = time + .05;
     }
@@ -178,7 +179,7 @@ export function paintballs(scene, route, racers, me, say) {
         continue;
       }
       if (r.burstLeft && time + 1e-9 >= r.nextBurst) {
-        launch(r, r.marker, aimAtBalloon(r));
+        launch(r, r.marker, paintLine(route, r));
         r.burstLeft--;
         r.nextBurst += .05;
       }
@@ -186,16 +187,14 @@ export function paintballs(scene, route, racers, me, say) {
     }
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i];
-      s.age += dt;
+      const old = s.distance;
+      s.distance = Math.min(s.line.range, old + s.marker.speed * dt);
+      paintPoint(route, s.line, s.distance, s.ball.position);
       // A rising paintball follows the curve of the road to the nearest
       // balloon. Other drivers cannot take this player's target away.
-      if (s.balloon) {
-        s.d += s.speed * dt;
-        const { station, slot, distance, x, from } = s.balloon;
-        const u = Math.min(1, s.age * s.speed / distance);
-        s.ball.position.copy(route.frame(Math.min(s.d, station.d), from + u * (x - from)).pos);
-        s.ball.position.y += 1.4 + 3.1 * u + 2.2 * u * (1 - u);
-        if (u === 1) {
+      if (s.line.balloon) {
+        const { station, slot } = s.line.balloon;
+        if (s.distance >= s.line.range) {
           collectStar(s.owner, station, slot, time);
           burst(s, null);
           shots.splice(i, 1);
@@ -204,28 +203,14 @@ export function paintballs(scene, route, racers, me, say) {
       }
       // Sweep straight through world space, even across a bend or out on
       // the grass. Walking, boarding or changing aim cannot steer this shot.
-      const distance = s.speed * dt, p = s.ball.position;
-      let target, nearest = Infinity;
-      for (const r of racers) {
-        if (r === s.owner || r.cut !== s.cut || r.finished != null || r.shield > time ||
-            stopped(r) || r.safeUntil > time || s.tagged?.has(r) || r.height >= 2.5) continue;
-        const at = drivingFrame(route, r).pos;
-        const x = at.x - p.x, z = at.z - p.z;
-        const t = T.MathUtils.clamp(x * s.dir.x + z * s.dir.z, 0, distance);
-        if (t < nearest && Math.hypot(x - t * s.dir.x, z - t * s.dir.z) <= (r.onFoot ? 1.1 : 2)) {
-          nearest = t;
-          target = r;
-        }
-      }
-      p.addScaledVector(s.dir, distance);
-      p.y = route.height(p.x, p.z) + 1.4 + .75 * Math.sin(Math.PI * s.age / .85);
+      const target = firstTag(route, racers, s, time, old, s.distance)?.target;
       const tag = target && splash(target, s.marker, time);
       if (tag) {
         s.tagged?.add(target);
         s.owner.tags++;
         if (s.owner === me) say("Splash!", 830);
       }
-      if (tag || s.age >= 0.85) {
+      if (tag || s.distance >= s.line.range - 1e-8) {
         burst(s, tag ? target : null);
         shots.splice(i, 1);
       }
@@ -248,14 +233,34 @@ export function paintballs(scene, route, racers, me, say) {
 
   // Scale from each camera, especially for a tag on the viewer's own
   // bumper. A passing cloud of paint should never fill a whole viewport.
-  function draw(viewer, time = 0) {
+  function draw(viewer, time = 0, camera) {
     if (!signGroup.parent) scene.add(signGroup);
     sight.visible = viewer.onFoot && !!viewer.marker && !viewer.returning && !stopped(viewer);
     if (sight.visible) {
-      sight.position.copy(viewer.base.position);
-      sight.position.y += 1.4;
-      sight.quaternion.copy(viewer.base.quaternion);
-      sight.rotateY(-viewer.aim);
+      const line = paintLine(route, viewer);
+      const hit = !line.balloon && firstTag(route, racers,
+        {owner:viewer, cut:viewer.cut, line}, time, 0, line.range);
+      let depth = line.balloon ? line.range : hit?.distance ?? viewer.aimDepth ?? 18;
+      depth = Math.min(depth, line.range);
+      // Keep a side or rear shot readable inside its own split viewport.
+      for (let i=0; i<24; i++) {
+        paintPoint(route, line, depth, tip.position);
+        if (!camera) break;
+        projected.copy(tip.position).project(camera);
+        if (Math.abs(projected.x) < .94 && Math.abs(projected.y) < .93 && projected.z < 1) break;
+        depth *= .85;
+      }
+      reticle.color.set(hit || line.balloon ? 0xffde39 : 0xffffff);
+      if (camera) {
+        tip.quaternion.copy(camera.quaternion);
+        tip.scale.setScalar(.018 * camera.position.distanceTo(tip.position));
+      }
+      dots.forEach((dot, i) => {
+        const d = depth * (i+1) / (dots.length+1);
+        dot.visible = d > .9;
+        paintPoint(route, line, d, dot.position);
+        dot.scale.setScalar(.045 + .004 * d);
+      });
     }
     for (const { sign, ring, base, row, y, yaw } of signs) {
       const { d, x } = row;
@@ -291,6 +296,7 @@ export function paintballs(scene, route, racers, me, say) {
   function dispose() {
     signGroup.removeFromParent();
     tip.geometry.dispose();
+    reticle.dispose();
     plinth.dispose();
     blue.dispose();
     halo.dispose();

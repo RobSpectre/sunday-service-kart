@@ -28,7 +28,7 @@ export function drive(r, time, dt, gas, brake, limiter, accel, brakes) {
   const input = brake ? -brakes : gas || turbo ? thrust : -coasting;
   // Gravity changes the pull uphill and the braking distance downhill. The
   // limiter still applies, including any speed earned by charging a drift.
-  const force = input - 9.81 * slope;
+  const force = !gas && !turbo && !r.v ? 0 : input - 9.81 * slope;
   const before = r.v;
   const cap = Math.max(limiter, before - dt * (brake ? brakes : 29));
   r.v = clamp(before + force * dt, 0, cap);

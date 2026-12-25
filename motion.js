@@ -39,10 +39,22 @@ export function displayPose(r, fraction) {
   if (r.exploring) {
     const start = from.exploring || r.exploring;
     current.exploring ??= {};
-    for (const key of ["x", "z", "yaw"])
+    for (const key of ["x", "z"])
       current.exploring[key] = T.MathUtils.lerp(start[key], r.exploring[key], t);
+    // Against traffic, +π and -π point the same way. Interpolate across
+    // that seam without swinging the kart and camera through a full turn.
+    const delta = r.exploring.yaw - start.yaw;
+    current.exploring.yaw = start.yaw + Math.atan2(Math.sin(delta), Math.cos(delta)) * t;
   } else current.exploring = null;
   return current;
+}
+
+// Follow the kart's ground frame, even when facing against traffic. A
+// reset can put the old spring on the opposite side of the new heading.
+// Never blend antipodal vectors, and apply manual rear view separately.
+export function chaseDirection(heading, f, dt) {
+  if (heading.dot(f) <= 0 || !dt) return heading.copy(f);
+  return heading.lerp(f, 1 - Math.exp(-11 * dt)).normalize();
 }
 
 // Keep the rolling centre above the chassis. The shadow and chase camera

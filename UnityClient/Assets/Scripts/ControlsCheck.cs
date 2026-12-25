@@ -38,6 +38,14 @@ namespace SundayServiceKart
                 var keys = new Controls();
                 keys.Devices[0] = Controls.Wasd;
                 keys.Devices[1] = Controls.Arrows;
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.W,Key.Slash));
+                yield return null;
+                if(keys.Read(0,false)!=SimRace.GasBit || keys.Read(1,false)!=0 || keys.Rear[0] || !keys.Rear[1])
+                    throw new InvalidOperationException("W or look-back crossed keyboard seats");
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.UpArrow,Key.Q));
+                yield return null;
+                if(keys.Read(0,false)!=0 || keys.Read(1,false)!=SimRace.GasBit || !keys.Rear[0] || keys.Rear[1])
+                    throw new InvalidOperationException("Up or look-back crossed keyboard seats");
                 InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.E));
                 yield return null;
                 if(keys.Read(0,false)!=SimRace.BoardBit || keys.Read(1,false)!=0)
@@ -59,7 +67,7 @@ namespace SundayServiceKart
                 yield return null;
                 pointer.ReadMouse(seats);
                 int bits=pointer.Read(1,false);
-                if((bits>>24)<=0 || (bits&(64<<5))==0 || (bits&15)!=0 || pointer.Read(0,false)!=0)
+                if((bits>>24)<=0 || (bits&SimRace.MouseAimBit)==0 || (bits&(64<<5))==0 || (bits&15)!=0 || pointer.Read(0,false)!=0)
                     throw new InvalidOperationException("Mouse aim or paint leaked across keyboard seats");
                 seats[1].Running=false;
                 pointer.ReadMouse(seats);
@@ -85,6 +93,17 @@ namespace SundayServiceKart
                     controls.Devices[1] = pad.deviceId;
                     yield return Send(neutral);
                     if(controls.Read(1,false)!=0)throw new InvalidOperationException("Unexpected button");
+                    var gas = layout==2 ? new GamepadState { rightTrigger=1 } :
+                        new GamepadState().WithButton(layout==0 ? GamepadButton.East : GamepadButton.South);
+                    yield return Send(gas,GamepadButton.DpadUp);
+                    if(controls.Read(1,false)!=SimRace.GasBit || !controls.Rear[1] || controls.Read(0,false)!=0)
+                        throw new InvalidOperationException($"Gas with look-back failed in layout {layout}");
+                    yield return null;
+                    if(controls.Read(1,false)!=SimRace.GasBit)
+                        throw new InvalidOperationException($"Gas was not held in layout {layout}");
+                    yield return Send(neutral);
+                    if(controls.Read(1,false)!=0 || controls.Rear[1])
+                        throw new InvalidOperationException($"Gas or look-back stayed on in layout {layout}");
                     yield return Send(neutral,GamepadButton.DpadLeft,GamepadButton.LeftShoulder);
                     int bits=controls.Read(1,false);
                     if((bits & (4 | (64<<5)))!=(4 | (64<<5)) || controls.Read(0,false)!=0)
@@ -105,7 +124,7 @@ namespace SundayServiceKart
                     controls.ReadMouse(seats);
                     bits=controls.Read(1,false);
                     if((bits>>24)!=(SimRace.PackAim(0,1)>>24) || (bits&15)!=4 ||
-                        (bits&(64<<5))==0 || (bits&(1<<14))!=0 || controls.Read(0,false)!=0)
+                        (bits&(64<<5))==0 || (bits&((1<<14)|SimRace.MouseAimBit))!=0 || controls.Read(0,false)!=0)
                         throw new InvalidOperationException("Right stick changed steering, seat or reserved bit");
                     yield return Send(neutral);
                     if(controls.Read(1,false)!=SimRace.PackAim(0,0))

@@ -31,9 +31,10 @@ namespace SundayServiceKart
         // With an odd field the lower row ends one slot early.
         static int OtherKartRow(int kart) => kart>=KartColumns ? kart-KartColumns :
             Math.Min(kart+KartColumns,SimRace.VehicleCount-1);
-        static readonly string[] chapters={"DRIVER","KART","COURSE"};
-        bool Selecting=>page==Page.Drivers||page==Page.Karts||page==Page.Courses;
-        string RecordKey(int id)=>"paintball-lap-"+engineCC+"-"+id+(partyEnabled?"-"+BuildCode:"");
+        static readonly string[] chapters={"DRIVER","KART","ENGINE","COURSE"};
+        const int NextButton=80, BackButton=81, FirstEngine=83;
+        bool Selecting=>page==Page.Drivers||page==Page.Karts||page==Page.Engine||page==Page.Courses;
+        string RecordKey(int id)=>"paintball-race-"+SimRace.Laps+"-"+engineCC+"-"+id+(partyEnabled?"-"+BuildCode:"");
         void LoadSelectionArt()
         {
             for(int i=0;i<kartIcons.Length;i++)kartIcons[i]=Resources.Load<Texture2D>("UI/Kart"+i);
@@ -56,8 +57,8 @@ namespace SundayServiceKart
         {
             bool drivers=true,karts=true;
             for(int i=0;i<count;i++){drivers &= stages[i]>0;karts &= stages[i]==2;}
-            var next=!drivers?Page.Drivers:!karts?Page.Karts:Page.Courses;
-            if(next==Page.Courses && online && joinCode.Length>0){Connect();return;}
+            var next=!drivers?Page.Drivers:!karts?Page.Karts:Page.Engine;
+            if(next==Page.Engine && !CanPickClass){Connect();return;}
             if(page==next)return;
             Go(next);
         }
@@ -89,10 +90,20 @@ namespace SundayServiceKart
 
         void SelectionBack(int i)
         {
-            if(page==Page.Courses)
+            if(page==Page.Courses){sound.Tone(1);Go(Page.Engine);return;}
+            if(page==Page.Engine)
             {
-                if(turnSetup)Go(Page.Garage,LaunchButton);
-                else Pick(i,"unlock",1);
+                // Leave the other split seats locked. They can reopen their own cards.
+                int seat=turnSetup?count-1:i;
+                stages[seat]=1;
+                sound.Tone(1);Go(Page.Karts,seat);
+                return;
+            }
+            if(turnSetup)
+            {
+                sound.Tone(1);
+                if(focus==0)Go(Page.Garage,LaunchButton);
+                else stages[--focus]=1;
                 return;
             }
             int step=page==Page.Karts?1:0;
@@ -150,17 +161,23 @@ namespace SundayServiceKart
         {
             int click=pendingChoice;pendingChoice=-1;
             var k=Keyboard.current;
-            if(k?.escapeKey.wasPressedThisFrame==true){SelectionBack(0);return;}
-            if(CanPickClass)
+            if(click==BackButton || k?.escapeKey.wasPressedThisFrame==true){SelectionBack(0);return;}
+            if(page==Page.Engine)
             {
-                bool shift=k?.gKey.wasPressedThisFrame==true;
-                foreach(var pad in Gamepad.all)shift|=pad.buttonNorth.wasPressedThisFrame;
-                if(shift || (click>=83 && click<83+Classes.Length))
+                if(input.Back){SelectionBack(0);return;}
+                int move=input.X!=0?input.X:input.Y;
+                if(k?.gKey.wasPressedThisFrame==true)move=1;
+                foreach(var pad in Gamepad.all)if(pad.buttonNorth.wasPressedThisFrame)move=1;
+                int next=click>=FirstEngine && click<FirstEngine+Classes.Length
+                    ?click-FirstEngine:Mod(focus+move,Classes.Length);
+                if(next!=focus){focus=next;sound.Tone(1);}
+                if(input.Accept || click==NextButton)
                 {
-                    SetClass(shift?CycleClass(1):Classes[click-83]);
-                    sound.Tone(1);
-                    return;
+                    SetClass(Classes[focus]);
+                    sound.Tone(4);
+                    Go(Page.Courses);
                 }
+                return;
             }
             if(page==Page.Courses)
             {
@@ -171,20 +188,21 @@ namespace SundayServiceKart
                 var tracks=roster.Cups[c].Tracks;
                 int next=click>=10&&click<10+roster.Courses.Length?click-10:tracks[Mod(index+input.Y,tracks.Length)];
                 if(next!=course){sound.Tone(1);course=next;}
-                if(input.Accept||click==80)
+                if(input.Accept||click==NextButton)
                 {
                     sound.Tone(5);
                     if(turnSetup)
                     {
                         var group=new int[count];
                         Array.Copy(picks,group,count);
-                        StartTurns(group);
+                        StartTurns(group,selectedKarts);
                     }
                     else if(online)Connect();
                     else Load();
                 }
                 return;
             }
+            if(turnSetup){TurnKartInput(click);return;}
             if(click>=100 && click<100+lineup.Length && count==1 && page==Page.Drivers)
             {
                 int target=click-100;
@@ -228,7 +246,7 @@ namespace SundayServiceKart
                 Bar(2+2*i,new Rect(x,y,407,63),"P"+(i+1),label);
                 Bar(3+2*i,new Rect(x+427,y,231,63),AssistLabel(i));
             }
-            Bar(LaunchButton,new Rect(x,681,658,89),turnSetup?"Pick course":"Pick drivers",null,true);
+            Bar(LaunchButton,new Rect(x,681,658,89),turnSetup?"Pick karts":"Pick drivers",null,true);
             x+=712;
             Box(new Rect(x,155,600,648),Panel,22);
             for(int i=0;i<4;i++)
@@ -243,47 +261,115 @@ namespace SundayServiceKart
                 Text((turnSetup?"P"+(i+1)+"   ":"")+roster.Drivers[id].Name,new Rect(px-103,py,206,38),29,Sun);
             }
             Text(turnSetup?"Pass one controller or share a keyboard.":"Two can share a keyboard.",new Rect(x+20,685,560,39),30,Foam,body);
-            Text(turnSetup?"One full lap each!":"For more racers, add pads or choose Take turns.",new Rect(x+20,728,560,39),30,Foam,body);
+            Text(turnSetup?SimRace.Laps+" laps each on the same course.":"For more racers, add pads or choose Take turns.",new Rect(x+20,728,560,39),30,Foam,body);
             Footer("LEFT / RIGHT    Change       SPACE    Continue");
         }
 
-        void EnginePicker()
+        static readonly string[] engineTips={
+            "More time to learn each turn",
+            "Faster starts and straights",
+            "Top speed and sharper turns"
+        };
+
+        void SelectionButton(int id,Rect r,string label,bool primary=false)
         {
-            if(!CanPickClass)
-            {
-                Text("Join room   /   Host chooses the engine",new Rect(left+713,14,645,49),32,Foam);
-                Text("Kart preview at 100cc",new Rect(left+713,61,645,37),24,Teal,body);
-                return;
-            }
-            string mode=online?"Create room":turnSetup?"Take turns":count>1?"Split screen":"Solo race";
-            Text(mode,new Rect(left+708,18,199,42),29,Foam);
-            Text("ENGINE   G / Y",new Rect(left+708,60,199,33),19,Teal,block);
+            Box(new Rect(r.x,r.y+5,r.width,r.height),Ink,15);
+            Box(r,primary?Sun:Tile,15);
+            Text(label,r,primary?40:33,primary?Ink:Foam);
+            Hit(id,r);
+        }
+
+        void Engines()
+        {
+            int cc=Classes[focus];
+            float x=left+40;
+            Text("Choose an engine",new Rect(x,128,750,87),62,Foam,display,TextAnchor.MiddleLeft);
+            Text(online?"Everyone in the room uses this engine.":count>1?"All players use the same engine.":"Pick the speed that feels right.",
+                new Rect(x+750,140,570,69),32,Foam,body,TextAnchor.MiddleRight);
             for(int i=0;i<Classes.Length;i++)
             {
-                int cc=Classes[i];
-                var slot=new Rect(left+920+i*150,17,140,79);
-                bool current=engineCC==cc;
-                if(current)Box(new Rect(slot.x-3,slot.y-3,slot.width+6,slot.height+6),Foam,14);
-                Box(slot,current?Teal:Tile,12);
-                Text(cc+"cc",new Rect(slot.x,slot.y+1,slot.width,44),34,current?Ink:Foam);
-                Text(ClassName(cc),new Rect(slot.x,slot.y+41,slot.width,32),21,current?Ink:Frost,block);
-                Hit(83+i,slot);
+                bool on=focus==i;
+                Color tint=i==0?Teal:i==1?Paint(0x73caff):Paint(0xff9f77);
+                float cx=x+446*i,y=on?221:230;
+                var card=new Rect(cx,y,428,253);
+                Box(new Rect(cx,y+7,428,253),Ink,20);
+                Box(card,on?Sun:Tile,20);
+                Box(new Rect(cx+5,y+5,418,243),on?Paint(0x15336a):Panel,16);
+                // The text badge and raised edge also identify the choice without colour.
+                Box(new Rect(cx+20,y+18,141,39),on?Sun:Tile,9);
+                Text(on?"SELECTED":"0"+(i+1),new Rect(cx+24,y+18,133,39),20,on?Ink:Frost,block);
+                for(int b=0;b<3;b++)
+                    Box(new Rect(cx+299+b*37,y+45-b*11,29,12+b*11),b<=i?tint:Tile,5);
+                Text(Classes[i]+"cc",new Rect(cx+16,y+61,396,84),76,tint);
+                Text(ClassName(Classes[i]),new Rect(cx+14,y+141,400,56),45,Foam);
+                Text(engineTips[i],new Rect(cx+16,y+196,396,41),27,Frost,body);
+                Hit(FirstEngine+i,card);
             }
+
+            // Preview every seat's actual driver and kart before committing one shared class.
+            float cell=1338f/count;
+            for(int i=0;i<count;i++)
+            {
+                float px=x+i*cell,w=cell-18;
+                int kart=selectedKarts[i],driver=picks[i];
+                var stats=KartStats(driver,kart,cc);
+                Box(new Rect(px,512,w,183),Panel,17);
+                float art=count==1?201:count==2?169:118;
+                Picture(kartIcons[kart],px+art*.5f+12,603,art);
+                float detail=px+art+24,space=w-art-38;
+                string name="P"+(i+1)+"   "+roster.Drivers[driver].Name;
+                if(count==1)
+                {
+                    Text(name,new Rect(detail,544,300,53),38,Teal);
+                    Text(vehicleNames[kart],new Rect(detail,598,300,56),33,Foam);
+                    detail+=324;space-=324;
+                }
+                else
+                {
+                    Text(name,new Rect(detail,524,space,38),27,Teal);
+                    Text(vehicleNames[kart],new Rect(detail,560,space,36),25,Foam);
+                }
+                if(count>2)
+                {
+                    Text(stats.mph+" mph",new Rect(detail,603,space,40),33,Sun);
+                    Text("Launch  "+stats.launch+"/100",new Rect(detail,645,space,33),23,Frost,body);
+                    continue;
+                }
+                float top=count==1?555:600;
+                void Stat(int column,string label,string value)
+                {
+                    float sx=detail+column*space/4;
+                    Text(label,new Rect(sx,top,space/4-6,35),count==1?21:16,Frost,block);
+                    Text(value,new Rect(sx,top+32,space/4-6,55),count==1?38:28,Sun);
+                }
+                Stat(0,"SPEED",stats.mph+" mph");
+                Stat(1,"LAUNCH",stats.launch+"/100");
+                Stat(2,"TURN",stats.turn+"/100");
+                Stat(3,"BRAKE",stats.brake+"/100");
+            }
+            SelectionButton(BackButton,new Rect(x,722,374,81),"<   Back to kart");
+            SelectionButton(NextButton,new Rect(x+396,722,924,81),cc+"cc   /   Choose course   >",true);
+            Footer("Arrows / stick    Choose     G / Y    Cycle");
         }
 
         void SelectionScreen()
         {
-            int step=page==Page.Drivers?0:page==Page.Courses?2:1;
+            int step=page==Page.Drivers?0:page==Page.Karts?1:page==Page.Engine?2:3;
             Box(new Rect(0,0,width,115),Panel);
             Box(new Rect(0,112,width,4),Sun);
-            for(int i=0;i<3;i++)
+            int steps=CanPickClass?chapters.Length:2;
+            for(int i=0;i<steps;i++)
             {
                 float x=left+38+i*226;
                 if(i==step)Box(new Rect(x,26,209,63),Sun,11);
                 Text("0"+(i+1)+"   "+chapters[i],new Rect(x+8,26,193,63),24,i==step?Ink:i<step?Teal:Frost,block);
             }
-            EnginePicker();
-            if(page==Page.Courses)Courses();
+            string mode=online?"Create room":turnSetup?"Take turns":count>1?"Split screen":"Solo race";
+            string summary=!CanPickClass?"Host picks engine and course   /   100cc preview":
+                mode+"   /   "+(page==Page.Engine?SimRace.Laps+" laps":engineCC+"cc");
+            Text(summary,new Rect(left+38+steps*226,24,1322-steps*226,66),32,Teal,display,TextAnchor.MiddleRight);
+            if(page==Page.Engine)Engines();
+            else if(page==Page.Courses)Courses();
             else Cards(step);
         }
 
@@ -294,17 +380,23 @@ namespace SundayServiceKart
             return count==1||input.SharedKeyboard(i)?"STICK  B   /   ENTER":"STICK    B";
         }
 
-        // Use the same stock setup and driver modifiers as the race. Scale
-        // speed from 157 mph as in the original garage to show small gaps.
+        // Both pickers use the same factory launch and full-speed dry steering ratings.
+        static (int mph,int launch,int turn,int brake) KartStats(int driver,int kart,int cc)
+        {
+            var kit=new SimSetup(0);
+            var pilot=SimDriver.For(driver);
+            int Rating(float v)=>Mathf.RoundToInt(100*Mathf.Clamp01(v));
+            return (
+                Mathf.RoundToInt(kit.TopSpeed(kart)*SimRace.ClassSpeed(cc)/SimRace.MpsPerMph),
+                Rating(SimRace.Accel[kart]*pilot.Launch*SimRace.ClassLaunch(cc)/32.3f),
+                Rating(SimRace.Steering[kart]*pilot.Turn*kit.Corner(1,0)*(cc==200?1.18f:1)/22f),
+                Rating(SimRace.Brakes[kart]*pilot.Brake*(cc==200?1.16f:1)/61f));
+        }
         void KartRatings(int driver,int kart,float center,float width)
         {
             bool large=count==1;
             float x=center-width/2, gap=large?67:42;
-            var kit=new SimSetup(0);
-            var pilot=SimDriver.For(driver);
-            // Joiners see stock Sport figures until the room supplies its class.
-            int cc=CanPickClass?engineCC:100;
-            float mph=kit.TopSpeed(kart)*SimRace.ClassSpeed(cc)/SimRace.MpsPerMph;
+            var stats=KartStats(driver,kart,CanPickClass?engineCC:100);
             void Row(int index,string label,float value,Color tint)
             {
                 float y=(large?400:530)+index*gap;
@@ -318,14 +410,13 @@ namespace SundayServiceKart
                 Box(bar,Tile,h*.5f);
                 bar.width*=value;
                 Box(bar,tint,h*.5f);
-                string rating=index==0?Mathf.RoundToInt(mph)+" mph":Mathf.RoundToInt(value*100).ToString();
+                string rating=index==0?stats.mph+" mph":Mathf.RoundToInt(value*100).ToString();
                 Text(rating,new Rect(x+width-score,y,score,gap),large?31:21,tint,body,TextAnchor.MiddleRight);
             }
-            // Compare factory launch and full-speed dry steering across all classes.
-            Row(0,"SPEED",mph/230f,Sun);
-            Row(1,"LAUNCH",SimRace.Accel[kart]*pilot.Launch*SimRace.ClassLaunch(cc)/32.3f,Teal);
-            Row(2,"HANDLING",SimRace.Steering[kart]*pilot.Turn*kit.Corner(1,0)*(cc==200?1.18f:1)/22f,Paint(0x57baff));
-            Row(3,"BRAKING",SimRace.Brakes[kart]*pilot.Brake*(cc==200?1.16f:1)/61f,Paint(0xff956a));
+            Row(0,"SPEED",stats.mph/230f,Sun);
+            Row(1,"LAUNCH",stats.launch/100f,Teal);
+            Row(2,"HANDLING",stats.turn/100f,Paint(0x57baff));
+            Row(3,"BRAKING",stats.brake/100f,Paint(0xff956a));
         }
 
         void Cards(int step)
@@ -336,6 +427,7 @@ namespace SundayServiceKart
             {
                 int id=picks[i],kart=selectedKarts[i];
                 bool locked=stages[i]>step;
+                bool waiting=turnSetup && i>focus;
                 var p=roster.Drivers[id];
                 float x=start+cell*i,w=cell-16,mid=x+w*.5f;
                 Color accent=locked?Teal:Sun;
@@ -347,7 +439,7 @@ namespace SundayServiceKart
                 Box(new Rect(x+4,151,w-8,662),Panel,18);
                 Box(new Rect(x+15,161,83,47),Paint(p.Color),9);
                 Text("P"+(i+1),new Rect(x+15,161,83,47),27,Foam,block);
-                Text(Controls.Label(input.Devices[i]),new Rect(x+104,159,w-130,50),23,Frost,block,TextAnchor.MiddleRight);
+                Text(turnSetup?p.Name:Controls.Label(input.Devices[i]),new Rect(x+104,159,w-130,50),23,Frost,block,TextAnchor.MiddleRight);
                 float picSize=count==1?445:count==2?292:count==3?265:231;
                 float cy=count==1?(driver?429:388):driver?352:316;
                 if(!driver)
@@ -407,7 +499,7 @@ namespace SundayServiceKart
                             new Rect(hero-172,160,344,46),21,Frost,block);
                     }
                 }
-                if(!locked)
+                if(!locked && !waiting)
                 {
                     float gap=count==1?249:w*.5f-36;
                     for(int side=-1;side<=1;side+=2)
@@ -418,13 +510,15 @@ namespace SundayServiceKart
                     }
                 }
                 var ready=new Rect(x+15,712,w-30,72);
-                Box(ready,locked?Teal:Paint(0x1465d0),12);
-                Text(locked?(driver?"Locked in":"Ready!"):(driver?"Pick driver":"Ready up"),
-                    new Rect(x+33,715,w-66,61),38,locked?Ink:Foam);
-                Hit(i,ready);
-                Text(locked?"":ButtonHint(i),new Rect(x+10,779,w-20,34),20,Foam,body);
+                bool active=turnSetup && i==focus;
+                Box(ready,locked?Teal:active?Sun:waiting?Tile:Paint(0x1465d0),12);
+                string label=waiting?"Wait for your turn":locked?(driver?"Locked in":"Ready!"):
+                    driver?"Pick driver":turnSetup?"Pick kart":count>1?"Ready up":CanPickClass?"Choose engine   >":"Join room";
+                Text(label,new Rect(x+33,715,w-66,61),38,locked||active?Ink:waiting?Frost:Foam);
+                if(!waiting)Hit(i,ready);
+                Text(active?"ENTER / B    SELECT":locked||waiting?"":ButtonHint(i),new Rect(x+10,779,w-20,34),20,Foam,body);
             }
-            Footer(count>1?"Choose with your own controls":"LEFT / RIGHT    Choose      UP / DOWN    Row");
+            Footer(turnSetup?"P"+(focus+1)+"    Pick a kart, then pass the controls":count>1?"Choose with your own controls":"LEFT / RIGHT    Choose      UP / DOWN    Row");
         }
 
         static readonly string[] courseDetails={
@@ -453,18 +547,17 @@ namespace SundayServiceKart
             Text(track.Name,new Rect(x+25,391,546,66),48,Foam);
             float best=LapPace.Read(RecordKey(course));
             Text(courseDetails[course],new Rect(x+25,469,546,45),29,Frost,body);
-            Text(engineCC+"cc   /   "+(count==1&&!online&&best>0?"BEST   "+Clock(best):"ONE LAP"),new Rect(x+20,524,556,41),23,Teal,block);
+            string record=count==1&&!online&&best>0?"   /   BEST  "+Clock(best):"";
+            Text(engineCC+"cc   /   "+SimRace.Laps+" LAPS"+record,new Rect(x+20,524,556,41),23,Teal,block);
             if(partyEnabled)
             {
                 for(int i=0;i<blocks.Length;i++)Picture(blockIcons[blocks[i]],x+67+i*66,603,66);
                 Picture(blockIcons[3],x+469,603,58);
                 Text(courseStars[course]+" / 6",new Rect(x+495,574,75,57),25,Sun,block);
             }
-            else Text("Classic lap   /   Steer and splash!",new Rect(x+15,580,566,55),30,Foam,body);
-            var launch=new Rect(x+19,666,558,99);
-            Box(launch,Sun,14);
-            Text(online?"Create room":turnSetup?"Get ready":"Start race",launch,46,Ink);
-            Hit(80,launch);
+            else Text("Classic race   /   Steer and splash!",new Rect(x+15,580,566,55),30,Foam,body);
+            SelectionButton(BackButton,new Rect(x+18,666,230,99),"<   Back to engine");
+            SelectionButton(NextButton,new Rect(x+262,666,316,99),online?"Create room":turnSetup?"Get ready":"Start race",true);
             x+=614;
             for(int c=0;c<roster.Cups.Length;c++)
             {

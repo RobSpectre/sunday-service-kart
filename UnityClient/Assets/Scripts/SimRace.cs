@@ -25,7 +25,12 @@ namespace SundayServiceKart
         // Absolute race-clock times. Air, unlike these timers, is remaining flight time.
         public float Boost, Hit, Shield, Finished = -1, Magnet, Turbo, MessageUntil;
         public bool Exploring;
-        public float RaceDistance => Distance;
+        // Distance stays in course coordinates for terrain, branches, pickups
+        // and cameras. Only an actual stripe crossing changes the lap offset.
+        internal float CircuitLength;
+        public float RaceDistance => (Lap-1)*CircuitLength + Math.Min(Distance,CircuitLength);
+        public float LapStartedAt { get; internal set; }
+        public float LastLapTime { get; internal set; }
         public bool OnRoad => !Exploring && Math.Abs(Lane) <= (Cut < 0 ? SimRace.Pavement : SimRace.CutPavement);
         public float BumpedAt = -100, BumpForce;
         public float TaggedAt = -100;
@@ -54,6 +59,7 @@ namespace SundayServiceKart
         internal float RampStart, RampLane, RailEnd;
         internal float GuideLane, ResetTimer, LastStation, BeyondShoulder, RoadRoll;
         internal bool OnRamp, GrabRail, CPU;
+        internal bool GasDown, RocketReady;
         internal int Recoveries;
         internal readonly int[] Tricks = new int[3];
         internal float TrickProgress;
@@ -76,7 +82,8 @@ namespace SundayServiceKart
 
         // Grid order is stable from countdown to podium. Ranking is a separate
         // list of seat indices. Driver IDs also index the full roster.
-        public const int DriverCount = 10, GridSize = 6, Laps = 1;
+        public const int DriverCount = 10, GridSize = 6, Laps = 3;
+        public float RaceLength => Laps*Length;
         const int FirstCostume = 6;
         public const int CourseCount = 22, Tokyo = 19, CloudCarnival = 20, PumpkinParade = 21;
         public const int NewGlenn = 6, FunkWagon = 22, Granada = 23, Delta88 = 24, VehicleCount = 25;
@@ -164,7 +171,7 @@ namespace SundayServiceKart
                     Id = id, Vehicle = vehicle, Seat = i, KartId = i, ClassScale = ClassSpeed(EngineCC),
                     Setup = setup, BaseSpeed = setup.TopSpeed(vehicle),
                     Item = trial ? 3 : -1, Peppers = trial ? 3 : 0,
-                    Distance = -15 + 6 * (i / 2), Lane = lane, GuideLane = lane
+                    CircuitLength = Length, Distance = -15 + 6 * (i / 2), Lane = lane, GuideLane = lane
                 };
                 rng = Next(rng);
                 r.Strategy=(i+(int)((this.seed>>4)%6))%6;
@@ -229,6 +236,8 @@ namespace SundayServiceKart
             return seat < Humans && controls != null && seat < controls.Length ? controls[seat] : -1;
         }
 
+        internal bool RocketWindow => Time >= -2 && Time < -1;
+
         // Resolve boarding in seat order before anyone has moved this tick.
         // A change of chassis is never a crossing of a scoring or finish gate.
         public void Step(int[] controls)
@@ -236,7 +245,26 @@ namespace SundayServiceKart
             if (Complete) return;
             Tick++;
             Time = (Tick - 180) / 60f;
-            if (Time < 0) return;
+            if (Time <= 0)
+            {
+                // Read held input on simulation ticks so split and network
+                // seats get the same press window as the displayed 2.
+                for (int i = 0; i < Humans; i++)
+                {
+                    SimKart r = Karts[i];
+                    int bits = Read(controls,i);
+                    bool gas = bits >= 0 && (bits & GasBit) != 0;
+                    if (!gas || (bits & 2) != 0) r.RocketReady = false;
+                    else if (!r.GasDown && RocketWindow) r.RocketReady = true;
+                    r.GasDown = gas;
+                    if (Time == 0 && r.RocketReady && !r.Running)
+                    {
+                        Boost(r,49,1.27f);
+                        Say(r,"Rocket start!",1.6f);
+                    }
+                }
+                if (Time < 0) return;
+            }
 
             foreach (SimKart r in Karts)
             {
@@ -309,7 +337,7 @@ namespace SundayServiceKart
             {
                 if (lead == r || lead.Exploring || lead.Running || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Finished >= 0) continue;
                 if (Cos(lead.Motion - r.Motion) < .8f || Cos(lead.Motion - lead.RoadYaw) < .5f) continue;
-                float gap = (lead.Distance - r.Distance) / Ratio(r.Cut);
+                float gap = Gap(lead.Distance - r.Distance) / Ratio(r.Cut);
                 if (gap > 3.1f && gap < 30 && Math.Abs(lead.Lane - r.Lane) < 1.65f + gap * 0.032f)
                 {
                     wake = true;

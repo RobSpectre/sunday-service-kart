@@ -47,7 +47,7 @@ Run the same installer with `--check` to verify the payload in a temporary direc
 
 ```sh
 python3 tools/test_party_installers.py
-PAINTBALL_TEST_VERSION=0.22.0 python3 tools/test_party_installers.py -v
+PAINTBALL_TEST_VERSION=0.23.0 python3 tools/test_party_installers.py -v
 ```
 
 Set the version in the second command to the version inside the local `Release` archives. It builds all three installers in temporary storage, verifies the public checksums, reads the Mac package metadata and exercises Linux install, repair and removal in a disposable profile. It leaves the archives and public distribution folders alone.
@@ -56,4 +56,4 @@ Before distributing, test Windows install, both shortcuts, reinstall and removal
 
 ### Hosted installation checks
 
-On the published prerelease, dispatch `installers.yml` on **kid-friendly** with the bare version (for example `0.22.0`), `mac_sha256` and `setup_sha256` from the local verified checksums. This uses disposable Windows and macOS runners and a read-only token. The Windows job checks both shortcuts, repair and uninstall. The Mac job runs Installer and checks the receipt, both architectures and the app's local signature.
+On the published prerelease, dispatch `installers.yml` on **kid-friendly** with the bare version (for example `0.23.0`), `mac_sha256` and `setup_sha256` from the local verified checksums. This uses disposable Windows and macOS runners and a read-only token. The Windows job checks both shortcuts, repair and uninstall. The Mac job runs Installer and checks the receipt, both architectures and the app's local signature.

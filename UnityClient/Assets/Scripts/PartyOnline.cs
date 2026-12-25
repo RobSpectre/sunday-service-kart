@@ -6,7 +6,7 @@ namespace SundayServiceKart
 {
     public sealed partial class ServiceKart
     {
-        internal const string RoomPath="/paintball-v3";
+        internal const string RoomPath="/paintball-v4";
         const int ManualSteering=1<<23;
         // Bit 14 is a reserved one-tick action ignored by older players.
         const int ReadySignal=1<<14;
@@ -187,7 +187,7 @@ namespace SundayServiceKart
         void OnlineScreen()
         {
             float x=width/2-358;
-            Banner("Online","PAINTBALL PARTY   /   DESKTOP");
+            Banner("Online","ONE COURSE   /   "+SimRace.Laps+" LAPS");
             Box(new Rect(x-32,143,780,670),Panel,24);
             if(page==Page.Online)
             {

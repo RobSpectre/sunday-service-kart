@@ -15,7 +15,8 @@ const count = () => cups.flatMap(c => c.tracks).reduce((n, track) => n + bestSta
 export function refreshClub(image, where) {
   $("#club img").src = image("Station", 3);
   $("#totalStars").textContent = count();
-  $(".course small").textContent = profile.enabled ? `★ ${bestStars(where)}/6` : "Classic";
+  const stars = $("#courseStars");
+  if (stars) stars.textContent = profile.enabled ? `★ ${bestStars(where)}/6` : "Classic";
   for (const b of $(".lineup").children) {
     const id = profile.buddies[Number(b.value)];
     let pet = b.querySelector(".mini-pet");
@@ -177,7 +178,7 @@ export function openClub({ show, image, artwork, who, onDone, beep }) {
           `<button value="${id}" class="${bestStars(id) === 6 ? "complete" : ""}${hasCrown(id) ? " crowned" : ""}">
             <div class="shot"></div><span>${venues[id]}</span><small>★ ${bestStars(id)}/6<em>${bestFives(id)}/3</em></small>
           </button>`).join("")}</div>`).join("")}</div>
-      <p>Earn a crown with six stars and three high fives in one lap!</p>`;
+      <p>Earn a crown with six stars and three high fives in one race!</p>`;
     for (const b of stage.querySelectorAll("button")) {
       artwork(b.querySelector(".shot"), Number(b.value));
       b.onclick = () => {

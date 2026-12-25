@@ -182,7 +182,7 @@ namespace SundayServiceKart
                 const int layers=15<<27;
                 cameras[i].cullingMask=(cameras[i].cullingMask&~layers)|(1<<(27+i));
                 guides[i]=new LineGuide(props,guidePaint,27+i);
-                cameras[i].allowHDR=false;direction[i]=local[i].RoadYaw*Rad;
+                cameras[i].allowHDR=false;direction[i]=local[i].RoadYaw;
                 if(buddies!=null && i<buddies.Length && buddies[i]>=0)
                     companions[i]=new BuddyView(world.transform,buddies[i],i);
             }
@@ -460,34 +460,28 @@ namespace SundayServiceKart
         void Follow(int i,SimKart k,float dt)
         {
             var camera=cameras[i];
-            if(k.Running && k.ManualAim && !k.Flying && !controls.Rear[i])
+            if(k.Running && (k.ManualAim || k.Gun>0) && !k.Flying && !controls.Rear[i])
             {
-                direction[i]=k.Heading*Rad;
-                var view=Quaternion.Euler(-k.AimPitch*Rad,direction[i],0);
-                var focus=shown[k.Seat]+Vector3.up*2.65f;
-                float arm=controls.Zoom[i]==1?8:controls.Zoom[i]==2?4.6f:6.2f;
-                var eye=focus+view*new Vector3(1.55f,1.35f,-arm);
-                eye.y=Mathf.Max(eye.y,shown[k.Seat].y+.7f);
-                camera.transform.position=CameraEye(i,focus,eye,dt);
-                camera.transform.LookAt(shown[k.Seat]+Vector3.up*1.4f+view*Vector3.forward*28);
-                camera.fieldOfView=camera.aspect<1?70:61;
+                direction[i]=k.Heading;
+                var view=Quaternion.Euler(-k.AimPitch*Rad,direction[i]*Rad,0);
+                // Orbit the launch height. A strafe or a wall shortening
+                // the camera arm must never steer the paintball.
+                var sight=shown[k.Seat]+Vector3.up*SimRace.SightHeight;
+                float arm=controls.Zoom[i]==1?11.11f:controls.Zoom[i]==2?7.88f:8.95f;
+                var offset=view*new Vector3(3.04f,2.63f,-arm-(camera.aspect<1?1.1f:0));
+                offset.y=Mathf.Max(offset.y,-.61f);
+                camera.transform.position=CameraEye(i,sight,sight+offset,dt);
+                bool longRange=k.Gun==SimRace.Sniper;
+                camera.transform.LookAt(sight+view*Vector3.forward*(longRange?230:65));
+                camera.fieldOfView=longRange && controls.Zoom[i]==2 ? (camera.aspect<1?22:16) : (camera.aspect<1?69:61);
                 return;
             }
             float speed=k.Running?0:Mathf.Clamp01(k.Speed/81);
-            float facing=Mathf.LerpAngle(k.RoadYaw*Rad,k.Motion*Rad,.72f);
-            facing=Mathf.LerpAngle(facing,k.Heading*Rad,.21f);
-            if(k.Running)facing=k.Heading*Rad;
-            else if(k.OnRoad && k.Cut<0 && !controls.Rear[i])
-            {
-                // Aim a little into the approaching corner before turn-in.
-                float ahead=sim.Sample(k.Distance+8+.34f*k.GroundSpeed).Yaw*Rad;
-                facing+=Mathf.Clamp(Mathf.DeltaAngle(k.RoadYaw*Rad,ahead)*.23f,-8,8)*speed;
-            }
-            direction[i]=dt==0?facing:Mathf.LerpAngle(direction[i],facing,1-Mathf.Exp(-dt*12));
+            direction[i]=sim.ChaseYaw(k,direction[i],controls.Rear[i],dt);
             surge[i]=Mathf.Lerp(surge[i],!k.Running && sim.Time>=0 && k.Boost>sim.Time?1:0,1-Mathf.Exp(-dt*10));
             rise[i]=Mathf.Lerp(rise[i],k.Height,1-Mathf.Exp(-dt*14));
             float sign=controls.Rear[i]?-1:1;
-            var rotation=Quaternion.Euler(0,direction[i],0);
+            var rotation=Quaternion.Euler(0,direction[i]*Rad,0);
             var f=rotation*Vector3.forward;var right=rotation*Vector3.right;
             float zoom=controls.Zoom[i]==0?0:controls.Zoom[i]==1?2.7f:-1.34f;
             // Preserve headroom in the high New Shepard and combine seats,
@@ -495,7 +489,8 @@ namespace SundayServiceKart
             float tall=k.Running?.52f:Mathf.Max(0,bodies[k.KartId].Seat.localPosition.y+
                 riders[k.Seat].transform.localPosition.y-1.72f);
             float back=(k.Running?10.6f:8.45f+tall)+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f;
-            float slope=k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
+            float alignment=Mathf.Cos(direction[i]-k.RoadYaw);
+            float slope=k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade*alignment;
             float kick=sim.Time-k.Landed;
             float bob=kick>0&&kick<.38f?.21f*Mathf.Sin(kick*19)*Mathf.Exp(-kick*8):0;
             Vector3 pos=shown[k.Seat]+Vector3.up*Mathf.Max(-.45f,rise[i]*.8f-k.Height);
@@ -504,7 +499,7 @@ namespace SundayServiceKart
             var anchor=shown[k.Seat]+Vector3.up*(3.45f+tall+1.85f*k.ChristPose);
             const float look=6;
             float skyline=sim.Track.Id>=15 && sign>0 ? .84f : 0;
-            camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Running||k.Exploring?0:k.Lane*.13f));
+            camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Running||k.Exploring?0:k.Lane*.13f*alignment));
             if(!k.Running)camera.transform.Rotate(0,0,-k.Turn*.95f-k.DriftYaw*3.4f);
             camera.fieldOfView=(camera.aspect<1?74:67)+speed*5+surge[i]*6;
             // A fully obstructed view must end above the driver, never inside the head.

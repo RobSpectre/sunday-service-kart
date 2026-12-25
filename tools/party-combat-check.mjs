@@ -34,6 +34,8 @@ try {
   });
   await page.goto(server.resolvedUrls.local[0], {waitUntil: "domcontentloaded", timeout: 90000});
   await page.click("#mute");
+  await page.click("#engineCC");
+  await page.click('[data-cc="50"]');
   await page.click("#start");
   await page.waitForFunction(() => window.tick);
   async function run(ms, shot) {
@@ -46,7 +48,10 @@ try {
     if (shot && process.env.SSK_SHOTS)
       await page.screenshot({path: process.env.SSK_SHOTS + "/" + shot + ".png"});
   }
+  await page.keyboard.down("w");
   await run(3100);
+  assert.ok(await page.evaluate(() => window.racers[0].v > 0 && window.racers[0].launch == null),
+    "Holding through all three lights gives an ordinary start");
   await page.evaluate(() => {
     const r = window.racers[0];
     r.d = window.course.pads.find(p => p.type === "crate").d - .01;
@@ -59,6 +64,7 @@ try {
   await page.keyboard.down("f");
   await run(450);
   await page.keyboard.up("f");
+  await page.keyboard.up("w");
   assert.match(await page.textContent("#item"), /×2/);
   const stand = await page.evaluate(async () => {
     const {markerRows} = await import("/paintballs.js");

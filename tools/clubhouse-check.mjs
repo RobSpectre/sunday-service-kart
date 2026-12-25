@@ -75,6 +75,7 @@ try {
   await btn("Reset blocks").click();
   await page.keyboard.press("Escape");
   await page.click("#splitScreen");
+  await page.click('[data-cc="50"]');
   await page.selectOption("#localCount", "4");
   await pressed("#localSeats article:nth-child(1) .assist-switch", false);
   await pressed("#localSeats article:nth-child(2) .assist-switch", true);
@@ -113,6 +114,7 @@ try {
     await snap(name + "-pets");
     await page.keyboard.press("Escape");
     await page.click("#splitScreen");
+    await page.click('[data-cc="50"]');
     await page.click("#splitMode");
     await page.selectOption("#localCount","2");
     await snap(name + "-split");
@@ -139,7 +141,9 @@ try {
         const {left, right, top, bottom} = b.getBoundingClientRect();
         return {key: b.id || b.dataset.key, left, right, top, bottom};
       }));
-    assert.equal(bounds.length,5);
+    assert.equal(bounds.length,7);
+    for (const key of ["ArrowUp","ArrowDown","KeyQ"])
+      assert.ok(bounds.some(b => b.key === key), "Missing touch control " + key);
     for (const [i,a] of bounds.entries()) {
       assert.ok(a.left >= 0 && a.right <= width && a.bottom <= height && a.top >= 0 &&
         a.right - a.left >= 44 && a.bottom - a.top >= 44, JSON.stringify({width,height,a}));

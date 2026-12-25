@@ -6,13 +6,17 @@ const $ = selector => document.querySelector(selector);
 // The shared relay preserves bit 14 as a one-tick action. Older clients
 // ignore it. Signal on the first server tick, even if drawing is stalled.
 const readySignal = 1<<14;
-export function onlineMenu({show, who, where, cc = defaultCC, image, plan, start, clear}) {
+export function onlineMenu({show, who, where, raceSetup, cc = defaultCC, image, plan, start, clear}) {
   const dialog = $("dialog");
   function menu() {
     show("Online", `<p>Race as <b>${names[who]}</b> with up to five friends. Everyone needs the browser edition.</p>
-      <p>Create a room on ${localVenues[where]} at <b>${cc}cc</b> or enter a friend's code to race at their speed.</p>
+      <p>Choose an engine and course for your room or join a friend’s three-lap race.</p>
       <input class="room-code" aria-label="Room code" inputmode="numeric" maxlength="6" placeholder="6 digits" autocomplete="off">`,
-      {Back:()=>{}, "Create room":()=>connect(""), Join:()=>connect(code.value)});
+      {Back:()=>{}, "Create room":()=>raceSetup((course, speed)=>{
+        where = course;
+        cc = speed;
+        connect("");
+      }, "Open room", menu), Join:()=>connect(code.value)});
     const code = $(".room-code"), join = $("dialog footer").lastChild;
     join.disabled = true;
     code.oninput = () => {
@@ -41,7 +45,7 @@ export function onlineMenu({show, who, where, cc = defaultCC, image, plan, start
       $("dialog p").textContent = text;
     }
     function waiting() {
-      show("Waiting for friends", `<p class="host-status">${hosting()}</p><p>Everyone can return to the room after the lap.</p>`, {Leave:leave});
+      show("Waiting for friends", `<p class="host-status">${hosting()}</p><p>Everyone can return to the room after the race.</p>`, {Leave:leave});
       send("back");
       clear();
     }
@@ -104,11 +108,11 @@ export function onlineMenu({show, who, where, cc = defaultCC, image, plan, start
     const url=location.hostname==="localhost" || location.hostname==="127.0.0.1" ?
       (location.protocol==="https:"?"wss://":"ws://")+location.host : "wss://sunday-service-kart.onrender.com";
     try {
-      socket=new WebSocket(url+"/paintball-web-v3");
+      socket=new WebSocket(url+"/paintball-web-v4");
       timer=setTimeout(()=>error("Server unavailable. Try again in a minute."),90000);
       socket.onopen=()=>send(code?"join":"create",{code,drivers:[who],vehicles:[who],where,layout:plan??[],...(code?{}:{cc})});
       socket.onmessage=receive;
-      socket.onclose=()=>error("Connection lost. Please rejoin between laps.");
+      socket.onclose=()=>error("Connection lost. Please rejoin between races.");
     } catch { error("Could not reach the room server."); }
   }
   menu();

@@ -27,7 +27,7 @@ try {
   });
   const shot = async name => {
     if (process.env.SSK_SHOTS)
-      await page.screenshot({path: resolve(process.env.SSK_SHOTS, "party-" + name + ".png")});
+      await page.screenshot({animations: "disabled", path: resolve(process.env.SSK_SHOTS, "party-" + name + ".png")});
   };
   await page.goto(pathToFileURL(resolve("Sunday Service Kart.html")).href);
   await page.waitForSelector(".lineup button");
@@ -42,6 +42,11 @@ try {
   assert.deepEqual(await page.locator(".engines b").allTextContents(), ["50cc","100cc","200cc"]);
   await page.click('[data-cc="200"]');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("ssk.v2.party.cc"))), 200);
+  await page.waitForSelector("#start");
+  await shot("course-phone");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".engines :focus").getAttribute("data-cc"),"200");
+  await page.keyboard.press("Escape");
   await page.click("#kartStats");
   assert.match(await page.locator(".kart-stats figcaption").textContent(), /Callan.*200cc/);
   assert.equal(await page.locator(".kart-stats strong").first().textContent(), "209 mph");
@@ -50,7 +55,11 @@ try {
   await shot("stats");
   await page.getByText("Back", {exact:true}).click();
   await page.keyboard.press("c");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
   assert.equal(await page.textContent("#engineCC b"), "50cc");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   assert.equal(await page.locator(".lineup [aria-pressed=true]").textContent(), "Callan");
   await page.click("#more");
   assert.equal(await page.locator(".lineup button").count(), 6);
@@ -59,6 +68,10 @@ try {
   await page.setViewportSize({ width: 960, height: 540 });
   await page.click("#mute");
   await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("c");
+  await shot("engines");
+  await page.keyboard.press("Enter");
+  await shot("course");
   assert.equal(await page.locator(".course b").textContent(), "Cloud Carnival");
   await page.keyboard.press("ArrowDown");
   assert.equal(await page.locator(".course b").textContent(), "Pumpkin Parade");
@@ -69,6 +82,7 @@ try {
   assert.equal(await page.locator(".lineup [aria-pressed=true]").textContent(), "Gavin");
   await page.click("#start");
   await page.waitForSelector("#race canvas:not(#map)");
+  await page.keyboard.down("w");
   await shot("grid");
   await page.waitForFunction(() => parseInt(document.querySelector("#speed").textContent) > 15);
   assert.match(await page.textContent("#hud"), /50cc/);
@@ -78,6 +92,7 @@ try {
   await page.keyboard.press("f");
   await page.waitForFunction(() => document.querySelector("#item").dataset.state !== "ready" ||
     document.querySelector("#item").textContent.includes("×2"));
+  await page.keyboard.up("w");
   // A rail can still be under this driver when the first reel stops.
   for (let tries = 0; tries < 8; tries++) {
     await page.keyboard.press("e");
@@ -103,8 +118,8 @@ try {
   assert.equal(await page.locator("#pauseAssist button").getAttribute("aria-pressed"), "false");
   await page.getByText("Exit race", {exact:true}).click();
   assert.equal(await page.locator("#assist").getAttribute("aria-pressed"), "false");
-  await page.keyboard.press("c");
   await page.click("#splitScreen");
+  await page.click('[data-cc="100"]');
   await page.waitForSelector("#localRace");
   await page.selectOption("#localCount", "4");
   assert.equal(await page.locator("#localSeats article").count(), 4);

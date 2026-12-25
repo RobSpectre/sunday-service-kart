@@ -10,20 +10,21 @@ Close the game before installing. The installers are unsigned. You can install a
 
 1. Choose **Play solo** or **Play together**. For a shared game, select two to four players. Use the **Mode** row to switch between **Split screen** and **Take turns**.
 2. In split screen, assign a keyboard layout or a controller for each player. Pick a driver and a kart. The four costume racers are Callan, Gavin, Brian and Nolan. All ten drivers can use any of the 25 karts. Compare speed, launch, handling and braking as you browse.
-3. Choose one of the 22 courses. Each race is one lap with six karts on the road.
+3. Choose **50cc Cruise**, **100cc Sport** or **200cc Expert** on the engine screen. Click a class or use the arrows or stick and confirm with **Enter** or **B**. The first race defaults to 50cc. The host sets the class for the room.
+4. Choose one of the 22 courses. Each race lasts **three laps**. Use **Back to engine** to change speeds.
 
-Pick **50cc Cruise**, **100cc Sport** or **200cc Expert** at the top of the driver, kart or course screen. Click an engine or press **G** or the controller’s **Y** button to cycle. The first race defaults to 50cc. The game remembers your choice. Online, the host picks one engine class for the room.
+Press a key to skip the opening ride. Hold **W**, **↑** or **B / X** on the default controller layout to drive. For a rocket start, press when **2** appears and hold through **GO**. Holding the gas from **3** gives a normal start. Release to coast. The camera stays steady when backing up. Hold **Q** for rear view.
 
-Press a key to skip the opening ride. Your kart accelerates automatically. Drive through a question block to roll a kart item. Tap **F** or **LT** to use it. You can hold two items at a time. Press **G** to drop the current one. Keep an eye out for the rare Storm chaser if you're trailing the pack.
+Drive through a question block to roll a kart item. Tap **F** or **LT** to use it. You can hold two items at a time. Press **G** to drop the current one. Keep an eye out for the rare Storm chaser if you're trailing the pack.
 
-Press **E** or click the right stick to get out. Look for a blaster stand off the road. Walk up to it, aim with the mouse or right stick and hold **F**, the left mouse button or **LT** to paint. You can only use a blaster on foot. Run to a parked or occupied kart and press the same boarding button to take it. A displaced driver gets a spare. Your race progress stays with you.
+Press **E** or click the right stick to get out. Look for a blaster stand off the road. Walk up to it, aim with the mouse or right stick and hold **F**, the left mouse button or **LT** to paint. The reticle shows the predicted impact, including paintball drop. Let the right stick rest near a moving kart to lead it. Moving the stick gives you direct control again. Mouse aim stays manual. You can only use a blaster on foot. Run to a parked or occupied kart and press the same boarding button to take it. A displaced driver gets a spare. Your race progress stays with you.
 
 The driver and kart each have 100 HP. Empty either bar while driving and you'll spin, tumble through the air and land on foot. Run back to your kart to board again. You can't use the recall button until you're back in.
 
 ## Online rooms
 
-1. Use Paintball Party 0.22.0 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
-2. Choose **Create room** and select drivers, karts and course. Give the six digits to your friends. Only share them with people you want in the room.
+1. Use Paintball Party 0.23.0 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
+2. Choose **Create room** and select drivers, karts, engine and course. Give the six digits to your friends. Only share them with people you want in the room.
 3. Other players choose **Join room**, enter those digits, then pick their drivers and karts. If two players choose the same driver the newcomer gets an available one.
 4. Check the roster before choosing **Start race**. A room supports up to six drivers. The host's course and Clubhouse layout apply to everyone. Choose **Back to room** on every device to play again.
 
@@ -45,21 +46,21 @@ The title theme plays in the garage and the race music starts at the green light
 
 ## One controller for everyone
 
-In **Take turns**, choose each driver in the **Play together** menu, then pick a course. Each driver uses their starter kart. Share one keyboard or controller. Press **Race!** to start your lap and **Next player** to hand over. Each player can change their steering assist at the handoff or by pausing. After the last lap, check the family results for the fastest time, most tags and most stars.
+In **Take turns**, choose each driver in the **Play together** menu, then pick a kart, engine and course. Share one keyboard or controller. Press **Race!** to start your three-lap race and **Next player** to hand over. Each player can change their steering assist at the handoff or by pausing. After the last race, check the family results for the fastest time, most tags and most stars.
 
 ## Try another lap
 
 Watch the meter above the lap strip. Follow close behind a kart to fill the draft meter. A quick turn through a bend builds drift sparks and a burst of speed on exit. Hold a straight jump to charge it and release to spring into the air.
 
-Shortcuts are legal. Take one and rejoin the road to keep racing. Turn off **Steering assist** to explore beyond the shoulder. Use the reset control to return if you get lost. Cross under the arch to lock in your place and coast past the flag. Other drivers have up to 30 seconds at 50cc or 20 seconds at 100cc and 200cc after the first human finishes. On the results screen, choose **Race again** for a rematch or **Next course** to keep your drivers and karts. On solo laps, watch for time comparisons with your best lap at a quarter, halfway and three quarters. Records stay separate for each engine class, course and block layout.
+Shortcuts are legal. Take one and rejoin the road to keep racing. Turn off **Steering assist** to explore beyond the shoulder. Use the reset control to return if you get lost. The third crossing under the arch locks in your place. After the first human finishes, the other drivers get a countdown of 20 to 60 seconds, depending on class and final-lap progress. On the results screen, choose **Race again** for a rematch or **Next course** to keep your drivers and karts. In solo races, watch for time comparisons with your best three-lap time at a quarter, halfway and three quarters. Records stay separate for each engine class, course and block layout.
 
 ## Steering assist and Clubhouse
 
-**Steering assist** starts on. Open **Options** to change it for player one. In **Play together**, each player can pick their own setting. Pause during a race to switch any seat on or off without losing your place. Auto gas stays on. Each seat remembers its own preference.
+**Steering assist** starts on. Open **Options** to change it for player one. In **Play together**, each player can pick their own setting. Pause during a race to switch any seat on or off without losing your place. You control the gas. Each seat remembers its own preference.
 
-Open **Clubhouse** from the title to choose a flying buddy, mix a race or look through the family star book. Use the arrows or stick to move. Choose a block to change it, or type a six-digit code. A 1 gives you a ramp, a 2 gives you balloons to pop with paint, and a 3 gives you a pair of turbo gates. Try `332211`. Turn blocks off to race a classic lap.
+Open **Clubhouse** from the title to choose a flying buddy, mix a race or look through the family star book. Use the arrows or stick to move. Choose a block to change it, or type a six-digit code. A 1 gives you a ramp, a 2 gives you balloons to pop with paint, and a 3 gives you a pair of turbo gates. Try `332211`. Turn blocks off to race without stations.
 
-Steer over the glowing paw prints to high-five Poppy, Biscuit and Sprig for a boost. All three bring a duck parade. Earn six stars and three high fives with one kart in the same lap to win a crown for that course. Visit the course again to see the crown, or try `131313` for a bunny surprise. Stars, high fives, crowns, times and buddies stay on the device.
+Steer over the glowing paw prints to high-five Poppy, Biscuit and Sprig for a boost. All three bring a duck parade. Earn six stars and three high fives with one driver during a race to win a crown for that course. Visit the course again to see the crown, or try `131313` for a bunny surprise. Stars, high fives, crowns, times and buddies stay on the device.
 
 ## Screens and controllers
 
@@ -81,7 +82,7 @@ Use the arrow keys or the stick to move through menus. Confirm with Enter or B a
 | Drop item | G | Delete | D-pad up + LB |
 | Exit or take a kart | E | Right Ctrl | Click right stick |
 | Call your kart | R | Backspace | View |
-| Speed up | W | Up | B or X |
+| Hold gas | W | Up | B or X |
 | Slow down | S | Down | A |
 | Hop | Space | Right Shift | RB or RT |
 | Look back | Q | Slash | D-pad up |

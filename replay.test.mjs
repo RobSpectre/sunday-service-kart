@@ -17,7 +17,7 @@ for (const bad of [0, -1, "200", 150, null]) {
 }
 setClass(100);
 assert.equal(loadProfile().cc, 100);
-assert.equal(lapKey(3,firstBuild), "party.lap.3.123123");
+assert.equal(lapKey(3,firstBuild), "party.race3.3.123123");
 setClass(200);
 assert.equal(loadProfile().cc, 200);
 setClass(50);

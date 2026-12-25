@@ -4,6 +4,7 @@ namespace SundayServiceKart
 {
     public sealed partial class SimRace
     {
+        public const int GasBit = 1;
         const float HopDuration = .28f, HopGravity = 72;
         public const int JumpTierTicks = 12, MaxJumpTicks = 45;
         const float JumpGravity = 56;
@@ -22,7 +23,7 @@ namespace SundayServiceKart
         // passed the arch. Sweep the actual motion across its finite width.
         bool CrossFlag(SimKart k,float old,float x,float z,bool rejoining)
         {
-            float finish = Laps*Length;
+            float finish = Length;
             // Negative stations belong to the grid. A driver may also come
             // straight in from the grass, or loop around after passing wide.
             if (rejoining ? old <= 0 : old < finish-5) return false;
@@ -37,6 +38,28 @@ namespace SundayServiceKart
                 if (Math.Abs(lane) > Pavement || after-before > 4) return false;
                 float crossing = Math.Max(0,Time-Dt*(1-t));
                 if (crossing > Deadline) return true;
+                k.LastLapTime = crossing-k.LapStartedAt;
+                if (k.Lap < Laps)
+                {
+                    k.Lap++;
+                    k.LapStartedAt = crossing;
+                    // Carry the sub-tick overshoot through the line. No
+                    // placement, braking, throttle or animation reset.
+                    k.Distance = after;
+                    // A runner may have left their kart just behind the
+                    // stripe. Remounting it must not award another lap.
+                    if (k.Running && k.ParkedDistance>=Length-2*Shoulder)
+                        k.ParkedDistance -= Length;
+                    k.ResetTimer = 0;
+                    k.GateStreak = 0;
+                    k.NextGate = -1;
+                    k.PalIndex = 0;
+                    k.FiveAt = -100;
+                    k.BoostedStations = 0;
+                    if (Stations.Length != 0) UpdateStation(k,after);
+                    Say(k,k.Lap == Laps ? "Final lap!" : "Lap " + k.Lap + "!",1.5f);
+                    return true;
+                }
                 k.Finished = crossing;
                 k.Distance = finish+after;
                 k.Boost = k.Turbo = k.Draft = k.Charge = k.Shove = 0;
@@ -71,17 +94,31 @@ namespace SundayServiceKart
         void UpdateFinish(int[] controls)
         {
             int humans = 0, pending = 0;
-            float last = 0;
+            float first = float.PositiveInfinity, last = 0;
+            bool racingFinalLap = false;
             for (int i = 0; i < Humans; i++)
             {
                 if (Read(controls,i) < 0) continue;
                 humans++;
                 float crossed = Karts[i].Finished;
-                if (crossed < 0) { pending++; continue; }
-                Deadline = Math.Min(Deadline,crossed+(EngineCC == 50 ? 30 : 20));
+                if (crossed < 0)
+                {
+                    pending++;
+                    if (Karts[i].Lap==Laps && Karts[i].Speed>0) racingFinalLap = true;
+                    continue;
+                }
+                first = Math.Min(first,crossed);
                 last = Math.Max(last,crossed);
             }
             // A fast CPU never starts the grace period for a family.
+            if (float.IsInfinity(Deadline) && !float.IsInfinity(first))
+            {
+                // Spread grows over three laps. Set one fixed clock at the
+                // first human finish, with extra time on longer courses.
+                float grace = EngineCC==50 ? 30 : 20;
+                if (racingFinalLap) grace = Clamp(first*.18f,grace+5,60);
+                Deadline = first+grace;
+            }
             WaitingForDrivers = pending > 0 && !float.IsInfinity(Deadline);
             ResultsAt = humans > 0 && pending == 0 ? last+2.5f : Deadline;
             Complete = Time >= ResultsAt || (humans == 0 && Karts[Order[Order.Length-1]].Finished >= 0);
@@ -159,7 +196,7 @@ namespace SundayServiceKart
             if (r.Air > 0 && !r.Hopping && r.JumpLevel == 0 && Time - r.JumpTime > .12f && r.Chain == 0)
                 Trick(r, 1 + r.Id % 3);
             r.Braking = brake;
-            DriveWheels(r, road, steer, (input & 1) != 0, brake);
+            DriveWheels(r, road, steer, r.CPU || (input & GasBit) != 0, brake);
 
             float old = r.Distance;
             float travel = r.GroundSpeed * Dt / (float)Math.Sqrt(1 + road.Grade * road.Grade);
@@ -258,7 +295,7 @@ namespace SundayServiceKart
             r.Pitch = road.Pitch;
         }
 
-        void DriveWheels(SimKart r, SimPose road, float steer, bool fast, bool brake)
+        void DriveWheels(SimKart r, SimPose road, float steer, bool gas, bool brake)
         {
             // Only an explicit manual reversal clears the previous lock.
             // Automatic corrections must unwind continuously through zero.
@@ -273,7 +310,6 @@ namespace SundayServiceKart
             bool boosting = r.Boost > Time;
             float cap = r.TopSpeed + 1.4f * r.Level;
             if (r.CPU) cap = Math.Min(cap, r.Pace * r.SpeedFactor + 1.3f * Sin(Time * 0.66f + r.Seat));
-            else if (!fast) cap = r.TopSpeed * .92f;
             if (boosting) cap = Math.Max(cap, r.BoostSpeed);
             // A jump from pavement can clear a verge. Hopping in deep grass
             // retains the dirt speed limit until the kart reaches pavement.
@@ -315,10 +351,11 @@ namespace SundayServiceKart
             float pull = Accel[r.Vehicle] * r.Driver.Launch * (1 + .0015f * r.Coins) + (r.Slide == 0 ? 0 : 2.5f + 1.5f * r.Level);
             pull *= ClassLaunch(EngineCC) * (r.Setup.Gears == 0 ? 1 : r.Setup.Pull(r.Gear));
             if (boosting) pull = Math.Max(pull, 30 + 1.35f * (r.BoostSpeed - r.TopSpeed));
-            float acceleration = brake ? -Brakes[r.Vehicle] * r.Driver.Brake * (EngineCC == 200 ? 1.16f : 1) : pull;
+            float acceleration = brake ? -Brakes[r.Vehicle] * r.Driver.Brake * (EngineCC == 200 ? 1.16f : 1)
+                : gas || boosting ? pull : -4 - r.Speed * .091f;
             if (r.Rail && !brake) acceleration = Math.Max(35, acceleration);
-            acceleration -= 9.81f * road.Grade;
-            // Holding brake parks the kart. Release to resume driving.
+            // Keep a parked kart still even on a steep downhill grid.
+            if (gas || boosting || r.Speed > 0) acceleration -= 9.81f * road.Grade;
             if (r.Air <= 0 || r.Hopping || r.JumpLevel > 0 || (!r.CPU && brake))
                 r.Speed = Clamp(r.Speed + acceleration * Dt, 0, Math.Max(cap, r.Speed - (rough ? 6 + 9 * severity : 29) * Dt));
 
@@ -358,11 +395,34 @@ namespace SundayServiceKart
             }
             // Throttle against a solid face can leave the speedometer at
             // zero every tick. Keep steering authority briefly under power.
-            if (r.Air<=0 && r.Speed<7 && steer!=0 && !brake && Tick-r.ContactTick<=8)
+            if (r.Air<=0 && r.Speed<7 && steer!=0 && gas && !brake && Tick-r.ContactTick<=8)
                 rate=Math.Max(rate,2.45f);
             r.SteerRate = Ease(r.SteerRate, rate * wheel, unwind ? 68 : steering ? 42 : 24);
             r.Heading = Angle(r.Heading + r.SteerRate * Dt);
             r.Motion = Angle(r.Motion + Angle(r.Heading - r.Motion) * (1 - (float)Math.Exp(-grip * Dt)));
+        }
+
+        // Keep the camera on the kart's side of the angle wrap. Blending
+        // from the road toward a kart facing backwards picks opposite arcs
+        // on consecutive frames as its heading wobbles across 180 degrees.
+        internal float ChaseYaw(SimKart k, float current, bool rear, float dt)
+        {
+            float target = k.Heading;
+            if (!k.Running && !k.Exploring)
+            {
+                float road = Angle(k.RoadYaw - k.Motion);
+                float forward = Smooth(Cos(road));
+                target = k.Motion + .28f * forward * road;
+                target += .21f * Angle(k.Heading - target);
+                if (forward > 0 && k.OnRoad && k.Cut < 0 && !rear)
+                {
+                    float ahead = Sample(k.Distance + 8 + .34f * k.GroundSpeed).Yaw;
+                    const float limit = 8 * Pi / 180;
+                    target += Clamp(.23f * Angle(ahead - k.RoadYaw), -limit, limit)
+                        * forward * Clamp(k.Speed / 81, 0, 1);
+                }
+            }
+            return dt == 0 ? target : current + Angle(target - current) * (1 - (float)Math.Exp(-12 * dt));
         }
 
         static float ShoulderDepth(SimKart r)

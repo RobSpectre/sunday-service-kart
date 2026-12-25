@@ -15,8 +15,8 @@ namespace SundayServiceKart
         {
             if(k.Finished>=0)return 0;
             bool pop=k.UpcomingStation>=0 && race.Stations[k.UpcomingStation].Type==SimStation.Pop;
-            if(!pop)return k.Running ? 128<<5 : 0;
-            if(!k.Running)return k.StationGap<=38 ? SimRace.BoardBit : 0;
+            if(!pop)return k.Running ? (128<<5)|1 : 1;
+            if(!k.Running)return k.StationGap<=38 ? SimRace.BoardBit|1 : 1;
             if(k.Gun!=0)return 64<<5;
             SimRace.Pickup stand=null;
             foreach(var p in race.GunPickups)
@@ -68,7 +68,7 @@ namespace SundayServiceKart
             testingPartyViews=testingTurns=true;
             Application.logMessageReceived+=CheckCourseLog;
             Directory.CreateDirectory(directory);
-            const string key="test-race-checkpoints";
+            string key="test-race-checkpoints-"+SimRace.Laps;
             void Check(bool ok,string message)
             {
                 if(!ok)throw new InvalidOperationException(message);
@@ -100,12 +100,12 @@ namespace SundayServiceKart
                 Launch();
                 Check(page==Page.Race && sim.Track.Id==course,"Wrong course on rematch");
                 raceHUD.Pace=new LapPace(key);
-                packet[0]=64<<5;
+                packet[0]=(64<<5)|1;
                 bool cue=false,meter=false,approach=false;
-                while(!sim.Complete && sim.Time<240)
+                while(!sim.Complete && sim.Time<240*SimRace.Laps)
                 {
                     Step(packet);
-                    if(lap==1 && !approach && locals[0].Distance>=sim.Length-32)
+                    if(lap==1 && !approach && locals[0].Lap==SimRace.Laps && locals[0].Distance>=sim.Length-32)
                     {
                         approach=true;
                         race.Render(SimRace.Dt);
@@ -119,7 +119,7 @@ namespace SundayServiceKart
                         yield return Capture("small");
                         Pause();
                         yield return Resize(1,1280);
-                        packet[0]=64<<5;
+                        packet[0]=(64<<5)|1;
                     }
                     if(lap==2 && !cue && raceHUD.Pace.Cue(sim.Time)!=null)
                     {
@@ -134,7 +134,8 @@ namespace SundayServiceKart
                         yield return Capture("drift-"+lap);
                     }
                 }
-                Check(sim.Complete && (lap==1 ? approach : cue),"Missing finish approach or saved splits on rematch");
+                Check(sim.Complete && locals[0].Lap==SimRace.Laps && locals[0].Finished>0 &&
+                    (lap==1 ? approach : cue),"Missing finish approach or saved splits on rematch");
                 race.Render(0);Finish();
                 opened=Time.unscaledTime-1;
                 race.Parade(1);
@@ -204,12 +205,12 @@ namespace SundayServiceKart
                 CheckZelda();
                 void Advance()
                 {
-                    if(sim.Complete || sim.Time>250)
-                        throw new InvalidOperationException("Party check timed out at "+lead.Distance);
+                    if(sim.Complete || sim.Time>250*SimRace.Laps)
+                        throw new InvalidOperationException("Party check timed out on lap "+lead.Lap+" at "+lead.Distance);
                     for(int i=0;i<seats;i++)
                     {
                         var k=locals[i];
-                        packet[i]=i!=3 && !highFive && !peanut ? BalloonCheckInput(sim,k) : 0;
+                        packet[i]=i!=3 && !highFive && !peanut ? BalloonCheckInput(sim,k) : 1;
                         if(highFive)
                         {
                             float aim=0;
@@ -246,6 +247,9 @@ namespace SundayServiceKart
                     yield return Capture("dodge");
                     while(lead.Distance<sim.PeanutDistance+45)Advance();
                     if(sim.PeanutCall!=1)throw new InvalidOperationException("Repeated peanut call");
+                    while(!sim.Complete)Advance();
+                    if(sim.PeanutCall!=SimRace.Laps || lead.Lap!=SimRace.Laps || lead.Finished<0)
+                        throw new InvalidOperationException("Missing peanut volley or finish");
                     Debug.Log("PASS peanut cameo "+id);
                     DisposeWorld();
                     Go(Page.Title);
@@ -303,14 +307,17 @@ namespace SundayServiceKart
 
                 if(seats>1)
                 {
-                    while(lead.Distance<sim.Length-32)Advance();
+                    while(lead.RaceDistance<sim.RaceLength-32)Advance();
                     race.Render(0);
                     CheckZelda();
                 }
                 while(!sim.Complete)Advance();
                 for(int i=0;i<seats;i++)
                 {
-                    if(locals[i].Stars!=(i==3?4:6) || locals[i].Finished<0)
+                    // P4 and the high-five tour stay seated. The carnival
+                    // high-five layout has only ramps and turbo lanes.
+                    int expectedStars=i==3 || highFive && harvest ? 4 : SimRace.PartyCount;
+                    if(locals[i].Stars!=expectedStars || locals[i].Lap!=SimRace.Laps || locals[i].Finished<0)
                         throw new InvalidOperationException("Unexpected stars or finish for P"+(i+1));
                     Debug.Log($"PASS party {prefix} P{i+1} stars={locals[i].Stars} finish={locals[i].Finished:F2}");
                 }

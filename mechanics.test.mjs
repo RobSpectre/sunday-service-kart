@@ -411,7 +411,7 @@ console.log("Slopes, variable landings, momentum and wheel contact passed.");
 // The last attached station and branch can be anywhere on this course.
 function driveOnto(route, old, d, cut = null, from = null, lane = 0, yawOffset = 0) {
   const { pos, yaw } = route.frame(d, lane, cut);
-  const r = { ...racer(), d: old, cut: from, turn: 0, travel: 0, topSpeed: handling[6][0],
+  const r = { ...racer(), lap: 3, d: old, cut: from, turn: 0, travel: 0, topSpeed: handling[6][0],
     exploring: { x: pos.x, z: pos.z, yaw: yaw + yawOffset }, previousPose: {} };
   explore(route, r, 60, 1/60, 0, false, handling[6]);
   return r;
@@ -460,22 +460,23 @@ for (const id of localVenues.keys()) {
     assert.ok(change.d > mid && change.d < mid + 1 && change.finished == null);
   }
 
-  // Run a full lap through both forks. The flag must fire once, only after
+  // Run all three laps through both forks. The flag must fire once, only after
   // the final merge, with the short physical distance credited in full.
-  const lap = { ...racer(), d: -15, cut: null };
+  const lap = { ...racer(), lap: 1, d: -15, cut: null };
   const forks = [];
-  for (let tick = 1; tick < route.length + 20 && lap.finished == null; tick++) {
+  for (let tick = 1; tick < 3 * route.length + 20 && lap.finished == null; tick++) {
     const old = lap.d, branch = lap.cut;
-    if (!branch && forks.length < route.cuts.length) lap.x = route.cuts[forks.length].lane;
+    const fork = route.cuts[forks.length - (lap.lap - 1) * route.cuts.length];
+    if (!branch && fork) lap.x = fork.lane;
     const oldX = lap.x;
     advance(route, lap, 1);
     if (!branch && lap.cut) forks.push(lap.cut.name);
     assert.ok(lap.d > old, "Stalled on " + localVenues[id]);
     if (!branch) crossFlag(lap, old, oldX, route.length, tick/60, 1/60);
   }
-  assert.deepEqual(forks, route.cuts.map(c => c.name));
+  assert.deepEqual(forks, [1,2,3].flatMap(() => route.cuts.map(c => c.name)));
   const saved = route.cuts.reduce((sum, c) => sum + c.span - c.path.getLength(), 0);
-  assert.ok(Math.abs(lap.finished * 60 - (route.length + 15 - saved)) < 1e-6, localVenues[id]);
+  assert.ok(Math.abs(lap.finished * 60 - (3 * (route.length - saved) + 15)) < 1e-6, localVenues[id]);
 
   // The exact same piece of road is the starting grid and the final straight.
   const length = route.length;
@@ -529,7 +530,7 @@ for (const id of localVenues.keys()) {
     steerKart(r,dt,1,0,stats[2]);
     assert.ok(leaveRoad(route,r));
     const exit = drivingFrame(route,r).pos;
-    for (let i=0;i<150;i++) explore(route,r,i*dt,dt,0,false,stats);
+    for (let i=0;i<150;i++) explore(route,r,i*dt,dt,0,false,stats,Infinity,true);
     assert.ok(r.exploring && drivingFrame(route,r).pos.distanceTo(exit) > 30);
     assert.equal(raceDistance(r), start, "The field did not advance lap distance");
     assert.match(drivingNotice(r, "R"), /Exploring/);
@@ -548,14 +549,14 @@ for (const id of localVenues.keys()) {
     turn:1, heading:.4, lateral:10, travel:0, topSpeed:stats[0] };
   steerKart(r,dt,1,0,stats[2]);
   assert.ok(leaveRoad(route,r));
-  for (let i=0; i<360 && r.exploring; i++) explore(route,r,i*dt,dt,0,false,stats);
+  for (let i=0; i<360 && r.exploring; i++) explore(route,r,i*dt,dt,0,false,stats,Infinity,true);
   assert.ok(!r.exploring && r.cut === cut && r.d > cut.start + 80);
   assert.ok(driveOnto(route, 100, 600, null, null, 0, Math.PI).exploring,
     "Facing backwards should not snap a kart to forward motion");
 }
 {
   const dt = 1/60, time = 60, length = 1000;
-  const car = count => ({ ...racer(), count, d:length+.8, travel:0, lateral:0, heading:0 });
+  const car = count => ({ ...racer(), lap:3, count, d:length+.8, travel:0, lateral:0, heading:0 });
   const cross = (r, old, deadline) => crossFlag(r,old,r.x,length,time,dt,deadline);
   assert.ok(!cross(car(0),length+.1) && !cross(car(0),length+1));
   assert.ok(!cross({ ...car(0), exploring:{} },length-.1));
@@ -566,6 +567,22 @@ for (const id of localVenues.keys()) {
   assert.equal(drivingNotice(missed,"R"), "");
   const retry = { ...missed, x: 0, d: missed.d + .5 };
   assert.ok(cross(retry, missed.d), "Steering back under the arch needs no reset");
+  const threeLapClock = finishClock();
+  const runner = {...car(0), lap:1, v:32, boost:62};
+  for (const lap of [2,3]) {
+    runner.d = length + .8;
+    assert.equal(cross(runner,length-.2),false);
+    assert.equal(runner.lap,lap);
+    assert.ok(Math.abs(runner.d-.8)<1e-8 && runner.v === 32 && runner.boost === 62);
+    assert.ok(ranking(runner,{...car(1),d:length-1})<0);
+    assert.equal(threeLapClock.update([runner],time),false);
+    assert.equal(threeLapClock.deadline,Infinity);
+    assert.equal(raceScore(runner).dnf,true);
+    assert.match(drivingNotice(runner,"R",time),lap===2 ? /Lap 2/ : /Final lap/);
+  }
+  runner.d = length+.8;
+  assert.ok(cross(runner,length-.2));
+  assert.ok(threeLapClock.update([runner],time+3));
   const first = car(2), second = car(3), late = car(1);
   assert.ok(cross(first,length-.2) && cross(second,length-.2) && cross(late,length-.9));
   assert.ok(Math.abs(first.finished - (time-dt*.8)) < 1e-8);
@@ -575,6 +592,14 @@ for (const id of localVenues.keys()) {
   assert.ok(first.d > length+40 && first.finished === stamp && !cross(first,length-.1));
   const field = [late, second, first, missed, { ...car(4), d:120 }];
   assert.deepEqual(field.sort(ranking).map(r => r.count), [2,3,1,0,4]);
+  const chasing = { ...missed, v:35 };
+  const family = finishClock();
+  family.update([{ ...first, cc:50, finished:400 },chasing],400);
+  assert.equal(family.deadline,460);
+  chasing.v=0;
+  assert.ok(!family.update([{ ...first, cc:50, finished:400 },chasing],430));
+  assert.equal(family.deadline,460);
+  missed.v = field[4].v = 0;
   const timer = finishClock();
   assert.ok(!timer.update(field,stamp+19.9) && first.secondsLeft === 1);
   assert.ok(timer.update(field,stamp+20) && missed.finished == null);

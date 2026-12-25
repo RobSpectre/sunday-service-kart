@@ -4,8 +4,10 @@ import { driftMeter } from "./driving.js";
 import { turboPulse } from "./dynamics.js";
 import { actionHUD, paintHUD, paintStatus } from "./paint-hud.js";
 import { footCamera } from "./foot-aim.js";
+import { pedalHint } from "./controls.js";
+import { chaseDirection } from "./motion.js";
 import { starStrip } from "./party-hud.js";
-import { drivingNotice } from "./race-finish.js";
+import { drivingNotice, raceLaps } from "./race-finish.js";
 
 const { clamp, damp } = MathUtils;
 const suffix = ["", "st", "nd", "rd", "th", "th", "th"];
@@ -53,8 +55,7 @@ function chaseCamera(far) {
       7,
       dt,
     );
-    if (!heading.lengthSq()) heading.copy(f);
-    heading.lerp(f, 1 - Math.exp(-11 * dt)).normalize();
+    chaseDirection(heading, f, dt);
     forward.copy(f).lerp(heading, 0.52).normalize();
 
     const sign = r.rear ? -1 : 1;
@@ -157,6 +158,7 @@ function playerHUD(root, r, index, route, racers) {
     <div class="sv-rank"><strong></strong><sup></sup><span></span></div>
     <div class="sv-speed"><strong></strong> mph</div>
     <div class="sv-charge"></div>
+    <div class="sv-pedal"></div>
     <div class="sv-call"></div>`;
   root.append(pane);
   const find = (s) => pane.querySelector(s);
@@ -166,6 +168,7 @@ function playerHUD(root, r, index, route, racers) {
   const coins = find(".sv-coins"),
     speed = find(".sv-speed strong");
   const charge = find(".sv-charge"),
+    pedal = find(".sv-pedal"),
     call = find(".sv-call"),
     guide = find(".sv-guide");
   const action = actionHUD(find(".sv-item"));
@@ -174,7 +177,7 @@ function playerHUD(root, r, index, route, racers) {
   return (ground, time, place) => {
     text(rank, String(place));
     text(ordinal, suffix[place]);
-    text(lap, `Lap 1/1 · ${r.cc}cc`);
+    text(lap, `Lap ${r.lap}/${raceLaps} · ${r.cc}cc`);
     text(coins, String(r.coins).padStart(2, "0"));
     text(speed, String(Math.round(r.v / MPS_PER_MPH)));
     pane.classList.toggle("leading", place === 1);
@@ -190,9 +193,10 @@ function playerHUD(root, r, index, route, racers) {
     if (r.finished != null) text(charge, "");
     else updateCharge(charge, r, time);
     call.classList.toggle("start", time < 0.72);
+    text(pedal, pedalHint(r, time, r.gasKey));
     text(call, time < 0 ? String(Math.ceil(-time))
       : time < 0.72 ? "Go!"
-      : (!r.returning && drivingNotice(r, r.resetKey)) || paintStatus(r, time));
+      : (!r.returning && drivingNotice(r, r.resetKey, time)) || paintStatus(r, time));
   };
 }
 
@@ -302,7 +306,7 @@ export function splitView({
           }
           playground?.draw(r, time, r.rear);
           drawCrates(time, racers, r, ground.f);
-          drawPaint(r, time);
+          drawPaint(r, time, cam);
           drawZelda(time,r);
           lighting(ground.pos, ground.f);
           renderer.render(scene, cam);

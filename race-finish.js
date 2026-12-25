@@ -2,10 +2,11 @@ import { MathUtils } from "three";
 import { paceScale } from "./dynamics.js";
 import { clock } from "./championship.js";
 
-const grace = 20, celebration = 2.5;
-export const raceDistance = r => r.d;
+const celebration = 2.5;
+export const raceLaps = 3;
+export const raceDistance = r => (r.completedDistance ?? 0) + r.d;
 
-// Preserve seat indices for split screens. Only a completed lap supplies
+// Preserve seat indices for split screens. Only a completed race supplies
 // a score to the star book, crown check or personal best.
 export function raceScore(r) {
   if (r.finished == null) return { id: r.id, time: null, dnf: true };
@@ -35,6 +36,18 @@ export function crossFlag(r, old, oldX, length, time, dt, deadline = Infinity) {
   }
   const crossing = Math.max(0, time - (1 - fraction) * dt);
   if (crossing > deadline) return false;
+  // Keep course geometry, contacts and shortcuts in local metres. Only
+  // validated crossings add to the driver's race distance, even on foot.
+  if ((r.lap ?? 1) < raceLaps) {
+    r.lap = (r.lap ?? 1) + 1;
+    r.d -= length;
+    r.completedDistance = (r.lap - 1) * length;
+    if (r.previousPose) r.previousPose.d -= length;
+    r.lapNoticeUntil = crossing + 1.6;
+    r.nextStation = r.stations?.[0];
+    r.palIndex = 0;
+    return false;
+  }
   r.finished = r.cheer = crossing;
   r.slide = r.charge = r.level = r.boost = r.turboEnd = r.draft = 0;
   r.braking = false;
@@ -74,7 +87,13 @@ export function finishClock() {
           last = Math.max(last, r.finished);
         }
       }
-      deadline = Math.min(deadline, first + grace);
+      if (deadline === Infinity && Number.isFinite(first)) {
+        // Match desktop. Set the countdown only once, even if a driver
+        // stops, changes vehicles or disconnects before the results.
+        const base = racers[0].cc === 50 ? 30 : 20;
+        const moving = racers.some(r => !r.cpu && r.finished == null && r.lap === raceLaps && r.v > 0);
+        deadline = first + (moving ? MathUtils.clamp(first * .18, base + 5, 60) : base);
+      }
       if (humans && !pending) end = last + celebration;
       else if (!humans && racers.every(r => r.finished != null)) end = time;
       else end = deadline;
@@ -85,10 +104,11 @@ export function finishClock() {
   };
 }
 
-export function drivingNotice(r, reset) {
+export function drivingNotice(r, reset, time) {
   if (r.finished != null) return "Finish! " + clock(r.finished) +
     (r.secondsLeft != null ? " · " + r.secondsLeft + "s left" : "");
   if (!r.returning && r.exploring) return "Exploring · " + reset + " to return" +
     (r.secondsLeft != null ? " · " + r.secondsLeft + "s" : "");
+  if (time < r.lapNoticeUntil) return r.lap === raceLaps ? "Final lap!" : "Lap " + r.lap + " / " + raceLaps;
   return r.secondsLeft != null ? r.secondsLeft + "s to finish!" : "";
 }

@@ -52,14 +52,14 @@ export function showTurn({ show, round, image, go, home, beep }) {
       <div class="turn-row" style="--driver:${paint(r.id)}">
         <img alt="" src="${image("Driver", r.id)}">
         <strong>${names[r.id]}</strong>
-        <span>${r.fast ? '<img alt="Fastest lap" src="' + image("Prize",0) + '">' : ""}${clock(r.time)}</span>
+        <span>${r.fast ? '<img alt="Fastest race" src="' + image("Prize",0) + '">' : ""}${clock(r.time)}</span>
         <span>${r.paint ? '<img alt="Most tags" src="' + image("Prize",1) + '">' : ""}${r.tags}</span>
         ${profile.enabled ? '<span>' + (r.star ? '<img alt="Most stars" src="' + image("Station",3) + '">' : "") + r.stars + '/6</span>' : ""}
       </div>`).join("");
     show("Family results", `
       <section id="familyResults" class="${profile.enabled ? "" : "classic"}">
         <p>${localVenues[where]} · ${profile.cc}cc · ${drivers.length} players</p>
-        <div class="turn-row turn-head"><span></span><span>Driver</span><span>Lap</span><span>Tags</span>${profile.enabled ? "<span>Stars</span>" : ""}</div>
+        <div class="turn-row turn-head"><span></span><span>Driver</span><span>Time</span><span>Tags</span>${profile.enabled ? "<span>Stars</span>" : ""}</div>
         ${rows}
       </section>`, {
       "Play again": () => { round.replay(); showTurn({ show, round, image, go, home, beep }); },
@@ -75,7 +75,7 @@ export function showTurn({ show, round, image, go, home, beep }) {
         </div>
         <aside>
           <strong>${names[id]}’s turn</strong>
-          <p>${localVenues[where]} · ${profile.cc}cc · One lap</p>
+          <p>${localVenues[where]} · ${profile.cc}cc · 3 laps</p>
           <p>${seat ? "Pass the controls, then press Race." : "Press Race when you're ready."}</p>
           <button id="turnAssist"></button>
         </aside>

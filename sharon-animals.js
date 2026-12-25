@@ -1,4 +1,5 @@
 import * as T from "three";
+import { raceLaps } from "./race-finish.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { alignKart } from "./dynamics.js";
 
@@ -490,7 +491,7 @@ export function sharonAnimals(
     // Only the final approach counts. The grid is also beside the finish,
     // so test unwrapped progress before sampling the road.
     const left = route.length - observer.d;
-    dog.root.visible = patch.visible = !observer.cut && left >= 0 && left <= 125;
+    dog.root.visible = patch.visible = observer.lap === raceLaps && !observer.cut && left >= 0 && left <= 125;
     if (ada) {
       // Ada greets each grid just past the starting arch in New York.
       ada.root.visible = adaShade.visible = !observer.cut && Math.abs(observer.d - 10) < 110;

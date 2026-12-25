@@ -123,8 +123,24 @@ static partial class SimulationTests
         Warp(race,a,race.Length-.1f,0,40);
         keys[0] = 1;
         race.Step(keys);
-        Check(a.Finished >= 0 && a.PeanutSpinUntil == end && race.PeanutCall == 1,
-            "Peanuts interfered with the finish");
+        Check(a.Finished < 0 && a.Lap == 2 && a.PeanutSpinUntil == end && race.PeanutCall == 1,
+            "Peanuts interfered with the lap change");
+        for (int lap=2;lap<=SimRace.Laps;lap++)
+        {
+            keys[0]=2;
+            Warp(race,a,d-70,0,0);
+            race.Step(keys);
+            Check(race.PeanutCall==lap && race.Peanuts.All(n=>!n.Active && n.Progress==0),
+                "Missing new lap windup");
+            for(int tick=0;tick<90;tick++) race.Step(keys);
+            Warp(race,a,center.Distance,0,0);
+            race.Step(keys);
+            Check(a.PeanutSpinUntil>race.Time && race.PeanutCall==lap,"No spin on a later lap");
+            Warp(race,a,race.Length-.1f,0,40);
+            keys[0]=1;
+            race.Step(keys);
+        }
+        Check(a.Finished>0 && race.PeanutCall==3,"Expected three volleys and a final finish");
     }
 
     static void PeanutReplay(SimTrack track,int cc)

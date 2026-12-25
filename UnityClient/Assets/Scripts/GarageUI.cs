@@ -12,6 +12,7 @@ namespace SundayServiceKart
         static readonly string[] Titles={"Play solo","Play together","Clubhouse","Options","Online","Quit"};
         static readonly string[] Pads={"Positions","Letters","Triggers"};
         static readonly string[] Gas={"B / X","A / Y","RT"};
+        string GasHint=>"Hold W, Up Arrow or "+Gas[input.Layout]+" on the controller to drive.";
         static readonly string[] Brake={"A","B","LT"};
         static readonly string[] Drift={"RB / RT","RB / RT","A / RB"};
         static readonly string[] Item={"LT / LB","LT / LB","B / LB"};
@@ -55,17 +56,16 @@ namespace SundayServiceKart
         void StartFromGarage()
         {
             ChangeSeats(count);
-            if(turnSetup && count>1)
-            {
-                sound.Tone(5);
-                Go(Page.Courses);
-                return;
-            }
-            for(int i=0;i<count;i++)if(input.Devices[i]==0){Go(Page.Garage,2+2*i);return;}
+            if(!turnSetup)
+                for(int i=0;i<count;i++)if(input.Devices[i]==0){Go(Page.Garage,2+2*i);return;}
             sound.Tone(5);
-            Array.Clear(stages,0,stages.Length);
-            for(int i=0;i<count;i++)selectedKarts[i]=starterKarts[picks[i]];
-            Go(Page.Drivers);
+            for(int i=0;i<count;i++)
+            {
+                // Take turns already chose drivers in the shared garage.
+                stages[i]=turnSetup?1:0;
+                selectedKarts[i]=starterKarts[picks[i]];
+            }
+            Go(turnSetup?Page.Karts:Page.Drivers);
         }
         void Choose(int dir,bool press)
         {
@@ -308,17 +308,17 @@ namespace SundayServiceKart
             Bar(8,Row(8),"Credits");Bar(9,Row(9),"Back");
             int l=input.Layout;
             string[][] columns={
-                new[]{"","Steer","Item / Paint","Slow","Hop"},
-                new[]{"WASD","A / D","F","S","Space"},
-                new[]{"Arrows","Left / Right","Enter","Down","Right Shift"},
-                new[]{"Xbox","Stick",Item[l],Brake[l],Drift[l]}};
+                new[]{"","Hold gas","Steer","Item / Paint","Brake","Hop"},
+                new[]{"WASD","W","A / D","F","S","Space"},
+                new[]{"Arrows","Up","Left / Right","Enter","Down","Right Shift"},
+                new[]{"Xbox",Gas[l],"Stick",Item[l],Brake[l],Drift[l]}};
             x+=634;
             Box(new Rect(x-8,170,684,625),Panel,20);
-            Text("Your kart goes by itself!",new Rect(x,207,665,76),41,Sun);
+            Text("Hold the gas to drive!",new Rect(x,207,665,76),41,Sun);
             for(int j=0;j<columns.Length;j++)
                 for(int i=0;i<columns[j].Length;i++)
                     Text(columns[j][i],new Rect(x+166*j,314+61*i,166,60),i==0?24:30,i==0?Teal:Foam,i==0?block:body);
-            Text(focus==3?RaceGraphics.Hint:focus==4?displayOutput.Hint:focus==5?"Auto gas stays on when you steer on your own.":
+            Text(focus==3?RaceGraphics.Hint:focus==4?displayOutput.Hint:focus==5?"Steering assist helps you turn. You control the gas.":
                 focus==6?"Try a smaller window for smoother racing.":focus==7?"Press M to mute or restore music.":"Use items in a kart and paint on foot!",new Rect(x,676,665,49),29,Teal,body);
             Footer(focus==3?"New scenery detail applies next race":focus==4?displayOutput.Name:"");
         }
@@ -365,7 +365,7 @@ namespace SundayServiceKart
                     }
                 }
                 string mark=k.Finished>=0?Clock(k.Finished):
-                    Mathf.Clamp(Mathf.FloorToInt(100*k.RaceDistance/sim.Length),0,99)+"% of lap";
+                    Mathf.Clamp(Mathf.FloorToInt(100*k.RaceDistance/sim.RaceLength),0,99)+"% of race";
                 Text(mark,new Rect(x+313,y,165,mine?36:62),30,k.Finished>=0?Foam:Frost,body,TextAnchor.MiddleRight);
             }
             Text(engineCC+"cc   "+pb+(newStars>0?"   +"+newStars+" club star"+(newStars==1?"":"s"):""),new Rect(x,588,504,41),21,Sun,block);
@@ -385,7 +385,7 @@ namespace SundayServiceKart
             {
                 Text("Pit stop",new Rect(x,175,680,74),62,Sun);
                 string help=input.MissingSeat>0 ? "P"+input.MissingSeat+" pad offline. Reconnect or press Start on a new pad." :
-                    room!=null?HostStatus()+" The race keeps going.":"Auto gas stays on. Each driver can choose steering help.";
+                    room!=null?HostStatus()+" The race keeps going.":GasHint;
                 Text(help,new Rect(x,250,680,39),26,Teal,body);
                 float step=Mathf.Min(81,359f/(count+3));
                 float y=286+(359-step*(count+3))/2;
@@ -402,7 +402,8 @@ namespace SundayServiceKart
                 CourseArt(new Rect(x,197,680,340),course);
                 var info=roster.Courses[course];
                 Text(info.Name,new Rect(x,545,680,84),54,Sun);
-                Text(engineCC+"cc   /   "+ClassName(engineCC)+"   /   One lap",new Rect(x,642,680,54),32,Foam,body);
+                Text(engineCC+"cc   /   "+ClassName(engineCC)+"   /   "+SimRace.Laps+" laps",new Rect(x,628,680,44),32,Teal,body);
+                Text(GasHint,new Rect(x,674,680,42),27,Foam,body);
                 return;
             }
             Text("Pit lane",new Rect(x,244,680,110),65,Sun);
@@ -444,7 +445,7 @@ namespace SundayServiceKart
                 case Page.Clubhouse:DrawClub();break;
                 case Page.TurnReady:DrawTurnReady();break;
                 case Page.Garage:Garage();break;
-                case Page.Drivers:case Page.Karts:case Page.Courses:SelectionScreen();break;
+                case Page.Drivers:case Page.Karts:case Page.Engine:case Page.Courses:SelectionScreen();break;
                 case Page.Settings:Options();break;
                 case Page.Credits:Credits();break;
                 case Page.Finish:

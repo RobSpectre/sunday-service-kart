@@ -61,8 +61,8 @@ namespace SundayServiceKart
             Box(full,Paint(0x03122e,222));
             int p=input.Layout;
             Banner("How to race","Xbox   /   "+Pads[p]);
-            Text("Drive through ? blocks. Save two items!",new Rect(left+45,139,1308,58),43,Sun);
-            Text("Tap Item to play one. On foot, run to a stand off the road. Aim with the mouse or right stick and hold Paint.",
+            Text(SimRace.Laps+" laps   /   "+GasHint,new Rect(left+45,139,1308,58),40,Sun);
+            Text("Collect two items from ? blocks. Tap Item to use one. On foot, find a paint stand and aim with the mouse or right stick.",
                 new Rect(left+45,191,1308,48),30,Foam,body);
             float x=left+58;
             Text("ACTION",new Rect(x,248,335,50),23,Sun,block,TextAnchor.MiddleLeft);
@@ -71,7 +71,7 @@ namespace SundayServiceKart
             Text("XBOX",new Rect(x+887,248,385,50),23,Sun,block);
             GuideRow(0,"Steer / move","A / D","Left / Right","Left stick / D-pad");
             GuideRow(1,"Item / paint on foot","F / left click","Enter",Item[p]+" • RT on foot");
-            GuideRow(2,"Go / run forward","W","Up",Gas[p]+" / stick up");
+            GuideRow(2,"Hold gas / run","W","Up",Gas[p]+" in kart • stick up on foot");
             GuideRow(3,"Brake / run back","S","Down",Brake[p]+" / stick down");
             GuideRow(4,"Exit / take kart","E","Right Ctrl","Click right stick (R3)");
             GuideRow(5,"Reset / call kart","R","Backspace","View");
@@ -79,7 +79,7 @@ namespace SundayServiceKart
             GuideRow(7,"Look back","Q","Slash","D-pad up / X on foot");
             GuideRow(8,"Pause","Esc","Esc","Menu");
             Box(new Rect(left+46,694,1308,127),Panel,21);
-            Text("To drop a kart item, press G, Delete or D-pad up + LB. Paint blasters only work on foot.",
+            Text("Drop a kart item with G, Delete or D-pad up + LB. On foot, hold Paint to spray.",
                 new Rect(left+70,698,1260,39),29,Teal,body);
             Text("Zero HP? Bounce out, run back to your kart and press Take. Reset points you toward it.",
                 new Rect(left+70,738,1260,39),29,Foam,body);
@@ -87,7 +87,9 @@ namespace SundayServiceKart
                 new Rect(left+70,778,1260,39),29,Foam,body);
             Box(new Rect(0,836,width,64),Panel);
             if(Selecting && CanPickClass)
-                Text("Before the race, click an engine or press G or controller Y to switch.",new Rect(left+46,835,865,64),27,Teal,body,TextAnchor.MiddleLeft);
+                Text(page==Page.Courses?"To change your engine, close help and choose Back to engine.":
+                    "After Kart, click an engine or use arrows / stick. Confirm with Enter or B.",
+                    new Rect(left+46,835,865,64),27,Teal,body,TextAnchor.MiddleLeft);
             var close=new Rect(left+950,835,402,64);
             if(ClickHelp(close)){ToggleHelp();return;}
             Text("ESC / A    CLOSE",close,25,Sun,block,TextAnchor.MiddleRight);

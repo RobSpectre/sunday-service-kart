@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { Group, Vector3, MeshStandardMaterial } from "three";
+import { Group, Vector3, MeshStandardMaterial, PerspectiveCamera } from "three";
+import { footCamera, pointerAim, aimBits, readAim } from "./foot-aim.js";
+import { paintLine, paintPoint, stickLead } from "./paint-aim.js";
 import { paintballs, markerRows } from "./paintballs.js";
 import { markers, markerGeometry } from "./paint-markers.js";
 import { recover, resetKart, splash, startKart, stopped, switchKart, walk, runBack, tumble } from "./kart-party.js";
@@ -73,6 +75,51 @@ owner.finished = tick / 60;
 match.shoot(owner, owner.finished);
 assert.equal(scene.children.length, 0);
 match.dispose();
+
+// Project an actual point on a sloping shot, then aim the mouse at that
+// pixel in wide and narrow panes. The rendered ring and fired ball agree.
+for (const aspect of [.62, 1.8]) for (const rear of [true, false]) {
+  const slope = { ...route, height:(x,z) => -.18*x + .1*z };
+  const a = racer(6, 0);
+  const game = paintballs(scene, slope, [a], a, assert.fail);
+  Object.assign(a, { onFoot:true, marker:markers[0], aim:(rear ? Math.PI : 0) + .35,
+    shown:{ground:slope.frame(0),height:0} });
+  const camera = new PerspectiveCamera(60, aspect, .08, 200);
+  footCamera(camera, a, rear);
+  const expected = paintPoint(slope, paintLine(slope, a), 8.8, new Vector3());
+  const ndc = expected.clone().project(camera);
+  a.aim = pointerAim(camera, a, ndc.x, ndc.y, slope);
+  assert.ok(Math.abs(a.aimDepth - 8.8) < .01);
+  game.draw(a, 0, camera);
+  const ring = scene.getObjectByName("paint-reticle");
+  assert.ok(ring.position.distanceTo(expected) < .01);
+  game.shoot(a, 0);
+  const shot = scene.children.at(-1);
+  for (let i=1; i<=8; i++) game.step(i/60, 1/60);
+  assert.ok(shot.position.distanceTo(expected) < .01);
+  game.dispose();
+}
+
+// A resting stick leads a crossing kart. Even the seven-bit heading used
+// online should tag the moving kart without steering a shot after release.
+{
+  const a = racer(6,0), b = racer(7,24), all = [a,b];
+  const game = paintballs(scene, route, all, a, () => {});
+  Object.assign(a, { onFoot:true, marker:markers[0] });
+  Object.assign(b, { v:0, lateral:16 });
+  const aim = stickLead(route, a, all, 0, 0);
+  assert.ok(aim > .2 && aim < .24);
+  assert.equal(stickLead(route, a, all, 0, Math.PI), Math.PI);
+  a.aim = readAim(aimBits(aim));
+  game.shoot(a, 0);
+  a.aim = Math.PI;
+  for (let i=1; i<=40; i++) {
+    b.x += .9 * b.lateral / 60;
+    game.step(i/60, 1/60);
+  }
+  assert.equal(a.tags,1);
+  game.dispose();
+}
 
 // Every sign matches the marker collected in its lane. Co-located players
 // each get one, with one draw per camera and no consumption by another seat.

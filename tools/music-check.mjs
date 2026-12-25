@@ -40,9 +40,13 @@ try {
   assert.equal(await volume.textContent(), "Music · 50%");
   await volume.click();
   await page.click("dialog footer button");
+  await page.click("#engineCC");
+  await page.click('[data-cc="50"]');
   await page.click("#start");
   await page.waitForFunction(() => window.loops.length === 2);
+  await page.keyboard.down("w");
   await page.waitForFunction(() => parseInt(document.querySelector("#speed").textContent) > 15);
+  await page.keyboard.up("w");
   await page.click("#pause");
   await page.keyboard.press("m");
   assert.equal(await volume.textContent(), "Music off");

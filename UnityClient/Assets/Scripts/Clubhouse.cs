@@ -197,7 +197,7 @@ namespace SundayServiceKart
                 Box(new Rect(x+4,y+179,185,51),Ink,9);
                 Text(BlockNames[type],new Rect(x+9,y+179,175,51),31,Foam);
             }
-            Text(partyEnabled?BlockTips[blocks[piece]]:"Classic lap. Pick a block to play for stars again.",
+            Text(partyEnabled?BlockTips[blocks[piece]]:"Classic race. Pick a block to play for stars again.",
                 new Rect(left+62,568,1276,68),37,Sun);
             Bar(MixButton,new Rect(left+163,658,346,69),"Mix it up!",null,true);
             Bar(ResetButton,new Rect(left+527,658,346,69),"Reset blocks");
@@ -232,7 +232,7 @@ namespace SundayServiceKart
         }
         void DrawStarBook()
         {
-            Text("Earn a crown with six stars and three high fives in one lap!",
+            Text("Earn a crown with six stars and three high fives in one race!",
                 new Rect(left+72,228,1256,63),33,Foam,body);
             for(int c=0;c<roster.Cups.Length;c++)
             {

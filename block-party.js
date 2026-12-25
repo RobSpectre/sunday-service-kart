@@ -88,9 +88,10 @@ export function runStation(r, old, time) {
       collectStar(r, s, r.x < -2.75 ? 0 : r.x > 2.75 ? 2 : 1, time);
     if (s.type === RAMP && r.air > 0 && Math.abs(r.x) <= 6.5 && r.height >= 1 && r.height <= 7)
       collectStar(r, s, 0, time);
-    if (s.type === GATES && Math.abs(r.x) <= 8.4 && r.height < 5.5 &&
-        collectStar(r, s, r.x < 0 ? 0 : 1, time))
+    if (s.type === GATES && Math.abs(r.x) <= 8.4 && r.height < 5.5) {
+      collectStar(r, s, r.x < 0 ? 0 : 1, time);
       boost(r, time, 52, 1.5, 4);
+    }
   }
   r.nextStation = r.stations[s.index + 1];
 }

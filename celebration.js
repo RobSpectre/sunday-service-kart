@@ -4,7 +4,7 @@ import { pose } from "./motion.js";
 import { paceScale } from "./dynamics.js";
 import { names, colors } from "./models.js";
 import { gapText } from "./lap-pace.js";
-import { raceDistance } from "./race-finish.js";
+import { raceLaps, raceDistance } from "./race-finish.js";
 
 const $ = (s) => document.querySelector(s);
 const ordinal = (n) => n + (["", "st", "nd", "rd"][n] || "th");
@@ -41,13 +41,13 @@ export function parade({
       ? r.finished == null ? `<small>P${seat + 1} · Time's up</small>`
         : `<small>P${seat + 1}${party ? " · ★ " + r.stars + "/6" : ""} · ${r.tags} tags</small>` : "";
     const mark = r.finished != null ? formatTime(r.finished)
-      : Math.max(0, Math.min(99, Math.floor(100 * raceDistance(r) / route.length))) + "% of lap";
+      : Math.max(0, Math.min(99, Math.floor(100 * raceDistance(r) / (raceLaps * route.length)))) + "% of race";
     return `<span class="${seat >= 0 ? "you" : ""}" style="--livery:#${color}"><i>${j + 1}</i> ${names[r.id]}<small>${mark}</small>${score}</span>`;
   }).join("");
   const newBest = best && me.finished != null ? " · " + gapText(me.finished - best, true) : "";
   const finishers = players.filter(r => r.finished != null);
   const stars = Math.max(0, ...finishers.map(r => r.stars));
-  const note = newStars > 0 ? ` · +${newStars} for the star book!` : stars === 6 ? " · Perfect lap!" : "";
+  const note = newStars > 0 ? ` · +${newStars} for the star book!` : stars === 6 ? " · Perfect race!" : "";
   const champion = finishers.find(r => r.highFives === 3 && r.stars === 6);
   const pal = champion ?? finishers.reduce((a, b) => a.highFives > b.highFives ? a : b, finishers[0] ?? winner);
   const bonus = pal.highFives === 3 ? "Duck parade!" + (champion ? " Crown earned!" : "") : pal.highFives + "/3 high fives";

@@ -141,6 +141,12 @@ for (const id of [0,1,2,3,4,5,6,7,8,9,10,11,20,21]) {
   assert.equal(dogs.length, 1);
   const [dog] = dogs;
   assert.ok(!dog.visible);
+  viewer.d = road.length - 50;
+  for (viewer.lap = 1; viewer.lap < 3; viewer.lap++) {
+    group.zelda(30, viewer);
+    assert.ok(!dog.visible);
+  }
+  rival.lap = 3;
   let seen = 0;
   for (let d = -15; d <= road.length; d += 5) {
     viewer.d = d;

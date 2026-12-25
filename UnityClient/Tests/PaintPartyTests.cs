@@ -64,6 +64,8 @@ static partial class SimulationTests
         }
         PaintEffects();
         AimTests();
+        HeldAimPackets();
+        PaintAccuracy();
         PaintLaunch(false);
         PaintLaunch(true);
         CpuLaunch();
@@ -229,11 +231,11 @@ static partial class SimulationTests
         var frames = new SimInputBuffer();
         for (int i=0; i<25; i++)
         {
-            Check(frames.Add(i,new[] { right | 4 | (255<<15) | (1<<23),2,2,2,2,2 }),"Aim buffer");
+            Check(frames.Add(i,new[] { right | 4 | SimRace.PackSteering(255,true) | (1<<23),2,2,2,2,2 }),"Aim buffer");
             race.Step(frames.Take());
         }
         float yaw = k.Heading;
-        Check(yaw>1.5f && k.X<1 && k.Z>121 && k.ManualAim,"Right stick and left strafe not independent");
+        Check(yaw>1.5f && k.X<1 && k.Z>121 && k.ManualAim && !k.MouseAim,"Right stick and left strafe not independent");
         keys[0] = centered | Paint | 2;
         race.Step(keys);
         Check(k.Heading==yaw && race.Rounds.Count==1 && race.Rounds[0].VX>480 &&
@@ -251,6 +253,120 @@ static partial class SimulationTests
         keys[0]|=Paint;
         race.Step(keys);
         Check(k.AimPitch>.45f && race.Rounds.Last().VY>200,"Manual vertical aim ignored");
+    }
+
+    static void HeldAimPackets()
+    {
+        Check(SimRace.PackSteering(255,false) == (255<<15),"Kart lost steering precision");
+        // ServiceKart and the room relay strip different action bits when
+        // repeating held input. Replay one mouse and one pad in the same grid.
+        foreach (int edges in new[] {255<<5,1023<<5})
+        foreach (int pressure in new[] {127,255})
+        {
+            var race = ParkedGrid(out var keys);
+            var frames = new SimInputBuffer();
+            int aim = SimRace.PackAim(.2f,.12f) | SimRace.PackSteering(pressure,true) | 8 | Paint;
+            for (int i=0;i<2;i++)
+            {
+                var k = race.Karts[i];
+                k.Running = true;
+                k.Gun = SimRace.Rifle;
+                Warp(race,k,120,i==0 ? -4 : 4,0);
+                keys[i] = i==0 ? aim | SimRace.MouseAimBit : aim;
+            }
+            for (int tick=0;tick<10;tick++)
+            {
+                Check(frames.Add(tick,(int[])keys.Clone()),"Missed aim frame");
+                for (int i=0;i<2;i++) keys[i] &= ~(edges ^ Paint);
+            }
+            while (frames.Count>0)
+            {
+                race.Step(frames.Take());
+                var a=race.Karts[0]; var b=race.Karts[1];
+                Check(a.MouseAim && !b.MouseAim && b.ManualAim && a.AimPitch==b.AimPitch &&
+                    a.AimPitch>0 && a.Heading==b.Heading && Math.Abs(b.X-a.X-8)<.001f,
+                    "Held packets changed aim mode, pitch or strafe");
+            }
+            var mouse=race.Karts[0];
+            Check(mouse.LastPulseTick==race.Tick && race.Karts[1].LastPulseTick==race.Tick &&
+                Math.Abs(mouse.X+4-1.5f*(pressure>>1)/127)<.01f,"Held paint or analog strafe lost");
+        }
+    }
+
+    static void PaintAccuracy()
+    {
+        int stick = SimRace.PackAim(0,0), mouse = stick | SimRace.MouseAimBit;
+        Check((mouse & ((1<<23)|(1<<14)|Paint|Board)) == 0, "Mouse input overlaps room or action flags");
+        var fine = Trial(Runway());
+        var player = fine.Karts[0];
+        player.Running = true;
+        player.Gun = SimRace.Rifle;
+        Step(fine,SimRace.PackAim(0,.12f) | SimRace.MouseAimBit);
+        Check(player.MouseAim && player.AimPitch > 0 && player.AimPitch < .004f,"Fine vertical input lost");
+        Step(fine,SimRace.PackAim(0,-.12f) | SimRace.MouseAimBit);
+        Check(Math.Abs(player.AimPitch) < .00001f,"Uneven up/down aim");
+
+        // Compare the sight before firing with actual first contact. Check
+        // nearby cover, a distant arc, a crossing kart and a strafing runner.
+        foreach (string scene in new[] {"wall","mouse","stick","arc","kart","runner"})
+        {
+            var race = ParkedGrid(out var keys);
+            var k = race.Karts[0];
+            var rival = race.Karts[1];
+            k.Running = true;
+            k.Gun = scene=="arc" ? SimRace.RPG : SimRace.Rifle;
+            Warp(race,k,120,0,0);
+            bool crossing = scene=="kart" || scene=="runner";
+            bool direct = scene=="mouse" || scene=="wall";
+            Warp(race,rival,scene=="arc" ? 230 : 190,scene=="mouse" || scene=="stick" ? 4 : 0,0);
+            if (scene=="wall") race.AddSolid(0,126,2,.1f,0,-1,6);
+            if (scene=="runner")
+            {
+                rival.Running = true;
+                keys[1] = stick | 8;
+            }
+            if (scene=="kart")
+            {
+                rival.SteeringAssist = false;
+                rival.Heading = rival.Motion = (float)Math.PI/2;
+                rival.Speed = 32;
+                keys[1] = 0;
+            }
+            keys[0] = direct ? mouse : stick;
+            race.Step(keys);
+            Check(k.PaintLocked == !direct && k.LockSeat == (direct ? -1 : 1),"Wrong initial paint lock "+scene);
+            var before = k.PaintSight;
+            keys[0] |= Paint;
+            race.Step(keys);
+            var aim = k.PaintSight;
+            var ball = race.Rounds[0];
+            if (direct) Check(k.Heading==0 && ball.VX==0 && !k.PaintLocked,"Mouse snapped to rival "+scene);
+            if (crossing) Check(aim.X>rival.X+1 && ball.VX>0,"No crossing lead "+scene);
+            if (scene=="arc") Check(ball.VY>5,"No compensation for paint drop");
+            if (!crossing) Check(Math.Abs(before.Z-aim.Z)<.01f,"Sight moved on release "+scene);
+            keys[0] &= ~Paint;
+            for (int i=0;i<110 && race.Rounds[0].Ended==0;i++) race.Step(keys);
+            ball = race.Rounds[0];
+            float error = Math.Abs(ball.At.X-aim.X)+Math.Abs(ball.At.Y-aim.Y)+Math.Abs(ball.At.Z-aim.Z);
+            Check(ball.Ended>0 && ball.Hit==!direct && error < (crossing ? .25f : .01f),
+                $"Sight vs impact {scene}: error {error}, target {ball.Target}");
+            if (scene=="wall") Check(ball.Contact && aim.Z<126,"Sight went through cover");
+            if (scene=="stick")
+            {
+                keys[0] = SimRace.PackAim(-1,0);
+                race.Step(keys);
+                Check(k.LockSeat<0 && k.FreeAimUntil>race.Tick,"Deliberate turn kept stick lock");
+                keys[0] = stick;
+                for (int i=0;i<7;i++) race.Step(keys);
+                Check(k.LockSeat<0,"Stick snapped back during free aim");
+                race.Step(keys);
+                Check(k.LockSeat==1,"Resting stick failed to reacquire");
+                keys[0] = mouse;
+                race.Step(keys);
+                Check(k.MouseAim && k.LockSeat<0,"Switching to mouse kept stick lock");
+            }
+        }
+        Console.WriteLine("Mouse ray, stick assist, moving paint leads, drop and sight contacts passed.");
     }
 
     static void PaintLaunch(bool walking)
@@ -370,6 +486,13 @@ static partial class SimulationTests
         Warp(solo,driver,solo.Length-.4f,0,0);
         Step(solo,Board);
         Step(solo,1,4);
+        Check(driver.Running && driver.Lap==2 && driver.Finished<0 && driver.ParkedDistance<0,
+            "On-foot lap did not preserve the parked kart behind the stripe");
+        for (int lap=2;lap<=SimRace.Laps;lap++)
+        {
+            Warp(solo,driver,solo.Length-.4f,0,0);
+            Step(solo,1,4);
+        }
         Check(driver.Running && driver.Finished >= 0,"On-foot finish");
     }
 
