@@ -5,7 +5,7 @@ namespace SundayServiceKart
 {
     // A kit of coloured toys shared by every station and every camera. Each
     // moving piece (including trim, bulbs and decals) is a single draw.
-    sealed class PartyArt
+    sealed partial class PartyArt
     {
         public static readonly Color32 Pink = new Color32(255,80,152,255);
         public static readonly Color32 Cyan = new Color32(6,197,255,255);
@@ -25,6 +25,7 @@ namespace SundayServiceKart
         public PartyArt()
         {
             var b = new Builder();
+            BuildPals(b);
             b.Star(Vector3.zero,1,true);
             Star = b.Finish("Sunshine star",kit);
             b.Hoop();
@@ -120,8 +121,9 @@ namespace SundayServiceKart
                 }
             }
 
-            void Oval(Vector3 center,Vector3 radii,Color32 c,int around=10,int rows=6)
+            public void Oval(Vector3 center,Vector3 radii,Color32 c,int around=10,int rows=6,float tilt=0)
             {
+                Quaternion q=Quaternion.AngleAxis(tilt,Z);
                 for (int i=0;i<=rows;i++)
                 {
                     float latitude=(i/(float)rows-.5f)*Mathf.PI;
@@ -132,7 +134,7 @@ namespace SundayServiceKart
                         var p=new Vector3(Mathf.Sin(a)*r,h,Mathf.Cos(a)*r);
                         var n=new Vector3(p.x/radii.x,p.y/radii.y,p.z/radii.z).normalized;
                         int v=points.Count;
-                        Vertex(center+Vector3.Scale(p,radii),n,c);
+                        Vertex(center+q*Vector3.Scale(p,radii),q*n,c);
                         int next=(j+1)%around-j;
                         if (i>0) Quad(v-around,v-around+next,v+next,v);
                     }

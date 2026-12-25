@@ -381,7 +381,7 @@ namespace SundayServiceKart
             CourseArt(new Rect(x+12,161,572,296),course);
             Box(new Rect(x+12,391,572,66),Paint(0x051532,204));
             Text(track.Name,new Rect(x+25,391,546,66),48,Foam);
-            float best=PlayerPrefs.GetFloat(RecordKey(course),0);
+            float best=LapPace.Read(RecordKey(course));
             Text(courseDetails[course],new Rect(x+25,469,546,45),29,Frost,body);
             Text(count==1&&best>0?"BEST   "+Clock(best):"ONE LAP",new Rect(x+20,524,556,41),23,Teal,block);
             if(partyEnabled)

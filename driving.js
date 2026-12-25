@@ -1,7 +1,8 @@
 import * as T from "three";
 import { paceScale, hopDuration, launchArc, integrateArc } from "./dynamics.js";
 const thresholds = [0.13, 0.43, 0.78, 1.18];
-const duration = [0, 0.72, 1.08, 1.54, 2.12];
+// Even a first spark from a slow approach should carry through the exit.
+const duration = [0, 0.84, 1.08, 1.54, 2.12];
 const overdrive = [0, 9, 13, 16.5, 20];
 const damp = T.MathUtils.damp;
 export function driftMeter(charge) {
@@ -19,7 +20,7 @@ export function boost(r, time, target, duration, kick = 0) {
   const speed = turboSpeed(r, target);
   // A small initial kick, then sustained thrust in the physics step.
   const impulse = Math.min(speed, r.v + kick + 1.2 + 0.22 * (target - 39));
-  r.v = Math.max(r.v, impulse);
+  if (!r.braking) r.v = Math.max(r.v, impulse);
   r.boosts ??= [];
   if (r.boost <= time) r.boosts.length = 0;
   r.boosts.push({ speed, until: time + duration });
@@ -156,21 +157,32 @@ export function steerKart(
     r.edgeSide = 0;
   if (r.edgeSide) dir = 0;
   const opposite = sliding && dir === -r.slide;
-  r.turn = damp(r.turn, dir * pressure, opposite ? 26 : 19, dt);
+  // A change of lock should bite now. At cruising speed waiting for the
+  // wheel, heading and tyres to unwind in sequence took a quarter second.
+  const grounded = !sliding && !airborne && !r.hopping && !r.catchTime;
+  const reverse = grounded && dir * (r.lateral || 0) < 0;
+  const response = reverse ? 54 : grounded ? (dir ? 27 : 38) : opposite ? 26 : 19;
+  r.turn = damp(r.turn, dir * pressure, response, dt);
   r.catchTime = Math.max(0, (r.catchTime || 0) - dt);
   const gripSpeed = Math.min(r.v, 42);
   const turnRate = steer * 0.175 * speed * (braking ? 1.2 : 1);
-  const align = dir ? 4.25 : 8;
+  const align = dir ? 4.25 : grounded ? 15 : 8;
   const curveRate = clamp(bend / 5, -0.08, 0.08) * gripSpeed;
-  const loss = sliding ? 0.18 : r.catchTime ? 0.22 : airborne ? 0.54 : 0.48;
+  const loss = sliding ? 0.18 : r.catchTime ? 0.22 : airborne ? 0.54 :
+    assisted ? 0.12 : 0.48;
   const maxAngle = Math.atan2(steer * 1.19, Math.max(10, gripSpeed));
   const damping = opposite ? 14 : sliding ? 10 : r.catchTime ? 10 : align;
   const input = sliding
     ? (opposite ? 1.42 : 0.66) * r.turn + 0.11 * r.slide
     : r.turn;
   const rate = input * turnRate - curveRate * loss;
+  // Settle faster without increasing steering lock. Under assist, map
+  // partial stick deflection to a precise line instead of saturating early.
+  const desired = grounded && assisted
+    ? maxAngle * r.turn * speed * (braking ? 1.14 : 1) - curveRate * loss / damping
+    : rate / damping;
   r.heading = clamp(
-    damp(r.heading || 0, rate / damping, damping, dt),
+    damp(r.heading || 0, desired, reverse ? 28 : grounded && dir ? 12 : damping, dt),
     -maxAngle,
     maxAngle,
   );
@@ -197,7 +209,7 @@ export function steerKart(
     const depth = Math.max(0, r.x * r.edgeSide - (limit - 0.56));
     target = r.edgeSide * Math.min(target * r.edgeSide, -Math.min(gripSpeed * 0.24, depth * 7));
   }
-  const traction = opposite
+  const traction = grounded ? (reverse ? 30 : 19) : opposite
     ? 22
     : airborne
       ? 3.8

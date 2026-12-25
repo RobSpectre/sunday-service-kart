@@ -76,6 +76,12 @@ namespace SundayServiceKart
                 return;
             }
             int capture=Array.IndexOf(args,"--test-party-views");
+            int replay=Array.IndexOf(args,"--test-replay");
+            if(replay>=0 && replay+1<args.Length)
+            {
+                StartCoroutine(TestReplay(args[replay+1]));
+                return;
+            }
             if(capture>=0 && capture+1<args.Length)
             {
                 StartCoroutine(TestPartyViews(args[capture+1]));
@@ -170,10 +176,12 @@ namespace SundayServiceKart
                 Array.Copy(sim.Karts,locals,count);
                 for(int i=0;i<count;i++)locals[i].SteeringAssist=assist[ProfileSeat(i)];
                 Array.Clear(input.Rear,0,input.Rear.Length);
+                input.BeginRace();
                 rest=0;pb="";
                 race=new RaceWorld();
-                race.Open(sim,locals,roster,input,sound,Array.ConvertAll(grid,id=>pets[id]));
+                race.Open(sim,locals,roster,input,sound,Array.ConvertAll(grid,id=>pets[id]),courseCrowns[course]);
                 MapBuild(track);
+                if(count==1 && !testingTurns)raceHUD.Pace=new LapPace(RecordKey(course));
                 race.Render(0);
                 backdrop.enabled=false;
                 Go(Page.Race);
@@ -183,15 +191,12 @@ namespace SundayServiceKart
                 Debug.LogException(ex);Fail("Could not load "+roster.Courses[course].Name+". "+ex.Message);
             }
         }
-        static void ClearEdges(int[] packed)
-        {
-            for(int i=0;i<packed.Length;i++)if(packed[i]>=0)packed[i]&=~Controls.Edges;
-        }
         void Step(int[] packed)
         {
             if(sim.Complete)return;
             race.CapturePose();
             sim.Step(packed);
+            raceHUD.Pace?.Check(locals[0].Distance,sim.Length,sim.Time);
             if(sim.Tick==60||sim.Tick==120)sound.Tone(2);
             if(sim.Tick==180)sound.Tone(6);
         }
@@ -201,27 +206,22 @@ namespace SundayServiceKart
             for(int i=0;i<count;i++)
                 packet[i]=input.Read(i,count==1)|(packet[i]&Controls.Edges);
             rest+=Mathf.Min(Time.unscaledDeltaTime,.24f);
+            // At high refresh rates buffer taps until a physics tick. At low
+            // refresh rates carry held paint across all ticks, but hop/reset once.
+            if(rest<SimRace.Dt)return;
             while(rest>=SimRace.Dt&&!sim.Complete)
             {
                 Step(packet);
-                ClearEdges(packet);
+                for(int i=0;i<count;i++)packet[i]&=~(Controls.Edges & ~(64<<5));
                 rest-=SimRace.Dt;
             }
+            for(int i=0;i<count;i++)packet[i]&=~Controls.Edges;
         }
         void Finish()
         {
             sound.Stop();input.Quiet();
             if(TakingTurns)RecordTurn();
-            if(!testingTurns&&count==1&&locals[0].Finished>0)
-            {
-                string key=RecordKey(course);
-                if(locals[0].Finished<PlayerPrefs.GetFloat(key,float.MaxValue))
-                {
-                    PlayerPrefs.SetFloat(key,locals[0].Finished);
-                    PlayerPrefs.Save();
-                    pb="NEW RECORD!";
-                }
-            }
+            if(raceHUD.Pace!=null)pb=raceHUD.Pace.Finish(locals[0].Finished);
             if(!testingTurns)RememberStars();
             race.Finish();Go(Page.Finish);
         }
@@ -237,12 +237,13 @@ namespace SundayServiceKart
             if(page==Page.Garage||Selecting)input.Refresh(count);
             if(page==Page.Race)
             {
-                if(input.Pause&&Age>.18f){Pause();return;}
+                if(input.LostPad(count) || input.Pause&&Age>.18f){Pause();return;}
                 Drive();
                 race.Render(Time.unscaledDeltaTime,rest/SimRace.Dt);
                 if(sim.Complete)Finish();
                 return;
             }
+            if(page==Page.Pause)input.LostPad(count);
             if(page==Page.Finish)race.Parade(Age);
             if(holdFrames>0){holdFrames--;return;}
             if(page==Page.Loading)return;

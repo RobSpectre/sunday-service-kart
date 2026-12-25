@@ -24,6 +24,16 @@ The standalone HTML and generated Unity imports are ignored by Git. When switchi
 - `party-profile.js` and `PartyProfile.cs` store steering help by seat and buddies by driver. Keep auto gas working independently from steering help. Shared celebration timing lives in `VictoryMoves.json`.
 - The Paintball Party GitHub workflow tests the web game and saves a downloadable offline archive. It has read-only repository access. Publishing to Pages and signing installers are separate workflows.
 
+## Paintball Party 0.18.0
+
+See [playtest results and family session notes](docs/playtest-0.18.0.md) for the driving and graphics checks.
+
+- `UnityClient/Assets/Resources/PawPals.json` holds the shared art. Keep the figure order stable across `paw-pals.js` and `PawPals.cs`. Both games use three positions per Block Party track. Check `high-five.js` and `SimHighFive.cs` together when changing a route, a ramp or prompt timing.
+- The family can earn stars and paws on different laps. A crown requires all nine on one kart in one lap. Code `131313` takes precedence over the usual crowned visitors. Crowned ducklings still join a perfect lap.
+- `lap-pace.js` and `LapPace.cs` keep three checkpoint times with the corresponding finish time. Only a faster finish replaces them. Old lap times still count even when there are no saved checkpoints.
+- `race-graphics.js` and `RaceGraphics.cs` adapt rendering separately from the fixed simulation. Use the 60 Hz simulation for controls, contact, pickups and records. Only the poses used for presentation are interpolated.
+- `npm run test:unity -- --playtest` runs all 22 tracks using delayed steering responses, then compares hands-off, paint and paint-plus-gas races. Treat these as regression checks. Ask actual drivers about corner feel and whether they want another lap.
+
 ## Sharing one controller
 
 `turns.js` and `TakeTurns.cs` run independent solo laps with the same course and CPU pace choices for each family member. Seat numbers refer to the person playing, even though only one controller slot is active. Finishing a lap advances the round. A restart gives the same player another try. Turn results are kept in memory and discarded when the family returns to the menu.

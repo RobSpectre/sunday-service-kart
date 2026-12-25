@@ -26,7 +26,8 @@ function chaseCamera(far) {
     look = 0;
   return function aim(r, route, ground, aspect, dt, time) {
     const { pos, f, side, grade } = ground;
-    const ahead = route.frame(r.d + Math.min(22, r.v * 0.46), r.x, r.cut);
+    const shown = r.shown ?? r;
+    const ahead = route.frame(shown.d + Math.min(22, r.v * 0.46), shown.x, r.cut);
     const age = time - (r.landed ?? -10);
     const landing =
       age < 0.24 && r.boost - time <= 0.23 && !(r.turboEnd > time);
@@ -36,7 +37,7 @@ function chaseCamera(far) {
         : 0;
     speed = damp(speed, Math.min(1, r.v / 38), 5, dt);
     surge = damp(surge, boost, boost > surge ? 16 : 6, dt);
-    rise = damp(rise, r.height, 10, dt);
+    rise = damp(rise, shown.height, 10, dt);
     offset = damp(
       offset,
       r.lateral * 0.082 + r.yaw * 0.84,
@@ -227,6 +228,7 @@ export function splitView({
   ranking,
   radar,
   drawCrates,
+  drawPaint,
   playground,
 }) {
   const race = document.querySelector("#race");
@@ -268,7 +270,7 @@ export function splitView({
       try {
         for (const [i, view] of views.entries()) {
           const r = view.racer;
-          const ground = route.frame(r.d, r.x, r.cut);
+          const ground = r.shown?.ground ?? route.frame(r.d, r.x, r.cut);
           const cam = view.aim(r, route, ground, width / height, dt, time);
           r.buddy?.update(time, r.stars, cam);
           view.hud(ground, time, order.indexOf(r) + 1);
@@ -287,6 +289,7 @@ export function splitView({
           }
           playground?.draw(r, time, r.rear);
           drawCrates(time, racers, r, ground.f);
+          drawPaint(r);
           lighting(ground.pos, ground.f);
           renderer.render(scene, cam);
         }

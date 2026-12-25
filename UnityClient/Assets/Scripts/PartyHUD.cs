@@ -6,6 +6,7 @@ namespace SundayServiceKart
     {
         Texture2D stars;
         readonly Texture2D starFace=Resources.Load<Texture2D>("UI/Station3");
+        static readonly string[] palNames={"Poppy", "Biscuit", "Sprig"};
         static readonly string[] starCounts={"0/6","1/6","2/6","3/6","4/6","5/6","6/6"};
 
         // Empty and upcoming sockets have distinct outline weights. Filled
@@ -92,6 +93,23 @@ namespace SundayServiceKart
             }
             Label(block,starCounts[k.Stars],x+298*s,y,26*s,k.Stars==SimRace.PartyCount?Gold:White);
 
+            bool next = k.PalIndex<sim.Pals.Length && k.Cut<0;
+            bool approaching = next && sim.Pals[k.PalIndex].D-k.Distance<=125 &&
+                (!prompt || sim.Pals[k.PalIndex].D<sim.Stations[k.UpcomingStation].D);
+            if (live && sim.Time-k.FiveAt<1.12f)
+            {
+                string name=palNames[sim.Pals[k.PalIndex-1].Friend];
+                string tip=k.HighFives==3?"Duck parade!":name+"! "+k.HighFives+"/3";
+                Label(race,tip,center,top+39*s,48*s,PartyArt.Mint,4*s);
+                return true;
+            }
+            if (live && (!prize || age>=.22f) && approaching)
+            {
+                string tip=sim.Pals[k.PalIndex].Lane<0?"<  High five!":"High five!  >";
+                Box(center-153*s,top,306*s,68*s,Ink,22*s);
+                Label(race,tip,center,top+34*s,36*s,PartyArt.Mint);
+                return true;
+            }
             if(prompt)
             {
                 var station=sim.Stations[k.UpcomingStation];

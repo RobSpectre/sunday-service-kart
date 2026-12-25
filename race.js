@@ -3,9 +3,11 @@ import { splitView } from "./split-view.js";
 import { minimap } from "./minimap.js";
 import { contact, drive, followRoad, paceScale, turboPulse } from "./dynamics.js";
 import { crateEffects } from "./crate-effects.js";
+import { adaptiveResolution, renderBudget, graphicsButton, graphicsTier, graphicsMode, hardware } from "./race-graphics.js";
 import { paintballs } from "./paintballs.js";
 import { assistToggle } from "./assist-toggle.js";
 import { buildPlayground } from "./party-scenery.js";
+import { placePals, startPals, meetPal } from "./high-five.js";
 import { starStrip } from "./party-hud.js";
 import { createBuddy } from "./buddies.js";
 import { firstBuild, runStation, startStars } from "./block-party.js";
@@ -13,7 +15,7 @@ import { clock } from "./championship.js";
 import { stickPressure, getLayout, padActive } from "./gamepad.js";
 import { rewards, preload, launch, draft } from "./rewards.js";
 import { parade } from "./celebration.js";
-import { pose } from "./motion.js";
+import { pose, rememberPose, displayPose } from "./motion.js";
 import { advance } from "./routes.js";
 import { detail, disposeCourse } from "./detail.js";
 import {
@@ -38,6 +40,7 @@ import { sharonAnimals } from "./sharon-animals.js";
 
 import { circuit } from "./courses.js";
 import { cloudCarnival } from "./catalog.js";
+import { gapText } from "./lap-pace.js";
 const $ = (s) => document.querySelector(s),
   V = T.Vector3,
   clamp = T.MathUtils.clamp;
@@ -56,8 +59,12 @@ export function play({
   replayLabel,
   onSteering = () => {},
   random = Math.random,
+  grid,
   onFinish,
   best,
+  pace,
+  nextCourse,
+  crowned = false,
   engine = () => {},
   show,
   home,
@@ -68,7 +75,9 @@ export function play({
   const route = circuit(scene, where, false, plan),
     { frame, length, pads, world, sector } = route;
   const seated = split?.drivers ?? [who];
-  const grid = startingGrid(seated);
+  const device = hardware(renderer);
+  const light = graphicsTier(graphicsMode(), device, seated.length) === "Performance";
+  grid ??= startingGrid(seated, Math.floor(random() * 6));
   const paint = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.58,
@@ -80,7 +89,7 @@ export function play({
       neck: pivot,
       arms,
       wheels,
-    } = kartRig(models[id], id, paint);
+    } = kartRig(models[id], id, paint, light || j >= seated.length);
     const base = group(scene);
     base.add(m, shade.clone());
     base.children[1].position.y = 0.094;
@@ -107,8 +116,9 @@ export function play({
       cut: null,
       turn: 0,
       lateral: 0,
-      pace:
-        handling[id][0] * (0.78 + random() * 0.064),
+      // A quick rival and a shortcut specialist start near the back.
+      // Their pace is set at the grid. A good driver can pull away.
+      pace: handling[id][0] * ((j === seated.length ? .968 : j === 3 ? .92 : .82) + random() * .044),
       count: j,
       air: 0,
       spin: 0,
@@ -123,14 +133,20 @@ export function play({
     };
   });
   const me = racers.find((r) => r.id === who);
+  // All drivers sharing a Take turns seed get the same opponents' lines.
+  const raceLine = Math.floor(random() * 6);
   const players = racers.slice(0, seated.length);
   const { stations } = route;
-  for (const r of racers) startStars(r, stations);
+  const pals = placePals(route, where);
+  for (const r of racers) {
+    startStars(r, stations);
+    startPals(r, pals);
+  }
   players.forEach((r, seat) => {
     r.assisted = steering[firstSeat + seat] !== false;
     r.buddy = createBuddy(r, buddies[seat] ?? -1);
   });
-  const playground = stations.length ? buildPlayground(scene, route) : null;
+  const playground = stations.length ? buildPlayground(scene, route, pals, crowned) : null;
   const drawStars = starStrip($("#partyStars"), me);
   const radar = minimap(route, racers, me);
   const keys = new Set(),
@@ -154,6 +170,9 @@ export function play({
     timer = $("#timer"),
     record = $("#record");
   if (record) record.textContent = best ? "PB " + clock(best) : "";
+  const gap = $("#split");
+  if (gap) gap.textContent = "";
+  let clearGapAt = Infinity;
   const lighting = detail(scene, renderer, where, world);
   const touch = window.matchMedia?.("(pointer: coarse)").matches;
   const effects = racers
@@ -190,31 +209,56 @@ export function play({
       };
   const events = new AbortController(),
     opts = { signal: events.signal };
+  let adaptive = adaptiveResolution(), graphics = graphicsMode(), lost = false;
   function resize() {
-    renderer.setPixelRatio(
-      split
-        ? Math.min(
-            1.25,
-            devicePixelRatio,
-            Math.sqrt(2200000 / (innerWidth * innerHeight)),
-          )
-        : Math.max(
-            1,
-            Math.min(
-              2.5,
-              Math.max(1.33, devicePixelRatio),
-              Math.sqrt(3800000 / (innerWidth * innerHeight)),
-            ),
-          ),
-    );
-    renderer.setSize(innerWidth, innerHeight);
-    cam.aspect = innerWidth / innerHeight;
+    adaptive.reset();
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+    const tier = graphicsTier(graphics, device, seated.length);
+    const { ratio, shadow, limit } = renderBudget(tier, seated.length, w, h,
+      devicePixelRatio, device.edge, adaptive.step);
+    adaptive.setLimit(limit);
+    renderer.setDrawingBufferSize?.(w, h, ratio);
+    lighting.shadows?.(shadow);
+    cam.aspect = w / h;
     cam.updateProjectionMatrix();
   }
   resize();
   window.addEventListener("resize", resize, opts);
-  const drivingKeys = split
-    ? `<p>${split.controls}</p>`
+  document.addEventListener?.("visibilitychange", () => {
+    if (document.hidden) pause();
+  }, opts);
+
+  // Three restores its GL resources on the same canvas. Keep the player's
+  // lap intact while waiting, even if the GPU reset happened during pause.
+  function graphicsStatus() {
+    if (!paused) return;
+    const missing = splitInput?.missing();
+    const message = lost
+      ? "Waiting for graphics to reconnect. You can also restart or leave the race."
+      : missing ? "P" + missing + " pad offline. Reconnect or press Start on a new pad."
+      : "Auto gas stays on with either steering setting.";
+    const status = $("#displayStatus");
+    if (status.textContent !== message) {
+      status.textContent = message;
+      if (split) $("#seatHints").innerHTML = split.controls();
+    }
+    $("dialog footer button").disabled = lost;
+  }
+  renderer.domElement?.addEventListener("webglcontextlost", e => {
+    e.preventDefault();
+    lost = true;
+    pause();
+    graphicsStatus();
+  }, opts);
+  renderer.domElement?.addEventListener("webglcontextrestored", () => {
+    lost = false;
+    resize();
+    graphicsStatus();
+    last = performance.now();
+    if (paused) draw(0);
+  }, opts);
+  const drivingKeys = () => split
+    ? `<p id="seatHints">${split.controls()}</p>`
     : "<p>Steer with A and D or the arrows. Press F to splash paint and Space to hop.</p>";
   function pause() {
     if (paused || done || $("dialog").open) return;
@@ -229,9 +273,10 @@ export function play({
     keys.clear();
     show(
       "Paused",
-      drivingKeys + '<div id="pauseAssist"></div><p>Auto gas stays on with either steering setting.</p>',
+      drivingKeys() + '<div id="pauseAssist"></div><button class="graphics"></button><p id="displayStatus"></p>',
       {
         Resume: () => {
+          splitInput?.missing();
           splitInput?.suspend(false);
           paused = false;
           last = performance.now();
@@ -248,6 +293,12 @@ export function play({
         onSteering(i, on);
       }, split || replayLabel ? `P${firstSeat + seat + 1} · ` : "");
     });
+    graphicsButton($("dialog .graphics"), () => {
+      graphics = graphicsMode();
+      adaptive = adaptiveResolution();
+      if (!lost) resize();
+    });
+    graphicsStatus();
     $("dialog footer button")?.focus?.();
   }
   $("#pause").onclick = pause;
@@ -295,10 +346,12 @@ export function play({
         if (e.code.startsWith("Arrow")) {
           e.preventDefault();
           const next = e.code === "ArrowRight" || e.code === "ArrowDown";
-          $(next ? "#select" : "#rematch").focus();
+          const buttons = [...document.querySelectorAll(".again button")];
+          const current = Math.max(0, buttons.indexOf(document.activeElement));
+          buttons[(current + (next ? 1 : -1) + buttons.length) % buttons.length]?.focus();
         }
         if (e.code === "Enter" && e.target?.tagName !== "BUTTON") {
-          if (document.activeElement === $("#select")) home();
+          if (document.activeElement?.closest?.(".again")) document.activeElement.click();
           else start();
         }
       }
@@ -456,31 +509,41 @@ export function play({
         );
       } else {
         // Look through the corner, leave space to pass and aim for nearby ramps.
+        const style = (j + raceLine) % 6;
         const apex = frame(r.d + 24, 0, r.cut).f.dot(frame(r.d, 0, r.cut).side);
         let target =
-          2.9 * Math.sin(r.d * 0.014 + j * 3.77) + clamp(apex * 4, -2.1, 2.1);
+          2.9 * Math.sin(r.d * 0.014 + style * 3.77) + clamp(apex * 4, -2.1, 2.1);
         if (!r.cut) {
           const ramp = pads.find(
             (p) => p.type !== "crate" && wrap(p.d - r.d) < 43,
           );
-          if (ramp && (j + Math.floor(r.d / length)) % 2 === 0) target = ramp.x;
+          if (ramp && style % 2 === 0) target = ramp.x;
+          let obstacle, nearest = 18;
           for (const other of racers) {
             const gap = other.d - r.d;
             if (
-              other.cut ||
+              other.cut || other.finished != null ||
               gap <= 0 ||
-              gap > 12 ||
+              gap > nearest ||
               other.v >= r.v ||
-              Math.abs(other.x - r.x) > 2.8
+              Math.abs(other.x - r.x) > 2.9
             )
               continue;
-            target = other.x + (other.x > 0 ? -3.4 : 3.4);
-            break;
+            nearest = gap;
+            obstacle = other;
+          }
+          if (obstacle) {
+            // Prefer the open side of the nearest kart. Continuing a pass on
+            // the same side avoids weaving when a kart crosses the centre.
+            const dx = r.x - obstacle.x;
+            let side = Math.abs(dx) > .45 ? Math.sign(dx) : style % 2 ? -1 : 1;
+            if (Math.abs(obstacle.x + side * 3.6) > 6) side *= -1;
+            target = obstacle.x + side * 3.6;
           }
         }
 
         if (r.cut) target *= 0.48;
-        else if (fork && (j + Math.floor(r.d / length)) % 3 === 0)
+        else if (fork && style % 3 === 0)
           target = fork.lane;
         const desired = clamp((target - r.x) * 3, -5, 5);
         r.lateral = T.MathUtils.damp(r.lateral, desired, 9, dt);
@@ -554,6 +617,7 @@ export function play({
         flight(r, time, local, say);
       }
       runStation(r, old, time);
+      if (local) meetPal(r, old, time);
     }
     paintMatch.step(time, dt);
     for (const r of racers) {
@@ -579,6 +643,16 @@ export function play({
     for (const r of racers)
       if (r.d >= length && r.finished == null) r.finished = time;
     complete = players.every((r) => r.finished != null);
+    const delta = pace?.check(me.d / length, time);
+    if (gap && delta != null) {
+      gap.textContent = gapText(delta);
+      gap.className = delta <= 0 ? "ahead" : "";
+      clearGapAt = time + 3;
+    }
+    if (gap && time >= clearGapAt) {
+      gap.textContent = "";
+      clearGapAt = Infinity;
+    }
     place = 1 + racers.filter((r) => ranking(r, me) < 0).length;
   }
   function ranking(a, b) {
@@ -597,10 +671,11 @@ export function play({
   };
   function draw(dt) {
     for (let r of racers) {
-      const ground = frame(r.d, r.x, r.cut);
+      const shown = displayPose(r, complete ? 1 : remainder * 60);
+      const ground = shown.ground = frame(shown.d, shown.x, r.cut);
       r.surface = route.surfaceAt(r.d, r.cut);
       r.base.position.copy(ground.pos);
-      pose(r, time, dt, ground);
+      pose(r, time, dt, ground, shown);
     }
     for (const emit of effects) emit(time, dt);
     animals?.tick(time);
@@ -647,7 +722,7 @@ export function play({
       charge.className = "level1 charging";
       charge.style?.setProperty("--fill", me.draft);
     }
-    const { pos, f, side, grade } = frame(me.d, me.x, me.cut);
+    const { pos, f, side, grade } = me.shown.ground;
     lighting(pos, f);
     const portrait = cam.aspect < 0.85;
     const boosting = time >= 0 && me.boost > time && !me.braking;
@@ -666,7 +741,7 @@ export function play({
       8,
       dt,
     );
-    const ahead = frame(me.d + Math.min(22, me.v * 0.46), me.x, me.cut);
+    const ahead = frame(me.shown.d + Math.min(22, me.v * 0.46), me.shown.x, me.cut);
     const upcoming = ahead.f;
     chase.pitch = damp(chase.pitch, grade * 0.52 + ahead.grade * 0.23, 7, dt);
     chase.look = damp(
@@ -675,7 +750,7 @@ export function play({
       7,
       dt,
     );
-    chase.rise = damp(chase.rise, me.height, 10, dt);
+    chase.rise = damp(chase.rise, me.shown.height, 10, dt);
     // Ease around tight apexes without pinning the camera to the kart's yaw.
     if (!chase.heading.lengthSq()) chase.heading.copy(f);
     chase.heading.lerp(f, 1 - Math.exp(-11 * dt)).normalize();
@@ -781,6 +856,7 @@ export function play({
     itemButton.textContent = paintLabel + "   • " + me.tags + (me.tags === 1 ? " tag" : " tags");
     drawStars(time, touch && !pad ? "Paint" : paintKey, rear);
     playground?.draw(me, time, rear);
+    paintMatch.draw(me);
     const prompt = jumpPrompt(me, time);
     const binding = pad ? (classic ? "A" : "RB") : "Space";
     hopButton.textContent = prompt.replace("Space", binding);
@@ -827,6 +903,7 @@ export function play({
       ranking,
       radar,
       drawCrates: crates.draw,
+      drawPaint: paintMatch.draw,
       playground,
     });
   const held = players.map(() => 0);
@@ -834,6 +911,12 @@ export function play({
     split &&
     createSplitInput(split.devices, {
       pause,
+      disconnect: pause,
+      rebind(i, id) {
+        split.devices[i] = id;
+        const hints = $("#seatHints");
+        if (hints) hints.innerHTML = split.controls();
+      },
     });
   function pollSeats() {
     const states = splitInput.poll();
@@ -847,29 +930,15 @@ export function play({
       held[i] = state | (held[i] & (1023 << 5)) | (actions << 5);
     });
   }
-  let slowFrames = 0,
-    missedFrames = 0,
-    remainder = 0;
+  let remainder = 0;
   function loop(now) {
-    if (
-      !paused &&
-      renderer.shadowMap &&
-      now - last > 29 &&
-      renderer.getPixelRatio() > 1 &&
-      ++slowFrames >= 16
-    ) {
-      slowFrames = 0;
-      renderer.setPixelRatio(Math.max(1, renderer.getPixelRatio() * 0.8));
+    if (paused && splitInput) graphicsStatus();
+    if (lost) {
+      raf = requestAnimationFrame(loop);
+      return;
     }
-    if (now - last < 25) slowFrames = Math.max(0, slowFrames - 1);
-    // A long loading frame or a pause should never lower the quality.
-    // On slower devices, trim the shadow buffer after reducing supersampling.
-    if (!paused && !done && renderer.shadowMap && renderer.getPixelRatio() <= 1) {
-      if (now - last > 46 && ++missedFrames >= 24) {
-        missedFrames = 0;
-        lighting.reduceShadows();
-      } else if (now - last < 36) missedFrames = Math.max(0, missedFrames - 2);
-    }
+    if (!paused && !done && time > 0 && graphics === "Auto" && adaptive.sample(now - last))
+      resize();
     const frameDt = clamp((now - last) / 1000, 0, 0.18);
     let dt = frameDt;
     last = now;
@@ -879,13 +948,18 @@ export function play({
     } else if (!paused) {
       if (split && !$("dialog").open) pollSeats();
       if (!paused) remainder += dt;
-      while (remainder + 1e-9 >= 1 / 60) {
+      const ticking = !paused && remainder + 1e-9 >= 1 / 60;
+      while (!paused && remainder + 1e-9 >= 1 / 60) {
+        if (remainder + 1e-9 < 2 / 60) for (const r of racers) rememberPose(r);
         step(1 / 60, split ? held : undefined, true);
         if (split)
-          for (let i = 0; i < held.length; i++) held[i] &= ~(1023 << 5);
+          // A held paint button spans every fixed tick on a slow screen.
+          // Consume hop, reset and other one-shot commands just once.
+          for (let i = 0; i < held.length; i++) held[i] &= ~((1023 ^ 64) << 5);
         remainder -= 1 / 60;
         if (complete) break;
       }
+      if (split && ticking) for (let i = 0; i < held.length; i++) held[i] &= ~(64 << 5);
       draw(frameDt);
       if (complete) {
         done = true;
@@ -897,7 +971,6 @@ export function play({
         prizes.dispose();
         crates.dispose();
         paintMatch.dispose();
-        playground?.dispose();
         for (const emit of effects) emit.dispose();
         engine(null);
         const order = [...racers].sort(ranking);
@@ -911,11 +984,13 @@ export function play({
           tags: me.tags,
           stars: me.stars,
           scores: players.map(r => ({
-            id: r.id, stars: r.stars, mask: r.starMask, tags: r.tags, time: r.finished,
+            id: r.id, stars: r.stars, mask: r.starMask, tags: r.tags, highFives: r.highFives, time: r.finished,
           })),
           coins: me.coins,
         });
         ceremony = parade({
+          playground,
+          nextCourse,
           replayLabel,
           party: !!plan,
           newStars,
@@ -940,10 +1015,12 @@ export function play({
   beep(340, 0.21);
   loop(last);
   return {
+    pause,
     dispose() {
       $("#race").classList?.remove("rear-view");
       engine(null);
       ceremony?.dispose();
+      playground?.dispose();
       for (const r of players) r.buddy?.dispose();
       if (!done) {
         splitInput?.dispose();
@@ -952,7 +1029,6 @@ export function play({
         prizes.dispose();
         crates.dispose();
         paintMatch.dispose();
-        playground?.dispose();
         for (const emit of effects) emit.dispose();
       }
       paint.dispose();

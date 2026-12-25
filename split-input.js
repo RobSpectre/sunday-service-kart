@@ -1,5 +1,6 @@
 import {
   connectedPads,
+  guardMenuPad,
   isControllerEvent,
   padState,
   setDirectGamepads,
@@ -93,7 +94,7 @@ function take(seat) {
   return frame;
 }
 
-export function createSplitInput(deviceIds, { pause, music } = {}) {
+export function createSplitInput(deviceIds, { pause, music, disconnect, rebind } = {}) {
   if (new Set(deviceIds).size !== deviceIds.length)
     throw new Error("Choose a different input for each player.");
   const seats = deviceIds.map((id) => ({
@@ -150,9 +151,43 @@ export function createSplitInput(deviceIds, { pause, music } = {}) {
     }
   }
 
+  // A replacement must be unassigned and explicitly activated. Two
+  // identical controllers in different ports still belong to their seats.
+  function missing(pads = connectedPads()) {
+    let first = 0;
+    for (const seat of controllers) {
+      const current = pads.find(p => p.index === seat.index);
+      if (current) {
+        if (seat.offline && suspended) guardMenuPad(current);
+        seat.offline = false;
+        continue;
+      }
+      const next = pads.find(p => !controllers.some(s => s.index === p.index)
+        && [0, 1, 9].some(i => p.buttons[i]?.pressed));
+      const i = seats.indexOf(seat);
+      if (seat.offline && next) {
+        if (suspended) guardMenuPad(next);
+        seat.index = next.index;
+        seat.blocked = padState(next, true).keys;
+        seat.offline = false;
+        rebind?.(i, "pad:" + seat.index);
+      } else {
+        first ||= i + 1;
+        seat.offline = true;
+      }
+    }
+    return first;
+  }
+
   function poll() {
     if (!suspended && !disposed && controllers.length) {
       const pads = connectedPads();
+      const lost = controllers.some(s => !s.offline && !pads.some(p => p.index === s.index));
+      missing(pads);
+      if (lost && disconnect) {
+        disconnect();
+        return seats.map(take);
+      }
       let pausing = false;
       for (const seat of controllers) {
         // Use the browser port, never the position in a filtered list. When
@@ -184,7 +219,7 @@ export function createSplitInput(deviceIds, { pause, music } = {}) {
     if (disposed || suspended === value) return;
     suspended = value;
     clear();
-    setDirectGamepads(!suspended);
+    setDirectGamepads(!suspended, suspended && controllers.length ? missing : undefined);
   }
 
   function blur() {
@@ -196,6 +231,7 @@ export function createSplitInput(deviceIds, { pause, music } = {}) {
   function dispose() {
     if (disposed) return;
     suspend();
+    setDirectGamepads(false);
     disposed = true;
     window.removeEventListener("keydown", key, true);
     window.removeEventListener("keyup", key, true);
@@ -207,5 +243,5 @@ export function createSplitInput(deviceIds, { pause, music } = {}) {
   window.addEventListener("keydown", key, true);
   window.addEventListener("keyup", key, true);
   window.addEventListener("blur", blur);
-  return { poll, clear, suspend, dispose };
+  return { poll, clear, suspend, dispose, missing };
 }

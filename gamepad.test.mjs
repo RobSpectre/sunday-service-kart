@@ -202,7 +202,8 @@ function step(elapsed = 16) {
   frame((now += elapsed));
   return [...events];
 }
-const stop = installGamepad();
+let lost = 0;
+const stop = installGamepad(() => lost++);
 assert.equal(padConnected(), false);
 pads = [null, pad.press()];
 step();
@@ -303,6 +304,7 @@ window.dispatchEvent(
   Object.assign(new Event("gamepaddisconnected"), { gamepad: pad }),
 );
 assert.deepEqual(events, ["-ShiftRight"]);
+assert.equal(lost,1,"Unplugging the active controller pauses the race");
 assert.ok(!padActive() && !padConnected());
 assert.equal(stickPressure(), 1);
 pads = [xbox(), xbox(1).press(7)];
@@ -314,6 +316,7 @@ assert.deepEqual(step(), ["+Space"]);
 assert.ok(padActive());
 pads = [];
 assert.deepEqual(step(), ["-ArrowUp", "-Space"]);
+assert.equal(lost,2,"Polling detects a controller loss without an unplug event");
 const extended = xbox();
 extended.mapping = "";
 extended.axes = [0, -0.4, 0, 0, -1, -1];

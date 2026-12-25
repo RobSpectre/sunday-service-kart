@@ -202,6 +202,15 @@ h1.party-title {
   .lineup button img:not(.mini-pet) { transition: none }
 }
 
+dialog .graphics {
+  font: 800 clamp(14px, 2.3vh, 18px) Barlow, sans-serif;
+  color: #e3fbff;
+  background: #213863;
+  border: 2px solid #6893c2;
+  padding: .46em 1em;
+  border-radius: 14px;
+  margin: 6px;
+}
 #pauseAssist {
   display: grid;
   grid-template-columns: repeat(auto-fit,minmax(min(100%,184px),1fr));
@@ -290,4 +299,9 @@ dialog .assist-switch[aria-pressed="true"], #crew button.assist-switch[aria-pres
 @container (aspect-ratio < 1.47) {
   .sv-pane .star-strip:not([hidden]) { --star-size: min(4.15cqh,5cqw); top: 14.5% }
   .sv-pane:has(.star-strip:not([hidden])) .sv-guide { left: 50% }
+}
+@media (max-width: 540px) {
+  #podium .result { padding-inline: 4vw; text-wrap: balance; }
+  #podium .again { gap: 1vw; }
+  #podium .again button { padding-inline: 2vw; font-size: min(3.6vw, 16px); }
 }

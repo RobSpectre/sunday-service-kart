@@ -187,12 +187,13 @@ export function splitSetup({
       return;
     }
     if (devices.some((id) => !id)) return;
-    const controls = devices
-      .map(
-        (id, i) =>
-          `P${i + 1} · ${availableDevices().find((d) => d.id === id).label} · ${hint(id)}`,
-      )
-      .join("<br>");
+    function controls() {
+      const sources = availableDevices();
+      return devices.map((id, i) => {
+        const device = sources.find(d => d.id === id);
+        return `P${i + 1} · ${device?.label ?? "Offline"} · ${hint(id)}`;
+      }).join("<br>");
+    }
     const config = { drivers, devices, where, controls };
     race(config);
   };

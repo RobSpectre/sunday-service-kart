@@ -3,6 +3,7 @@ import { clock as formatTime } from "./championship.js";
 import { pose } from "./motion.js";
 import { paceScale } from "./dynamics.js";
 import { names, colors } from "./models.js";
+import { gapText } from "./lap-pace.js";
 
 const $ = (s) => document.querySelector(s);
 const ordinal = (n) => n + (["", "st", "nd", "rd"][n] || "th");
@@ -10,6 +11,7 @@ const ordinal = (n) => n + (["", "st", "nd", "rd"][n] || "th");
 // a short camera cut. Positions in the parade never change the results.
 export function parade({
   scene,
+  playground,
   cam,
   route,
   lighting,
@@ -18,6 +20,7 @@ export function parade({
   players = [me],
   time,
   start,
+  nextCourse,
   home,
   best,
   party,
@@ -37,18 +40,22 @@ export function parade({
       ? `<small>P${seat + 1}${party ? " · ★ " + r.stars + "/6" : ""} · ${r.tags} tags</small>` : "";
     return `<span class="${seat >= 0 ? "you" : ""}" style="--livery:#${color}"><i>${j + 1}</i> ${names[r.id]}${score}</span>`;
   }).join("");
-  const newBest = best && time < best ? " · New best!" : "";
+  const newBest = best ? " · " + gapText(time - best, true) : "";
   const stars = Math.max(...players.map(r => r.stars));
   const note = newStars > 0 ? ` · +${newStars} for the star book!` : stars === 6 ? " · Perfect lap!" : "";
-  const prize = party ? `<span>${split ? "Team best " : ""}★ ${stars}/6${note}</span>` : "";
+  const champion = players.find(r => r.highFives === 3 && r.stars === 6);
+  const pal = champion ?? players.reduce((a, b) => a.highFives > b.highFives ? a : b);
+  const bonus = pal.highFives === 3 ? "Duck parade!" + (champion ? " Crown earned!" : "") : pal.highFives + "/3 high fives";
+  const prize = party ? `<span>${split ? "Team best " : ""}★ ${stars}/6${note} · ${bonus}</span>` : "";
   const summary = split
     ? `${players.length} players <i>◆</i> ${players.reduce((sum, r) => sum + r.tags, 0)} paint tags ${prize}`
     : `${ordinal(rank)} place <i>◆</i> ${formatTime(time)}${newBest} · ${me.tags} paint tags ${prize}`;
   card.innerHTML = `<div class="laurels"><small>★ &nbsp;Paintball Party&nbsp; ★</small><b>${names[winner.id]} wins!</b></div>
   <div class="finishing"><div class="result">${summary}</div>
   <div class="standings">${rows}</div>
-  <div class="again"><button id="rematch">${replayLabel}</button><button id="select">${replayLabel === "Race again" ? "Pick a driver" : "Main menu"}</button></div></div>`;
+  <div class="again"><button id="rematch">${replayLabel}</button>${nextCourse ? '<button id="nextCourse">Next course</button>' : ""}<button id="select">${nextCourse ? "Menu" : "Main menu"}</button></div></div>`;
   $("#rematch").onclick = start;
+  if (nextCourse) $("#nextCourse").onclick = nextCourse;
   $("#select").onclick = home;
   const bits = new T.InstancedMesh(
     new T.BoxGeometry(0.11, 0.23, 0.018),
@@ -115,6 +122,7 @@ export function parade({
       pose(r, time + elapsed, dt, p);
       r.buddy?.update(time + elapsed, r.stars);
     }
+    playground?.parade(pal, time + elapsed);
     const swing = Math.sin(elapsed * 0.64) * (portrait ? 2 : 5.1);
     cam.position
       .copy(pos)

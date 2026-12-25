@@ -1,6 +1,6 @@
 import { buddyNames } from "./buddies.js";
 import { firstBuild, pieces } from "./block-party.js";
-import { profile, setBuild, setPet, bestStars, buildCode } from "./party-profile.js";
+import { profile, setBuild, setPet, bestStars, bestFives, hasCrown, buildCode } from "./party-profile.js";
 import { crew, regulars, names, colors } from "./models.js";
 import { localCups as cups, localVenues as venues, cloudCarnival } from "./catalog.js";
 import "./clubhouse.css";
@@ -174,10 +174,10 @@ export function openClub({ show, image, artwork, who, onDone, beep }) {
         <p class="club-hint">Team best &nbsp; ★ ${count()} / ${total}</p>
         ${[cups.at(-1), ...cups.slice(0,-1)].map(cup =>
         `<div class="${cup.tracks.includes(cloudCarnival) ? "bonus" : ""}"><h3 style="color:${cup.color}">${cup.name}</h3>${cup.tracks.map(id =>
-          `<button value="${id}" class="${bestStars(id) === 6 ? "complete" : ""}">
-            <div class="shot"></div><span>${venues[id]}</span><small>★ ${bestStars(id)}/6</small>
+          `<button value="${id}" class="${bestStars(id) === 6 ? "complete" : ""}${hasCrown(id) ? " crowned" : ""}">
+            <div class="shot"></div><span>${venues[id]}</span><small>★ ${bestStars(id)}/6<em>${bestFives(id)}/3</em></small>
           </button>`).join("")}</div>`).join("")}</div>
-      <p>Pick a course to try for more stars. Your best lap counts.</p>`;
+      <p>Earn a crown with six stars and three high fives in one lap!</p>`;
     for (const b of stage.querySelectorAll("button")) {
       artwork(b.querySelector(".shot"), Number(b.value));
       b.onclick = () => {

@@ -511,6 +511,7 @@ static partial class SimulationTests
 
     static void Main(string[] args)
     {
+        if (args.Contains("--playtest")) { DrivingTests(); return; }
         if (args.Contains("--balance") || args.Contains("--balance-all"))
         {
             BalanceTests();

@@ -103,8 +103,7 @@ export function paintballs(scene, route, racers, me, say) {
         group.position.copy(route.frame(target.d, target.x, target.cut).pos);
         group.position.y += target.height + 1.35;
       }
-      group.quaternion.copy(me.base.quaternion);
-      group.scale.setScalar((1 - u) * (1 + 6 * u));
+      splash.size = (1 - u) * (1 + 6 * u);
       if (u === 1) {
         scene.remove(group);
         splashes.splice(i, 1);
@@ -112,6 +111,15 @@ export function paintballs(scene, route, racers, me, say) {
     }
   }
 
+  // Scale from each camera, especially for a tag on the viewer's own
+  // bumper. A passing cloud of paint should never fill a whole viewport.
+  function draw(viewer) {
+    for (const { group, size } of splashes) {
+      const distance = group.position.distanceTo(viewer.base.position);
+      group.quaternion.copy(viewer.base.quaternion);
+      group.scale.setScalar(size * (.38 + .62 * T.MathUtils.smoothstep(distance, 2, 12)));
+    }
+  }
   function dispose() {
     for (const { ball } of shots) scene.remove(ball);
     for (const { group } of splashes) scene.remove(group);
@@ -119,5 +127,5 @@ export function paintballs(scene, route, racers, me, say) {
     for (const material of paints.values()) material.dispose();
     shine.dispose();
   }
-  return { shoot, step, dispose };
+  return { shoot, step, draw, dispose };
 }

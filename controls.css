@@ -45,11 +45,11 @@
   content: "A";
   background: #79fe8c;
 }
-.again:has(#select:focus) #rematch {
+.again:has(button:not(#rematch):focus) #rematch {
   background: #0a2555df;
   color: white;
 }
-.again #select:focus {
+.again button:focus {
   background: var(--sun);
   color: var(--ink);
 }

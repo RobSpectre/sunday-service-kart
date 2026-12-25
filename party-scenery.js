@@ -3,6 +3,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { group, part, box, ball, cyl, ring, line } from "./model-parts.js";
+import { buildPals } from "./paw-pals.js";
 import { stationModel } from "./station-art.js";
 import { RAMP, POP, GATES, balloonLane, hasStar } from "./block-party.js";
 
@@ -109,7 +110,7 @@ function floorArrow() {
   return g;
 }
 
-export function buildPlayground(scene, route) {
+export function buildPlayground(scene, route, pals, crowned) {
   const root = group(scene);
   root.name = "Block Party";
   const geometries = new Map();
@@ -127,6 +128,8 @@ export function buildPlayground(scene, route) {
     parent.add(part);
     return part;
   }
+  const bunny = route.stations.map(s => s.type + 1).join("") === "131313";
+  const drawPals = buildPals(root, pals, bunny, anchor, piece, crowned);
   const star = parent => piece(parent, "star", () => stationModel(3));
   const renderers = route.stations.map(s => {
     if (s.type === RAMP) {
@@ -216,6 +219,7 @@ export function buildPlayground(scene, route) {
   const color = new Float32Array(spark.attributes.position.count * 3).fill(1);
   spark.setAttribute("color", new T.BufferAttribute(color, 3));
   function draw(r, time, rear) {
+    drawPals(r, time, rear);
     route.stations.forEach((s, i) => {
       const gap = s.d - r.d;
       // Hide gates once the player passes. Otherwise they can clip the
@@ -223,7 +227,7 @@ export function buildPlayground(scene, route) {
       const ahead = !r.cut && (rear ? gap <= 0 && gap > -155 : gap > -24 && gap < 164);
       renderers[i](r, time, ahead, rear ? -gap : gap);
     });
-    const u = (time - r.starAt) / 0.82;
+    const u = (time - Math.max(r.starAt, r.fiveAt)) / 0.82;
     confetti.visible = u >= 0 && u < 1;
     if (!confetti.visible) return;
     confetti.position.copy(r.base.position);
@@ -250,5 +254,10 @@ export function buildPlayground(scene, route) {
     spark.dispose();
     material.dispose();
   }
-  return { draw, dispose };
+  function parade(r, time) {
+    if (confetti.visible) confetti.visible = false;
+    for (const render of renderers) render(r, time, false, 0);
+    drawPals(r, time, false, true);
+  }
+  return { draw, parade, dispose };
 }

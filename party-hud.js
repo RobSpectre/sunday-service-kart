@@ -1,3 +1,4 @@
+import { palTip } from "./high-five.js";
 import { RAMP, POP, hasStar } from "./block-party.js";
 
 // Empty stars mark missed blocks, including if the driver takes a shortcut.
@@ -26,10 +27,13 @@ export function starStrip(root, r) {
     else if (!rear && s && !r.cut && s.d - r.d < 132 && r.d < s.d)
       tip = s.type === RAMP ? "Take the ramp!" : s.type === POP
         ? `Hold ${key} to pop!` : "Pick a gate!";
+    const highFive = palTip(r, time, rear);
+    if (highFive && (!tip || time - r.fiveAt < 1.12 ||
+        (time - r.starAt >= .22 && r.pals[r.palIndex]?.d < (s?.d ?? Infinity)))) tip = highFive;
     if (tip !== hint) {
       hint = tip;
       root.setAttribute?.("data-tip", tip);
-      root.classList?.toggle("reward", time - r.starAt < 0.88);
+      root.classList?.toggle("reward", (!highFive && time - r.starAt < 0.88) || time - r.fiveAt < 1.12);
     }
   };
 }

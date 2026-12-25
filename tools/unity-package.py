@@ -156,6 +156,10 @@ def check_source(project):
     for i in range(2):
         require(resources / "UI" / f"Prize{i}.png")
     require(resources / "VictoryMoves.json")
+    toys = resources / "PawPals.json"
+    require(toys)
+    if len(json.loads(toys.read_text())["figures"]) != 8:
+        raise ValueError("Incomplete Paw Pals artwork")
     require(resources / "UI/CloudCarnival.png")
     require(resources / "UI/PumpkinParade.png")
     require(resources / "UI/Logo.png")

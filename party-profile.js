@@ -48,7 +48,16 @@ export const lapKey = (where, plan) =>
   "party.lap." + where + (plan ? "." + buildCode(plan) : "");
 export const bestStars = course => preference("stars." + course, 0, clean);
 
+export const bestFives = course => preference("paws." + course, 0, n => clean(n) && n <= 3);
+
+export const hasCrown = course => read("party.crown." + course) === true;
+
 export function recordStars(course, scores) {
+  // Personal feat, family unlock. Never combine two drivers' achievements.
+  if (!hasCrown(course) && scores.some(s => s.stars === 6 && s.highFives === 3))
+    save("party.crown." + course, true);
+  const fives = Math.max(0, ...scores.map(s => s.highFives).filter(n => clean(n) && n <= 3));
+  if (fives > bestFives(course)) save("party.paws." + course, fives);
   const before = bestStars(course);
   const best = Math.max(before, ...scores.map(s => s.stars).filter(clean));
   if (best > before) save("party.stars." + course, best);

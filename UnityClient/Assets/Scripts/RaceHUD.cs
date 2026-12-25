@@ -443,6 +443,44 @@ namespace SundayServiceKart
             Badge(k.Id,new Vector2(Mathf.Lerp(start,end,progress),y),28*s,true);
         }
 
+        // Use one short meter just above the lap strip. Display the actual
+        // charge, then the remaining boost, even when a turn sign is up.
+        void DriveMeter(SimRace sim,SimKart k,float x,float bottom,float s)
+        {
+            bool turbo=k.Turbo>sim.Time && k.TurboDuration>0 && !k.Braking;
+            bool corner=k.Slide!=0 && k.Charge>=.08f;
+            bool spring=k.JumpCharge>.15f;
+            if(!spring && !corner && !turbo && k.Draft<.28f)return;
+            float fill;
+            Color tint;
+            string title;
+            if(spring)
+            {
+                fill=k.JumpCharge;
+                title=fill>=1?"Release!":"Jump";
+                tint=fill>=1?Gold:Mint;
+            }
+            else if(corner)
+            {
+                int n=k.Level;
+                fill=n==4?1:(n+Mathf.InverseLerp(SimRace.SparkThreshold(n),SimRace.SparkThreshold(n+1),k.Charge))*.25f;
+                title=n==4?"Gold!":"Drift";
+                tint=Spark[Mathf.Max(1,n)];
+            }
+            else if(turbo)
+            {
+                fill=(k.Turbo-sim.Time)/k.TurboDuration;
+                title="Turbo!";
+                tint=Spark[k.TurboLevel];
+            }
+            else {fill=k.Draft;title="Draft";tint=Mint;}
+            float y=bottom-96*s;
+            Box(x-150*s,y-21*s,300*s,42*s,Ink,19*s);
+            Label(condensed,title,x-91*s,y,28*s,White);
+            Box(x-27*s,y-7*s,158*s,14*s,Navy,6*s);
+            Box(x-27*s,y-7*s,158*s*Mathf.Clamp01(fill),14*s,tint,6*s);
+        }
+
         void Panel(SimRace sim,SimKart k,int index,int seats,bool rear,bool waiting,Rect pane)
         {
             float s=Mathf.Min(pane.height/900,pane.width/1120);
@@ -466,8 +504,15 @@ namespace SundayServiceKart
             Label(race,Number(k.Place),x+49*s,bottom-68*s,153*s,place,7*s);
             Label(race,Ordinal[k.Place],x+141*s,bottom-103*s,48*s,place,4*s);
             LapProgress(sim,k,pane.center.x,bottom,s);
+            if(!waiting && !rear && k.Finished<0 && sim.Time>0)DriveMeter(sim,k,pane.center.x,bottom,s);
             bool prompt=PartyProgress(sim,k,index,!rear && !waiting && k.Finished<0 && sim.Time>=.8f,
                 x,top,pane.center.x,s);
+            if(seats==1 && !rear && Pace?.Cue(sim.Time) is string gap)
+            {
+                float y=top+(sim.Stations.Length>0?134:69)*s;
+                Tag(x,y,246*s,46*s,Ink);
+                Label(block,gap,x+123*s,y+22*s,23*s,Pace.Ahead?Gold:White);
+            }
             if(!waiting && k.Finished<0)
             {
                 PaintButton(sim,k,index,right,bottom,s);
@@ -476,6 +521,7 @@ namespace SundayServiceKart
             if(!prompt)Call(sim,k,waiting,pane,s);
         }
 
+        public LapPace Pace;
         public void Draw(SimRace sim, SimKart[] local, bool[] rear, bool waiting, float screenWidth)
         {
             int seats = local.Length;

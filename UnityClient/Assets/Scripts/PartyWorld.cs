@@ -188,6 +188,7 @@ namespace SundayServiceKart
             starShine=new ParticleSystem[local.Length];
             starBits=new ParticleSystem[local.Length];
             awarded=new int[local.Length];
+            PreparePals();
             for(int i=0;i<local.Length;i++)
             {
                 int layer=27+i;
@@ -203,6 +204,7 @@ namespace SundayServiceKart
         {
             if(stages==null)return;
             partyPaint.SetFloat(PartyClock,sim.Time);
+            DrawPals();
             for(int i=0;i<local.Length;i++)
             {
                 var k=local[i];

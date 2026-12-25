@@ -20,9 +20,11 @@ import { getLayout, installGamepad, isControllerEvent } from "./gamepad.js";
 import { splitSetup } from "./split-setup.js";
 import { createMixer } from "./race-sound.js";
 import { play } from "./race.js";
-import { profile, setAssist, lapKey, recordStars } from "./party-profile.js";
+import { profile, setAssist, lapKey, recordStars, hasCrown } from "./party-profile.js";
 import { openClub, refreshClub } from "./clubhouse.js";
 import { assistToggle } from "./assist-toggle.js";
+import { graphicsButton, graphicsMode, graphicsTier, hardware } from "./race-graphics.js";
+import { lapPace } from "./lap-pace.js";
 import { familyRound, showTurn } from "./turns.js";
 import "./turns.css";
 import sheet from "./circuit-art.webp?inline";
@@ -49,11 +51,17 @@ const bonusArt = {
 document.documentElement.style.setProperty("--sheet", "url(" + sheet + ")");
 const models = [];
 let lineup = crew, who = crew[0], where = cloudCarnival, game, renderer, audio, mixer, savedSplit;
-let loading = false, muted = read("party.mute") === true;
+let loading = false, muted = read("party.mute") === true, silent = false;
 function beep(...args) {
-  if (!mixer && window.AudioContext) {
-    audio = new AudioContext();
-    mixer = createMixer(audio, { muted, effects: 0.7 });
+  if (!mixer && !silent && window.AudioContext) {
+    try {
+      audio = new AudioContext();
+      mixer = createMixer(audio, { muted, effects: 0.7 });
+    } catch {
+      // An unavailable audio output must never strand the loading screen.
+      silent = true;
+      audio?.close?.().catch(() => {});
+    }
   }
   mixer?.beep(...args);
 }
@@ -154,13 +162,16 @@ $("#controller").onclick = () => {
   show("How to play",
   `<p>Pick a driver and race one lap. Your kart goes by itself!</p>
   <button id="soloAssist"></button>
+  <button class="graphics"></button>
   <p><b>Steer</b> with A and D, the arrows or a controller stick.</p>
   <p><b>Paint</b> with F or ${getLayout() === "classic" ? "B" : "LT"}. Hold to keep splashing. Tag a kart to get a speed boost.</p>
   <p>Use Play together to race side by side or take turns with one controller.</p>
-  <p>Tap Space to hop. Press Esc to pause and change steering assist.</p>
+  <p>Tap Space to hop. Hold it through a turn and release for a turbo. Press Esc to pause.</p>
+  <p>Steer over the three glowing paw prints for high fives. Try for all three in one lap!</p>
   <p>Press B on the keyboard or X on a controller for the Clubhouse. Build a lap, choose a buddy and collect six stars!</p>`,
   { "Got it": () => {} });
   assistToggle($("#soloAssist"), 0, profile.assist[0], (i, on) => { setAssist(i, on); bindSteering(); });
+  graphicsButton($("dialog .graphics"));
 };
 $("#splitScreen").onclick = () => splitSetup({
   show, artwork, who, where, saved: savedSplit, back: bindSteering,
@@ -219,23 +230,43 @@ async function start(split, round) {
   game?.dispose();
   game = null;
   try {
-    renderer ??= new T.WebGLRenderer({ antialias: true, alpha: true });
+    if (renderer?.getContext().isContextLost()) {
+      renderer.domElement.remove();
+      renderer.dispose();
+      renderer = null;
+    }
+    if (!renderer) {
+      const tier = graphicsTier(graphicsMode(), hardware(), split?.drivers.length ?? 1);
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("webgl2", { antialias: tier !== "Performance", alpha: true });
+      if (!context) {
+        home();
+        show("Graphics unavailable", "<p>This browser couldn't start WebGL 2. Enable hardware acceleration or try the desktop game.</p>", { Back: () => {} });
+        return;
+      }
+      renderer = new T.WebGLRenderer({ canvas, context });
+    }
     // Construct only the six karts that make this starting grid.
     const turn = round?.seat;
     const seats = split?.drivers ?? [round ? round.drivers[turn] : who];
-    for (const id of startingGrid(seats))
+    const random = round?.pace() ?? Math.random;
+    const grid = startingGrid(seats, Math.floor(random() * regulars.length));
+    for (const id of grid)
       models[id] ??= vehicle(id);
     $("#race").hidden = false;
     $("#race").append(renderer.domElement);
     const plan = profile.enabled ? profile.build.slice() : null;
     const key = lapKey(where, plan);
-    const best = split ? null : read(key);
+    const pace = split ? null : lapPace(key);
     game = play({
       renderer, who: seats[0], where, models, shade, beep,
-      engine: mixer?.engine, split, show, home, best, plan,
+      engine: mixer?.engine, split, show, home, best: pace?.best, plan,
+      crowned: hasCrown(where),
+      pace,
+      nextCourse: round ? null : () => { if (!loading) { course(1); start(split); } },
       buddies: seats.map(id => profile.buddies[id]),
       steering: profile.assist, onSteering: setAssist, firstSeat: turn,
-      random: round?.pace(),
+      random, grid,
       replayLabel: round ? (turn + 1 === round.drivers.length ? "See results" : "Next player") : undefined,
       start: () => {
         if (round && round.seat !== turn) ready(round);
@@ -243,7 +274,7 @@ async function start(split, round) {
       },
       onFinish({driverTime, scores, place}) {
         if (round) round.finish({ ...scores[0], time: driverTime, place });
-        if (!split && (!best || driverTime < best)) save(key, driverTime);
+        pace?.finish(driverTime);
         return plan ? recordStars(where, scores) : 0;
       },
     });
@@ -281,4 +312,4 @@ window.addEventListener("keydown", event => {
   else return;
   event.preventDefault();
 });
-installGamepad();
+installGamepad(() => game?.pause());

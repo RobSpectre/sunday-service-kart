@@ -9,8 +9,10 @@ const random = () =>
   (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
 const listeners = {},
   hud = {},
+  paws = process.argv.includes("--paws"),
   labels = {
     "#hud": hud,
+    "#partyStars": { setAttribute(key, value) { if (key === "data-tip") this.tip = value; } },
     "#pauseAssist": { append(button) { listeners.assist = button; } },
   };
 globalThis.window = { addEventListener: (key, fn) => (listeners[key] = fn) };
@@ -50,13 +52,18 @@ for (const model of models)
       );
   });
 assert.deepEqual(names.slice(6), ["Callan", "Gavin", "Brian", "Nolan"]);
-let tags = 0;
+let tags = 0, reference;
+const compareRates = process.argv.includes("--rates");
 // Keep the old seeded race order and try both play styles on the bonus courses.
 const tracks = localCups.flatMap(c => c.tracks).sort((a, b) => a - b);
-const laps = tracks.flatMap(where => where === cloudCarnival || where === pumpkinParade
+const laps = compareRates
+  ? [15, 30, 60, 90, 120, 144].map(hz=>({where:cloudCarnival,paint:true,hz}))
+  : paws ? tracks.map(where=>({where,paint:true})) :
+  tracks.flatMap(where => where === cloudCarnival || where === pumpkinParade
   ? [{ where, paint: false }, { where, paint: true }]
   : [{ where, paint: where % 2 === 1 }]);
-for (const { where, paint } of laps) {
+for (const { where, paint, hz } of laps) {
+  if (hz) seed=42;
   let result;
   const switches = [];
   const who = 6 + where % 4;
@@ -74,13 +81,27 @@ for (const { where, paint } of laps) {
   if (paint) listeners.keydown({ type: "keydown", code: "KeyF", preventDefault() {} });
   let time = performance.now();
   const tryPause = where === cloudCarnival && !paint;
-  for (let j = 0; j < 1600 && !result; j++) {
+  let response=0, held="";
+  for (let j = 0; j < (hz ? hz*100 : 3000) && !result; j++) {
     if (tryPause && (j === 74 || j === 82)) {
       labels["#pause"].onclick();
       listeners.assist.onclick();
       listeners.resume();
     }
-    listeners.frame((time += 175));
+    if (paws) {
+      const tip=labels["#partyStars"].tip || "";
+      if (tip.includes("High five")) {
+        if (!held && ++response>=4) {
+          held=tip.startsWith("◀")?"ArrowLeft":"ArrowRight";
+          listeners.keydown({type:"keydown",code:held,preventDefault(){}});
+        }
+      } else {
+        if (held) listeners.keyup({type:"keyup",code:held,preventDefault(){}});
+        held="";
+        response=0;
+      }
+    }
+    listeners.frame((time += hz ? 1000/hz : paws ? 100 : 175));
   }
   if (tryPause) assert.deepEqual(switches, [[0, false], [0, true]]);
   assert.ok(result?.time > 0 && hud.innerHTML.includes("Lap 1/1"));
@@ -88,9 +109,23 @@ for (const { where, paint } of laps) {
   assert.ok(names.slice(6).every(name => result.order.includes(name)));
   assert.equal(result.ids[result.place - 1], who);
   if (!paint) assert.equal(result.tags, 0);
-  assert.equal(result.stars, paint ? 6 : 4, "Star count on course " + where);
-  assert.equal(result.scores[0].mask, paint ? 0b111111 : 0b101101, "Missed station on course " + where);
+  if (paws) {
+    assert.equal(result.scores[0].highFives,3,"High-five cues on course "+where);
+    assert.equal(result.stars,6,"High five costs a star on course "+where);
+    console.log(where, result.scores[0].highFives, "paws");
+  }
+  else {
+    assert.equal(result.stars, paint ? 6 : 4, "Star count on course " + where);
+    assert.equal(result.scores[0].mask, paint ? 0b111111 : 0b101101, "Missed station on course " + where);
+  }
   tags += result.tags;
+  if (hz) {
+    const {driverTime,ids,scores,coins} = result;
+    const race = {driverTime,ids,scores,coins};
+    reference ??= race;
+    assert.deepEqual(race,reference,"Race outcome changed at "+hz+" Hz");
+    console.log(hz+" Hz");
+  }
   console.log(where, names[who], result.time.toFixed(2), result.tags, "tags", result.stars, "stars");
   for (let j = 0; j < 10; j++) listeners.frame((time += 100));
   assert.ok(labels["#podium"].innerHTML.includes(result.order[0] + " wins!"));

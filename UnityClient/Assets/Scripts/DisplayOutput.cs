@@ -18,6 +18,30 @@ namespace SundayServiceKart
 
         public string Label { get; private set; } = "System default";
         public string Name { get; private set; }
+        public string SizeLabel => Screen.fullScreen ? "Full screen" : Screen.width+"×"+Screen.height;
+        // Some desktops struggle to present a large window even with light
+        // scenery. Keep the monitor's own display mode and refresh rate.
+        static readonly int[] widths={960,1280,1600,1920,2560};
+        public void CycleSize(int dir)
+        {
+            if(move!=null)return;
+            Refresh();
+            var desktop=Screen.currentResolution;
+            int w=current<0 ? desktop.width : screens[current].width;
+            int h=current<0 ? desktop.height : screens[current].height;
+            int workW=current<0 ? w : screens[current].workArea.width;
+            int workH=current<0 ? h : screens[current].workArea.height;
+            int limit=Math.Min(workW-16,(workH-60)*16/9);
+            int chosen=0;
+            foreach(int width in widths)
+            {
+                if(width>limit)break;
+                if(dir>0 && (Screen.fullScreen || width>Screen.width)){chosen=width;break;}
+                if(dir<0 && (Screen.fullScreen || width<Screen.width))chosen=width;
+            }
+            if(chosen>0)Screen.SetResolution(chosen,chosen*9/16,FullScreenMode.Windowed);
+            else if(w>0 && h>0)Screen.SetResolution(w,h,FullScreenMode.FullScreenWindow);
+        }
         public string Hint => move != null ? "Moving game window…" :
             warning ?? (current < 0 ? "The system manages your display" :
             screens.Count == 1 ? "One screen detected" :

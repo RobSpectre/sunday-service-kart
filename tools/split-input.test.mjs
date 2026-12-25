@@ -259,6 +259,28 @@ assert.equal(music, 1);
 assert.equal(pauses, 4);
 assert.deepEqual(game.poll(), idle);
 
+let lost = 0, replacement;
+setLayout("position");
+const pair=createSplitInput(["pad:0","pad:2"],{
+  disconnect() { lost++; pair.suspend(); },
+  rebind(i,id) { replacement=[i,id]; },
+});
+pads=[null,null,second.press(9)];
+pair.poll();
+assert.equal(lost,1);
+assert.equal(pair.missing(),1, "The remaining pad must never jump seats");
+assert.equal(replacement,undefined);
+pads.push(controller(3).press(9));
+assert.equal(pair.missing(),0);
+assert.deepEqual(replacement,[0,"pad:3"]);
+pair.suspend(false);
+assert.deepEqual(pair.poll(),[neutral,neutral]);
+pads[3].press(1);
+second.press(0);
+assert.deepEqual(pair.poll().map(s=>s.mask),[1,2]);
+pair.dispose();
+pads=[primary.press(),null,second.press()];
+
 race = false;
 emitted.length = 0;
 frame(60);

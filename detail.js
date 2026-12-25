@@ -167,11 +167,8 @@ export function detail(scene, renderer, where, world) {
     }
   }
   const sun = scene.children.find((o) => o.isDirectionalLight);
-  renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   sun.shadow.autoUpdate = false;
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, {
     left: -38,
     right: 38,
@@ -249,10 +246,14 @@ export function detail(scene, renderer, where, world) {
     sun.target.position.copy(position).addScaledVector(direction, 19);
     sun.position.copy(sun.target.position).add(offset);
   }
-  lighting.reduceShadows = () => {
+  lighting.shadows = size => {
     const shadow = sun.shadow;
-    const size = shadow.mapSize.x / 2;
-    if (size < 512) return;
+    renderer.shadowMap.enabled = sun.castShadow = !!size;
+    if (!size) {
+      shadow.map?.dispose();
+      shadow.map = null;
+      return;
+    }
     shadow.mapSize.set(size, size);
     shadow.map?.setSize(size, size);
     shadow.needsUpdate = true;

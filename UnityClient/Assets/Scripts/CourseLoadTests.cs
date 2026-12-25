@@ -13,14 +13,32 @@ namespace SundayServiceKart
             Application.logMessageReceived += CheckCourseLog;
             // Guard the shared-memory case even on dedicated GPU test hosts.
             foreach(string gpu in new[]{"Intel(R) UHD Graphics 620","Intel HD Graphics 530",
-                "Intel(R) Iris(R) Xe Graphics (RPL-U)","Intel(R) Graphics","Intel(R) Arc(TM) Graphics"})
+                "Intel(R) Iris(R) Xe Graphics (RPL-U)","Intel(R) Graphics","Intel(R) Arc(TM) Graphics",
+                "AMD Radeon(TM) Graphics","AMD Radeon 780M","AMD Custom GPU 0405","Microsoft Basic Render Driver"})
                 if(RaceGraphics.Detect(gpu,32768,15360,12)!=1)
                     throw new System.Exception("Expected Performance for " + gpu);
             if(RaceGraphics.Detect("Intel(R) Arc(TM) A770 Graphics",32768,16384,12)!=3 ||
-               RaceGraphics.Detect("Discrete",16384,4096,8)!=2 ||
+               RaceGraphics.Detect("Discrete",16384,4096,8)!=2 || RaceGraphics.Detect(null,16384,8192,8)!=2 ||
+               RaceGraphics.AutoTier(3,1)!=3 || RaceGraphics.AutoTier(3,2)!=2 ||
+               RaceGraphics.AutoTier(3,4)!=1 || RaceGraphics.AutoTier(1,2)!=1 ||
                RaceGraphics.Detect("llvmpipe",32768,8192,16)!=1)
                 throw new System.Exception("Unexpected automatic graphics preset");
-            Debug.Log("PASS graphics presets");
+            var adaptive=new RaceResolution();
+            adaptive.Sample(1);
+            for(int i=0;i<100;i++)adaptive.Sample(i==20?.21f:.016f);
+            if(adaptive.Step!=0)throw new System.Exception("A single hitch reduced resolution");
+            adaptive.ResetWindow();
+            for(int i=0;i<32;i++)adaptive.Sample(.05f);
+            if(adaptive.Step!=1)throw new System.Exception("No response to sustained low fps");
+            for(int i=0;i<680;i++)adaptive.Sample(.016f);
+            if(adaptive.Step!=0)throw new System.Exception("Resolution did not recover");
+            adaptive.Scale(1280f/1920,.5f);
+            for(int i=0;i<300;i++)adaptive.Sample(.05f);
+            if(adaptive.Step!=2 || adaptive.Scale(1280f/1920,.5f)!=.5f)
+                throw new System.Exception("Split screen kept resizing at its minimum");
+            if(adaptive.Scale(1,1)!=1 || adaptive.Step!=0)
+                throw new System.Exception("Small window retained obsolete scaling steps");
+            Debug.Log("PASS graphics presets and dynamic resolution");
             for (int id = 0; id < SimRace.VehicleCount; id++)
             {
                 int other = OtherKartRow(id);

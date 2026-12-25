@@ -16,6 +16,9 @@ and D or the arrow keys. Hold F to splash paint. Press Esc to pause
 or change steering assist for each player. Open the Clubhouse to pick
 a flying buddy or build a race. Try typing 332211 in Build a race.
 Choose Play together and Take turns to share a single controller.
+Steer over three paw prints to bring the duck parade. Pick up all six
+stars in that lap for a crown. Try 131313 to give the visitors bunny ears.
+If racing feels slow, pause and choose Performance under Graphics.
 Print race-tickets.pdf for four challenges or use the pictures on screen.
 
 To serve the game over HTTP, run node server.mjs with Node.js 22.12 or newer

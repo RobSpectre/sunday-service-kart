@@ -11,13 +11,23 @@ namespace SundayServiceKart
     {
         const string SaveKey = "graphics";
         static readonly string[] Names = { "Auto", "Performance", "Balanced", "Quality" };
-        static int selected, detected;
+        static int selected, detected, views=1;
         internal static bool Stats { get; private set; }
         internal static bool CustomWorkers { get; private set; }
-        internal static int Tier => selected == 0 ? detected : selected;
+        internal static bool Auto => selected == 0;
+        internal static int Tier => Auto ? AutoTier(detected,views) : selected;
+        internal static int AutoTier(int hardware,int count) =>
+            count>=3 ? 1 : count==2 ? Math.Min(hardware,2) : hardware;
+        internal static void SetViews(int count)
+        {
+            int previous=Tier;
+            views=count;
+            if(Tier!=previous)Apply();
+        }
         internal static bool Fast => Tier == 1;
         internal static string Label => selected == 0 ? "Auto · " + Names[Tier] : Names[Tier];
-        internal static string Hint => Fast ? "720p racing, light scenery, contact shadows" :
+        internal static string Hint => Auto ? "Adjusts to your screen, speed and player count" :
+            Fast ? "720p racing, light scenery, contact shadows" :
             Tier == 2 ? "1080p racing, short shadows" : "Native resolution, full scenery and shadows";
 
         // A shared-memory Intel GPU can report half of system RAM as VRAM.
@@ -25,18 +35,25 @@ namespace SundayServiceKart
         // and cascaded shadows. Numbered Arc cards keep the usual VRAM rule.
         internal static int Detect(string name, int ram, int gpu, int processors)
         {
-            string adapter = name.ToLowerInvariant().Replace("(r)","").Replace("(tm)","");
+            string adapter = (name??"").ToLowerInvariant().Replace("(r)","").Replace("(tm)","");
             bool intel = adapter.Contains("intel") && (adapter.Contains("iris") ||
                 adapter.Contains("hd graphics") || adapter.Contains("intel graphics") ||
                 adapter.Contains("xe graphics") || adapter.Contains("arc graphics"));
-            bool low = (ram > 0 && ram <= 8192) || (gpu > 0 && gpu <= 2048) ||
+            bool shared = adapter.Contains("radeon graphics") || adapter.Contains("radeon vega") ||
+                adapter.Contains("radeon 680m") || adapter.Contains("radeon 780m") ||
+                adapter.Contains("radeon 760m") || adapter.Contains("radeon 610m") ||
+                adapter.Contains("custom gpu 0405") || adapter.Contains("custom gpu 0932");
+            bool low = shared || (ram > 0 && ram <= 8192) || (gpu > 0 && gpu <= 2048) ||
                 processors <= 4 || intel || adapter.Contains("llvmpipe") ||
-                adapter.Contains("swiftshader") || adapter.Contains("basic render driver");
+                adapter.Contains("swiftshader") || adapter.Contains("basic render driver") ||
+                adapter.Contains("softpipe") || adapter.Contains("virgl");
+            if(!low && string.IsNullOrWhiteSpace(adapter))return 2;
             return low ? 1 : gpu >= 6144 ? 3 : 2;
         }
 
         internal static void Load()
         {
+            views=1;
             detected = Detect(SystemInfo.graphicsDeviceName, SystemInfo.systemMemorySize,
                 SystemInfo.graphicsMemorySize, SystemInfo.processorCount);
             selected = Mathf.Clamp(PlayerPrefs.GetInt(SaveKey,0),0,Names.Length-1);
@@ -75,11 +92,50 @@ namespace SundayServiceKart
         }
     }
 
+    // Measure wall time over several frames, ignoring launch, pauses and
+    // single hitches. Raise resolution much more slowly than we lower it.
+    sealed class RaceResolution
+    {
+        int frames,late,spare,limit=5;
+        float elapsed;
+        internal int Step { get; private set; }
+        // Once the minimum size is reached, avoid rebuilding identical
+        // targets or making players wait through unused steps to recover.
+        internal float Scale(float maximum,float minimum)
+        {
+            minimum=Mathf.Min(minimum,maximum);
+            limit=0;
+            while(limit<5 && maximum*Mathf.Pow(.82f,limit)>minimum)limit++;
+            Step=Math.Min(Step,limit);
+            return Mathf.Max(minimum,maximum*Mathf.Pow(.82f,Step));
+        }
+        internal void ResetWindow()
+        {
+            frames=late=spare=0;
+            elapsed=0;
+        }
+        internal void Sample(float dt)
+        {
+            if(!(dt>0) || dt>.5f){ResetWindow();return;}
+            frames++;
+            elapsed+=dt;
+            if(dt>.036f)late++;
+            if(elapsed<1.4f || frames<12)return;
+            spare=late==0 && elapsed<frames*.019f ? spare+1 : 0;
+            if(late*2>=frames && Step<limit)Step++;
+            if(spare>=6 && Step>0){Step--;spare=0;}
+            elapsed=0;
+            frames=late=0;
+        }
+    }
+
     sealed partial class RaceWorld
     {
         readonly RenderTexture[] targets = new RenderTexture[4];
         readonly Rect[] panels = new Rect[4];
-        int appliedTier, renderedWidth, renderedHeight, viewCount;
+        readonly RaceResolution resolution=new RaceResolution();
+        int appliedTier, renderedWidth, renderedHeight, viewCount, appliedStep;
+        bool renderingToPanels;
         Camera clearScreen;
         int savedWorkers;
         float statsTime, longestFrame;
@@ -124,15 +180,27 @@ namespace SundayServiceKart
         // Separate targets keep each seat's viewport and aspect ratio intact.
         void ArrangeViews(int n)
         {
-            int sw=Screen.width, sh=Screen.height;
-            if (appliedTier==RaceGraphics.Tier && renderedWidth==sw && renderedHeight==sh && viewCount==n) return;
+            int sw=Mathf.Max(1,Screen.width), sh=Mathf.Max(1,Screen.height);
+            if (appliedTier==RaceGraphics.Tier && renderedWidth==sw && renderedHeight==sh &&
+                viewCount==n && appliedStep==resolution.Step)
+            {
+                bool ready=true;
+                if(renderingToPanels)
+                    for(int i=0;i<n;i++)if(!targets[i] || !targets[i].IsCreated()){ready=false;break;}
+                if(ready)return;
+            }
+            resolution.ResetWindow();
             ReleasePanels();
             ConfigureWorkers(n);
             renderedWidth=sw; renderedHeight=sh; viewCount=n; appliedTier=RaceGraphics.Tier;
             int cols=n>2 || (n==2 && sw>=sh*1.4f) ? 2 : 1;
             int rows=(n+cols-1)/cols;
-            int budget=RaceGraphics.Fast ? 1280*720 : appliedTier==2 ? 1920*1080 : 0;
-            float scale=budget>0 ? Mathf.Sqrt((float)budget/Mathf.Max(1,sw*sh)) : 1;
+            int budget=RaceGraphics.Fast ? 1280*720 : appliedTier==2 ? 1920*1080 : RaceGraphics.Auto ? 2560*1440 : 0;
+            float pixels=(float)sw*sh;
+            float scale=budget>0 ? Mathf.Min(1,Mathf.Sqrt(budget/pixels)) : 1;
+            scale=Mathf.Min(scale,SystemInfo.maxTextureSize/Mathf.Max((float)sw/cols,(float)sh/rows));
+            if(RaceGraphics.Auto)scale=resolution.Scale(scale,Mathf.Sqrt((n>1?960*540:640*360)/pixels));
+            appliedStep=resolution.Step;
             float range=sky.SetDistance(sim.Track.Id,appliedTier);
             bool scaled=scale<1;
             if(scaled)
@@ -162,6 +230,7 @@ namespace SundayServiceKart
                 clearScreen.backgroundColor=new Color32(12,30,69,255);
                 clearScreen.allowHDR=clearScreen.allowMSAA=false;
             }
+            renderingToPanels=scaled;
             clearScreen.enabled=scaled || n==3;
             for(int i=0;i<n;i++)
             {
@@ -183,7 +252,7 @@ namespace SundayServiceKart
         {
             for(int i=0;i<viewCount;i++)
             {
-                if(!targets[i])continue;
+                if(!targets[i] || !targets[i].IsCreated())continue;
                 var p=panels[i];
                 GUI.DrawTexture(new Rect(p.x*Screen.width,p.y*Screen.height,p.width*Screen.width,p.height*Screen.height),
                     targets[i],ScaleMode.StretchToFill,false);

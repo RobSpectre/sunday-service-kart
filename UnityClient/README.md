@@ -16,13 +16,25 @@ Find **Cloud Carnival** under Air Capitol and **Pumpkin Parade** under Barber Co
 
 In **Take turns**, choose each driver in the **Play together** menu, then pick a course. Each driver uses their starter kart. Share one keyboard or controller. Press **Race!** to start your lap and **Next player** to hand over. Each player can change their steering assist at the handoff or by pausing. After the last lap, check the family results for the fastest time, most tags and most stars.
 
+## Try another lap
+
+Watch the meter above the lap strip. Follow close behind a kart to fill the draft meter. A quick turn through a bend builds drift sparks and a burst of speed on exit. Hold a straight jump to charge it and release to spring into the air.
+
+At the finish, choose **Race again** for a rematch or **Next course** to keep your drivers and karts. On solo laps, watch for time comparisons with your best lap at a quarter, halfway and three quarters. Records stay separate for each course and block layout.
+
 ## Steering assist and Clubhouse
 
 **Steering assist** starts on. Open **Options** to change it for player one. In **Play together**, each player can pick their own setting. Pause during a race to switch any seat on or off without losing your place. Auto gas stays on. Each seat remembers its own preference.
 
 Open **Clubhouse** from the title to choose a flying buddy, mix a race or look through the family star book. Use the arrows or stick to move. Choose a block to change it, or type a six-digit code. A 1 gives you a ramp, a 2 gives you balloons to pop with paint, and a 3 gives you a pair of turbo gates. Try `332211`. Turn blocks off to race a classic lap.
 
-There are six stars to collect each lap. Your best single lap on each track goes in your family's star book. Stars, lap times and buddy choices stay on the device.
+Steer over the glowing paw prints to high-five Poppy, Biscuit and Sprig for a boost. All three bring a duck parade. Earn six stars and three high fives with one kart in the same lap to win a crown for that course. Visit the course again to see the crown, or try `131313` for a bunny surprise. Stars, high fives, crowns, times and buddies stay on the device.
+
+## Screens and controllers
+
+Use **Options → Graphics** to pick Auto, Performance, Balanced or Quality. Auto considers your graphics card, number of players and frame times. If the game feels slow, try Performance and a smaller size under **Options → Window**. The Screen row moves the game between monitors. Scenery detail updates when you load the next race.
+
+If a controller disconnects, the race pauses. Reconnect it or press Start on a new pad, then resume. The other players keep their seats.
 
 Try the four printable challenges in `race-tickets.pdf`, included next to this guide in the desktop downloads. Each code works on every course. Match the six pictures in **Build a race** if you're playing with a controller.
 
@@ -71,9 +83,14 @@ With the .NET 8 SDK available, run these from the repository root after preparin
 
 ```sh
 npm run test:unity -- --party
+npm run test:unity -- --playtest
 npm run test:unity -- --rivals
 npm run test:unity -- --classes
 npm run test:unity -- --balance-all
 ```
 
 Launch the built player with `--test-course-loads` to check the garage, solo launch and all 22 courses in four-player split screen. Run it separately with `--test-controls` and keep the game window focused to check the three controller layouts. Run `--test-turns` in a focused window to verify four handoffs and saved steering preferences with a virtual controller. All three checks exit automatically.
+
+Run `--test-party-views <output-folder> --test-pals` for screenshots of the high fives and parades. For a resize and rematch test, run `-screen-fullscreen 0 -screen-width 1280 -screen-height 720 --test-replay <output-folder>` on a 1920×1080 or larger screen. Use a separate test profile for player checks.
+
+To compare render performance, run `--race-stats --graphics Auto --benchmark-race 20 --benchmark-views 4 --benchmark-frames 180 --benchmark-uncapped`. The log reports the graphics adapter, view size, frame-time percentiles, frames over budget, draw calls and triangle counts. Use the same display, resolution, driver, course, view count and background load for comparisons.

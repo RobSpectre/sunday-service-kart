@@ -210,6 +210,19 @@ dialog:has(#clubRoom) footer button {
 }
 #starBook .shot { aspect-ratio: 1.5; width: 25%; max-height: 6.5vh; flex-shrink: 0; border-radius: .35em }
 #starBook small { margin-left:auto; color: var(--sun); white-space: nowrap; padding-right: .41em }
+#starBook .crowned .shot { position: relative }
+#starBook .crowned .shot::after {
+  content: "♛";
+  position: absolute;
+  top: -15%;
+  left: -8%;
+  padding: .08em .17em;
+  background: #0d204c;
+  border-radius: 50%;
+  color: #ffde42;
+  font: bold clamp(18px,3.2vh,32px)/1 sans-serif;
+  transform: rotate(-12deg);
+}
 #starBook .complete { border-color: #ffcd17 !important }
 @media (orientation: landscape) {
   #starBook .bonus h3 { display: none }
@@ -309,4 +322,23 @@ dialog:has(#clubRoom) footer button {
 @media (orientation: landscape) and (max-width: 360px) {
   main #club { left: 5px; padding-left: .5em }
   #club img { display: none }
+}
+#starBook small em {
+  display: block;
+  text-align: right;
+  color: #59ffde;
+  font-style: normal;
+}
+#starBook small em::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: .18em;
+  vertical-align: -.1em;
+  background:
+    radial-gradient(ellipse 31% 29% at 50% 70%, currentColor 95%, transparent),
+    radial-gradient(circle at 18% 35%, currentColor 13%, transparent 15%),
+    radial-gradient(circle at 50% 19%, currentColor 14%, transparent 16%),
+    radial-gradient(circle at 82% 35%, currentColor 13%, transparent 15%);
 }

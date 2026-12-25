@@ -35,7 +35,7 @@ namespace SundayServiceKart
         public bool Rail, Hopping, Braking, Offroad;
         public string Message = "", Trick = "";
 
-        internal int Seat, SideHop, QueuedTrick, JumpTicks;
+        internal int Seat, Strategy, SideHop, QueuedTrick, JumpTicks;
         internal int BagLeft, DrawCount, Last = -1;
         internal int[] Bag = new int[SimRace.Deck.Length];
         internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace;
@@ -122,13 +122,25 @@ namespace SundayServiceKart
             }
             Karts = new SimKart[trial ? 1 : GridSize];
             Order = new int[Karts.Length];
+            // Keep the four costume friends together. Rotate the visiting
+            // racers and their preferred lines with the race seed, shared by
+            // everyone in a Take turns round.
             int used = 0;
+            int guest = (int)(this.seed % FirstCostume);
             uint rng = this.seed;
             for (int i = 0; i < Karts.Length; i++)
             {
                 // Fill the grid with the other costumed drivers first.
                 int id = i < Humans ? humanDriverIds[i] : FirstCostume;
-                if (i >= Humans) while ((used & (1 << id)) != 0) id = (id + 1) % DriverCount;
+                if (i >= Humans)
+                {
+                    while (id<DriverCount && (used & (1 << id))!=0) id++;
+                    if (id==DriverCount)
+                    {
+                        while ((used & (1 << guest))!=0) guest=(guest+1)%FirstCostume;
+                        id=guest;
+                    }
+                }
                 if (id < 0 || id >= DriverCount || (used & (1 << id)) != 0)
                     throw new ArgumentException("Invalid or duplicate driver ID.");
                 used |= 1 << id;
@@ -146,7 +158,9 @@ namespace SundayServiceKart
                     Distance = -15 + 6 * (i / 2), Lane = lane, GuideLane = lane
                 };
                 rng = Next(rng);
-                r.Pace = r.BaseSpeed * (0.86f + 0.09f * (rng / 4294967296f));
+                r.Strategy=(i+(int)((this.seed>>4)%6))%6;
+                float tempo = rng / 4294967296f;
+                r.Pace = r.BaseSpeed * (i==Humans ? .933f+.017f*tempo : .86f+.09f*tempo);
                 SimPose road = Sample(r.Distance,r.Lane);
                 r.X = road.X; r.Z = road.Z;
                 r.Motion = r.Heading = r.RoadYaw = r.Yaw = road.Yaw;
@@ -161,7 +175,7 @@ namespace SundayServiceKart
             crateReady = new int[track.Pads.Length * 3];
             LoadSolids();
             if (partyLayout == null) BuildGates();
-            else BuildStations(partyLayout);
+            else { BuildStations(partyLayout); BuildPals(); }
         }
 
         static uint Next(uint x) { return unchecked(1664525u * x + 1013904223u); }
@@ -217,7 +231,11 @@ namespace SundayServiceKart
                 int branch = r.Cut;
                 Drive(r,bits);
                 if (Stations.Length != 0 && r.Finished < 0)
-                    UpdateStation(r, branch == r.Cut ? old : r.Distance);
+                {
+                    float from = branch == r.Cut ? old : r.Distance;
+                    UpdateStation(r, from);
+                    MeetPal(r, from);
+                }
                 if (r.Distance <= old || r.Finished >= 0) continue;
                 if (branch == r.Cut) Collect(r,old);
 

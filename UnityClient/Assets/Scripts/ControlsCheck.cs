@@ -60,6 +60,29 @@ namespace SundayServiceKart
                     yield return Send(neutral);
                     if(controls.Read(1,false)!=0)throw new InvalidOperationException("Release failed");
                 }
+                var split=new Controls();
+                var other=InputSystem.AddDevice<Gamepad>();
+                split.Devices[0]=other.deviceId;
+                split.Devices[1]=pad.deviceId;
+                InputSystem.RemoveDevice(other);
+                if(!split.LostPad(2) || split.MissingSeat!=1 || split.LostPad(2))
+                    throw new InvalidOperationException("Expected one pause when P1 disconnected");
+                yield return Send(neutral,GamepadButton.Start);
+                if(split.LostPad(2) || split.MissingSeat!=1 || split.Devices[1]!=pad.deviceId)
+                    throw new InvalidOperationException("P2 changed seats");
+                var replacement=InputSystem.AddDevice<Gamepad>();
+                try
+                {
+                    InputSystem.QueueStateEvent(replacement,neutral.WithButton(GamepadButton.Start));
+                    yield return null;
+                    split.ReadMenu();
+                    if(!split.Pause)throw new InvalidOperationException("Missing replacement Start input");
+                    if(split.LostPad(2) || split.MissingSeat!=0 || split.Devices[0]!=replacement.deviceId)
+                        throw new InvalidOperationException("Replacement pad did not reconnect");
+                    if(split.Pause || split.Accept || split.Back)
+                        throw new InvalidOperationException("Reconnecting also activated a menu item");
+                }
+                finally {InputSystem.RemoveDevice(replacement);}
             }
             finally { InputSystem.RemoveDevice(pad); }
         }

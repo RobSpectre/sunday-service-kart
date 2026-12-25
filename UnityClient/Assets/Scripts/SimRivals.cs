@@ -14,9 +14,13 @@ namespace SundayServiceKart
             // current line so enabling assist mid-race won't pull a kart back
             // to a lane selected before the switch. Keep bend braking below.
             bool manual = !r.CPU && !r.SteeringAssist;
-            float guide = manual ? r.Lane / (r.Cut >= 0 ? .36f : 1) : r.GuideLane + input * Dt * 15;
+            float actual = r.Lane / (r.Cut >= 0 ? .36f : 1);
+            // Catch a reversal at the kart's current line. Otherwise a quick
+            // correction has to unwind a whole lane of queued steering first.
+            if (input*(r.GuideLane-actual)<0 && r.Speed>=7) r.GuideLane=actual;
+            float guide = manual ? actual : r.GuideLane + input * Dt * 15;
             r.GuideLane = Clamp(guide, -6.2f, 6.2f);
-            float lane = r.CPU ? 2.82f * Sin(r.Distance * 0.014f + r.Seat * 3.77f) : r.GuideLane;
+            float lane = r.CPU ? 2.82f * Sin(r.Distance * 0.014f + r.Strategy * 3.77f) : r.GuideLane;
             int targetCut = r.Cut;
             float targetD = r.Distance + look * Ratio(r.Cut);
             if (r.Cut >= 0)
@@ -34,7 +38,7 @@ namespace SundayServiceKart
             else if (r.CPU)
             {
                 // Give each rival a different line through gates and ramps.
-                if ((r.Seat + r.Lap) % 2 == 0)
+                if ((r.Strategy + r.Lap) % 2 == 0)
                     foreach (SimPad pad in Track.Pads)
                         if (pad.Type > 0 && Wrap(pad.D - r.Distance) < 48) { lane = pad.X; break; }
 
@@ -44,21 +48,32 @@ namespace SundayServiceKart
                 {
                     if (gate.Kind == SimGate.Air) continue;
                     float gap = Wrap(gate.Distance-r.Distance);
-                    if (gap > nearest || (gate.Kind == SimGate.Slalom && (r.Lap+r.Seat)%2 != 0)) continue;
+                    if (gap > nearest || (gate.Kind == SimGate.Slalom && (r.Lap+r.Strategy)%2 != 0)) continue;
                     nearest = gap;
                     lane = gate.Lane;
                 }
+                SimKart obstacle=null;
+                nearest=18;
                 foreach (SimKart other in Karts)
                 {
                     float gap = other.Distance - r.Distance;
-                    if (other.Cut < 0 && gap > 0 && gap < 14 && other.Speed < speed && Math.Abs(lane - other.Lane) < 2.3f)
-                        lane = other.Lane + (other.Lane > 0 ? -3.2f : 3.2f);
+                    if (other.Cut>=0 || other.Finished>=0 || gap<=0 || gap>nearest ||
+                        other.Speed>=speed || Math.Abs(r.Lane-other.Lane)>2.9f) continue;
+                    nearest=gap;
+                    obstacle=other;
+                }
+                if (obstacle!=null)
+                {
+                    float dx=r.Lane-obstacle.Lane;
+                    int side=Math.Abs(dx)>.45f ? Math.Sign(dx) : r.Strategy%2==0?1:-1;
+                    if(Math.Abs(obstacle.Lane+side*3.6f)>6)side=-side;
+                    lane=obstacle.Lane+side*3.6f;
                 }
                 for (int i = 0; i < Track.Cuts.Length; i++)
                 {
                     SimCut cut = Track.Cuts[i];
                     float gap = Wrap(cut.Start - r.Distance);
-                    if (gap > 72 || (r.Seat + r.Lap + i) % 3 != 0) continue;
+                    if (gap > 72 || (r.Strategy + r.Lap + i) % 3 != 0) continue;
                     lane = cut.Lane;
                     if (gap < look)
                     {

@@ -22,6 +22,94 @@ namespace SundayServiceKart
             finally {Destroy(picture);}
         }
 
+        // Use a disposable record and leave the family's profile alone.
+        // Launch on a 1920×1080 (or larger) screen in a 1280×720 window.
+        IEnumerator TestReplay(string directory)
+        {
+            testingPartyViews=testingTurns=true;
+            Application.logMessageReceived+=CheckCourseLog;
+            Directory.CreateDirectory(directory);
+            const string key="test-race-checkpoints";
+            void Check(bool ok,string message)
+            {
+                if(!ok)throw new InvalidOperationException(message);
+            }
+            IEnumerator Capture(string name)
+            {
+                yield return new WaitForEndOfFrame();
+                SavePlayerView(directory,name);
+            }
+            IEnumerator Resize(int dir,int target)
+            {
+                int tick=sim.Tick;
+                OpenSettings();focus=6;Choose(dir,false);
+                for(int i=0;i<100 && Screen.width!=target;i++)yield return null;
+                Check(Screen.width==target && !Screen.fullScreen,"Window did not reach "+target);
+                Check(sim.Tick==tick,"Resizing advanced the race");
+                yield return Capture("options-"+target);
+                Back();Resume();race.Render(0);
+                yield return null;
+            }
+            yield return null;
+            count=1;course=SimRace.CloudCarnival;
+            selectedKarts[0]=starterKarts[picks[0]];
+            partyEnabled=assist[0]=true;
+            PlayerPrefs.DeleteKey(key);
+            Load(23);
+            for(int lap=1;lap<=2;lap++)
+            {
+                Launch();
+                Check(page==Page.Race && sim.Track.Id==course,"Wrong course on rematch");
+                raceHUD.Pace=new LapPace(key);
+                packet[0]=64<<5;
+                bool cue=false,meter=false;
+                while(!sim.Complete && sim.Time<240)
+                {
+                    Step(packet);
+                    if(lap==1 && sim.Tick==420)
+                    {
+                        Pause();
+                        yield return Resize(-1,960);
+                        yield return Capture("small");
+                        Pause();
+                        yield return Resize(1,1280);
+                        packet[0]=64<<5;
+                    }
+                    if(lap==2 && !cue && raceHUD.Pace.Cue(sim.Time)!=null)
+                    {
+                        cue=true;
+                        race.Render(0);
+                        yield return Capture("checkpoint");
+                    }
+                    if(!meter && locals[0].Level>0)
+                    {
+                        meter=true;
+                        race.Render(0);
+                        yield return Capture("drift-"+lap);
+                    }
+                }
+                Check(sim.Complete && (lap==1 || cue),"No saved splits on rematch");
+                race.Render(0);Finish();
+                opened=Time.unscaledTime-1;
+                race.Parade(1);
+                yield return Capture("result-"+lap);
+                Check(LapPace.Read(key)>0 && RowCount()==3,"Missing record or podium action");
+                focus=lap-1;Choose(1,true);
+                Check(page==Page.Loading && launchPending,"No follow-up race");
+                Check((course==SimRace.CloudCarnival)==(lap==1),"Unexpected next course");
+                yield return null;
+            }
+            int next=course;
+            Launch();
+            Check(page==Page.Race && sim.Track.Id==next && locals[0].Id==picks[0],"Lost the driver on course change");
+            PlayerPrefs.DeleteKey(key);
+            PlayerPrefs.DeleteKey(key+"-pace");
+            for(int i=0;i<3;i++)PlayerPrefs.DeleteKey(key+"-pace"+i);
+            PlayerPrefs.Save();
+            Debug.Log("PASS window resize, saved pace, race again and next course");
+            Application.Quit(0);
+        }
+
         // Opt-in player check. Drive actual assisted races, then read the
         // composed framebuffer (including HUD and split-screen cameras).
         // No menu selections, records or unlocks are applied by this test.
@@ -33,7 +121,10 @@ namespace SundayServiceKart
             AudioListener.volume=0;
             partyEnabled=true;
             yield return null;
-            foreach(int id in new[]{2,3,SimRace.CloudCarnival,SimRace.PumpkinParade})
+            bool highFive=Array.IndexOf(Environment.GetCommandLineArgs(),"--test-pals")>=0;
+            var tour=highFive ? new[]{SimRace.CloudCarnival,SimRace.PumpkinParade} :
+                new[]{2,3,SimRace.CloudCarnival,SimRace.PumpkinParade};
+            foreach(int id in tour)
             {
                 bool carnival=id==SimRace.CloudCarnival;
                 bool harvest=id==SimRace.PumpkinParade;
@@ -51,11 +142,11 @@ namespace SundayServiceKart
                 }
                 var track=ReadCourse(course);
                 sim=new SimRace(track,drivers,23,vehicles:vehicles,engineCC:50,
-                    partyLayout:SimRace.DefaultPartyLayout);
+                    partyLayout:highFive && carnival ? new[]{0,2,0,2,0,2} : SimRace.DefaultPartyLayout);
                 locals=new SimKart[seats];
                 Array.Copy(sim.Karts,locals,seats);
                 race=new RaceWorld();
-                race.Open(sim,locals,roster,input,sound,new[]{0,1,2,3});
+                race.Open(sim,locals,roster,input,sound,new[]{0,1,2,3},crowned:highFive && harvest);
                 MapBuild(track);
                 backdrop.enabled=false;
                 Go(Page.Race);
@@ -72,6 +163,13 @@ namespace SundayServiceKart
                         // camera. Then hold paint. P4 never paints, and should
                         // see intact balloons even after the other three pop.
                         packet[i]=i!=3 && k.Distance>=sim.Stations[1].D-35?64<<5:0;
+                        if(highFive)
+                        {
+                            float aim=0;
+                            if(k.PalIndex<sim.Pals.Length && sim.Pals[k.PalIndex].D-k.Distance<125)
+                                aim=sim.Pals[k.PalIndex].Lane;
+                            if(Math.Abs(k.GuideLane-aim)>.13f)packet[i]|=k.GuideLane<aim?8:4;
+                        }
                     }
                     Step(packet);
                 }
@@ -87,7 +185,18 @@ namespace SundayServiceKart
                     Debug.Log($"PARTY {prefix}/{label} tick={sim.Tick} distance={lead.Distance:F1} stars={lead.Stars}");
                 }
 
-                if(carnival || harvest)
+                if(highFive)
+                {
+                    foreach(var pal in sim.Pals)
+                    {
+                        while(lead.Distance<pal.D-13)Advance();
+                        yield return Capture("pal-"+pal.Friend);
+                    }
+                    while(lead.Distance<sim.Pals[2].D+43)Advance();
+                    if(lead.HighFives!=3)throw new InvalidOperationException("Missed a high five");
+                    yield return Capture("ducklings");
+                }
+                else if(carnival || harvest)
                 {
                     // Inspect each animated landmark from the ordinary chase
                     // camera. The wider frames include the road and rail joins.

@@ -10,7 +10,6 @@ namespace SundayServiceKart
         const float Rad=Mathf.Rad2Deg;
         readonly GameObject world=new GameObject("Sunday race");
         // A pause-menu tier change takes effect next time a race loads.
-        readonly bool lightModels=RaceGraphics.Fast;
         SimRace sim;
         SimKart[] local;
         readonly int[] localSlot=new int[SimRace.GridSize];
@@ -97,10 +96,13 @@ namespace SundayServiceKart
         }
 #endif
 
-        public void Open(SimRace race,SimKart[] players,Roster roster,Controls input,KartSound sound,int[] buddies=null)
+        public void Open(SimRace race,SimKart[] players,Roster roster,Controls input,KartSound sound,int[] buddies=null,bool crowned=false)
         {
             sim=race;local=players;controls=input;audio=sound;
             int id=sim.Track.Id,n=local.Length,k=sim.Karts.Length;
+            courseCrowned=crowned;
+            RaceGraphics.SetViews(n);
+            bool lightModels=RaceGraphics.Fast || (RaceGraphics.Auto && n>1);
             var info=roster.Courses[id];
             scene=Parent(KartArt.Course(id),world.transform);
             breakables=new BreakawayScenery(scene,sim,local,audio);
@@ -296,6 +298,7 @@ namespace SundayServiceKart
         }
         public void Render(float dt,float fraction=1)
         {
+            if(RaceGraphics.Auto)resolution.Sample(dt);
             ArrangeViews(local.Length);
             ItemClock();
             float t=sim.Time;
@@ -493,6 +496,7 @@ namespace SundayServiceKart
                 var k=local[i];
                 companions[i]?.Update(vehicles[k.Seat].transform,k,sim.Time+age,k.Stars,true,paradeAge:age);
             }
+            ParadePals(age);
             var lead=sim.Sample(d);var here=Point(lead);
             var camera=cameras[0];
             // Centre the formation in the space left by the results board,
@@ -510,6 +514,7 @@ namespace SundayServiceKart
         {
             ConfigureWorkers(0);
             ReleasePanels();
+            RaceGraphics.SetViews(1);
             scenery?.Dispose();sky?.Dispose();
             // Unity can destroy the world before the game controller on application exit.
             if(world){world.SetActive(false);Object.Destroy(world);}

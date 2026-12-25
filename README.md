@@ -13,6 +13,16 @@ Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a g
 | ![Toy castle, rainbow blocks and balloons](UnityClient/Assets/Resources/UI/CloudCarnival.png) | ![The Pumpkin King in a festival of lights](UnityClient/Assets/Resources/UI/PumpkinParade.png) |
 | Catch the star above the rainbow ramp. Look for the giant duck and the sky coaster. | Follow the lanterns past the candy floats. Try the Cider Press and Lantern Loft shortcuts. |
 
+## Meet the Paw Pals
+
+![Callan lines up a high five from Biscuit on Pumpkin Parade](docs/paw-pals.png)
+
+On a Block Party lap, watch for an arrow and steer onto the glowing paw. Poppy the cat, Biscuit the pup and Sprig the frog each give a speed boost. Find all three in one lap and Waffles brings the duck parade.
+
+Collect all six stars and three high fives **with one kart in the same lap** to earn a crown. Look in the family Star book, then come back to see who is wearing it. For a different surprise, try `131313` in **Clubhouse → Build a race**.
+
+After the flag, pick **Race again** for another try or **Next course** to keep the same drivers and move on. A solo rematch shows how far ahead or behind you are at three points on the lap. Each course and block layout has its own best time.
+
 ## Play together
 
 Choose **Split screen** to race at the same time. Two players can share a keyboard. Add a controller for each extra player.
@@ -57,6 +67,10 @@ Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file work
 
 Solo drivers can also steer with the arrows or the on-screen buttons. On a controller, steer with the left stick and use the left trigger for paint on the default layout. Drive through the question boxes for a boost. Everyone gets to finish the lap.
 
+### Smoother racing
+
+Open **How to play** or pause to change **Graphics**. Auto adjusts the scene to the device and number of players. Choose Performance for lighter scenery, Balanced for more detail or Quality for the sharpest picture. A browser graphics reset pauses the race while WebGL reconnects. If your active controller disconnects, reconnect it or press Start on a replacement before resuming.
+
 ## Play on desktop
 
 The [desktop guide](UnityClient/README.md) covers the Unity edition, with all ten drivers, 25 selectable karts and 22 courses. Both editions use local play. The desktop game has its own settings and build folder.
@@ -72,6 +86,16 @@ npm run build
 
 Open the resulting `Sunday Service Kart.html`. GitHub Actions also builds the offline game for pushes to `kid-friendly`. Download **Paintball-Party-Offline** from a successful **Build Paintball Party** run and extract the ZIP. For development, use `npm run dev`. For static hosting, see [Hosting](HOSTING.md).
 
-Run `npm test` for the course, handling, input and race simulations. After building, run `npm run test:browser` with Chrome or Chromium installed. The longer `npm run test:turns` check drives all four players through complete laps. Run `npm run test:tour` for an extended playtest across every browser course. Set `CHROME_PATH` if the browser lives outside the standard Linux locations.
+Run `npm test` for the courses, input, steering, render budgets, replay and high-five simulations. Use `npm run test:drift` for all 4,680 drift comparisons. Run `npm run test:rates` to compare the same race at six frame rates from 15 to 144 Hz.
+
+After building, use Chrome or Chromium for these offline checks. Set `CHROME_PATH` if the browser lives outside the standard Linux locations.
+
+| Command | Checks |
+| --- | --- |
+| `npm run test:browser` | Menus, steering, paint, split screen, touch, GPU recovery, resizing and controller replacements |
+| `npm run test:pals` | Drive by the arrows, earn a crown, then reload and check the Star book |
+| `npm run test:replay` | Disconnect a pad, finish, rematch, compare splits and change tracks from the podium |
+| `npm run test:turns` | Share one input across four complete laps |
+| `npm run test:tour` | Run all 14 courses with different drivers and layouts in one browser session |
 
 See [development notes](HANDOFF.md), [course sources](MAPS.md) and [third-party notices](public/credits.txt).

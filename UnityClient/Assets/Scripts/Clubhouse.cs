@@ -232,7 +232,7 @@ namespace SundayServiceKart
         }
         void DrawStarBook()
         {
-            Text("Pick a course. Your family's best single lap counts.",
+            Text("Earn a crown with six stars and three high fives in one lap!",
                 new Rect(left+72,228,1256,63),33,Foam,body);
             for(int c=0;c<roster.Cups.Length;c++)
             {
@@ -249,7 +249,9 @@ namespace SundayServiceKart
                     Box(r,on?Sun:Tile,10);
                     CourseArt(new Rect(x+5,y+5,75,55),id);
                     Text(roster.Courses[id].Name,new Rect(x+86,y,157,65),27,on?Ink:Foam,body);
-                    Text(courseStars[id]+"/6",new Rect(x+245,y,54,65),20,on?Ink:Sun,block);
+                    Text(courseStars[id]+"/6",new Rect(x+245,y+3,54,29),20,on?Ink:Sun,block);
+                    Text(courseCrowns[id]?"CROWN":"Paws "+courseFives[id]+"/3",new Rect(x+234,y+31,68,27),17,
+                        on?Ink:courseCrowns[id]?Sun:Teal,body);
                 }
             }
         }

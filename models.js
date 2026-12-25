@@ -38,8 +38,9 @@ for (const outfit of costumes) {
   colors.push(outfit.color);
   handling.push(handling[outfit.kart]);
 }
-export function startingGrid(seats) {
-  return [...new Set([...seats, ...crew, ...regulars])].slice(0, 6);
+export function startingGrid(seats, guest = 0) {
+  const visitors = [...regulars.slice(guest), ...regulars.slice(0, guest)];
+  return [...new Set([...seats, ...crew, ...visitors])].slice(0, 6);
 }
 const black = 0x182037,
   white = 0xfff8e8,

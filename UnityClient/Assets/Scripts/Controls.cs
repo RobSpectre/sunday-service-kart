@@ -16,6 +16,43 @@ namespace SundayServiceKart
         readonly int[] cameraFrame = { -1, -1, -1, -1 };
         public readonly int[] Zoom = new int[4];
         public readonly int[] ActiveDevice = new int[4];
+        int missing;
+        public int MissingSeat
+        {
+            get {for(int i=0;i<4;i++)if((missing & 1<<i)!=0)return i+1;return 0;}
+        }
+        public void BeginRace()
+        {
+            missing=0;
+            Array.Clear(ActiveDevice,0,ActiveDevice.Length);
+        }
+        // Keep every connected device in its own seat. A pad that comes
+        // back at a new OS device ID can reclaim a vacant slot on input.
+        public bool LostPad(int count)
+        {
+            int offline=0;
+            for(int i=0;i<count;i++)
+            {
+                int id=count==1 && ActiveDevice[i]>0?ActiveDevice[i]:Devices[i];
+                if(id<=0 || Pad(id)!=null)continue;
+                offline|=1<<i;
+                if((missing & 1<<i)==0)continue;
+                foreach(var pad in Gamepad.all)
+                {
+                    if(count>1 && Array.IndexOf(Devices,pad.deviceId)>=0)continue;
+                    if(!pad.startButton.isPressed && !pad.buttonEast.isPressed && !pad.buttonSouth.isPressed)continue;
+                    Devices[i]=ActiveDevice[i]=pad.deviceId;
+                    offline&=~(1<<i);
+                    break;
+                }
+            }
+            bool changed=(offline & ~missing)!=0;
+            // Claiming a seat with Start, A or B must not also resume,
+            // leave or activate a highlighted pause-menu option.
+            if((missing & ~offline)!=0)Accept=Back=Pause=false;
+            missing=offline;
+            return changed;
+        }
         readonly float[] stop = new float[4];
         readonly int[] motorPad = new int[4];
         public int Layout;

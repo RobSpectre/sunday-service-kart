@@ -8,9 +8,36 @@ const pulse = (elapsed, span) =>
   Math.sin(Math.PI * clamp(elapsed / span, 0, 1));
 const ease = (t) => t * t * (3 - 2 * t);
 
+// Physics runs at 60 Hz. Interpolate only presentation coordinates so a
+// 90/120/144 Hz screen gets a new camera and kart pose on every refresh.
+// Distances, pickups, contact and record times always use the exact tick.
+export function rememberPose(r) {
+  const old = r.previousPose ??= {};
+  old.d = r.d;
+  old.x = r.x;
+  old.cut = r.cut;
+  old.height = r.height;
+  old.travel = r.travel;
+  old.heading = r.heading;
+}
+
+export function displayPose(r, fraction) {
+  const current = r.shown ??= {};
+  const old = r.previousPose;
+  const from = !old || old.cut !== r.cut || Math.abs(old.d - r.d)>4 ||
+    Math.abs(old.x - r.x)>1.5 || Math.abs(old.height - r.height)>2 ? r : old;
+  const t = clamp(fraction, 0, 1);
+  current.d = T.MathUtils.lerp(from.d, r.d, t);
+  current.x = T.MathUtils.lerp(from.x, r.x, t);
+  current.height = T.MathUtils.lerp(from.height, r.height, t);
+  current.travel = T.MathUtils.lerp(from.travel, r.travel, t);
+  current.heading = T.MathUtils.lerp(from.heading, r.heading, t);
+  return current;
+}
+
 // Keep the rolling centre above the chassis. The shadow and chase camera
 // deliberately stay on the travel axis while the kart rotates around it.
-export function pose(r, time, dt, ground) {
+export function pose(r, time, dt, ground, shown = r) {
   const { m, head, base } = r;
   const speed = Math.min(1, r.v / 36);
   const boosting = time >= 0 && r.boost > time;
@@ -28,7 +55,7 @@ export function pose(r, time, dt, ground) {
   }
   const impact = crash ? clamp((time - r.spinOut) / 0.74, 0, 1) : 0;
   const stun = Math.sin(impact * Math.PI);
-  const yaw = r.heading || 0;
+  const yaw = shown.heading || 0;
   const lean = clamp(0.58 * r.turn + 0.65 * r.yaw, -1, 1);
   const slip = 0.74 * r.yaw;
   alignKart(
@@ -88,7 +115,7 @@ export function pose(r, time, dt, ground) {
   pivot.set(0, center, 0).applyEuler(m.rotation);
   m.position.set(
     -pivot.x + 0.22 * r.yaw,
-    r.height +
+    shown.height +
       center +
       0.085 -
       pivot.y -
@@ -99,7 +126,7 @@ export function pose(r, time, dt, ground) {
   );
   r.wheels.forEach((w) => {
     const steering = w.position.z > 0 ? -0.35 * r.turn + 0.61 * r.yaw : 0;
-    w.rotation.set(r.travel / (w.position.y * m.scale.y), steering, 0, "YXZ");
+    w.rotation.set(shown.travel / (w.position.y * m.scale.y), steering, 0, "YXZ");
   });
   const wave =
     time < 0

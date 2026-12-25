@@ -221,20 +221,21 @@ export function connectedPads() {
 // During local multiplayer each seat reads its own physical pad directly.
 // On return to a menu, no held accelerator should act as a B confirmation,
 // even if a *different* pad was the one that paused the race.
-let direct = false;
+let direct = false, beforeMenu;
 const menuGuard = new Map();
-export function setDirectGamepads(enabled) {
+export function guardMenuPad(pad) {
+  const held = buttons(pad, true) | buttons(pad, false);
+  if (held) menuGuard.set(pad.index, held);
+}
+export function setDirectGamepads(enabled, reconnect) {
+  beforeMenu = reconnect;
   if (enabled === direct) return;
   direct = enabled;
   menuGuard.clear();
-  if (!direct)
-    for (const pad of connectedPads()) {
-      const held = buttons(pad, true) | buttons(pad, false);
-      if (held) menuGuard.set(pad.index, held);
-    }
+  if (!direct) for (const pad of connectedPads()) guardMenuPad(pad);
 }
 
-export function installGamepad() {
+export function installGamepad(lostPad) {
   if (!navigator.getGamepads) return () => {};
   let owner = null,
     mode,
@@ -265,7 +266,10 @@ export function installGamepad() {
   }
   function unplug(event) {
     menuGuard.delete(event.gamepad.index);
-    if (event.gamepad.index === owner) disconnect();
+    if (event.gamepad.index === owner) {
+      if (mode === "race" && active && !direct) lostPad?.();
+      disconnect();
+    }
   }
   function poll(now) {
     // Keep watching idle ports. Some browsers populate getGamepads one frame
@@ -281,6 +285,13 @@ export function installGamepad() {
       return;
     }
     const pads = connectedPads();
+    // A button used to claim a vacant seat must never also activate
+    // whatever happens to be highlighted in the pause menu.
+    beforeMenu?.(pads);
+    if (active && mode === "race" && owner != null && !pads.some(p => p.index === owner)) {
+      lostPad?.();
+      disconnect();
+    }
     if (!pads.length) {
       menuGuard.clear();
       if (connected) disconnect();

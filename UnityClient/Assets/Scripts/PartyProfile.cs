@@ -9,6 +9,8 @@ namespace SundayServiceKart
         // record uses the best individual lap on a course, never a sum.
         readonly bool[] assist = { true, true, true, true };
         readonly int[] pets = new int[SimRace.DriverCount];
+        readonly bool[] courseCrowns = new bool[SimRace.CourseCount];
+        readonly int[] courseFives = new int[SimRace.CourseCount];
         readonly int[] courseStars = new int[SimRace.CourseCount];
         readonly int[] blocks = SimRace.DefaultPartyLayout;
         readonly Texture2D[] petIcons = new Texture2D[4], blockIcons = new Texture2D[4];
@@ -17,6 +19,8 @@ namespace SundayServiceKart
 
         static string AssistKey(int seat) => "party-assist-" + seat;
         static string PetKey(int id) => "party-buddy-" + id;
+        static string CrownKey(int track) => "party-crown-" + track;
+        static string PawsKey(int track) => "party-paws-" + track;
         static string StarsKey(int track) => "party-stars-" + track;
         string BuildCode
         {
@@ -39,7 +43,11 @@ namespace SundayServiceKart
             for (int i=0; i<pets.Length; i++)
                 pets[i] = Mathf.Clamp(PlayerPrefs.GetInt(PetKey(i), i >= 6 ? i - 6 : i % 4),-1,3);
             for (int i=0; i<courseStars.Length; i++)
+            {
                 courseStars[i] = Mathf.Clamp(PlayerPrefs.GetInt(StarsKey(i),0),0,SimRace.PartyCount);
+                courseCrowns[i] = PlayerPrefs.GetInt(CrownKey(i),0)==1;
+                courseFives[i] = Mathf.Clamp(PlayerPrefs.GetInt(PawsKey(i),0),0,3);
+            }
             partyEnabled = PlayerPrefs.GetInt("party-enabled",1) != 0;
             var code = PlayerPrefs.GetString("party-build","");
             if (code.Length == blocks.Length && Array.TrueForAll(code.ToCharArray(),c=>c>='1' && c<='3'))
@@ -68,10 +76,20 @@ namespace SundayServiceKart
 
         void RememberStars()
         {
+            int high = courseFives[course];
+            foreach (var kart in locals) high = Math.Max(high,kart.HighFives);
             int best = courseStars[course];
             foreach (var kart in locals) best = Math.Max(best,kart.Stars);
             newStars = best - courseStars[course];
-            if (newStars == 0) return;
+            bool prize = !courseCrowns[course] && Array.Exists(locals,k=>k.WonCrown);
+            if (newStars == 0 && high == courseFives[course] && !prize) return;
+            if (prize)
+            {
+                courseCrowns[course] = true;
+                PlayerPrefs.SetInt(CrownKey(course),1);
+            }
+            courseFives[course] = high;
+            PlayerPrefs.SetInt(PawsKey(course),high);
             courseStars[course] = best;
             PlayerPrefs.SetInt(StarsKey(course),best);
             PlayerPrefs.Save();
