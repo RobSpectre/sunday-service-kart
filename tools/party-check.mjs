@@ -13,6 +13,9 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  // Keep the two keyboard seats deterministic on a builder with live pads.
+  // graphics-check exercises the four-seat gamepad and replacement paths.
+  await page.addInitScript(() => { navigator.getGamepads = () => []; });
   page.setDefaultTimeout(170000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -78,6 +81,7 @@ try {
   await page.selectOption("#localCount", "2");
   await page.selectOption('[aria-label="P1 driver"]', "9");
   await page.selectOption('[aria-label="P2 driver"]', "6");
+  assert.equal(await page.locator("#localSeats article").count(), 2);
   await shot("crew");
   await page.click("#localRace");
   await page.waitForSelector(".sv-pane");

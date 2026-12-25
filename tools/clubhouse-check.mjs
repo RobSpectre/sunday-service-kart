@@ -12,6 +12,8 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage({ reducedMotion: "reduce", viewport: { width: 1280, height: 720 } });
+  // Keep physical gamepads from moving focus during the keyboard checks.
+  await page.addInitScript(() => { navigator.getGamepads = () => []; });
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("request", req => { if (/^https?:/.test(req.url())) errors.push(req.url()); });
