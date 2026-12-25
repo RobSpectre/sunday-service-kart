@@ -183,7 +183,7 @@ export function attachRooms(
       // File downloads send Origin: null. Never relax origin checks on
       // the existing game or allow browser connections to desktop rooms.
       const origin = request.headers.origin;
-      if (request.url === "/paintball-v1" ? origin !== undefined :
+      if (request.url.startsWith("/paintball-v") ? origin !== undefined :
           origin !== "null" && origin !== "https://robspectre.github.io" && !allowed(request, gameOrigin))
         return reject("403 Forbidden");
       if (wss.clients.size >= maxClients) return reject("503 Service Unavailable");

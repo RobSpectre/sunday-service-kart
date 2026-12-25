@@ -2,7 +2,9 @@
 // Service Kart. Only the socket budget, heartbeat and 60 Hz clock are shared.
 import { randomBytes, randomInt } from "node:crypto";
 
-export const partyRoutes = new Set(["/paintball-v1", "/paintball-web-v1"]);
+// v2 carries held aim alongside steering. Keep legacy lockstep clients on
+// their own routes so they can never simulate different rules on one grid.
+export const partyRoutes = new Set(["/paintball-v1", "/paintball-web-v1", "/paintball-v2", "/paintball-web-v2"]);
 const valid = (n, limit) => Number.isInteger(n) && n >= 0 && n < limit;
 const drivers = [6,7,8,9,0,1,2,3,4,5];
 const field = room => room.people.flatMap(p => p.seats);
@@ -12,19 +14,24 @@ const paint = 64 << 5;
 
 export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, maxRooms, log }) {
   const rooms = new Map();
+  // Join order is stable across rematches. Elect a device, never a seat
+  // (a device may own four seats and the race grid keeps disconnected CPUs).
+  function role(room, p) {
+    return {host:p === room.people[0],hostId:room.people[0].seats[0].id};
+  }
   function lobby(room) {
     room.phase = "lobby";
     room.until = Date.now() + lobbyTimeout;
     const seats = field(room);
     for (const p of room.people) {
       p.back = p.loaded = false;
-      send(p, { type: "lobby", code: room.code, host: p === room.people[0],
+      send(p, { type: "lobby", code: room.code, ...role(room,p),
         devices: room.people.length, drivers: ids(seats), vehicles: seats.map(s => s.vehicle),
         localIds: ids(p.seats), where: room.where, layout: room.layout });
     }
   }
   function finish(room) {
-    if (room.people.every(p => p.back)) lobby(room);
+    if (room.people.every(p => p.back)) return lobby(room);
   }
   function connect(p, route) {
     let room, reset = 0, requests = 0;
@@ -56,7 +63,7 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
               !m.layout.every(n => valid(n,3))) return reject("Check your course and blocks.");
           let code;
           do { code = String(randomInt(1000000)).padStart(6,"0"); } while (rooms.has(code));
-          room = {code, route, people:[], where:m.where, layout:m.layout};
+          room = {code, route, v2:route.endsWith("-v2"), people:[], where:m.where, layout:m.layout};
           rooms.set(code,room);
         } else {
           const match = rooms.get(m.code);
@@ -80,14 +87,14 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
           room.where = m.where;
           return lobby(room);
         }
-        if (m.type !== "start" || room.people.length < 2) return;
+        if (m.type !== "start" || (!room.v2 && room.people.length < 2)) return;
         room.phase = "loading";
         room.until = now + loadingTimeout;
         room.grid = field(room);
         room.frame = 0;
         for (const seat of room.grid) seat.held = seat.taps = 0;
         const seed = randomBytes(4).readUInt32LE();
-        for (const q of room.people) send(q, {type:"start",seed,grid:ids(room.grid),
+        for (const q of room.people) send(q, {type:"start",seed,grid:ids(room.grid),...role(room,q),
           localIds:ids(q.seats),vehicles:room.grid.map(s => s.vehicle),where:room.where,layout:room.layout});
         return;
       }
@@ -108,7 +115,7 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
         return finish(room);
       }
       if (m.type !== "input" || !Array.isArray(m.inputs) || m.inputs.length !== p.seats.length ||
-          !m.inputs.every(n => valid(n,1<<24))) return;
+          !m.inputs.every(n => valid(n,room.v2 ? 2**31 : 1<<24))) return;
       p.seats.forEach((seat,i) => {
         const bits = m.inputs[i];
         // One-shot commands survive a press and release within one tick.
@@ -120,11 +127,16 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
     p.on("close", () => {
       clearTimeout(joinTimer);
       if (!room) return;
+      const wasHost = p === room.people[0];
       room.people = room.people.filter(q => q !== p);
       if (!room.people.length) return rooms.delete(room.code);
       if (room.phase !== "race") return lobby(room);
       for (const seat of p.seats) seat.held = -1;
       finish(room);
+      // Do not send a lobby or re-index anyone in a running race. Include
+      // players already waiting on the results screen in the handoff.
+      if (wasHost && room.phase === "race" && room.v2)
+        for (const q of room.people) send(q,{type:"host",...role(room,q)});
     });
   }
   function tick(now) {

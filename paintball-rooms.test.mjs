@@ -79,6 +79,70 @@ try {
   await b.read("start");
   host.close();
   assert.equal((await b.read("lobby")).host,true);
+  // A split-screen host's passengers must never become the next host.
+  // Disconnect in each phase, including a rematch with one client waiting.
+  for (const path of ["/paintball-v2","/paintball-web-v2"]) {
+    const connect=()=>open(path,path.includes("web")?"null":undefined);
+    const creator=await connect();
+    creator.send("create",spec);
+    const first=await creator.read("lobby");
+    assert.ok(first.host);
+    const seat=async id=>{
+      const p=await connect();
+      p.send("join",{code:first.code,drivers:[id],vehicles:[id]});
+      assert.equal((await p.read("lobby")).host,false);
+      return p;
+    };
+    const old=await open(path.replace("v2","v1"),path.includes("web")?"null":undefined);
+    old.send("join",{code:first.code,drivers:[1],vehicles:[2]});
+    await old.read("error");
+    const next=await seat(3);
+    creator.close();
+    const promoted=await next.read("lobby");
+    assert.equal(promoted.host,true);
+    assert.equal(promoted.hostId,3);
+    const last=await seat(4);
+    const guest=await seat(5);
+    await last.read("lobby");
+    next.send("course",{where:9});
+    assert.equal((await last.read("lobby")).where,9);
+    await guest.read("lobby");
+    next.send("start");
+    await last.read("start");
+    await guest.read("start");
+    next.close();
+    assert.equal((await last.read("lobby")).host,true);
+    assert.equal((await guest.read("lobby")).hostId,4);
+    last.send("start");
+    await Promise.all([last.read("start"),guest.read("start")]);
+    last.send("loaded"); guest.send("loaded");
+    await guest.read("tick");
+    const angle=127<<24;
+    guest.send("input",{inputs:[angle]});
+    let aimed;
+    do { aimed=await guest.read("tick"); } while (aimed.inputs[1]!==angle && aimed.frame<60);
+    assert.equal(aimed.inputs[1],angle);
+    assert.equal((await guest.read("tick")).inputs[1],angle);
+    last.close();
+    assert.deepEqual(await guest.read("host"),{type:"host",host:true,hostId:5});
+    assert.deepEqual((await guest.read("tick")).inputs,[-1,angle]);
+    guest.send("back");
+    assert.equal((await guest.read("lobby")).host,true);
+    const returning=await seat(2);
+    guest.send("start");
+    await Promise.all([guest.read("start"),returning.read("start")]);
+    guest.send("loaded"); returning.send("loaded");
+    await returning.read("tick");
+    returning.send("back");
+    guest.close();
+    assert.equal((await returning.read("lobby")).host,true);
+    returning.send("start");
+    assert.deepEqual((await returning.read("start")).grid,[2]);
+    returning.close();
+  }
+  await assert.rejects(open("/paintball-v2","null"),/403/);
+  await assert.rejects(open("/paintball-web-v2","https://other.example"),/403/);
+  console.log("PASS v2 host succession, private routes, held aim, CPU handoff, solo rematch");
   console.log("PASS Paintball room isolation, seats, host, course, grid, input ordering, rematch and cancelled loading");
 } finally {
   for(const s of sockets) s.close();
