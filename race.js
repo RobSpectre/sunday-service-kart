@@ -51,6 +51,8 @@ export function play({
   models,
   shade,
   beep,
+  music,
+  musicButton,
   split,
   plan = firstBuild,
   buddies = [],
@@ -163,8 +165,7 @@ export function play({
     until = 0,
     done = false,
     place = 6;
-  const animals =
-    where === 0 ? sharonAnimals(scene, route, me, racers, players) : null;
+  const animals = sharonAnimals(scene, route, me, racers, players, where === 0);
   const prizes = rewards(scene, route, me, beep, players);
   const purse = $("#coins"),
     timer = $("#timer"),
@@ -263,6 +264,7 @@ export function play({
   function pause() {
     if (paused || done || $("dialog").open) return;
     splitInput?.suspend(true);
+    music?.pause();
     paused = true;
     for (const r of players) {
       r.driftLanding = false;
@@ -273,11 +275,12 @@ export function play({
     keys.clear();
     show(
       "Paused",
-      drivingKeys() + '<div id="pauseAssist"></div><button class="graphics"></button><p id="displayStatus"></p>',
+      drivingKeys() + '<div id="pauseAssist"></div><button class="graphics"></button><button class="music-level"></button><p id="displayStatus"></p>',
       {
         Resume: () => {
           splitInput?.missing();
           splitInput?.suspend(false);
+          if (time >= 0) music?.start();
           paused = false;
           last = performance.now();
         },
@@ -293,6 +296,7 @@ export function play({
         onSteering(i, on);
       }, split || replayLabel ? `P${firstSeat + seat + 1} · ` : "");
     });
+    musicButton?.();
     graphicsButton($("dialog .graphics"), () => {
       graphics = graphicsMode();
       adaptive = adaptiveResolution();
@@ -456,6 +460,7 @@ export function play({
       return;
     }
     if (previous < 0) {
+      music?.start();
       say(me.launch != null ? "Rocket start!" : "GO!", 920);
 
     }
@@ -904,6 +909,7 @@ export function play({
       radar,
       drawCrates: crates.draw,
       drawPaint: paintMatch.draw,
+      drawZelda: animals.zelda,
       playground,
     });
   const held = players.map(() => 0);
@@ -963,6 +969,7 @@ export function play({
       draw(frameDt);
       if (complete) {
         done = true;
+        music?.victory();
         splitInput?.dispose();
         views?.dispose();
         route.furniture.visible = false;

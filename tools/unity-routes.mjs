@@ -14,12 +14,14 @@ import { localVenues as venues, localDesktopCircuits as circuits, localDesktopCu
 import { names, cars, handling, colors } from '../models.js';
 import { palettes } from '../lighting-presets.js';
 import assert from 'node:assert/strict';
+import { exportZelda } from './unity-zelda.mjs';
 process.chdir(fileURLToPath(new URL('../',import.meta.url)));
 const root='UnityClient/Assets/';
 const routeDir=root+'StreamingAssets/Routes/';
 const assets=root+'Resources/Ported/';
 mkdirSync(routeDir,{recursive:true});
 mkdirSync(assets,{recursive:true});
+exportZelda(assets+'Zelda.bytes');
 function round(n) {assert(Number.isFinite(n));return +n.toFixed(4)}
 
 // A sequence of quads in Unity XZ coordinates. Take the actual widened
@@ -136,10 +138,16 @@ const Menu={
   Cups:cups.map(c=>({Name:c.name,Tracks:c.tracks})),
 };
 writeFileSync(assets+'Catalog.json',JSON.stringify(Menu));
-// Unity includes everything in Resources. Clear generated audio left by
-// an earlier export when someone switches branches in an existing checkout.
-for (const name of ['soundtrack', 'temperance', 'intro.mp3', 'announcer.mp3']) {
+// Clear stale generated audio from other branches. Only import these music
+// files. The announcer, hecklers and story recordings stay outside Assets.
+for (const name of ['soundtrack', 'temperance', 'announcer.mp3']) {
   rmSync(assets+name,{recursive:true,force:true});
   rmSync(assets+name+'.meta',{force:true});
 }
+mkdirSync(assets+'soundtrack',{recursive:true});
+copyFileSync('intro.mp3',assets+'intro.mp3');
+for(const id of [...Array(12).keys(),'ny-finish'])
+  copyFileSync('soundtrack/'+id+'.mp3',assets+'soundtrack/'+id+'.mp3');
+for(const id of [2,6,7,8])
+  copyFileSync('UnityClient/LegacyAudio/Encores/'+id+'.mp3',assets+'soundtrack/encore-'+id+'.mp3');
 copyFileSync('public/credits.txt',root+'StreamingAssets/credits.txt');

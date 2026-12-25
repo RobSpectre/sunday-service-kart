@@ -91,6 +91,27 @@ trial.tick(6.62);
 pose(scene);
 trial.dispose();
 assert.equal(scene.children.length, 0);
+// Every viewport gets its own roadside passes even when the drivers
+// are far apart. The farm's birds belong to Sharon alone.
+for (const id of [1,2,3,4,5,6,7,8,9,10,11,20,21]) {
+  const road=courseCurve(id);
+  const group=sharonAnimals(scene,road,viewer,[viewer,rival],[viewer,rival],false);
+  assert.equal(scene.getObjectByName("Farm hen"), undefined);
+  const dog=scene.getObjectByName("Zelda");
+  const name=scene.getObjectByName("Zelda name sign");
+  for (const r of [viewer,rival]) {
+    let seen=0, visible=false;
+    for(let t=0;t<road.length/63;t+=.08) {
+      r.d=t*63-15;
+      group.zelda(t,r);
+      if(name.visible&&!visible)seen++;
+      visible=name.visible;
+      if(visible)assert.ok(dog.visible && dog.position.toArray().every(Number.isFinite));
+    }
+    assert.ok(seen>=4,"Zelda passes on "+id);
+  }
+  group.dispose();
+}
 console.log(
   "Zelda gallop, animal placement, deterministic evasion, time trial and disposal passed.",
 );

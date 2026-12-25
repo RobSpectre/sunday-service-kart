@@ -202,7 +202,7 @@ h1.party-title {
   .lineup button img:not(.mini-pet) { transition: none }
 }
 
-dialog .graphics {
+dialog .graphics, dialog .music-level {
   font: 800 clamp(14px, 2.3vh, 18px) Barlow, sans-serif;
   color: #e3fbff;
   background: #213863;

@@ -12,7 +12,7 @@ namespace SundayServiceKart
         void OnPreprocessAudio()
         {
             if (!assetPath.StartsWith("Assets/Resources/Ported/soundtrack/", StringComparison.Ordinal) &&
-                !assetPath.StartsWith("Assets/Resources/Encores/", StringComparison.Ordinal)) return;
+                assetPath != "Assets/Resources/Ported/intro.mp3") return;
 
             var importer = (AudioImporter)assetImporter;
             var settings = importer.defaultSampleSettings;

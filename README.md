@@ -1,9 +1,9 @@
 # Sunday Service Kart · Paintball Party
 
 <!-- paintball-downloads -->
-## [Download Paintball Party 0.18.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.18.0)
+## [Download Paintball Party 0.18.1](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.18.1)
 
-[Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/Sunday-Service-Kart-Paintball-Windows.zip) · [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/Sunday-Service-Kart-Paintball-macOS.zip) · [Linux tar.gz](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/Sunday-Service-Kart-Paintball-Linux.tar.gz) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/SHA256SUMS.txt)
+[Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/Sunday-Service-Kart-Paintball-Windows.zip) · [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/Sunday-Service-Kart-Paintball-macOS.zip) · [Linux tar.gz](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/Sunday-Service-Kart-Paintball-Linux.tar.gz) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
 Extract the whole archive before starting the game. Open `SundayServiceKart.exe` on Windows, `Sunday Service Kart.app` on macOS or `SundayServiceKart.x86_64` on Linux. The desktop builds are portable, with no installer or automatic updater. See the [desktop guide](UnityClient/README.md) for controls and setup. For a one-file game, save the offline HTML and open it in your browser.
@@ -13,6 +13,18 @@ Extract the whole archive before starting the game. Open `SundayServiceKart.exe`
 Pick a driver, choose a course and race one lap. Play solo or share a screen with up to three friends. Your kart accelerates automatically and helps you turn. Hold the paint button to splash a kart ahead and earn a quick boost. The other driver keeps racing at full speed.
 
 Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a green explorer outfit and Nolan wears a black flight suit with a red visor ring. Choose **More drivers** in the browser to find the original six racers.
+
+## Look for Zelda
+
+![Zelda the chocolate Labrador runs alongside the starting grid on Cloud Carnival](docs/zelda.png)
+
+Watch for the teal collar and the gold bone that says **Zelda**. She greets the starting grid and runs alongside the track several times each lap. Each split-screen player gets their own visits. She stays clear of the karts.
+
+Steering assist now makes smaller corrections and gives you more room to choose your line. You can still switch it off for each player. Auto gas stays on.
+
+## Music
+
+The original title music, twelve course themes, four Air Capitol encores and the New York finish music are back. Tap or press a key to start browser audio. Use **M** to mute or restore music without changing the engine sounds. Adjust music in **How to play** or the browser pause menu, or under **Options → Music** on desktop. The [music credits](public/credits.txt) travel with the game.
 
 ## Try the new courses
 
@@ -101,6 +113,7 @@ After building, use Chrome or Chromium for these offline checks. Set `CHROME_PAT
 | Command | Checks |
 | --- | --- |
 | `npm run test:browser` | Menus, steering, paint, split screen, touch, GPU recovery, resizing and controller replacements |
+| `npm run test:music` | Check all 18 bundled music files and play the title and race tracks through pause, mute and resume |
 | `npm run test:pals` | Drive by the arrows, earn a crown, then reload and check the Star book |
 | `npm run test:replay` | Disconnect a pad, finish, rematch, compare splits and change tracks from the podium |
 | `npm run test:turns` | Share one input across four complete laps |

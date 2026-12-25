@@ -12,6 +12,12 @@ Your kart accelerates and helps with corners. Collect coins and question boxes f
 
 Find **Cloud Carnival** under Air Capitol and **Pumpkin Parade** under Barber County. With either selected, press T or LB for a scenic tour. Use left and right to look around and Esc or A to return.
 
+Look for **Zelda**, the chocolate Labrador with the teal collar. Watch the shoulder during the countdown and along both sides of every track. She runs past every player, even in a split-screen race.
+
+## Music
+
+The title theme plays in the garage and the race music starts at the green light. Air Capitol encores alternate with the original arrangements. Press **M** to mute or restore music. Change **Options → Music** and **Options → Effects** independently. See `credits.txt` for music credits.
+
 ## One controller for everyone
 
 In **Take turns**, choose each driver in the **Play together** menu, then pick a course. Each driver uses their starter kart. Share one keyboard or controller. Press **Race!** to start your lap and **Next player** to hand over. Each player can change their steering assist at the handoff or by pausing. After the last lap, check the family results for the fastest time, most tags and most stars.

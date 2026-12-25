@@ -5,6 +5,7 @@ export function createMixer(audio, settings = {}) {
     return node;
   }
   const master = bus(audio.destination);
+  const music = bus(master);
   const effects = bus(master);
   let motor = null, air;
   function set(values, instant = false) {
@@ -16,6 +17,7 @@ export function createMixer(audio, settings = {}) {
     }
     if (values.muted !== undefined) adjust(master, values.muted ? 0 : 1);
     adjust(effects, values.effects);
+    adjust(music, values.music);
   }
   set(settings, true);
   function beep(freq = 530, duration = 0.085) {
@@ -110,5 +112,5 @@ export function createMixer(audio, settings = {}) {
       0.036,
     );
   }
-  return { set, beep, engine };
+  return { set, beep, engine, music };
 }

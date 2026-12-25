@@ -93,6 +93,15 @@ def build(sha, folder):
                 "-buildTarget", target, "-executeMethod", "SundayServiceKart.BuildClient.Build", "-logFile", log)
         run(sys.executable, "tools/package-party.py")
         release = src / "UnityClient/Builds/Paintball/Release"
+        # Keep the usual local download folder current, including the server
+        # and prepared source project, after package-party validates the set.
+        local = DIST.parent / "Release"
+        local.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=local) as tmp_release:
+            for asset in release.iterdir():
+                staged = Path(tmp_release) / asset.name
+                shutil.copyfile(asset, staged)
+                staged.replace(local / asset.name)
         # Stage an explicit public file list. Keep server and Unity source archives local.
         with tempfile.TemporaryDirectory(dir=DIST) as staging:
             stage = Path(staging)

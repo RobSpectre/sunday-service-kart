@@ -169,7 +169,7 @@ export function steerKart(
   const align = dir ? 4.25 : grounded ? 15 : 8;
   const curveRate = clamp(bend / 5, -0.08, 0.08) * gripSpeed;
   const loss = sliding ? 0.18 : r.catchTime ? 0.22 : airborne ? 0.54 :
-    assisted ? 0.12 : 0.48;
+    assisted ? 0.16 : 0.48;
   const maxAngle = Math.atan2(steer * 1.19, Math.max(10, gripSpeed));
   const damping = opposite ? 14 : sliding ? 10 : r.catchTime ? 10 : align;
   const input = sliding
@@ -179,7 +179,7 @@ export function steerKart(
   // Settle faster without increasing steering lock. Under assist, map
   // partial stick deflection to a precise line instead of saturating early.
   const desired = grounded && assisted
-    ? maxAngle * r.turn * speed * (braking ? 1.14 : 1) - curveRate * loss / damping
+    ? maxAngle * r.turn * (.72 + .23 * pressure) * speed * (braking ? 1.14 : 1) - curveRate * loss / damping
     : rate / damping;
   r.heading = clamp(
     damp(r.heading || 0, desired, reverse ? 28 : grounded && dir ? 12 : damping, dt),
@@ -201,9 +201,12 @@ export function steerKart(
     if (margin < 0) target += Math.sign(r.x) * margin * 5;
   }
   if (assisted && !airborne && !r.sideHop) {
-    const margin = (r.cut ? 3.15 : 6.12) - Math.abs(r.x);
-    if (target * r.x > 0) target *= clamp(margin / 2.7, 0, 1);
-    if (margin < 0.5) target -= Math.sign(r.x) * (0.5 - margin) * 3.5;
+    // Leave the high-five line open. Ease off only close to the verge,
+    // and never add an extra shove when the player is steering back in.
+    const margin = (r.cut ? 3.15 : 5.88) - Math.abs(r.x);
+    if (target * r.x > 0) target *= clamp(margin / (r.cut ? .85 : 1.25), 0, 1);
+    if (margin < .15 && dir * r.x >= 0)
+      target -= Math.sign(r.x) * (.15 - margin) * (2.1 + clamp(-margin, 0, 1) * 2.4);
   }
   if (r.edgeSide) {
     const depth = Math.max(0, r.x * r.edgeSide - (limit - 0.56));

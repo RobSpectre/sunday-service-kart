@@ -18,7 +18,10 @@ namespace SundayServiceKart
             // Catch a reversal at the kart's current line. Otherwise a quick
             // correction has to unwind a whole lane of queued steering first.
             if (input*(r.GuideLane-actual)<0 && r.Speed>=7) r.GuideLane=actual;
-            float guide = manual ? actual : r.GuideLane + input * Dt * 15;
+            // Leave room for the driver to hold an off-centre line. A small
+            // stick nudge moves the target more slowly than a full turn.
+            float reach = 9.5f + 4.5f * Math.Abs(input);
+            float guide = manual ? actual : r.GuideLane + input * Dt * reach;
             r.GuideLane = Clamp(guide, -6.2f, 6.2f);
             float lane = r.CPU ? 2.82f * Sin(r.Distance * 0.014f + r.Strategy * 3.77f) : r.GuideLane;
             int targetCut = r.Cut;
@@ -87,7 +90,8 @@ namespace SundayServiceKart
             SimPose point = Sample(targetD, lane, targetCut);
             float desired = Bearing(point.X - r.X, point.Z - r.Z);
             float error = Angle(desired - r.Heading);
-            steer = manual ? input : Clamp(4.1f * error - r.SteerRate * 0.13f, -1, 1);
+            float correction = r.CPU ? 4.1f : 3.35f;
+            steer = manual ? input : Clamp(correction * error - r.SteerRate * 0.13f, -1, 1);
 
             // Read the next bend while there is still room to shed speed.
             float targetSpeed = r.CPU ? r.Pace * r.SpeedFactor : r.TopSpeed;

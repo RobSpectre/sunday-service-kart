@@ -39,6 +39,10 @@ namespace SundayServiceKart
             if(adaptive.Scale(1,1)!=1 || adaptive.Step!=0)
                 throw new System.Exception("Small window retained obsolete scaling steps");
             Debug.Log("PASS graphics presets and dynamic resolution");
+            var clips=Resources.LoadAll<AudioClip>("Ported");
+            if(clips.Length!=18 || System.Array.Exists(clips,c=>c.length<1 || c.loadType!=AudioClipLoadType.CompressedInMemory))
+                throw new System.Exception("Missing music or uncompressed race audio");
+            Debug.Log("PASS all 18 compressed music tracks");
             for (int id = 0; id < SimRace.VehicleCount; id++)
             {
                 int other = OtherKartRow(id);
@@ -93,6 +97,8 @@ namespace SundayServiceKart
             while(launchPending)yield return null;
             if(page!=Page.Race || raceHUD==null || sim?.Track.Id!=id)
                 throw new System.InvalidOperationException($"Course {id} failed to launch. {error}");
+            if(!sound.SongQueued || !sound.CurrentMusic)
+                throw new System.InvalidOperationException("Missing race music on course "+id);
             int[] paint=new int[count];
             for(int i=0;i<count;i++)
             {
@@ -103,6 +109,7 @@ namespace SundayServiceKart
             // Render the countdown and paint effects, including four separate local views.
             yield return null;
             while(sim.Tick<330)Step(paint);
+            if(sound.SongQueued)throw new System.InvalidOperationException("Music missed green light");
             yield return null;
             foreach(var k in locals)
                 if(k.Distance<=0)throw new System.InvalidOperationException("Auto gas failed on course "+id);

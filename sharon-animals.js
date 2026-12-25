@@ -15,7 +15,9 @@ const fur = 0x854125,
 const strideHz = 2.48,
   stance = 0.283,
   reach = 0.614;
-const dogSpeed = (2 * reach * strideHz) / stance;
+export const dogSpeed = (2 * reach * strideHz) / stance;
+export const zeldaStride = strideHz;
+export const zeldaSize = 1.38;
 
 // Each rigid part is a single multicolour draw. Animal skins, tags and
 // feathers are modelled directly so the same rig works offline and in Node.
@@ -409,24 +411,31 @@ function softShadow() {
   return new T.Mesh(geo, paint);
 }
 
+export function makeZeldaSign() {
+  const sign = rig("Zelda name sign");
+  nameplate(sign, true);
+  sign.segment(sign.root, "Brass dog bone");
+  return sign;
+}
+
 export function sharonAnimals(
   scene,
   route,
   viewer,
   racers = [viewer],
   viewers = [viewer],
+  farm = true,
 ) {
   const delta = (d) => route.wrap(d + route.length / 2) - route.length / 2;
   const group = new T.Group();
   group.name = "Traffas farm animals";
   scene.add(group);
   const dog = makeZelda();
-  const sign = rig("Zelda name sign");
-  nameplate(sign, true);
-  sign.segment(sign.root, "Brass dog bone");
+  dog.root.scale.setScalar(zeldaSize);
+  const sign = makeZeldaSign();
   const patch = softShadow();
   group.add(dog.root, sign.root, patch);
-  const flocks = [false, true].map((guinea) => {
+  const flocks = (farm ? [false, true] : []).map((guinea) => {
     const first = makeBird(guinea);
     return Array.from({ length: guinea ? 4 : 3 }, (_, j) => {
       const bird = j ? first.clone() : first;
@@ -436,14 +445,15 @@ export function sharonAnimals(
       return { bird, shade };
     });
   });
-  function zelda(time) {
-    // Run against the direction of traffic so the racers see her face.
-    const d = route.wrap(19 - dogSpeed * time);
-    const observer = viewers.find(
-      (r) => !r.cut && Math.abs(delta(d - r.d)) < 126,
-    );
-    const gap = observer ? delta(d - observer.d) : Infinity;
-    dog.root.visible = patch.visible = !!observer;
+  function zelda(time, observer) {
+    // Choose the nearest pass per camera. Reposition only out of view.
+    const interval = route.length / 4;
+    const base = 8 - dogSpeed * time;
+    const pass = Math.round((observer.d - base) / interval);
+    const gap = base + pass * interval - observer.d;
+    const d = route.wrap(observer.d + gap);
+    const side = pass % 2 ? -1 : 1;
+    dog.root.visible = patch.visible = !observer.cut && gap > -14 && gap < 125;
     sign.root.visible = false;
     if (!dog.root.visible) return;
     const bridge = route.bridge;
@@ -455,35 +465,35 @@ export function sharonAnimals(
           bridge.half + 12,
         )
       : 0;
-    let x = 8.941 + 0.135 * sin(time * 2.12) - 1.95 * onDeck;
+    let x = 7.64 + 0.135 * sin(time * 2.12) - .55 * onDeck;
     for (const r of racers) {
-      if (r.cut || (r.x ?? 0) < 6) continue;
+      if (r.cut || (r.x ?? 0) * side < 5) continue;
       const near = 1 - smoothstep(Math.abs(delta(d - r.d)), 6, 24);
-      x += near * Math.max(0, r.x + 2.53 - x);
+      x += near * Math.max(0, r.x * side + 2.53 - x);
     }
-    const ground = route.frame(d, x);
-    const edge = 0.14 * (1 - onDeck);
+    const ground = route.frame(d, side * x);
     const leap = 1.981 * sin(Math.PI * smoothstep(x, 9.03, 10.89));
     dog.root.position.copy(ground.pos);
-    dog.root.position.y += leap - edge;
+    dog.root.position.y += leap;
     alignKart(dog.root, ground, Math.PI);
-    dog.animate(time);
+    dog.animate(time / zeldaSize);
     patch.position.copy(ground.pos);
-    patch.position.y += 0.069 - edge;
+    patch.position.y += 0.069;
     patch.quaternion.copy(dog.root.quaternion);
-    patch.scale.set(0.962, 1, 1.716);
-    if (gap > 4 && gap < 52) {
-      const size = smoothstep(gap, 4, 9) * (1 - smoothstep(gap, 39, 52));
+    patch.scale.set(1.32, 1, 2.36);
+    if (gap > 4 && gap < 76) {
+      const size = smoothstep(gap, 4, 9) * (1 - smoothstep(gap, 57, 76));
       sign.root.visible = true;
       sign.root.position.copy(dog.root.position);
-      sign.root.position.y += 2.847 + sin(time * 4.23) * 0.061;
+      sign.root.position.y += 4.1 + sin(time * 4.23) * 0.061;
       const p = route.frame(observer.d, observer.x ?? 0).pos;
       sign.root.rotation.y = Math.atan2(p.x - ground.pos.x, p.z - ground.pos.z);
-      sign.root.scale.setScalar(size * (0.434 + gap * 0.007));
+      sign.root.scale.setScalar(size * (0.54 + gap * 0.011));
     }
   }
   function tick(time) {
-    zelda(time);
+    if (viewers.length === 1) zelda(time, viewer);
+    if (!farm) return;
     for (const flock of flocks)
       for (const { bird, shade } of flock)
         bird.root.visible = shade.visible = false;
@@ -532,7 +542,7 @@ export function sharonAnimals(
     patch.material.dispose();
     for (const flock of flocks) flock[0].bird.dispose();
   }
-  return { tick, dispose };
+  return { tick, zelda, dispose };
 }
 
 // A helmeted guinea has a round slate body, pearl spots, a blue bare

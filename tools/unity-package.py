@@ -140,6 +140,13 @@ def check_source(project):
     assets = project / "Assets"
     check_streaming(assets / "StreamingAssets")
     resources = assets / "Resources"
+    music = resources / "Ported" / "soundtrack"
+    require(resources / "Ported/Zelda.bytes")
+    expected = {resources / "Ported/intro.mp3", music / "ny-finish.mp3"}
+    expected.update(music / f"{i}.mp3" for i in range(12))
+    expected.update(music / f"encore-{i}.mp3" for i in (2, 6, 7, 8))
+    if {p for p in assets.rglob("*") if p.suffix.lower() in {".wav", ".mp3", ".ogg"}} != expected:
+        raise ValueError("Expected only the 18 Paintball Party music clips")
     for i in range(VEHICLES):
         require(resources / "UI" / f"Kart{i}.png")
     catalog = resources / "Ported/Catalog.json"

@@ -124,6 +124,7 @@ namespace SundayServiceKart
             // Show each player's exit markers through their own tire smoke.
             guidePaint=new Material(glow){renderQueue=3003};
             ellipse=ContactShadow();
+            zelda=new Zelda(n,props,ellipse,glow);
             BuildSigns();
             prints=new TirePrints(props,glow);
             PrepareSmoke();
@@ -378,6 +379,7 @@ namespace SundayServiceKart
             for(int i=0;i<local.Length;i++)
             {
                 var k=local[i];Follow(i,k,dt);
+                zelda.Draw(sim,k,i,cameras[i]);
                 companions[i]?.Update(vehicles[k.Seat].transform,k,t,k.Stars,false,cameras[i]);
                 int pickups=sim.Trial?k.Coins:k.CollectedCoins;
                 guides[i].Draw(sim,k,controls.Rear[i]);
@@ -513,6 +515,7 @@ namespace SundayServiceKart
         public void Dispose()
         {
             ConfigureWorkers(0);
+            zelda?.Dispose();
             ReleasePanels();
             RaceGraphics.SetViews(1);
             scenery?.Dispose();sky?.Dispose();

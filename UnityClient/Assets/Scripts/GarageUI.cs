@@ -24,7 +24,7 @@ namespace SundayServiceKart
                 case Page.Title:return Titles.Length;
                 case Page.TurnReady:return 3;
                 case Page.Garage:return LaunchButton+1;
-                case Page.Settings:return 9;
+                case Page.Settings:return 10;
                 case Page.Pause:return 3+count;
                 case Page.Finish:return TakingTurns?2:3;
                 default:return 1;
@@ -37,7 +37,7 @@ namespace SundayServiceKart
             {
                 case Page.Pause: Resume();break;
                 case Page.Settings: PlayerPrefs.Save();Go(optionsFrom,optionsFrom==Page.Title?3:1+count);break;
-                case Page.Credits:Go(Page.Settings,7);break;
+                case Page.Credits:Go(Page.Settings,8);break;
                 case Page.Title:focus=Titles.Length-1;break;
                 case Page.Failure:if(roster==null)Application.Quit();else Leave(Page.Title);break;
                 default:Leave(Page.Title);break;
@@ -120,7 +120,12 @@ namespace SundayServiceKart
                     else if(focus==4)displayOutput.Cycle(dir);
                     else if(focus==5)AdjustAssist(0);
                     else if(focus==6)displayOutput.CycleSize(dir);
-                    else if(press){if(focus==7)Go(Page.Credits);else Back();}
+                    else if(focus==7)
+                    {
+                        sound.Music=Mathf.Clamp01(press&&sound.Music>.99f?0:sound.Music+dir*.1f);
+                        sound.Apply();
+                    }
+                    else if(press){if(focus==8)Go(Page.Credits);else Back();}
                     break;
                 case Page.Pause:
                     if(!press)return;
@@ -289,11 +294,12 @@ namespace SundayServiceKart
             float x=left+55;
             string[] labels={"Effects","Gamepad","Audio out","Graphics","Screen"};
             string[] values={Mathf.RoundToInt(100*sound.Effects)+"%",Pads[input.Layout],audioOutput.Label,RaceGraphics.Label,displayOutput.Label};
-            Rect Row(int i)=>new Rect(x,158+i*73,583,61);
+            Rect Row(int i)=>new Rect(x,158+i*66,583,56);
             for(int i=0;i<labels.Length;i++)Bar(i,Row(i),labels[i],values[i]);
             Bar(5,Row(5),(optionsFrom==Page.Pause&&count>1?"P1  ":"")+"Steering assist    "+AssistLabel(0));
             Bar(6,Row(6),"Window",displayOutput.SizeLabel);
-            Bar(7,Row(7),"Credits");Bar(8,Row(8),"Back");
+            Bar(7,Row(7),"Music",Mathf.RoundToInt(100*sound.Music)+"%");
+            Bar(8,Row(8),"Credits");Bar(9,Row(9),"Back");
             int l=input.Layout;
             string[][] columns={
                 new[]{"","Steer","Paint","Slow","Hop"},
@@ -307,7 +313,7 @@ namespace SundayServiceKart
                 for(int i=0;i<columns[j].Length;i++)
                     Text(columns[j][i],new Rect(x+166*j,314+61*i,166,60),i==0?24:30,i==0?Teal:Foam,i==0?block:body);
             Text(focus==3?RaceGraphics.Hint:focus==4?displayOutput.Hint:focus==5?"Auto gas stays on when you steer on your own.":
-                focus==6?"Try a smaller window for smoother racing.":"Tag a kart with paint for a boost!",new Rect(x,676,665,49),29,Teal,body);
+                focus==6?"Try a smaller window for smoother racing.":focus==7?"Press M to mute or restore music.":"Tag a kart with paint for a boost!",new Rect(x,676,665,49),29,Teal,body);
             Footer(focus==3?"New scenery detail applies next race":focus==4?displayOutput.Name:"");
         }
         void Credits()

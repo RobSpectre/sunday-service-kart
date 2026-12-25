@@ -19,6 +19,7 @@ import { read, save } from "./championship.js";
 import { getLayout, installGamepad, isControllerEvent } from "./gamepad.js";
 import { splitSetup } from "./split-setup.js";
 import { createMixer } from "./race-sound.js";
+import { partyMusic } from "./party-music.js";
 import { play } from "./race.js";
 import { profile, setAssist, lapKey, recordStars, hasCrown } from "./party-profile.js";
 import { openClub, refreshClub } from "./clubhouse.js";
@@ -52,11 +53,35 @@ document.documentElement.style.setProperty("--sheet", "url(" + sheet + ")");
 const models = [];
 let lineup = crew, who = crew[0], where = cloudCarnival, game, renderer, audio, mixer, savedSplit;
 let loading = false, muted = read("party.mute") === true, silent = false;
+let music;
+const savedVolume = read("party.music");
+let volume = [0, .25, .5, .75, 1].includes(savedVolume) ? savedVolume : .5;
+let lastVolume = volume || .5;
+function musicButton() {
+  const b = $("dialog .music-level");
+  if (!b) return;
+  b.textContent = volume ? "Music · " + Math.round(volume * 100) + "%" : "Music off";
+  b.onclick = () => setMusic(volume >= 1 ? 0 : volume + .25);
+}
+function setMusic(level) {
+  volume = level;
+  if (level) lastVolume = level;
+  save("party.music", volume);
+  mixer?.set({ music: volume });
+  musicButton();
+  beep(0);
+}
+window.addEventListener("keydown", event => {
+  if (event.code === "KeyM" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
+      event.target?.tagName !== "INPUT") setMusic(volume ? 0 : lastVolume);
+}, true);
 function beep(...args) {
   if (!mixer && !silent && window.AudioContext) {
     try {
       audio = new AudioContext();
-      mixer = createMixer(audio, { muted, effects: 0.7 });
+      mixer = createMixer(audio, { muted, effects: 0.7, music: volume });
+      music = partyMusic(audio, mixer.music);
+      if (!loading && !game) music.menu();
     } catch {
       // An unavailable audio output must never strand the loading screen.
       silent = true;
@@ -77,6 +102,8 @@ $("#mute").onclick = () => {
   beep();
 };
 updateMute();
+// Let the first interaction unlock browser audio even on a silent menu item.
+window.addEventListener("pointerdown", () => beep(0), { once: true });
 
 // The map and split-screen picker use portraits in stable driver ID order.
 names.forEach((name, id) => {
@@ -162,7 +189,7 @@ $("#controller").onclick = () => {
   show("How to play",
   `<p>Pick a driver and race one lap. Your kart goes by itself!</p>
   <button id="soloAssist"></button>
-  <button class="graphics"></button>
+  <button class="graphics"></button><button class="music-level"></button>
   <p><b>Steer</b> with A and D, the arrows or a controller stick.</p>
   <p><b>Paint</b> with F or ${getLayout() === "classic" ? "B" : "LT"}. Hold to keep splashing. Tag a kart to get a speed boost.</p>
   <p>Use Play together to race side by side or take turns with one controller.</p>
@@ -172,6 +199,7 @@ $("#controller").onclick = () => {
   { "Got it": () => {} });
   assistToggle($("#soloAssist"), 0, profile.assist[0], (i, on) => { setAssist(i, on); bindSteering(); });
   graphicsButton($("dialog .graphics"));
+  musicButton();
 };
 $("#splitScreen").onclick = () => splitSetup({
   show, artwork, who, where, saved: savedSplit, back: bindSteering,
@@ -207,6 +235,7 @@ shade.rotation.x = -Math.PI / 2;
 function home() {
   game?.dispose();
   game = null;
+  music?.menu();
   $("#race").hidden = true;
   $("main").hidden = false;
   bindSteering();
@@ -258,9 +287,10 @@ async function start(split, round) {
     const plan = profile.enabled ? profile.build.slice() : null;
     const key = lapKey(where, plan);
     const pace = split ? null : lapPace(key);
+    music?.queue(where);
     game = play({
       renderer, who: seats[0], where, models, shade, beep,
-      engine: mixer?.engine, split, show, home, best: pace?.best, plan,
+      engine: mixer?.engine, music, musicButton, split, show, home, best: pace?.best, plan,
       crowned: hasCrown(where),
       pace,
       nextCourse: round ? null : () => { if (!loading) { course(1); start(split); } },

@@ -229,6 +229,7 @@ export function splitView({
   radar,
   drawCrates,
   drawPaint,
+  drawZelda,
   playground,
 }) {
   const race = document.querySelector("#race");
@@ -290,6 +291,7 @@ export function splitView({
           playground?.draw(r, time, r.rear);
           drawCrates(time, racers, r, ground.f);
           drawPaint(r);
+          drawZelda(time,r);
           lighting(ground.pos, ground.f);
           renderer.render(scene, cam);
         }

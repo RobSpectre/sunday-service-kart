@@ -17,9 +17,16 @@ namespace SundayServiceKart
         readonly AudioClip[] spring = new AudioClip[4];
         bool paused;
         public float Effects = PlayerPrefs.GetFloat("effects",.8f);
+        public float Music = PlayerPrefs.GetFloat("music",.50f);
+        readonly AudioSource song;
+        AudioClip alternate;
+        bool queued;
+        public bool SongQueued => queued;
+        public AudioClip CurrentMusic => song.clip;
 
         public KartSound(GameObject host)
         {
+            song=Source(host,true);
             fx=Source(host,false);
             skid=Source(host,true);
             for(int i=0;i<motors.Length;i++)
@@ -179,9 +186,59 @@ namespace SundayServiceKart
         }
         public void Apply()
         {
+            song.volume=Music;
+            PlayerPrefs.SetFloat("music",Music);
+            if(Music>0)PlayerPrefs.SetFloat("last-music",Music);
             fx.volume=Effects;
             for(int i=0;i<motors.Length;i++)motors[i].volume=gains[i]*Effects;
             PlayerPrefs.SetFloat("effects",Effects);
+        }
+        public void MenuMusic()
+        {
+            if(song.clip && song.clip.name=="intro" && song.isPlaying)return;
+            PlaySong("intro");
+        }
+        void PlaySong(string path)
+        {
+            song.Stop();
+            queued=false;
+            alternate=null;
+            song.loop=true;
+            song.clip=Resources.Load<AudioClip>("Ported/"+path);
+            if(song.clip)song.Play();
+        }
+        public void QueueRace(int course)
+        {
+            // Match the original courses. The two Clubhouse tracks borrow
+            // Air Capitol arrangements, with the alternate take first.
+            int[] track={0,1,2,3,4,5,6,7,8,9,10,11,5,2,9,8,7,6,10,3,2,8};
+            int id=track[course];
+            song.Stop();
+            queued=true;
+            var main=Resources.Load<AudioClip>("Ported/soundtrack/"+id);
+            var encore=id==2||id==6||id==7||id==8
+                ? Resources.Load<AudioClip>("Ported/soundtrack/encore-"+id) : null;
+            song.clip=encore?encore:main;
+            alternate=encore?main:null;
+            song.loop=!alternate;
+        }
+        public void StartMusic()
+        {
+            if(!queued)return;
+            queued=false;
+            if(song.clip)song.Play();
+        }
+        public void UpdateMusic()
+        {
+            if(paused || queued || !alternate || song.isPlaying || AudioListener.pause)return;
+            var old=song.clip;
+            song.clip=alternate;
+            alternate=old;
+            song.Play();
+        }
+        public void Victory(int course,int cup)
+        {
+            PlaySong("soundtrack/"+(cup==2?"ny-finish":course==0?"1":"0"));
         }
         public void Tone(int n) {fx.PlayOneShot(notes[n]);}
         static AudioClip SpringNote(int level)
@@ -284,6 +341,7 @@ namespace SundayServiceKart
         public void Pause(bool value)
         {
             paused=value;
+            if(!queued){if(value)song.Pause();else song.UnPause();}
             foreach(var s in motors)
                 if(value)s.Pause();else s.UnPause();
             foreach(var s in new[]{skid,gravel,fx})
@@ -291,6 +349,7 @@ namespace SundayServiceKart
         }
         public void Stop()
         {
+            song.Stop();song.clip=null;alternate=null;queued=false;
             paused=false;
             gravel.Stop();fx.Stop();roughness=0;
             tireMix=gravelMix=default;

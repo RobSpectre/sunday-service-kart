@@ -98,6 +98,8 @@ namespace SundayServiceKart
         }
         void Go(Page next,int select=0)
         {
+            if(next==Page.Title || next==Page.TurnReady || (next==Page.Garage && race==null))
+                sound.MenuMusic();
             if(page==Page.Karts&&next!=Page.Karts)CloseGarage();
             page=next;focus=select;pendingChoice=-1;opened=Time.unscaledTime;holdFrames=1;
             if(!AllowsHelp)helpOpen=false;
@@ -180,6 +182,7 @@ namespace SundayServiceKart
                 rest=0;pb="";
                 race=new RaceWorld();
                 race.Open(sim,locals,roster,input,sound,Array.ConvertAll(grid,id=>pets[id]),courseCrowns[course]);
+                sound.QueueRace(course);
                 MapBuild(track);
                 if(count==1 && !testingTurns)raceHUD.Pace=new LapPace(RecordKey(course));
                 race.Render(0);
@@ -198,7 +201,7 @@ namespace SundayServiceKart
             sim.Step(packed);
             raceHUD.Pace?.Check(locals[0].Distance,sim.Length,sim.Time);
             if(sim.Tick==60||sim.Tick==120)sound.Tone(2);
-            if(sim.Tick==180)sound.Tone(6);
+            if(sim.Tick==180){sound.Tone(6);sound.StartMusic();}
         }
         void Drive()
         {
@@ -220,6 +223,7 @@ namespace SundayServiceKart
         void Finish()
         {
             sound.Stop();input.Quiet();
+            sound.Victory(course,roster.Courses[course].Cup);
             if(TakingTurns)RecordTurn();
             if(raceHUD.Pace!=null)pb=raceHUD.Pace.Finish(locals[0].Finished);
             if(!testingTurns)RememberStars();
@@ -229,6 +233,12 @@ namespace SundayServiceKart
         {
             if(testingPartyViews)return;
             if(benchmark!=null){RunBenchmark();return;}
+            if(Keyboard.current?.mKey.wasPressedThisFrame==true)
+            {
+                sound.Music=sound.Music>0?0:PlayerPrefs.GetFloat("last-music",.50f);
+                sound.Apply();
+            }
+            sound.UpdateMusic();
             displayOutput.Update(page==Page.Settings);
             input.ReadMenu();
             if(page==Page.Tour){TourInput();return;}

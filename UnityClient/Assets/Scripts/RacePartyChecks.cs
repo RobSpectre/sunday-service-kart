@@ -66,6 +66,11 @@ namespace SundayServiceKart
                 while(!sim.Complete && sim.Time<240)
                 {
                     Step(packet);
+                    if(lap==1 && sim.Tick==148)
+                    {
+                        race.Render(SimRace.Dt);
+                        yield return Capture("zelda");
+                    }
                     if(lap==1 && sim.Tick==420)
                     {
                         Pause();

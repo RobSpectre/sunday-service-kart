@@ -336,7 +336,7 @@ export function soundtrack(
 }
 
 // Resume on the same beat after a pause, including the menu after a preview.
-function loopPlayer(audio, destination, buffer) {
+export function loopPlayer(audio, destination, buffer) {
   let source,
     gain,
     volume = 0.19,
@@ -366,7 +366,7 @@ function loopPlayer(audio, destination, buffer) {
       }
     }
     volume = buffer ? 0.21 : 0.19;
-    buffer ??= fallback();
+    buffer ??= fallback?.();
     if (playing) play();
   }
   function pause() {
