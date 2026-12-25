@@ -449,10 +449,13 @@ export function play({
       if (Math.ceil(-time) !== Math.ceil(-previous)) beep(340, 0.21);
       return;
     }
-    if (previous < 0) {
-      // Latch the room capability on the same simulation tick for all peers.
+    // Allow five seconds past the lights for shader warmup on slower devices.
+    // Freeze compatibility at a shared simulation tick well before the first site.
+    if (network ? previous < 5 && time >= 5 : previous < 0) {
       peanuts = peanutChallenge(where, network, shoutPeanut);
       if (peanuts) toasty = peanutView(scene, route, peanuts);
+    }
+    if (previous < 0) {
       music?.start();
       say(me.launch != null ? "Rocket start!" : "GO!", 920);
     }

@@ -8,9 +8,8 @@ namespace SundayServiceKart
     {
         internal const string RoomPath="/paintball-v1";
         const int ManualSteering=1<<23;
-        // The relay preserves steering during countdown, but physics ignores
-        // it. Both directions plus a reserved pressure signal a capable client.
-        const int ReadySignal=(0xaa<<15)|12, SignalMask=(0xfe<<15)|12;
+        // Bit 14 is a reserved one-tick action ignored by older players.
+        const int ReadySignal=1<<14;
         int compatibleSeats;
         string server, joinCode="";
         bool online;
@@ -76,8 +75,15 @@ namespace SundayServiceKart
                     frames=new SimInputBuffer();
                     Load(unchecked((int)m.seed));
                 }
-                else if(m.type=="tick" && sim!=null && !sim.Complete && !frames.Add(m.frame,m.inputs))
-                {Fail("The race clock stopped. Rejoin the room.");return;}
+                else if(m.type=="tick" && sim!=null && !sim.Complete)
+                {
+                    if(!frames.Add(m.frame,m.inputs)){Fail("The race clock stopped. Rejoin the room.");return;}
+                    if(m.frame==0)
+                    {
+                        for(int i=0;i<count;i++)packet[i]|=ReadySignal;
+                        room.Input(packet);
+                    }
+                }
             }
             if(room==null || sim==null || frames==null || sim.Complete)return;
             int due=frames.Due(Time.unscaledDeltaTime);
@@ -86,13 +92,13 @@ namespace SundayServiceKart
                 var inputs=frames.Take();
                 for(int i=0;i<inputs.Length;i++)if(inputs[i]>=0)
                 {
-                    if(sim.Tick<120 && (inputs[i]&SignalMask)==ReadySignal)compatibleSeats|=1<<i;
+                    if(sim.Tick<480 && (inputs[i]&ReadySignal)!=0)compatibleSeats|=1<<i;
                     sim.Karts[i].SteeringAssist=(inputs[i]&ManualSteering)==0;
-                    inputs[i]&=~ManualSteering;
+                    inputs[i]&=~(ManualSteering|ReadySignal);
                 }
                 // Older clients share the race without the new hazard. Make
                 // this decision at the same tick regardless of render rate.
-                if(sim.Tick==119)sim.PeanutEnabled=compatibleSeats==(1<<inputs.Length)-1;
+                if(sim.Tick==479)sim.PeanutEnabled=compatibleSeats==(1<<inputs.Length)-1;
                 Step(inputs);
             }
             if(page!=Page.Race && !sim.Complete)
@@ -109,8 +115,6 @@ namespace SundayServiceKart
             for(int i=0;i<count;i++)
             {
                 packet[i]=(driving?input.Read(i,count==1):0) | (assist[i]?0:ManualSteering);
-                if(frames!=null && frames.Received<48)
-                    packet[i]=(packet[i]&~((255<<15)|12))|ReadySignal|(((frames.Received>>3)&1)<<15);
             }
             room.Input(packet);
         }
