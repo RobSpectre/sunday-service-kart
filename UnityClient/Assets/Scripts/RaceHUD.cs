@@ -360,22 +360,24 @@ namespace SundayServiceKart
             GUI.DrawTextureWithTexCoords(rect,arrow,side < 0 ? new Rect(1,0,-1,1) : new Rect(0,0,1,1));
         }
 
-        void Guide(SimRace sim, SimKart k, bool rear, float x, float y, float s)
+        bool Guide(SimRace sim, SimKart k, bool rear, float x, float y, float s)
         {
-            if (rear) { Label(block,"REAR",x,y+26*s,29*s,White,3*s); return; }
-            if (k.Cut >= 0 || sim.Time < 0 || k.Finished >= 0) return;
+            if (rear) { Label(block,"REAR",x,y+26*s,29*s,White,3*s); return true; }
+            if (k.Cut >= 0 || k.Finished >= 0) return false;
             foreach (var cut in sim.Track.Cuts)
             {
                 float gap = sim.Wrap(cut.Start - k.Distance);
                 if (gap > 83) continue;
                 Sign(guides[0],cut.Lane,x,y,81*s);
                 Label(condensed,captions.Shortcut.Show(Mathf.CeilToInt(gap),""," m"),x,y+92*s,29*s,White,3*s);
-                return;
+                return true;
             }
             var now = sim.Sample(k.Distance + 9);
             var ahead = sim.Sample(k.Distance + 44);
             float bend = now.DZ*ahead.DX - now.DX*ahead.DZ;
-            if (Mathf.Abs(bend) > .57f) Sign(guides[1],bend,x,y,81*s);
+            if (Mathf.Abs(bend) <= .57f) return false;
+            Sign(guides[1],bend,x,y,81*s);
+            return true;
         }
 
         void Call(SimRace sim, SimKart k, bool waiting, Rect pane, float s)
@@ -398,7 +400,9 @@ namespace SundayServiceKart
             else if (k.MessageUntil > time && !string.IsNullOrEmpty(k.Message))
             {
                 float pop = Mathf.Clamp01((k.MessageUntil-time-.61f)*4.4f);
-                Label(race,k.Message,x,y,(46+6*pop)*s,k.Hit > time ? RGB(0xff905d) : Gold,3*s);
+                // Share the top slot with turn and station prompts, keeping
+                // the horizon clear even while a child holds the paint button.
+                Label(race,k.Message,x,pane.y+65*s,(35+5*pop)*s,k.Hit > time ? RGB(0xff905d) : Gold,3*s);
             }
         }
 
@@ -462,14 +466,14 @@ namespace SundayServiceKart
             Label(race,Number(k.Place),x+49*s,bottom-68*s,153*s,place,7*s);
             Label(race,Ordinal[k.Place],x+141*s,bottom-103*s,48*s,place,4*s);
             LapProgress(sim,k,pane.center.x,bottom,s);
-            bool party=PartyProgress(sim,k,index,!rear && !waiting && k.Finished<0 && sim.Time>=.8f,
+            bool prompt=PartyProgress(sim,k,index,!rear && !waiting && k.Finished<0 && sim.Time>=.8f,
                 x,top,pane.center.x,s);
             if(!waiting && k.Finished<0)
             {
                 PaintButton(sim,k,index,right,bottom,s);
-                if(!party)Guide(sim,k,rear,pane.center.x,top,s);
+                if(!prompt && sim.Time>=.8f)prompt=Guide(sim,k,rear,pane.center.x,top,s);
             }
-            if(!party)Call(sim,k,waiting,pane,s);
+            if(!prompt)Call(sim,k,waiting,pane,s);
         }
 
         public void Draw(SimRace sim, SimKart[] local, bool[] rear, bool waiting, float screenWidth)

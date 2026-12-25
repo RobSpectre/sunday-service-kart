@@ -15,12 +15,14 @@ namespace SundayServiceKart
         static readonly string[] Brake={"A","B","LT"};
         static readonly string[] Drift={"RB / RT","RB / RT","A / RB"};
         static readonly string[] Item={"LT / LB","LT / LB","B / LB"};
-        int LaunchButton=>1+2*count;
+        bool turnSetup;
+        int LaunchButton=>2+2*count;
         int RowCount()
         {
             switch(page)
             {
                 case Page.Title:return Titles.Length;
+                case Page.TurnReady:return 3;
                 case Page.Garage:return LaunchButton+1;
                 case Page.Settings:return 8;
                 case Page.Pause:return 3+count;
@@ -51,7 +53,13 @@ namespace SundayServiceKart
         void StartFromGarage()
         {
             ChangeSeats(count);
-            for(int i=0;i<count;i++)if(input.Devices[i]==0){Go(Page.Garage,1+2*i);return;}
+            if(turnSetup && count>1)
+            {
+                sound.Tone(5);
+                Go(Page.Courses);
+                return;
+            }
+            for(int i=0;i<count;i++)if(input.Devices[i]==0){Go(Page.Garage,2+2*i);return;}
             sound.Tone(5);
             Array.Clear(stages,0,stages.Length);
             for(int i=0;i<count;i++)selectedKarts[i]=starterKarts[picks[i]];
@@ -67,7 +75,7 @@ namespace SundayServiceKart
                     {
                         input.PreferMenuDevice();
                         ChangeSeats(focus==1?Math.Max(2,count):1);
-                        if(focus==0)StartFromGarage();else Go(Page.Garage);
+                        if(focus==0){turnSetup=false;StartFromGarage();}else Go(Page.Garage);
                     }
                     else if(focus==2)OpenClub();
                     else if(focus==3)OpenSettings();
@@ -76,12 +84,20 @@ namespace SundayServiceKart
                 case Page.Garage:
                     if(press&&(focus==0||focus==LaunchButton))StartFromGarage();
                     else if(focus==0)ChangeSeats(2+Mod(count-2+dir,3));
+                    else if(focus==1)turnSetup=!turnSetup;
                     else if(focus<LaunchButton)
                     {
-                        int seat=(focus-1)/2;
-                        if(focus%2==1)input.Swap(seat,dir);
-                        else ToggleAssist(seat);
+                        int seat=(focus-2)/2;
+                        if(focus%2==1)ToggleAssist(seat);
+                        else if(turnSetup)CycleTurnDriver(seat,dir);
+                        else input.Swap(seat,dir);
                     }
+                    break;
+                case Page.TurnReady:
+                    if(!press)return;
+                    if(focus==0)BeginTurn();
+                    else if(focus==1)ToggleAssist(0);
+                    else Leave(Page.Title);
                     break;
                 case Page.Settings:
                     if(focus==0)
@@ -107,7 +123,11 @@ namespace SundayServiceKart
                     else Leave(Page.Title);
                     break;
                 case Page.Finish:
-                    if(press){if(focus==0)Load();else Leave(Page.Title);}break;
+                    if(!press)return;
+                    if(focus!=0)Leave(Page.Title);
+                    else if(TakingTurns)NextTurn();
+                    else Load();
+                    break;
                 case Page.Credits:case Page.Failure:if(press)Back();break;
             }
         }
@@ -127,6 +147,7 @@ namespace SundayServiceKart
             LoadSelectionArt();
             logo=Resources.Load<Texture2D>("UI/Logo");
             cloudCard=Resources.Load<Texture2D>("UI/CloudCarnival");
+            for(int i=0;i<turnPrizes.Length;i++)turnPrizes[i]=Resources.Load<Texture2D>("UI/Prize"+i);
             atlas=Resources.Load<Texture2D>("UI/Atlas");
             tokyo=Resources.Load<Texture2D>("UI/Tokyo");
             cosmo=Resources.Load<Texture2D>("UI/Cosmo");
@@ -285,6 +306,7 @@ namespace SundayServiceKart
         }
         void Results()
         {
+            if(TakingTurns && LastTurn){DrawTurnResults();return;}
             float x=width-550+550*(1-Mathf.SmoothStep(0,1,Age*1.6f));
             Box(new Rect(x-15,54,540,785),Panel,24);
             Text("Great race!",new Rect(x,77,505,92),63,Sun);
@@ -309,7 +331,7 @@ namespace SundayServiceKart
                 Text(k.Finished<0?"":Clock(k.Finished),new Rect(x+313,y,165,mine?36:62),30,Foam,body,TextAnchor.MiddleRight);
             }
             Text(pb+(newStars>0?"   +"+newStars+" club star"+(newStars==1?"":"s"):""),new Rect(x,588,504,41),21,Sun,block);
-            Bar(0,new Rect(x+24,635,457,76),"Race again",null,true);
+            Bar(0,new Rect(x+24,635,457,76),TakingTurns?"Next player":"Race again",null,true);
             Bar(1,new Rect(x+24,733,457,68),"Main menu");
         }
         void Overlay()
@@ -325,7 +347,7 @@ namespace SundayServiceKart
                 Bar(0,new Rect(x,y,680,step-9),"Resume",null,true);
                 for(int i=0;i<count;i++)
                     Bar(i+1,new Rect(x,y+step*(i+1),680,step-9),
-                        (count>1?"P"+(i+1)+"   ":"")+"Steering assist    "+AssistLabel(i));
+                        (count>1||TakingTurns?"P"+(ProfileSeat(i)+1)+"   ":"")+"Steering assist    "+AssistLabel(i));
                 Bar(count+1,new Rect(x,y+step*(count+1),680,step-9),"Options");
                 Bar(count+2,new Rect(x,y+step*(count+2),680,step-9),"Leave race");
                 return;
@@ -370,6 +392,7 @@ namespace SundayServiceKart
             {
                 case Page.Title:TitleScreen();break;
                 case Page.Clubhouse:DrawClub();break;
+                case Page.TurnReady:DrawTurnReady();break;
                 case Page.Garage:Garage();break;
                 case Page.Drivers:case Page.Karts:case Page.Courses:SelectionScreen();break;
                 case Page.Settings:Options();break;

@@ -22,6 +22,7 @@ export function parade({
   best,
   party,
   newStars = 0,
+  replayLabel = "Race again",
 }) {
   const split = players.length > 1;
   const winner = order[0],
@@ -46,7 +47,7 @@ export function parade({
   card.innerHTML = `<div class="laurels"><small>★ &nbsp;Paintball Party&nbsp; ★</small><b>${names[winner.id]} wins!</b></div>
   <div class="finishing"><div class="result">${summary}</div>
   <div class="standings">${rows}</div>
-  <div class="again"><button id="rematch">Race again</button><button id="select">Pick a driver</button></div></div>`;
+  <div class="again"><button id="rematch">${replayLabel}</button><button id="select">${replayLabel === "Race again" ? "Pick a driver" : "Main menu"}</button></div></div>`;
   $("#rematch").onclick = start;
   $("#select").onclick = home;
   const bits = new T.InstancedMesh(

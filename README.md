@@ -6,6 +6,12 @@ Pick a driver, choose a course and race one lap. Play solo or share a screen wit
 
 Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a green explorer outfit and Nolan wears a black flight suit with a red visor ring. Choose **More drivers** in the browser to find the original six racers.
 
+## Play together
+
+Choose **Split screen** to race at the same time. Two players can share a keyboard. Add a controller for each extra player.
+
+Choose **Take turns** to play a whole round with one keyboard or controller. Pick two to four drivers and a course. Pass the controls at each handoff and press **Race!** when the next driver is ready. Everyone gets a full-screen lap, with their own steering setting. The family results show trophies for the fastest lap, most paint tags and most stars. Ties share a prize.
+
 ## Make it your race
 
 **Steering assist** starts on. Use the title screen in the browser or **Options** on desktop to switch it off. In split screen, each racer has a separate switch. You can also pause with Esc, change your setting and resume the same lap. Auto gas stays on either way. Your device remembers the setting for each seat.
@@ -21,7 +27,7 @@ Open the **Clubhouse** any time before a race. In the browser, press B on a keyb
 
 ## Play in a browser
 
-Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file works offline. Choose **Race!** for a solo game or **Split screen** to share the keyboard and add controllers. There are 13 courses, starting with Cloud Carnival.
+Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file works offline. Choose **Race!** for a solo game, or **Play together** for two to four racers. There are 13 courses, starting with Cloud Carnival.
 
 | Action | First keyboard player | Second keyboard player |
 | --- | --- | --- |
@@ -48,6 +54,6 @@ npm run build
 
 Open the resulting `Sunday Service Kart.html`. GitHub Actions also builds the offline game for pushes to `kid-friendly`. Download **Paintball-Party-Offline** from a successful **Build Paintball Party** run and extract the ZIP. For development, use `npm run dev`. For static hosting, see [Hosting](HOSTING.md).
 
-Run `npm test` for the course, handling, input and race simulations. After building, run `npm run test:browser` with Chrome or Chromium installed. Set `CHROME_PATH` if the browser lives outside the standard Linux locations.
+Run `npm test` for the course, handling, input and race simulations. After building, run `npm run test:browser` with Chrome or Chromium installed. The longer `npm run test:turns` check drives all four players through complete laps. Set `CHROME_PATH` if the browser lives outside the standard Linux locations.
 
 See [development notes](HANDOFF.md), [course sources](MAPS.md) and [third-party notices](public/credits.txt).

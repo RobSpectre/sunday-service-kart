@@ -56,12 +56,17 @@ export function splitSetup({
   const pick = (s) => document.querySelector(s);
   const drivers = saved?.drivers.slice() ?? [who, who === 9 ? 6 : who + 1];
   let count = drivers.length;
+  let turns = saved?.turns === true;
   let assigned = !!saved?.devices.length;
   let devices = assigned ? saved.devices.slice() : defaultDevices(count);
   show(
-    "Split screen",
+    "Play together",
     `
     <section id="crew">
+      <div class="play-modes">
+        <button id="splitMode">Split screen</button>
+        <button id="turnMode">Take turns</button>
+      </div>
       <div class="crew-head">
         <select aria-label="Local players" id="localCount">
           ${[2, 3, 4].map((n) => `<option value="${n}" ${n === count ? "selected" : ""}>${n} players</option>`).join("")}
@@ -140,14 +145,21 @@ export function splitSetup({
       device.value = devices[i] || "";
       el.querySelector("small").textContent = hint(devices[i]);
     }
-    const missing = count - devices.filter(Boolean).length;
-    pick("#crewNote").textContent =
-      missing
-        ? `Connect ${missing} more controller${missing === 1 ? "" : "s"} and press a button on each.`
+    const missing = !turns && count - devices.filter(Boolean).length;
+    root.classList.toggle("turns", turns);
+    pick("#splitMode").setAttribute("aria-pressed", String(!turns));
+    pick("#turnMode").setAttribute("aria-pressed", String(turns));
+    pick("#crewNote").textContent = turns
+      ? "Pass one controller or share the keyboard. One full lap each!"
+      : missing
+        ? `Connect ${missing} more controller${missing === 1 ? "" : "s"} or choose Take turns.`
         : "Share a keyboard or press a button on each controller.";
     // Kids can set up their seats while someone connects another pad.
     pick("#localRace").disabled = !!missing;
+    pick("#localRace").textContent = turns ? "Get ready ▶" : "Race here ▶";
   }
+  pick("#splitMode").onclick = () => { turns = false; refresh(); };
+  pick("#turnMode").onclick = () => { turns = true; refresh(); };
   pick("#localCount").onchange = (e) => {
     count = Number(e.target.value);
     while (drivers.length < count)
@@ -170,6 +182,10 @@ export function splitSetup({
   }, 300);
   pick("#localRace").onclick = () => {
     refresh();
+    if (turns) {
+      race({ drivers, devices: [], where, turns });
+      return;
+    }
     if (devices.some((id) => !id)) return;
     const controls = devices
       .map(

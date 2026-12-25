@@ -701,7 +701,11 @@ namespace SundayServiceKart
                 matte = light && course && plain && (flags & ~1) == 0 && gloss == 0 && glow.sqrMagnitude == 0;
                 if (matte) mat.EnableKeyword("KART_MATTE");
                 mat.SetVector("_Glow", new Vector4(glow.x, glow.y, glow.z, 0));
-                mat.SetFloat("_Unlit", flags & 1);
+                // A broad sky bounce keeps the faces and candy colours on
+                // Cloud Carnival's shaded towers bright from both approaches.
+                // Keep the road, vehicles and all other venues fully lit.
+                float fill = plain && key == "course" + SimRace.CloudCarnival ? .41f : 0;
+                mat.SetFloat("_Unlit", (flags & 1) != 0 ? 1 : fill);
                 mat.SetInt("_Cull", (int)((flags & 2) != 0 ? CullMode.Off : CullMode.Back));
                 mat.SetFloat("_Water", (flags & 32) != 0 ? 1 : 0);
                 // Repeating surface textures only. Leave artwork, lettering

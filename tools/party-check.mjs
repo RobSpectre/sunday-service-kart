@@ -3,10 +3,11 @@ import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 
 const chrome = process.env.CHROME_PATH ||
   ["/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync);
+if (process.env.SSK_SHOTS) mkdirSync(process.env.SSK_SHOTS,{recursive:true});
 const browser = await chromium.launch({
   executablePath: chrome, args: ["--enable-unsafe-swiftshader"],
 });

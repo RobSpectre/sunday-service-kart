@@ -23,3 +23,7 @@ The standalone HTML and generated Unity imports are ignored by Git. When switchi
 - `block-party.js` and `SimParty.cs` place six activities on clear intervals, using the shared routes and pad positions. A build code records the activities in order. Classic laps omit the stations. Lap records include the layout, while each star book entry takes the maximum across layouts and individual local racers.
 - `party-profile.js` and `PartyProfile.cs` store steering help by seat and buddies by driver. Keep auto gas working independently from steering help. Shared celebration timing lives in `VictoryMoves.json`.
 - The Paintball Party GitHub workflow tests the web game and saves a downloadable offline archive. It has read-only repository access. Publishing to Pages and signing installers are separate workflows.
+
+## Sharing one controller
+
+`turns.js` and `TakeTurns.cs` run independent solo laps with the same course and CPU pace choices for each family member. Seat numbers refer to the person playing, even though only one controller slot is active. Finishing a lap advances the round. A restart gives the same player another try. Turn results are kept in memory and discarded when the family returns to the menu.

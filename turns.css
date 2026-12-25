@@ -1,0 +1,116 @@
+/* Play together supports either simultaneous seats or a shared device. */
+#crew .play-modes {
+  display: flex;
+  gap: .45em;
+  margin: .5em 0 1em;
+}
+#crew .play-modes button {
+  background: #0a245b;
+  font: 400 clamp(16px,3.1vmin,25px)/1.05 var(--type);
+  padding: .39em;
+  text-shadow: none;
+}
+#crew .play-modes [aria-pressed="true"] {
+  background: #69ffe1;
+  color: #0b2553;
+  border-color: white;
+}
+#crew.turns #localSeats :is(select:last-of-type,small) { display: none }
+#crew .assist-switch { text-shadow: none; white-space: normal }
+dialog:has(#crew) h2 { padding-right: 65px }
+dialog:has(#crew) footer { margin: 0 }
+dialog:has(#crew) footer button {
+  position: absolute;
+  right: 3.2vmin;
+  top: max(14px,3vmin);
+}
+@media(max-height: 520px) and (orientation:landscape) {
+  #crew .play-modes { margin: 0 0 7px; justify-content:center; position:absolute; top:8px; left:34%; width:49% }
+  #crew .play-modes button { font-size: min(2.8vw,16px) }
+  dialog:has(#crew) h2 { margin-bottom: 13px; font-size: min(2.64vw,20px) }
+  #crew .crew-head select { font-size: 16px; padding-block: 4px }
+  #localSeats { margin-top: 6px }
+  #localSeats article { padding-bottom: .4em }
+  #localSeats img { margin-block: 5px }
+  #crewNote { margin: 7px 0 5px }
+}
+@media(max-width: 720px) and (orientation:portrait) {
+  dialog:has(#crew) h2 { font-size: min(6.1vw,28px) }
+  #crew .play-modes { margin-bottom: 10px }
+  #crew button.assist-switch { margin-top: 4px; padding: .4em .23em }
+  #crew .crew-head select { font-size: min(4.4vw,18px) }
+  #localSeats { margin-top: 9px }
+  #localSeats img { height: min(13vh,25vw); margin: 9px 0 0 }
+  #localSeats:has(article:nth-child(3)) img { height: min(10vh, 21vw); margin-block: 3px }
+  #localSeats:has(article:nth-child(3)) span { display:none }
+}
+dialog:has(:is(#passPad,#familyResults)) {
+  max-width: none;
+  width: min(900px,94vw);
+  max-height: 95dvh;
+  padding: clamp(15px,3.3vh,32px);
+  border: 4px solid #6ae6ff;
+  background: radial-gradient(#66baff14 20%,transparent 21%) center/14px 14px,
+    linear-gradient(152deg,#115ec9,#092358 67%,#051430);
+  text-align: center;
+}
+dialog:has(:is(#passPad,#familyResults)) h2 {
+  margin: 0;
+  color: #ffe655;
+  font: 400 clamp(26px,6vh,55px)/1 var(--type);
+  text-shadow: 0 .08em #061630;
+}
+dialog:has(:is(#passPad,#familyResults)) footer { margin-top: 2.8vh; justify-content: center; gap: 2vw }
+dialog:has(:is(#passPad,#familyResults)) footer button {
+  -webkit-text-stroke: 0;
+  color: white;
+  padding: .48em 1.15em;
+  background: #102c64;
+  box-shadow: 0 5px #041536;
+  border: .12em solid #92b4ec;
+  border-radius: .45em;
+  text-shadow: none;
+  font: 400 clamp(17px,3.5vh,32px)/1 var(--type);
+}
+dialog:has(:is(#passPad,#familyResults)) footer button:first-child { background:#ffdf32; color:#071e41; border-color:#fff4a7 }
+#passPad { margin-top: 3vh; display:grid; grid-template-columns: 46% 50%; gap: 4%; align-items: center }
+#passPad > div { height: min(43vh,375px); position:relative; border-radius: 1em;
+  background: radial-gradient(ellipse at 50% 86%, #fff8 4%,transparent 63%),linear-gradient(35deg,var(--driver),#12316c) }
+#passPad img { position:absolute; object-fit:contain; object-position:bottom center }
+.pass-driver { height: 97%; width: 100%; left: 0; bottom: 3% }
+.pass-pet { width: 47%; height: 56%; right: -4%; bottom: 8% }
+#passPad strong { color: var(--sun); font: 400 clamp(26px,5vw,50px)/1 var(--type) }
+#passPad p, #familyResults p { margin:.65em auto; font: 800 clamp(16px,3.6vh,25px)/1.2 Barlow,sans-serif }
+.turn-row {
+  display:grid;
+  align-items: center;
+  grid-template-columns: 12% 22% 26% 20% 20%;
+  border-radius: 10px;
+  margin-top: .8vh;
+  font: 900 clamp(16px,4.2vh,35px)/1 "Barlow Condensed",sans-serif;
+}
+.classic .turn-row { grid-template-columns: 12% 26% 34% 28% }
+.turn-row:not(.turn-head) { background: #071b43; border-left:.25em solid var(--driver); padding: .6vh 0 }
+.turn-row > img { width:100%; height:min(10vh,90px); object-fit:contain }
+.turn-row strong { text-align: left; padding-left:.3em; font:400 clamp(15px,3.7vh,33px) var(--type) }
+.turn-row span { display:flex; align-items:center; justify-content:center }
+.turn-row span img { width: min(6vw,8.5vh,70px); height: min(6vw,8.5vh,70px); object-fit:contain }
+.turn-head { color:#87f8e5; font:400 clamp(13px,2vh,19px)/1.1 var(--block); margin-top:2.4vh }
+@media (orientation: portrait) {
+  dialog:has(:is(#passPad,#familyResults)) h2 { font-size: clamp(23px,8vw,48px) }
+  dialog:has(#crew) h2 { font-size: min(5vw,31px) }
+  #crew.turns #crewNote { margin: .64em auto }
+  #crew.turns #localRace { padding-block: .32em }
+  #crew.turns #localSeats:has(article:nth-child(3)) img { height: min(9vh,19vw) }
+  #passPad { display:block }
+  #passPad > div { height: 31vh; margin-bottom: 1em }
+  #passPad strong { font-size: 8vw }
+  #passPad p, #familyResults p { font-size: clamp(16px,4.2vw,21px) }
+  .turn-row { font-size: 4.2vw }
+  .turn-row strong { font:900 4.6vw/1 "Barlow Condensed",sans-serif }
+  .turn-head { font-size: 3.15vw }
+  .turn-row > img { height: min(8vh,70px) }
+  .turn-row span { flex-direction:column; gap: .3vh }
+  .turn-row span img { width: 9vw; height: 9vw }
+  dialog:has(:is(#passPad,#familyResults)) footer button { padding-inline:.65em; font-size:clamp(16px,4.9vw,26px) }
+}

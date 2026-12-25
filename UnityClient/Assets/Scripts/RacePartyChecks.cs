@@ -20,11 +20,12 @@ namespace SundayServiceKart
             AudioListener.volume=0;
             partyEnabled=true;
             yield return null;
-            foreach(int seats in new[]{1,4})
+            foreach(int id in new[]{2,3,SimRace.CloudCarnival})
             {
-                count=seats;
-                course=seats==1?2:3;
-                string prefix=seats==1?"solo":"split";
+                bool carnival=id==SimRace.CloudCarnival;
+                int seats=count=id==3?4:1;
+                course=id;
+                string prefix=carnival?"cloud":seats==1?"solo":"split";
                 int[] drivers=new int[seats],vehicles=new int[seats];
                 packet=new int[seats];
                 for(int i=0;i<seats;i++)
@@ -80,7 +81,19 @@ namespace SundayServiceKart
                     Debug.Log($"PARTY {prefix}/{label} tick={sim.Tick} distance={lead.Distance:F1} stars={lead.Stars}");
                 }
 
-                foreach(var station in sim.Stations)
+                if(carnival)
+                {
+                    // Inspect each animated landmark from the ordinary chase
+                    // camera. The wider frames include the road and rail joins.
+                    foreach(var mark in new (int D,string Name)[]{
+                        (-10,"grid"),(488,"sleepy"),(610,"coaster"),
+                        (1498,"castle"),(2212,"wheel"),(2570,"rainbow")})
+                    {
+                        while(lead.Distance<mark.D)Advance();
+                        yield return Capture(mark.Name);
+                    }
+                }
+                else foreach(var station in sim.Stations)
                 {
                     if(station.Index<3)
                     {
@@ -115,8 +128,11 @@ namespace SundayServiceKart
                 Go(Page.Finish);
                 opened=Time.unscaledTime-.94f;
                 yield return Capture("parade",.94f);
-                yield return Capture("parade-2",1.63f);
-                yield return Capture("parade-3",2.33f);
+                if(!carnival)
+                {
+                    yield return Capture("parade-2",1.63f);
+                    yield return Capture("parade-3",2.33f);
+                }
                 DisposeWorld();
                 Go(Page.Title);
                 yield return null;

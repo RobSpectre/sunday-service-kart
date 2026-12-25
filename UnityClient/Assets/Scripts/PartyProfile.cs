@@ -53,12 +53,16 @@ namespace SundayServiceKart
             PlayerPrefs.Save();
         }
 
-        string AssistLabel(int i) => assist[i] ? "On" : "Off";
+        // In Take turns the current family member always drives the solo kart.
+        int ProfileSeat(int seat) => TakingTurns ? TurnIndex : seat;
+        string AssistLabel(int i) => assist[ProfileSeat(i)] ? "On" : "Off";
         void ToggleAssist(int seat)
         {
-            assist[seat] = !assist[seat];
-            if (sim!=null && seat<locals.Length) locals[seat].SteeringAssist = assist[seat];
-            PlayerPrefs.SetInt(AssistKey(seat),assist[seat] ? 1 : 0);
+            int profile = ProfileSeat(seat);
+            assist[profile] = !assist[profile];
+            if (sim!=null && seat<locals.Length) locals[seat].SteeringAssist = assist[profile];
+            if (testingTurns) return;
+            PlayerPrefs.SetInt(AssistKey(profile),assist[profile] ? 1 : 0);
             PlayerPrefs.Save();
         }
 

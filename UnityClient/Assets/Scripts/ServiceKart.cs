@@ -12,7 +12,7 @@ namespace SundayServiceKart
 
     public sealed partial class ServiceKart : MonoBehaviour
     {
-        enum Page { Title, Clubhouse, Garage, Drivers, Karts, Courses, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour }
+        enum Page { Title, Clubhouse, Garage, Drivers, Karts, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour }
         Page page, optionsFrom;
         int focus, count=1, course=SimRace.CloudCarnival, holdFrames;
         int engineCC=50;
@@ -70,6 +70,11 @@ namespace SundayServiceKart
                 StartCoroutine(ControlsCheck.Run());
                 return;
             }
+            if(Array.IndexOf(args,"--test-turns")>=0)
+            {
+                StartCoroutine(TestTurns());
+                return;
+            }
             int capture=Array.IndexOf(args,"--test-party-views");
             if(capture>=0 && capture+1<args.Length)
             {
@@ -100,7 +105,7 @@ namespace SundayServiceKart
         }
         void Leave(Page next)
         {
-            DisposeWorld();Go(next);
+            DisposeWorld();EndTurns();Go(next);
         }
         void Fail(string why)
         {
@@ -163,7 +168,7 @@ namespace SundayServiceKart
                 packet=new int[count];
                 locals=new SimKart[count];
                 Array.Copy(sim.Karts,locals,count);
-                for(int i=0;i<count;i++)locals[i].SteeringAssist=assist[i];
+                for(int i=0;i<count;i++)locals[i].SteeringAssist=assist[ProfileSeat(i)];
                 Array.Clear(input.Rear,0,input.Rear.Length);
                 rest=0;pb="";
                 race=new RaceWorld();
@@ -206,7 +211,8 @@ namespace SundayServiceKart
         void Finish()
         {
             sound.Stop();input.Quiet();
-            if(count==1&&locals[0].Finished>0)
+            if(TakingTurns)RecordTurn();
+            if(!testingTurns&&count==1&&locals[0].Finished>0)
             {
                 string key=RecordKey(course);
                 if(locals[0].Finished<PlayerPrefs.GetFloat(key,float.MaxValue))
@@ -216,7 +222,7 @@ namespace SundayServiceKart
                     pb="NEW RECORD!";
                 }
             }
-            RememberStars();
+            if(!testingTurns)RememberStars();
             race.Finish();Go(Page.Finish);
         }
         void Update()
@@ -248,7 +254,7 @@ namespace SundayServiceKart
             {StartFromGarage();return;}
             bool press=input.Accept;int direction=input.X;
             int vertical=input.Y;
-            if(page==Page.Pause||page==Page.Finish||page==Page.Title)
+            if(page==Page.Pause||page==Page.Finish||page==Page.TurnReady||page==Page.Title)
             {
                 if(vertical==0)vertical=direction;
                 direction=0;

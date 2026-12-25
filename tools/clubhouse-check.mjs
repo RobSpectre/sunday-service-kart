@@ -76,6 +76,18 @@ try {
   await pressed("#localSeats article:nth-child(2) .assist-switch", true);
   assert.equal(await page.locator("#localRace").isDisabled(), true);
   await snap("seats");
+  await page.click("#turnMode");
+  assert.equal(await page.locator("#localRace").isEnabled(), true);
+  await pressed("#turnMode", true);
+  await page.selectOption('[aria-label="P4 driver"]', "6");
+  assert.equal(await page.inputValue('[aria-label="P1 driver"]'),"9");
+  await page.click("#splitMode");
+  assert.equal(await page.locator("#localRace").isDisabled(), true);
+  await page.click("#turnMode");
+  await page.click("#localRace");
+  await pressed("#turnAssist", false);
+  assert.equal(await page.textContent("#passPad strong"),"Nolan’s turn");
+  await snap("shared");
   await page.keyboard.press("Escape");
   await page.click("#assist");
   for (const [name, width, height] of [["portrait",390,844],["short",844,390],["small",320,568],["tablet",1024,768]]) {
@@ -87,7 +99,14 @@ try {
     await snap(name + "-pets");
     await page.keyboard.press("Escape");
     await page.click("#splitScreen");
+    await page.click("#splitMode");
+    await page.selectOption("#localCount","2");
     await snap(name + "-split");
+    await page.click("#turnMode");
+    await page.selectOption("#localCount","4");
+    await snap(name + "-turns");
+    await page.click("#localRace");
+    await snap(name + "-ready");
     await page.keyboard.press("Escape");
   }
   assert.deepEqual(errors, []);

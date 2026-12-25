@@ -4,11 +4,15 @@
 
 Extract the whole archive. Keep the game and its data folder together. Open `SundayServiceKart.x86_64` on Linux, `SundayServiceKart.exe` on Windows or `Sunday Service Kart.app` on macOS.
 
-1. Choose **Play solo** or **Play together**. For a shared game, select two to four players and assign a different keyboard layout or controller to each.
-2. Pick a driver and a kart. The four costume racers are Callan, Gavin, Brian and Nolan. All ten drivers can use any of the 25 karts.
+1. Choose **Play solo** or **Play together**. For a shared game, select two to four players. Use the **Mode** row to switch between **Split screen** and **Take turns**.
+2. In split screen, assign a keyboard layout or a controller for each player. Pick a driver and a kart. The four costume racers are Callan, Gavin, Brian and Nolan. All ten drivers can use any of the 25 karts.
 3. Choose one of the 21 courses. Each race is one lap at 50cc, with six karts on the road.
 
 Your kart accelerates and helps with corners. Collect coins and question boxes for automatic bonuses. Hold the paint button to splash a kart in front and earn a short boost. A splash leaves the other kart in control. The race waits for every local driver to finish.
+
+## One controller for everyone
+
+In **Take turns**, choose each driver in the **Play together** menu, then pick a course. Each driver uses their starter kart. Share one keyboard or controller. Press **Race!** to start your lap and **Next player** to hand over. Each player can change their steering assist at the handoff or by pausing. After the last lap, check the family results for the fastest time, most tags and most stars.
 
 ## Steering assist and Clubhouse
 
@@ -64,4 +68,4 @@ npm run test:unity -- --classes
 npm run test:unity -- --balance-all
 ```
 
-Launch the built player with `--test-course-loads` to check the garage, solo launch and all 21 courses in four-player split screen. Run it separately with `--test-controls` and keep the game window focused to check the three controller layouts. Both checks exit automatically.
+Launch the built player with `--test-course-loads` to check the garage, solo launch and all 21 courses in four-player split screen. Run it separately with `--test-controls` and keep the game window focused to check the three controller layouts. Run `--test-turns` in a focused window to verify four handoffs and saved steering preferences with a virtual controller. All three checks exit automatically.

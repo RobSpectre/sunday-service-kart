@@ -153,6 +153,8 @@ def check_source(project):
     for kind in ("Buddy", "Station"):
         for i in range(4):
             require(resources / "UI" / f"{kind}{i}.png")
+    for i in range(2):
+        require(resources / "UI" / f"Prize{i}.png")
     require(resources / "VictoryMoves.json")
     require(resources / "UI/CloudCarnival.png")
     require(resources / "UI/Logo.png")

@@ -29,7 +29,7 @@ namespace SundayServiceKart
         {
             float full=course>=15 ? 390 : 280;
             float distance=tier==1 ? (course==SimRace.CloudCarnival?256:200) : tier==2 ? full*.8f : full;
-            RenderSettings.fogStartDistance=Mathf.Min(fogNear,distance*.42f);
+            RenderSettings.fogStartDistance=Mathf.Min(fogNear,distance*(course==SimRace.CloudCarnival?.55f:.42f));
             RenderSettings.fogEndDistance=Mathf.Min(fogFar,distance-8);
             return distance;
         }
@@ -65,12 +65,12 @@ namespace SundayServiceKart
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = RGB(sky);
-            RenderSettings.fogStartDistance = fogNear = course >= 15 ? (night ? 90 : 118) : course == 7 ? 30 : night ? 60 : 68;
+            RenderSettings.fogStartDistance = fogNear = carnival ? 140 : course >= 15 ? (night ? 90 : 118) : course == 7 ? 30 : night ? 60 : 68;
             RenderSettings.fogEndDistance = fogFar = course >= 15 ? (night ? 290 : 344) : course == 7 ? 138 : night ? 208 : 234;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = RGB(course == 7 ? 0xcbd9ff : night ? 0xd1d9ff : 0xfffaff);
-            RenderSettings.ambientEquatorColor = Color.Lerp(RGB(sky), RGB(0xfffaff), .42f);
-            RenderSettings.ambientGroundColor = RGB(course == 10 || course == 18 ? 0xec95ff : 0xb5aeb3);
+            RenderSettings.ambientEquatorColor = Color.Lerp(RGB(sky), RGB(0xfffaff), carnival ? .55f : .42f);
+            RenderSettings.ambientGroundColor = RGB(carnival ? 0xb3dafe : course == 10 || course == 18 ? 0xec95ff : 0xb5aeb3);
 
             key = new GameObject("Course sunlight");
             key.transform.SetParent(root, false);

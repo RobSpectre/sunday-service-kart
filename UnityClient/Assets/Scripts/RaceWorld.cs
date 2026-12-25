@@ -308,9 +308,7 @@ namespace SundayServiceKart
                     pos=Vector3.Lerp(prior[i],pos,fraction);
                     attitude=Quaternion.Slerp(priorRotation[i],attitude,fraction);
                 }
-                // Don't draw exhaust across town after a reset or a seek.
-                if((shown[i]-pos).sqrMagnitude>225)
-                    foreach(var trail in trails[i])trail.Clear();
+                bool teleport=(shown[i]-pos).sqrMagnitude>225;
                 shown[i]=pos;
                 // Spin around the centre of the body so a flip never swings the driver
                 // through the road. Fade the offset as the wheels touch down.
@@ -330,7 +328,14 @@ namespace SundayServiceKart
                 SmokeTires(k,pos,footprints,axle,dt);
                 prints.Trace(k,pos,footprints,axle,t,wakes[i].pressure);
                 if(k.ChristPose>0)bodies[i].ChristAir(k.ChristPose);
-                DrawExhaust(i,k,t,dt);
+                // On a reset, skip one emission after moving the sockets.
+                // Otherwise Unity links the new point to the old street.
+                if(teleport)
+                {
+                    exhaust[i].active=false;
+                    foreach(var trail in trails[i]){trail.emitting=false;trail.Clear();}
+                }
+                else DrawExhaust(i,k,t,dt);
                 ShowPrizes(k,i,pos);
             }
             // Only animate pickups within the union of the local views.
@@ -458,8 +463,8 @@ namespace SundayServiceKart
         public void Finish()
         {
             props.gameObject.SetActive(false);
-            foreach(var s in sparks)s.Stop();
-            foreach(var pair in trails)foreach(var t in pair)t.emitting=false;
+            foreach(var s in sparks)s.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            foreach(var pair in trails)foreach(var t in pair){t.emitting=false;t.Clear();}
             for(int i=1;i<cameras.Length;i++)cameras[i].enabled=false;
             cameras[0].fieldOfView=55;
             victory=Particles(world.transform,true);
@@ -468,7 +473,9 @@ namespace SundayServiceKart
         public void Parade(float age)
         {
             ArrangeViews(1);
-            float d=21+age*24;
+            // Roll out slowly so the opening victory moves stay framed by
+            // the finish arch, before the first rail beside the starting grid.
+            float d=17+age*5.8f;
             for(int j=0;j<sim.Order.Length;j++)
             {
                 int i=sim.Order[j];var v=vehicles[i];
@@ -478,7 +485,7 @@ namespace SundayServiceKart
                 var rot=Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,0);
                 v.transform.SetPositionAndRotation(Point(p),rot);
                 shadow[i].transform.SetPositionAndRotation(Point(p)+Vector3.up*.1f,rot);
-                KartArt.Pose(chassis[i],.1f*Mathf.Sin(age*3+j),age*2600,j==0?1:.33f);
+                KartArt.Pose(chassis[i],.1f*Mathf.Sin(age*3+j),age*685,j==0?1:.33f);
                 bodies[i].Victory(sim.Karts[i].Id,age,j==0);
             }
             for(int i=0;i<local.Length;i++)
@@ -494,8 +501,8 @@ namespace SundayServiceKart
                 camera.nearClipPlane,camera.farClipPlane);
             frame.m02=Mathf.Min(.39f,550/(900*camera.aspect));
             camera.projectionMatrix=frame;
-            float back=8.4f+Mathf.Clamp((1.56f-camera.aspect)*12,0,8);
-            camera.transform.position=here+Rotation(lead.Yaw)*new Vector3(Mathf.Sin(age)*2.45f,5.22f,back);
+            float back=9.1f+Mathf.Clamp((1.56f-camera.aspect)*12,0,8);
+            camera.transform.position=here+Rotation(lead.Yaw)*new Vector3(Mathf.Sin(age)*1.62f,5.22f,back);
             camera.transform.LookAt(here+Vector3.up*1.35f-Rotation(lead.Yaw)*Vector3.forward*2);
             victory.transform.position=here+Vector3.up*7.2f;
         }

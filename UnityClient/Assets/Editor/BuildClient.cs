@@ -132,6 +132,8 @@ namespace SundayServiceKart
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Buddy" + i + ".png"));
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Station" + i + ".png"));
             }
+            for (int i = 0; i < 2; i++)
+                RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Prize" + i + ".png"));
             RequireFile(Path.Combine(art, "item13.kart")); // Crate
             RequireFile(Path.Combine(art, "item15.kart")); // Coin
             for (int i = 0; i < SimRace.CourseCount; i++)

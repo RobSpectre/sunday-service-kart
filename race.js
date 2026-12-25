@@ -52,6 +52,8 @@ export function play({
   plan = firstBuild,
   buddies = [],
   steering = [],
+  firstSeat = 0,
+  replayLabel,
   onSteering = () => {},
   random = Math.random,
   onFinish,
@@ -125,7 +127,7 @@ export function play({
   const { stations } = route;
   for (const r of racers) startStars(r, stations);
   players.forEach((r, seat) => {
-    r.assisted = steering[seat] !== false;
+    r.assisted = steering[firstSeat + seat] !== false;
     r.buddy = createBuddy(r, buddies[seat] ?? -1);
   });
   const playground = stations.length ? buildPlayground(scene, route) : null;
@@ -241,10 +243,10 @@ export function play({
     players.forEach((r, seat) => {
       const button = document.createElement("button");
       $("#pauseAssist").append(button);
-      assistToggle(button, seat, r.assisted, (i, on) => {
+      assistToggle(button, firstSeat + seat, r.assisted, (i, on) => {
         r.assisted = on;
         onSteering(i, on);
-      }, split ? `P${seat + 1} · ` : "");
+      }, split || replayLabel ? `P${firstSeat + seat + 1} · ` : "");
     });
     $("dialog footer button")?.focus?.();
   }
@@ -904,6 +906,7 @@ export function play({
           coins: me.coins,
         });
         ceremony = parade({
+          replayLabel,
           party: !!plan,
           newStars,
           best,

@@ -88,7 +88,12 @@ namespace SundayServiceKart
 
         void SelectionBack(int i)
         {
-            if(page==Page.Courses){Pick(i,"unlock",1);return;}
+            if(page==Page.Courses)
+            {
+                if(turnSetup)Go(Page.Garage,LaunchButton);
+                else Pick(i,"unlock",1);
+                return;
+            }
             int step=page==Page.Karts?1:0;
             if(stages[i]>step)Pick(i,"unlock",step);
             else if(step==1)Pick(i,"unlock",0);
@@ -154,7 +159,17 @@ namespace SundayServiceKart
                 var tracks=roster.Cups[c].Tracks;
                 int next=click>=10&&click<10+roster.Courses.Length?click-10:tracks[Mod(index+input.Y,tracks.Length)];
                 if(next!=course){sound.Tone(1);course=next;}
-                if(input.Accept||click==80){sound.Tone(5);Load();}
+                if(input.Accept||click==80)
+                {
+                    sound.Tone(5);
+                    if(turnSetup)
+                    {
+                        var group=new int[count];
+                        Array.Copy(picks,group,count);
+                        StartTurns(group);
+                    }
+                    else Load();
+                }
                 return;
             }
             if(click>=100 && click<100+lineup.Length && count==1 && page==Page.Drivers)
@@ -186,29 +201,36 @@ namespace SundayServiceKart
 
         void Garage()
         {
-            Banner("Play together","Split screen");
+            Banner("Play together",turnSetup?"Take turns":"Split screen");
             float x=left+48;
             Box(new Rect(x-13,155,684,648),Panel,22);
-            Bar(0,new Rect(x,182,658,73),"Players",count+" racers");
-            Text("CONTROLS",new Rect(x,273,407,37),21,Teal,block);
-            Text("STEERING ASSIST",new Rect(x+427,273,231,37),20,Teal,block);
+            Bar(0,new Rect(x,170,658,61),"Players",count+" racers");
+            Bar(1,new Rect(x,243,658,61),"Mode",turnSetup?"Take turns":"Split screen");
+            Text(turnSetup?"DRIVER":"CONTROLS",new Rect(x,313,407,37),21,Teal,block);
+            Text("STEERING ASSIST",new Rect(x+427,313,231,37),20,Teal,block);
             for(int i=0;i<count;i++)
             {
-                float y=323+i*83;
-                Bar(1+2*i,new Rect(x,y,407,68),"P"+(i+1),Controls.Label(input.Devices[i]));
-                Bar(2+2*i,new Rect(x+427,y,231,68),AssistLabel(i));
+                float y=356+i*78;
+                string label=turnSetup?roster.Drivers[picks[i]].Name:Controls.Label(input.Devices[i]);
+                Bar(2+2*i,new Rect(x,y,407,63),"P"+(i+1),label);
+                Bar(3+2*i,new Rect(x+427,y,231,63),AssistLabel(i));
             }
-            Bar(LaunchButton,new Rect(x,681,658,89),"Pick drivers",null,true);
+            Bar(LaunchButton,new Rect(x,681,658,89),turnSetup?"Pick course":"Pick drivers",null,true);
             x+=712;
             Box(new Rect(x,155,600,648),Panel,22);
             for(int i=0;i<4;i++)
             {
-                float px=x+159+282*(i%2),py=401+232*(i/2);
-                StandingDriver(6+i,px,py,217);
-                Text(roster.Drivers[6+i].Name,new Rect(px-103,py,206,38),29,Sun);
+                float px=x+159+282*(i%2),py=378+255*(i/2);
+                if(turnSetup&&i>=count)continue;
+                int id=turnSetup?picks[i]:6+i;
+                bool pair=turnSetup&&count==2;
+                if(pair)py=544;
+                StandingDriver(id,px,py,pair?262:Mathf.Min(210,197/SimDriver.For(id).Height));
+                if(turnSetup&&pets[id]>=0)Picture(petIcons[pets[id]],px+72,py-48,78);
+                Text((turnSetup?"P"+(i+1)+"   ":"")+roster.Drivers[id].Name,new Rect(px-103,py,206,38),29,Sun);
             }
-            Text("Two can share a keyboard.",new Rect(x+20,685,560,39),30,Foam,body);
-            Text("Add a controller for each extra racer.",new Rect(x+20,728,560,39),30,Foam,body);
+            Text(turnSetup?"Pass one controller or share a keyboard.":"Two can share a keyboard.",new Rect(x+20,685,560,39),30,Foam,body);
+            Text(turnSetup?"One full lap each!":"For more racers, add pads or choose Take turns.",new Rect(x+20,728,560,39),30,Foam,body);
             Footer("LEFT / RIGHT    Change       SPACE    Continue");
         }
 
@@ -223,7 +245,7 @@ namespace SundayServiceKart
                 if(i==step)Box(new Rect(x,26,209,63),Sun,11);
                 Text("0"+(i+1)+"   "+chapters[i],new Rect(x+8,26,193,63),24,i==step?Ink:i<step?Teal:Frost,block);
             }
-            Text("Paintball   /   One lap",new Rect(left+726,20,490,78),39,Foam,display,TextAnchor.MiddleRight);
+            Text(turnSetup?"Take turns   /   One lap each":"Paintball   /   One lap",new Rect(left+726,20,490,78),39,Foam,display,TextAnchor.MiddleRight);
             Checkers(left+1243,44);
             if(page==Page.Courses)Courses();
             else Cards(step);
@@ -370,7 +392,7 @@ namespace SundayServiceKart
             else Text("Classic lap   /   Steer and splash!",new Rect(x+15,580,566,55),30,Foam,body);
             var launch=new Rect(x+19,666,558,99);
             Box(launch,Sun,14);
-            Text("Start race",launch,46,Ink);
+            Text(turnSetup?"Get ready":"Start race",launch,46,Ink);
             Hit(80,launch);
             x+=614;
             for(int c=0;c<roster.Cups.Length;c++)

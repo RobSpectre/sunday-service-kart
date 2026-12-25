@@ -22,12 +22,14 @@ import { play } from "./race.js";
 import { profile, setAssist, lapKey, recordStars } from "./party-profile.js";
 import { openClub, refreshClub } from "./clubhouse.js";
 import { assistToggle } from "./assist-toggle.js";
+import { familyRound, showTurn } from "./turns.js";
+import "./turns.css";
 import sheet from "./circuit-art.webp?inline";
 
 const $ = selector => document.querySelector(selector);
 const modal = $("dialog");
 const tracks = cups.flatMap(cup => cup.tracks);
-const images = import.meta.glob("./UnityClient/Assets/Resources/UI/{Build,Driver,Buddy,Station,CloudCarnival}*.png", {
+const images = import.meta.glob("./UnityClient/Assets/Resources/UI/{Build,Driver,Buddy,Station,CloudCarnival,Prize}*.png", {
   eager: true, query: "?inline", import: "default",
 });
 const image = (kind, id) => images[`./UnityClient/Assets/Resources/UI/${kind}${id}.png`];
@@ -141,6 +143,7 @@ $("#controller").onclick = () => {
   <button id="soloAssist"></button>
   <p><b>Steer</b> with A and D, the arrows or a controller stick.</p>
   <p><b>Paint</b> with F or ${getLayout() === "classic" ? "B" : "LT"}. Hold to keep splashing. Tag a kart to get a speed boost.</p>
+  <p>Use Play together to race side by side or take turns with one controller.</p>
   <p>Tap Space to hop. Press Esc to pause and change steering assist.</p>
   <p>Press B on the keyboard or X on a controller for the Clubhouse. Build a lap, choose a buddy and collect six stars!</p>`,
   { "Got it": () => {} });
@@ -153,7 +156,8 @@ $("#splitScreen").onclick = () => splitSetup({
     savedSplit = setup;
     where = setup.where;
     course();
-    start(setup);
+    if (setup.turns) ready(familyRound(setup));
+    else start(setup);
   },
 });
 
@@ -184,7 +188,11 @@ function home() {
   bindSteering();
   refreshClub(image, where);
 }
-async function start(split) {
+function ready(round) {
+  home();
+  showTurn({ show, round, image, go: () => start(null, round), home, beep });
+}
+async function start(split, round) {
   if (loading) return;
   loading = true;
   beep(735, 0.24);
@@ -200,7 +208,8 @@ async function start(split) {
   try {
     renderer ??= new T.WebGLRenderer({ antialias: true, alpha: true });
     // Construct only the six karts that make this starting grid.
-    const seats = split?.drivers ?? [who];
+    const turn = round?.seat;
+    const seats = split?.drivers ?? [round ? round.drivers[turn] : who];
     for (const id of startingGrid(seats))
       models[id] ??= vehicle(id);
     $("#race").hidden = false;
@@ -212,9 +221,15 @@ async function start(split) {
       renderer, who: seats[0], where, models, shade, beep,
       engine: mixer?.engine, split, show, home, best, plan,
       buddies: seats.map(id => profile.buddies[id]),
-      steering: profile.assist, onSteering: setAssist,
-      start: () => start(split),
-      onFinish({driverTime, scores}) {
+      steering: profile.assist, onSteering: setAssist, firstSeat: turn,
+      random: round?.pace(),
+      replayLabel: round ? (turn + 1 === round.drivers.length ? "See results" : "Next player") : undefined,
+      start: () => {
+        if (round && round.seat !== turn) ready(round);
+        else start(split, round);
+      },
+      onFinish({driverTime, scores, place}) {
+        if (round) round.finish({ ...scores[0], time: driverTime, place });
         if (!split && (!best || driverTime < best)) save(key, driverTime);
         return plan ? recordStars(where, scores) : 0;
       },
