@@ -211,7 +211,13 @@ namespace SundayServiceKart
         {
             if(sim.Complete)return;
             race.CapturePose();
+            int lastCall=sim.PeanutCall;
             sim.Step(packed);
+            if(sim.PeanutCall!=lastCall)
+            {
+                sound.ShoutPeanut();
+                raceHUD.PeanutCaptionUntil=sim.Time+2.05f;
+            }
             raceHUD.Pace?.Check(locals[0].Distance,sim.Length,sim.Time);
             if(sim.Tick==60||sim.Tick==120)sound.Tone(2);
             if(sim.Tick==180){sound.Tone(6);sound.StartMusic();}

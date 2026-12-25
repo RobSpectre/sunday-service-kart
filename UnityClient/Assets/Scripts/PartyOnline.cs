@@ -8,6 +8,10 @@ namespace SundayServiceKart
     {
         internal const string RoomPath="/paintball-v1";
         const int ManualSteering=1<<23;
+        // The relay preserves steering during countdown, but physics ignores
+        // it. Both directions plus a reserved pressure signal a capable client.
+        const int ReadySignal=(0xaa<<15)|12, SignalMask=(0xfe<<15)|12;
+        int compatibleSeats;
         string server, joinCode="";
         bool online;
         NativeRoom room;
@@ -67,6 +71,7 @@ namespace SundayServiceKart
                 else if(m.type=="start")
                 {
                     onlineRace=m;
+                    compatibleSeats=0;
                     course=m.where;
                     frames=new SimInputBuffer();
                     Load(unchecked((int)m.seed));
@@ -81,9 +86,13 @@ namespace SundayServiceKart
                 var inputs=frames.Take();
                 for(int i=0;i<inputs.Length;i++)if(inputs[i]>=0)
                 {
+                    if(sim.Tick<120 && (inputs[i]&SignalMask)==ReadySignal)compatibleSeats|=1<<i;
                     sim.Karts[i].SteeringAssist=(inputs[i]&ManualSteering)==0;
                     inputs[i]&=~ManualSteering;
                 }
+                // Older clients share the race without the new hazard. Make
+                // this decision at the same tick regardless of render rate.
+                if(sim.Tick==119)sim.PeanutEnabled=compatibleSeats==(1<<inputs.Length)-1;
                 Step(inputs);
             }
             if(page!=Page.Race && !sim.Complete)
@@ -97,8 +106,12 @@ namespace SundayServiceKart
 
         void SendControls(bool driving)
         {
-            for(int i=0;i<count;i++)packet[i]=(driving?input.Read(i,count==1):0) |
-                (assist[i]?0:ManualSteering);
+            for(int i=0;i<count;i++)
+            {
+                packet[i]=(driving?input.Read(i,count==1):0) | (assist[i]?0:ManualSteering);
+                if(frames!=null && frames.Received<48)
+                    packet[i]=(packet[i]&~((255<<15)|12))|ReadySignal|(((frames.Received>>3)&1)<<15);
+            }
             room.Input(packet);
         }
 

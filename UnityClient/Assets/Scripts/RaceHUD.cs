@@ -582,8 +582,15 @@ namespace SundayServiceKart
             Label(race,Ordinal[k.Place],x+141*s,bottom-103*s,48*s,place,4*s);
             LapProgress(sim,k,pane.center.x,bottom,s);
             if(!waiting && !rear && !k.Running && k.Finished<0 && sim.Time>0)DriveMeter(sim,k,pane.center.x,bottom,s);
-            bool prompt=PartyProgress(sim,k,index,!rear && !waiting && k.Finished<0 && k.Hit<=sim.Time && sim.Time>=.8f,
+            bool shout=sim.Time>0 && sim.Time<PeanutCaptionUntil && k.Finished<0 && !waiting;
+            bool prompt=PartyProgress(sim,k,index,!shout && !rear && !waiting && k.Finished<0 && k.Hit<=sim.Time && sim.Time>=.8f,
                 x,top,pane.center.x,s);
+            if(shout)
+            {
+                Tag(pane.center.x-219*s,pane.y+36*s,438*s,57*s,Ink);
+                Label(race,"Let him have it, boys!",pane.center.x,pane.y+64*s,33*s,Gold,3*s,412*s);
+                prompt=true;
+            }
             float healthY=top+(sim.Stations.Length>0?134:69)*s;
             Health(sim,k,x,healthY,s);
             if(seats==1 && !rear && Pace?.Cue(sim.Time) is string gap)
@@ -602,6 +609,7 @@ namespace SundayServiceKart
             if(!prompt)Call(sim,k,waiting,pane,s);
         }
 
+        public float PeanutCaptionUntil;
         public LapPace Pace;
         public void Draw(SimRace sim, SimKart[] local, bool[] rear, bool waiting, float screenWidth)
         {

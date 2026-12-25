@@ -133,6 +133,7 @@ namespace SundayServiceKart
             PrepareItemParticles();
             PreparePaint(roster);
             PrepareStations();
+            if(sim.HasPeanuts)toasty=new Toasty(sim,props,ellipse,glow);
             vehicles=new GameObject[k];shadow=new GameObject[k];
             bodies=new KartArtInstance[k];riders=new KartArtInstance[k];onDirt=new bool[k];
             nextRattle=new float[n];prevBump=new float[n];cameraReach=new float[n];
@@ -369,6 +370,7 @@ namespace SundayServiceKart
             // Only animate pickups within the union of the local views.
             // Availability and collection still advance on the race clock.
             float detail=RaceGraphics.Fast?170:242;
+            toasty?.Draw(this);
             DrawGunPickups(detail);
             for(int i=0;i<coins.Length;i++)
             {
@@ -552,6 +554,7 @@ namespace SundayServiceKart
         {
             ConfigureWorkers(0);
             zelda?.Dispose();
+            toasty?.Dispose();
             ReleasePanels();
             RaceGraphics.SetViews(1);
             scenery?.Dispose();sky?.Dispose();

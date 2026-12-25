@@ -1,9 +1,9 @@
 # Sunday Service Kart · Paintball Party
 
 <!-- paintball-downloads -->
-## [Download Paintball Party 0.19.1](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.19.1)
+## [Download Paintball Party 0.20.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.20.0)
 
-[Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.1/Sunday-Service-Kart-Paintball-Windows.zip) · [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.1/Sunday-Service-Kart-Paintball-macOS.zip) · [Linux tar.gz](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.1/Sunday-Service-Kart-Paintball-Linux.tar.gz) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.1/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.1/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.1/SHA256SUMS.txt)
+[Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.0/Sunday-Service-Kart-Paintball-Windows.zip) · [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.0/Sunday-Service-Kart-Paintball-macOS.zip) · [Linux tar.gz](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.0/Sunday-Service-Kart-Paintball-Linux.tar.gz) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.20.0/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
 Extract the whole archive before starting the game. Open `SundayServiceKart.exe` on Windows, `Sunday Service Kart.app` on macOS or `SundayServiceKart.x86_64` on Linux. The desktop builds are portable, with no installer or automatic updater. See the [desktop guide](UnityClient/README.md) for controls and setup. For a one-file game, save the offline HTML and open it in your browser.
@@ -31,6 +31,12 @@ Both editions use the original game's room server. Paintball Party rooms have no
 Everyone starts empty-handed. Drive through a floating paint blaster to pick it up. Each type has its own firing pattern. Hold **F** to paint. Drivers and karts each start with **100 HP**. At zero there's a brief break or repair, then you're back in the race.
 
 Press **E** to hop out. Move with **WASD** and press **E** again beside a parked or occupied kart to take it. The previous driver can get back in the race with a spare. **R** calls your kart back. Your progress, stars and driver HP stay with you. Kart HP travels with the kart.
+
+## Dodge the peanuts
+
+On **Sharon**, **Times Square** and **Pumpkin Parade**, watch the right shoulder near the halfway point. When Toasty shouts “Let him have it, boys!” look for three gold rings on the road. Steer wide to miss them or hop over the peanuts. A hit spins your kart once and costs speed. You keep all your HP.
+
+Online, everyone needs 0.20.0 for the peanut challenge. A room with an older 0.19 player skips it for the whole grid.
 
 ## Look for Zelda
 

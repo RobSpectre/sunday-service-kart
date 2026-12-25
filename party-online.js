@@ -2,6 +2,11 @@ import { names } from "./models.js";
 import { localVenues } from "./catalog.js";
 
 const $ = selector => document.querySelector(selector);
+// During the countdown, only the throttle matters. Opposed steering directions
+// plus a reserved pressure identify updated players without a server upgrade.
+// Pulse the pressure in case the first message preceded the last loaded seat.
+const readySignal = 0xaa << 15 | 12;
+const signalMask = 0xfe << 15 | 12;
 export function onlineMenu({show, who, where, image, plan, start, clear}) {
   const dialog = $("dialog");
   function menu() {
@@ -59,17 +64,23 @@ export function onlineMenu({show, who, where, image, plan, start, clear}) {
       } else if (m.type==="start") {
         dialog.close();
         const queue=[];
-        let seed=m.seed, frame=0, last=-1;
-        race={...m, queue, leave, waiting, ready(){send("loaded");},
+        let seed=m.seed, frame=0, last=-1, compatible=0;
+        race={...m, queue, leave, waiting, peanutEnabled:false, ready(){send("loaded");},
           active:()=>!!race && !stopped,
           random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;},
           input(bits) {
+            if (frame<48) bits=(bits & ~((255<<15)|12)) | readySignal | ((frame>>3 & 1)<<15);
             if (last!==bits) send("input",{inputs:[bits]});
             last=bits & ~((1023^64)<<5);
           },
           tick(packet) {
             if (packet.frame!==frame++ || packet.inputs.length!==m.grid.length || queue.length>=3600)
               return error("The race went out of sync. Please rejoin.");
+            if (frame<=120) {
+              for (const [i,bits] of packet.inputs.entries())
+                if (bits>=0 && (bits & signalMask)===readySignal) compatible |= 1<<i;
+              race.peanutEnabled = compatible === (1<<m.grid.length)-1;
+            }
             queue.push(packet.inputs);
           }};
         start(race);

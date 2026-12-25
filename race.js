@@ -5,6 +5,9 @@ import { contact, drive, followRoad, paceScale, turboPulse } from "./dynamics.js
 import { crateEffects } from "./crate-effects.js";
 import { adaptiveResolution, renderBudget, graphicsButton, graphicsTier, graphicsMode, hardware } from "./race-graphics.js";
 import { paintballs } from "./paintballs.js";
+import { peanutChallenge } from "./peanut-challenge.js";
+import { peanutView } from "./peanut-view.js";
+import { shoutPeanut } from "./peanut-voice.js";
 import { assistToggle } from "./assist-toggle.js";
 import { buildPlayground } from "./party-scenery.js";
 import { placePals, startPals, meetPal } from "./high-five.js";
@@ -407,6 +410,11 @@ export function play({
   const itemButton = $("#item"), road = $("#road");
   const crates = crateEffects(scene, route, me, false);
   const paintMatch = paintballs(scene, route, racers, me, say);
+  let peanuts, toasty;
+  function drawItems(viewer, time) {
+    paintMatch.draw(viewer, time);
+    toasty?.draw(viewer, time);
+  }
   const paintPanel = !split && paintHUD($("#race"), me, racers, requestSwap);
   itemButton.onpointerdown = (e) => {
     itemButton.setPointerCapture(e.pointerId);
@@ -442,9 +450,11 @@ export function play({
       return;
     }
     if (previous < 0) {
+      // Latch the room capability on the same simulation tick for all peers.
+      peanuts = peanutChallenge(where, network, shoutPeanut);
+      if (peanuts) toasty = peanutView(scene, route, peanuts);
       music?.start();
       say(me.launch != null ? "Rocket start!" : "GO!", 920);
-
     }
     // Resolve every seat's edge in grid order before moving any kart. A
     // simultaneous claim can never depend on whose screen is rendering.
@@ -459,7 +469,7 @@ export function play({
     soloActions = 0;
     for (const [j, r] of racers.entries()) {
       if (stopped(r)) continue;
-      const old = r.d;
+      const old = r.d, oldX = r.x;
       const [top, accel, steer, brakes, grass] = handling[r.kart.id];
       const { left } = sector(r.d);
       const ground = frame(r.d, r.x, r.cut);
@@ -624,6 +634,7 @@ export function play({
       }
       runStation(r, old, time);
       if (local || network && j < humanCount) meetPal(r, old, time);
+      peanuts?.step(r, old, oldX, time, local && !cpu);
     }
     for (const r of racers)
       if (!r.marker && r.d >= 18 && r.d < 20) paintMatch.pick(r, 18, time);
@@ -689,6 +700,7 @@ export function play({
       fitKart(r, rigs.get(r.kart.id), scene, route);
       pose(r, time, dt, ground, shown);
       if (r.onFoot) runningPose(r, shown);
+      else if (peanuts) r.m.rotation.y += peanuts.turn(r, time);
     }
     for (const emit of effects) emit(time, dt);
     animals?.tick(time);
@@ -870,7 +882,7 @@ export function play({
     itemButton.textContent = !me.marker ? "Find a marker" : paintLabel + "   • " + me.tags + (me.tags === 1 ? " tag" : " tags");
     drawStars(time, touch && !pad ? "Paint" : paintKey, rear);
     playground?.draw(me, time, rear);
-    paintMatch.draw(me, time);
+    drawItems(me, time);
     paintPanel.update(time, pad ? "LB" : touch ? "" : "E");
     const prompt = me.onFoot ? "Run · Space" : jumpPrompt(me, time);
     const binding = pad ? (classic ? "A" : "RB") : "Space";
@@ -919,7 +931,7 @@ export function play({
       ranking,
       radar,
       drawCrates: crates.draw,
-      drawPaint: paintMatch.draw,
+      drawPaint: drawItems,
       drawZelda: animals.zelda,
       playground,
     });
@@ -1025,6 +1037,7 @@ export function play({
         prizes.dispose();
         crates.dispose();
         paintMatch.dispose();
+        toasty?.dispose();
         // Seat every driver for the parade, including on-foot finishers.
         for (const r of racers) {
           r.onFoot = false;
@@ -1089,6 +1102,7 @@ export function play({
         prizes.dispose();
         crates.dispose();
         paintMatch.dispose();
+        toasty?.dispose();
         for (const emit of effects) emit.dispose();
       }
       paint.dispose();

@@ -10,7 +10,7 @@ namespace SundayServiceKart
         readonly float[] gains=new float[4], pitches=new float[4], pans=new float[4];
         enum Engine { Touring, Boxer, V8, V10, Electric, RallyElectric, Diesel, Rocket, Count }
         readonly AudioClip[] engines=new AudioClip[(int)Engine.Count];
-        readonly AudioClip clang, crack;
+        readonly AudioClip clang, crack, peanutCall;
         float roughness;
         SurfaceLoop tireMix, gravelMix;
         readonly AudioClip[] notes = new AudioClip[8];
@@ -28,6 +28,7 @@ namespace SundayServiceKart
         {
             song=Source(host,true);
             fx=Source(host,false);
+            peanutCall=Resources.Load<AudioClip>("Toasty");
             skid=Source(host,true);
             for(int i=0;i<motors.Length;i++)
             {
@@ -241,6 +242,7 @@ namespace SundayServiceKart
             PlaySong("soundtrack/"+(cup==2?"ny-finish":course==0?"1":"0"));
         }
         public void Tone(int n) {fx.PlayOneShot(notes[n]);}
+        public void ShoutPeanut() {if(peanutCall)fx.PlayOneShot(peanutCall);}
         static AudioClip SpringNote(int level)
         {
             const int rate=32000;

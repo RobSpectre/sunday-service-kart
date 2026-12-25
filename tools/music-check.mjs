@@ -8,11 +8,11 @@ import { pathToFileURL } from "node:url";
 
 const file = resolve(process.env.SSK_HTML || "Sunday Service Kart.html");
 const html = readFileSync(file, "utf8");
-const clips = ["intro.mp3", "soundtrack/ny-finish.mp3",
+const clips = ["UnityClient/Assets/Resources/Toasty.mp3", "intro.mp3", "soundtrack/ny-finish.mp3",
   ...Array.from({ length: 12 }, (_, i) => "soundtrack/" + i + ".mp3"),
   ...[2, 6, 7, 8].map(i => "UnityClient/LegacyAudio/Encores/" + i + ".mp3")];
 for (const clip of clips) assert.ok(html.includes(readFileSync(clip).toString("base64")), clip);
-assert.equal(html.match(/data:audio\/mpeg;base64,/g)?.length, 18);
+assert.equal(html.match(/data:audio\/mpeg;base64,/g)?.length, clips.length);
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH ||
     ["/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync),
@@ -62,7 +62,7 @@ try {
   await page.click("#controller");
   assert.equal(await volume.textContent(), "Music · 75%");
   assert.deepEqual(errors, []);
-  console.log("PASS 18 music files, menu, race, pause, resume, mute and saved volume");
+  console.log("PASS 18 music files, Toasty voice, menu, race, pause, resume, mute and saved volume");
 } finally {
   await browser.close();
 }

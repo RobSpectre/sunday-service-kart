@@ -122,7 +122,8 @@ namespace SundayServiceKart
             for(int i=0;i<12;i++)RequireFile(Path.Combine(portedMusic,"soundtrack",i+".mp3"));
             foreach(var clip in new[]{"ny-finish","encore-2","encore-6","encore-7","encore-8"})
                 RequireFile(Path.Combine(portedMusic,"soundtrack",clip+".mp3"));
-            if(Directory.GetFiles(Application.dataPath,"*.mp3",SearchOption.AllDirectories).Length!=18)
+            RequireFile(Path.Combine(Application.dataPath,"Resources","Toasty.mp3"));
+            if(Directory.GetFiles(Application.dataPath,"*.mp3",SearchOption.AllDirectories).Length!=19)
                 throw new BuildFailedException("Unexpected recordings in Paintball Party. Check the audio export.");
             string art = Path.Combine(assets, "KartArt");
             for (int i = 0; i < SimRace.DriverCount; ++i)

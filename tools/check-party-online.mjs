@@ -24,12 +24,21 @@ const chrome=process.env.CHROME_PATH||["/usr/bin/google-chrome","/usr/bin/chromi
 const browser=await chromium.launch({executablePath:chrome,args:["--enable-unsafe-swiftshader","--disable-background-timer-throttling","--disable-renderer-backgrounding"]});
 const errors=[];
 const games=[];
+const peanuts=process.argv.includes("--peanuts");
 try {
   for(const n of [0,1]) {
     const tab=await browser.newPage({viewport:{width:860,height:540}});
     games.push(tab);
     tab.setDefaultTimeout(115000);
     await tab.addInitScript(()=>{navigator.getGamepads=()=>[];});
+    if(peanuts) await tab.addInitScript(()=>{
+      window.shouts=0;
+      const play=AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start=function(...args){
+        if(!this.loop && Math.abs(this.buffer?.duration-2.24)<.05)window.shouts++;
+        return play.apply(this,args);
+      };
+    });
     tab.on("pageerror",e=>{errors.push(e.message);console.log("Page error",e.message.slice(0,145));});
     tab.on("console",e=>{if(e.type()==="error") console.log("Page",e.text().slice(0,130));});
     await tab.goto(url);
@@ -37,6 +46,11 @@ try {
     if(process.env.SSK_SHOTS)await tab.screenshot({path:process.env.SSK_SHOTS+"/intro"+n+".jpg"});
     await tab.locator("#party-intro button").click();
     await tab.locator(".lineup button").nth(n).click();
+    if(peanuts && !n){
+      const course=tab.locator(".course b");
+      for(let i=0;i<22 && await course.textContent()!=="Pumpkin Parade";i++)await tab.click("#next");
+      assert.equal(await course.textContent(),"Pumpkin Parade");
+    }
     await tab.locator("#partyOnline").click();
   }
   const [a,b]=games;
@@ -54,12 +68,16 @@ try {
   await b.keyboard.down("f");
   await a.getByText("Resume",{exact:true}).click();
   if(process.env.SSK_SHOTS)for(const [i,tab] of games.entries())await tab.screenshot({path:process.env.SSK_SHOTS+"/browser"+i+".jpg"});
-  if(process.argv.includes("--lap")){
+  if(peanuts || process.argv.includes("--lap")){
     await Promise.all(games.map(tab=>tab.locator(".again button").first().waitFor({timeout:240000})));
     const order=await Promise.all(games.map(async tab=>
       (await tab.locator("#podium").innerText()).split("\n").filter(row=>/^[1-6] /.test(row))));
     assert.equal(order[0].length,6);
     assert.deepEqual(order[0],order[1],"The two clients must agree on the finishing order");
+    if(peanuts){
+      assert.deepEqual(await Promise.all(games.map(tab=>tab.evaluate(()=>window.shouts))),[1,1]);
+      console.log("PASS matching podium and one peanut warning per client");
+    }
     for(const tab of games){
       await tab.getByText("Back to room",{exact:true}).click();
     }

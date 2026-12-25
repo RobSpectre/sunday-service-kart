@@ -112,5 +112,5 @@ export function createMixer(audio, settings = {}) {
       0.036,
     );
   }
-  return { set, beep, engine, music };
+  return { set, beep, engine, music, effects };
 }

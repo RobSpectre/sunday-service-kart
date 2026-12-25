@@ -15,6 +15,7 @@
     <Compile Include="BalanceTests.cs" />
     <Compile Include="PartyTests.cs" />
     <Compile Include="PaintPartyTests.cs" />
+    <Compile Include="PeanutTests.cs" />
     <Compile Include="DrivingTests.cs" />
     <Content Include="../Assets/StreamingAssets/KartArt/solids*.json"
              Link="KartArt/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

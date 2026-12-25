@@ -1,4 +1,6 @@
 import { onlineMenu } from "./party-online.js";
+import { loadPeanutVoice } from "./peanut-voice.js";
+import peanutClip from "./UnityClient/Assets/Resources/Toasty.mp3?url";
 import { opening } from "./party-intro.js";
 import "@fontsource/luckiest-guy/latin-400.css";
 import "@fontsource/bungee/latin-400.css";
@@ -82,6 +84,7 @@ function beep(...args) {
     try {
       audio = new AudioContext();
       mixer = createMixer(audio, { muted, effects: 0.7, music: volume });
+      loadPeanutVoice(audio, mixer.effects, peanutClip);
       music = partyMusic(audio, mixer.music);
       if (!loading && !game) music.menu();
     } catch {

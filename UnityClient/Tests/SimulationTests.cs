@@ -523,6 +523,7 @@ static partial class SimulationTests
 
     static void Main(string[] args)
     {
+        if (args.Contains("--peanuts")) { PeanutTests(); return; }
         if (args.Contains("--playtest")) { DrivingTests(); return; }
         if (args.Contains("--balance") || args.Contains("--balance-all"))
         {
@@ -539,6 +540,7 @@ static partial class SimulationTests
         SteeringModes();
         PartyTests();
         PaintPartyTests();
+        PeanutTests();
         Paintball();
         Replay();
         if (args.Contains("--party"))

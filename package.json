@@ -12,7 +12,7 @@
     "publish:party": "python3 tools/party-release.py publish",
     "links:party": "python3 tools/party-release.py links",
     "build:pages": "vite build --mode pages",
-    "test": "node tools/check-routes.mjs && node elevation.test.mjs && node minimap.test.mjs && node traffic.test.mjs && node sharon-animals.test.mjs && node tools/drift-benchmark.mjs && node particles.test.mjs && node course-resources.test.mjs && node gamepad.test.mjs && node tools/split-input.test.mjs && node rewards.test.mjs && node mechanics.test.mjs && node paintballs.test.mjs && node paint-race.test.mjs && node block-party.test.mjs && node buddies.test.mjs && node turns.test.mjs && node race-graphics.test.mjs && node replay.test.mjs && node simulation.mjs && node simulation.mjs --paws",
+    "test": "node tools/check-routes.mjs && node elevation.test.mjs && node minimap.test.mjs && node traffic.test.mjs && node sharon-animals.test.mjs && node tools/drift-benchmark.mjs && node particles.test.mjs && node course-resources.test.mjs && node gamepad.test.mjs && node tools/split-input.test.mjs && node rewards.test.mjs && node mechanics.test.mjs && node paintballs.test.mjs && node paint-race.test.mjs && node peanut-challenge.test.mjs && node block-party.test.mjs && node buddies.test.mjs && node turns.test.mjs && node race-graphics.test.mjs && node replay.test.mjs && node simulation.mjs && node simulation.mjs --paws",
     "start": "node server.mjs",
     "test:rooms": "node rooms.test.mjs && node paintball-rooms.test.mjs && node --test tools/split-room.test.mjs",
     "test:online": "node tools/check-party-online.mjs",

@@ -149,7 +149,9 @@ namespace SundayServiceKart
             partyEnabled=true;
             yield return null;
             bool highFive=Array.IndexOf(Environment.GetCommandLineArgs(),"--test-pals")>=0;
-            var tour=highFive ? new[]{SimRace.CloudCarnival,SimRace.PumpkinParade} :
+            bool peanut=Array.IndexOf(Environment.GetCommandLineArgs(),"--test-peanuts")>=0;
+            var tour=peanut ? new[]{0,10,SimRace.PumpkinParade} :
+                highFive ? new[]{SimRace.CloudCarnival,SimRace.PumpkinParade} :
                 new[]{2,3,SimRace.CloudCarnival,SimRace.PumpkinParade};
             foreach(int id in tour)
             {
@@ -214,6 +216,26 @@ namespace SundayServiceKart
                     Debug.Log($"PARTY {prefix}/{label} tick={sim.Tick} distance={lead.Distance:F1} stars={lead.Stars}");
                 }
 
+                if(peanut)
+                {
+                    var voice=Resources.Load<AudioClip>("Toasty");
+                    if(!voice || voice.length<1.9f || !sim.HasPeanuts)
+                        throw new InvalidOperationException("Missing roadside throw or voice");
+                    prefix="toasty-"+id;
+                    while(sim.PeanutCall==0)Advance();
+                    yield return Capture("call");
+                    while(sim.Peanuts[0].Progress<.5f)Advance();
+                    yield return Capture("throw");
+                    while(lead.Distance<sim.PeanutDistance-25)Advance();
+                    yield return Capture("dodge");
+                    while(lead.Distance<sim.PeanutDistance+45)Advance();
+                    if(sim.PeanutCall!=1)throw new InvalidOperationException("Repeated peanut call");
+                    Debug.Log("PASS peanut cameo "+id);
+                    DisposeWorld();
+                    Go(Page.Title);
+                    yield return null;
+                    continue;
+                }
                 if(highFive)
                 {
                     foreach(var pal in sim.Pals)

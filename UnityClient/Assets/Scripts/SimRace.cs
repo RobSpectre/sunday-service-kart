@@ -184,6 +184,11 @@ namespace SundayServiceKart
             if (partyLayout == null) BuildGates();
             else { BuildStations(partyLayout); BuildPals(); }
             BuildGunPickups();
+            Peanuts = HasPeanuts ? new[] {
+                new SimPeanut(PeanutDistance - 19,-2.55f),
+                new SimPeanut(PeanutDistance - 15,0),
+                new SimPeanut(PeanutDistance - 11,2.55f)
+            } : Array.Empty<SimPeanut>();
         }
 
         static uint Next(uint x) { return unchecked(1664525u * x + 1013904223u); }
@@ -263,6 +268,7 @@ namespace SundayServiceKart
             }
             UpdateCoins();
             UpdatePaint(controls);
+            if (HasPeanuts) UpdatePeanuts();
             for (int i = 0; i < Karts.Length; i++)
             {
                 SimKart a = Karts[i];
@@ -272,6 +278,8 @@ namespace SundayServiceKart
             {
                 Draft(a);
                 Animate(a);
+                if (a.PeanutSpinUntil > Time && !a.Running && a.Finished < 0 && HasPeanuts)
+                    a.Yaw += Tau * Smooth(1 - (a.PeanutSpinUntil-Time)/PeanutSpinDuration);
             }
             Rank();
             int participants = 0, remaining = 0;
