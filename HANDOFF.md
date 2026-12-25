@@ -16,3 +16,10 @@ The standalone HTML and generated Unity imports are ignored by Git. When switchi
 - On desktop, `SimRace.cs` advances at 60 Hz. `SimRounds.cs` handles paint trajectories and tags. `RacePaint.cs` draws the result for each camera. See the [desktop guide](UnityClient/README.md) for build and test commands.
 - Both games use six karts, one lap and a 0.45 second paint cooldown. A tag helps the painter. Keep it free of damage, lost turns or eliminations.
 - The original recordings, unused item art and retired browser modules stay outside the playable builds. Unity excludes `LegacyAudio` and `LegacyArt` because both are outside `Assets`. The browser loads only the local game and its sound effects. The original online service and installers are outside the Paintball Party release process.
+
+## The Clubhouse
+
+- Browser menus use `localCups` for 13 tracks with stable route IDs 0–11 and 20. The desktop export uses `localDesktopCups` for all 21. Cloud Carnival is the default. Regenerate its picker image with `node tools/cloud-carnival-card.mjs`.
+- `block-party.js` and `SimParty.cs` place six activities on clear intervals, using the shared routes and pad positions. A build code records the activities in order. Classic laps omit the stations. Lap records include the layout, while each star book entry takes the maximum across layouts and individual local racers.
+- `party-profile.js` and `PartyProfile.cs` store steering help by seat and buddies by driver. Keep auto gas working independently from steering help. Shared celebration timing lives in `VictoryMoves.json`.
+- The Paintball Party GitHub workflow tests the web game and saves a downloadable offline archive. It has read-only repository access. Publishing to Pages and signing installers are separate workflows.

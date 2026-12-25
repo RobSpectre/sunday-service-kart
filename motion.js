@@ -1,4 +1,5 @@
 import { alignKart } from "./dynamics.js";
+import { victoryLap } from "./victory.js";
 import * as T from "three";
 const { clamp, damp } = T.MathUtils;
 const cycle = Math.PI * 2;
@@ -35,6 +36,7 @@ export function pose(r, time, dt, ground) {
     typeof ground === "number" ? { yaw: ground } : ground,
     yaw + slip,
   );
+  if (r.parade != null && victoryLap(r)) return;
   const hopKick =
     r.hopping && r.spin
       ? pulse(time - r.spin, Math.min(0.18, time - r.spin + r.air))

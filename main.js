@@ -13,24 +13,27 @@ import "./split-view.css";
 import "./party.css";
 import * as T from "three";
 import { names, colors, vehicle, startingGrid, crew, regulars } from "./models.js";
-import { circuits, cups, venues } from "./catalog.js";
+import { localCircuits as circuits, localCups as cups, localVenues as venues, cloudCarnival } from "./catalog.js";
 import { read, save } from "./championship.js";
 import { getLayout, installGamepad, isControllerEvent } from "./gamepad.js";
 import { splitSetup } from "./split-setup.js";
 import { createMixer } from "./race-sound.js";
 import { play } from "./race.js";
+import { profile, setAssist, lapKey, recordStars } from "./party-profile.js";
+import { openClub, refreshClub } from "./clubhouse.js";
+import { assistToggle } from "./assist-toggle.js";
 import sheet from "./circuit-art.webp?inline";
 
 const $ = selector => document.querySelector(selector);
 const modal = $("dialog");
 const tracks = cups.flatMap(cup => cup.tracks);
-const images = import.meta.glob("./UnityClient/Assets/Resources/UI/{Build,Driver}*.png", {
+const images = import.meta.glob("./UnityClient/Assets/Resources/UI/{Build,Driver,Buddy,Station,CloudCarnival}*.png", {
   eager: true, query: "?inline", import: "default",
 });
 const image = (kind, id) => images[`./UnityClient/Assets/Resources/UI/${kind}${id}.png`];
 document.documentElement.style.setProperty("--sheet", "url(" + sheet + ")");
 const models = [];
-let lineup = crew, who = crew[0], where = 0, game, renderer, audio, mixer, savedSplit;
+let lineup = crew, who = crew[0], where = cloudCarnival, game, renderer, audio, mixer, savedSplit;
 let loading = false, muted = read("party.mute") === true;
 function beep(...args) {
   if (!mixer && window.AudioContext) {
@@ -76,6 +79,7 @@ function displayLineup() {
   }
   $("#more").textContent = lineup === crew ? "More drivers" : "Costume crew";
   choose(who);
+  refreshClub(image, where);
 }
 $("#more").onclick = () => {
   lineup = lineup === crew ? regulars : crew;
@@ -85,6 +89,11 @@ $("#more").onclick = () => {
 };
 function artwork(el, id) {
   const { cup, round } = circuits[id];
+  const shot = el.matches(".shot") ? el : el.querySelector(".shot");
+  const cloud = id === cloudCarnival;
+  shot.style.backgroundImage = cloud ? "url(" + image("CloudCarnival", "") + ")" : "";
+  shot.style.backgroundSize = cloud ? "cover" : "";
+  shot.style.backgroundPosition = cloud ? "center" : "";
   el.style.setProperty("--sx", cup * 50 + "%");
   el.style.setProperty("--sy", (round * 100) / 3 + "%");
 }
@@ -92,6 +101,7 @@ function course(delta = 0) {
   where = tracks[(tracks.indexOf(where) + delta + tracks.length) % tracks.length];
   $(".course b").textContent = venues[where];
   artwork($(".course"), where);
+  refreshClub(image, where);
   if (delta) beep(405);
 }
 $("#prev").onclick = () => course(-1);
@@ -113,14 +123,31 @@ function show(title, html, actions) {
   modal.oncancel = event => { event.preventDefault(); footer.firstChild.click(); };
   modal.showModal();
 }
-$("#controller").onclick = () => show("How to play",
+function bindSteering() {
+  assistToggle($("#assist"), 0, profile.assist[0], setAssist);
+}
+bindSteering();
+$("#club").onclick = () => {
+  beep();
+  openClub({ show, image, artwork, who, beep, onDone(id) {
+    if (Number.isInteger(id)) where = id;
+    course();
+    $("#start").focus({ preventScroll: true });
+  } });
+};
+$("#controller").onclick = () => {
+  show("How to play",
   `<p>Pick a driver and race one lap. Your kart goes by itself!</p>
+  <button id="soloAssist"></button>
   <p><b>Steer</b> with A and D, the arrows or a controller stick.</p>
   <p><b>Paint</b> with F or ${getLayout() === "classic" ? "B" : "LT"}. Hold to keep splashing. Tag a kart to get a speed boost.</p>
-  <p>Tap Space to hop. Collect coins and question boxes to go faster. Press Esc to pause.</p>`,
+  <p>Tap Space to hop. Press Esc to pause and change steering assist.</p>
+  <p>Press B on the keyboard or X on a controller for the Clubhouse. Build a lap, choose a buddy and collect six stars!</p>`,
   { "Got it": () => {} });
+  assistToggle($("#soloAssist"), 0, profile.assist[0], (i, on) => { setAssist(i, on); bindSteering(); });
+};
 $("#splitScreen").onclick = () => splitSetup({
-  show, artwork, who, where, saved: savedSplit, back: () => {},
+  show, artwork, who, where, saved: savedSplit, back: bindSteering,
   race(setup) {
     modal.close();
     savedSplit = setup;
@@ -154,6 +181,8 @@ function home() {
   game = null;
   $("#race").hidden = true;
   $("main").hidden = false;
+  bindSteering();
+  refreshClub(image, where);
 }
 async function start(split) {
   if (loading) return;
@@ -161,6 +190,8 @@ async function start(split) {
   beep(735, 0.24);
   artwork($("#loading"), where);
   $("#loadingInfo").textContent = venues[where] + " · One lap";
+  $("#loadingBlocks").innerHTML = profile.enabled
+    ? profile.build.map(id => `<img alt="" src="${image("Station",id)}">`).join("") : "";
   $("#loading").hidden = false;
   $("main").hidden = true;
   await new Promise(resolve => setTimeout(resolve, 70));
@@ -174,14 +205,18 @@ async function start(split) {
       models[id] ??= vehicle(id);
     $("#race").hidden = false;
     $("#race").append(renderer.domElement);
-    const key = "party.lap." + where;
+    const plan = profile.enabled ? profile.build.slice() : null;
+    const key = lapKey(where, plan);
     const best = split ? null : read(key);
     game = play({
       renderer, who: seats[0], where, models, shade, beep,
-      engine: mixer?.engine, split, show, home, best,
+      engine: mixer?.engine, split, show, home, best, plan,
+      buddies: seats.map(id => profile.buddies[id]),
+      steering: profile.assist, onSteering: setAssist,
       start: () => start(split),
-      onFinish({driverTime}) {
+      onFinish({driverTime, scores}) {
         if (!split && (!best || driverTime < best)) save(key, driverTime);
+        return plan ? recordStars(where, scores) : 0;
       },
     });
   } catch (error) {
@@ -209,6 +244,7 @@ window.addEventListener("keydown", event => {
     course(code === "ArrowUp" || code === "KeyW" ? -1 : 1);
   } else if (code === "KeyQ") $("#more").click();
   else if (code === "KeyE") $("#splitScreen").click();
+  else if (code === "KeyB" && !event.repeat) $("#club").click();
   else return;
   event.preventDefault();
 });

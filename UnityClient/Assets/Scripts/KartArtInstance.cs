@@ -121,6 +121,15 @@ namespace SundayServiceKart
                 arm.localRotation = Quaternion.Slerp(arm.localRotation, Quaternion.Euler(shoulder), amount);
                 elbow.localRotation = Quaternion.Slerp(elbow.localRotation, Quaternion.Euler(bend, 0, 0), amount);
             }
+
+            public void Celebrate(Vector3 cue, float side, float reach)
+            {
+                // Split the bend between upper arm and forearm. This keeps
+                // the glove near its target arc without stretching the elbow.
+                arm.localScale = new Vector3(1, 1, reach);
+                arm.localRotation = Quaternion.Euler(-cue.y + cue.z * .5f, side * cue.x, side * cue.z * .43f);
+                elbow.localRotation = Quaternion.Euler(-cue.z, 0, 0);
+            }
         }
 
         internal void Bind(Transform node)
@@ -182,6 +191,28 @@ namespace SundayServiceKart
             d.right.thigh.localRotation=Quaternion.Euler(-12*pose,0,10*pose);
             d.left.shin.localRotation=d.right.shin.localRotation=Quaternion.Euler(20*pose,0,0);
             d.head.localRotation=Quaternion.Euler(-18*pose,0,0);
+        }
+
+        internal void Victory(int driverId, float age, bool winner)
+        {
+            if (!driver || driver.running || !VictoryMove.TryAt(driverId, age, out var move)) return;
+            // X is reflected by the archive importer. A right-hand cue in
+            // the audience view is the negative X socket in this rig.
+            driver.staged = true;
+            driver.left.Celebrate(move.Right, -1, driver.reach);
+            driver.right.Celebrate(move.Left, 1, driver.reach);
+            var headCue = move.Head;
+            driver.head.SetLocalPositionAndRotation(driver.neck + Vector3.up * move.Bob,
+                Quaternion.Euler(headCue.x, -headCue.y, -headCue.z));
+
+            // Preserve wheel spin and travel while the chassis bounces.
+            var body = move.Kart * (winner ? 1 : .77f);
+            var offset = Vector3.up * (body.z * .01f);
+            var tilt = Quaternion.Euler(body.x, 0, -body.y);
+            transform.SetLocalPositionAndRotation(offset, tilt);
+            var inverse = Quaternion.Inverse(tilt);
+            for (int i = 0; i < count; ++i)
+                wheels[i].SetLocalPositionAndRotation(inverse * (WheelRest(i) - offset), inverse * wheels[i].localRotation);
         }
 
         internal Transform Seat { get; private set; }

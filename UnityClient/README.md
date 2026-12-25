@@ -6,9 +6,17 @@ Extract the whole archive. Keep the game and its data folder together. Open `Sun
 
 1. Choose **Play solo** or **Play together**. For a shared game, select two to four players and assign a different keyboard layout or controller to each.
 2. Pick a driver and a kart. The four costume racers are Callan, Gavin, Brian and Nolan. All ten drivers can use any of the 25 karts.
-3. Choose one of the 20 courses. Each race is one lap at 50cc, with six karts on the road.
+3. Choose one of the 21 courses. Each race is one lap at 50cc, with six karts on the road.
 
 Your kart accelerates and helps with corners. Collect coins and question boxes for automatic bonuses. Hold the paint button to splash a kart in front and earn a short boost. A splash leaves the other kart in control. The race waits for every local driver to finish.
+
+## Steering assist and Clubhouse
+
+**Steering assist** starts on. Open **Options** to change it for player one. In **Play together**, each player can pick their own setting. Pause during a race to switch any seat on or off without losing your place. Auto gas stays on. Each seat remembers its own preference.
+
+Open **Clubhouse** from the title to choose a flying buddy, mix a race or look through the family star book. Use the arrows or stick to move. Choose a block to change it, or type a six-digit code. A 1 gives you a ramp, a 2 gives you balloons to pop with paint, and a 3 gives you a pair of turbo gates. Try `332211`. Turn blocks off to race a classic lap.
+
+There are six stars to collect each lap. Your best single lap on each track goes in your family's star book. Stars, lap times and buddy choices stay on the device.
 
 ## Controls
 
@@ -50,9 +58,10 @@ The packager validates the game files and writes to `UnityClient/Builds/Paintbal
 With the .NET 8 SDK available, run these from the repository root after preparing the game.
 
 ```sh
+npm run test:unity -- --party
 npm run test:unity -- --rivals
 npm run test:unity -- --classes
 npm run test:unity -- --balance-all
 ```
 
-Launch the built player with `--test-course-loads` to check the garage, solo launch and all 20 courses in four-player split screen. Run it separately with `--test-controls` and keep the game window focused to check the three controller layouts. Both checks exit automatically.
+Launch the built player with `--test-course-loads` to check the garage, solo launch and all 21 courses in four-player split screen. Run it separately with `--test-controls` and keep the game window focused to check the three controller layouts. Both checks exit automatically.

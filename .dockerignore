@@ -14,4 +14,8 @@
 !UnityClient/Assets/Resources/UI/Logo.png
 !UnityClient/Assets/Resources/UI/Build*.png
 !UnityClient/Assets/Resources/UI/Driver*.png
+!UnityClient/Assets/Resources/UI/Buddy*.png
+!UnityClient/Assets/Resources/UI/Station*.png
+!UnityClient/Assets/Resources/UI/CloudCarnival.png
+!UnityClient/Assets/Resources/VictoryMoves.json
 !public/credits.txt

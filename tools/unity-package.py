@@ -17,7 +17,7 @@ import zipfile
 
 PROJECT = Path(__file__).resolve().parents[1] / "UnityClient"
 VEHICLES = 25
-COURSES = 20
+COURSES = 21
 DRIVERS = 10
 ARCHIVES = {
     "linux": "Linux.tar.gz",
@@ -77,7 +77,7 @@ def check_bindings(course, path, scenery):
 def check_streaming(streaming):
     # A stale player built before the kart/driver split would otherwise look
     # complete. Also require edge elevations on the main road and both forks.
-    for kind, count in (("course", COURSES), ("vehicle", VEHICLES), ("driver", DRIVERS)):
+    for kind, count in (("course", COURSES), ("vehicle", VEHICLES), ("driver", DRIVERS), ("buddy", 4)):
         for i in range(count):
             require(streaming / "KartArt" / f"{kind}{i}.kart")
     # Unity ships all of StreamingAssets. An export from another branch may
@@ -144,11 +144,17 @@ def check_source(project):
         require(resources / "UI" / f"Kart{i}.png")
     catalog = resources / "Ported/Catalog.json"
     require(catalog)
-    if len(json.loads(catalog.read_text())["Drivers"]) != DRIVERS:
+    roster = json.loads(catalog.read_text())
+    if len(roster["Courses"]) != COURSES or len(roster["Drivers"]) != DRIVERS:
         raise ValueError("Run npm run unity:prepare to refresh the driver catalog")
     for i in range(DRIVERS):
         for kind in ("Driver", "Build"):
             require(resources / "UI" / f"{kind}{i}.png")
+    for kind in ("Buddy", "Station"):
+        for i in range(4):
+            require(resources / "UI" / f"{kind}{i}.png")
+    require(resources / "VictoryMoves.json")
+    require(resources / "UI/CloudCarnival.png")
     require(resources / "UI/Logo.png")
     require(resources / "UI/Finales.png")
     require(resources / "UI/Cosmo.png")

@@ -24,6 +24,7 @@ namespace SundayServiceKart
         internal float Ceiling;
         internal int LastPulseTick = -1000;
         public float GroundSpeed { get { return Speed * SimRace.PaceScale; } }
+        public bool SteeringAssist { get; set; } = true;
         public int TurboLevel;
         internal float TurboDuration;
         public int JumpLevel, TrickScore, LastTrickScore, LastChain;
@@ -69,7 +70,7 @@ namespace SundayServiceKart
         // list of seat indices. Driver IDs also index the full roster.
         public const int DriverCount = 10, GridSize = 6, Laps = 1;
         const int FirstCostume = 6;
-        public const int CourseCount = 20, Tokyo = 19;
+        public const int CourseCount = 21, Tokyo = 19, CloudCarnival = 20;
         public const int NewGlenn = 6, FunkWagon = 22, Granada = 23, Delta88 = 24, VehicleCount = 25;
         public readonly int EngineCC;
         public static int NormalizeClass(int cc) => cc == 50 || cc == 200 ? cc : 100;
@@ -93,11 +94,11 @@ namespace SundayServiceKart
         readonly uint seed;
 
         public SimRace(SimTrack track, int[] humanDriverIds, uint seed, bool trial = false,
-            int[] vehicles = null, int[] setups = null, int engineCC = 100)
-            : this(track, humanDriverIds, unchecked((int)seed), trial, vehicles, setups, engineCC) { }
+            int[] vehicles = null, int[] setups = null, int engineCC = 100, int[] partyLayout = null)
+            : this(track, humanDriverIds, unchecked((int)seed), trial, vehicles, setups, engineCC, partyLayout) { }
 
         public SimRace(SimTrack track, int[] humanDriverIds, int seed = 42, bool trial = false,
-            int[] vehicles = null, int[] setups = null, int engineCC = 100)
+            int[] vehicles = null, int[] setups = null, int engineCC = 100, int[] partyLayout = null)
         {
             if (track == null) throw new ArgumentNullException("track");
             if (humanDriverIds == null || humanDriverIds.Length > GridSize || (trial && humanDriverIds.Length != 1))
@@ -157,9 +158,10 @@ namespace SundayServiceKart
             }
             Rank();
             BuildCoins();
-            BuildGates();
             crateReady = new int[track.Pads.Length * 3];
             LoadSolids();
+            if (partyLayout == null) BuildGates();
+            else BuildStations(partyLayout);
         }
 
         static uint Next(uint x) { return unchecked(1664525u * x + 1013904223u); }
@@ -214,6 +216,8 @@ namespace SundayServiceKart
                 float old = r.Distance;
                 int branch = r.Cut;
                 Drive(r,bits);
+                if (Stations.Length != 0 && r.Finished < 0)
+                    UpdateStation(r, branch == r.Cut ? old : r.Distance);
                 if (r.Distance <= old || r.Finished >= 0) continue;
                 if (branch == r.Cut) Collect(r,old);
 

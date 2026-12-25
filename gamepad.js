@@ -91,6 +91,7 @@ function bindings(pad, mask, race, preset) {
     bind("KeyQ", down(4));
     bind("KeyE", down(5));
     bind("Settings", down(3));
+    bind("KeyB", down(2));
     bind("Menu", down(9));
   } else {
     if (preset === "classic") {

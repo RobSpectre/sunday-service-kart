@@ -12,9 +12,9 @@ namespace SundayServiceKart
 
     public sealed partial class ServiceKart : MonoBehaviour
     {
-        enum Page { Title, Garage, Drivers, Karts, Courses, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour }
+        enum Page { Title, Clubhouse, Garage, Drivers, Karts, Courses, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour }
         Page page, optionsFrom;
-        int focus, count=1, course, holdFrames;
+        int focus, count=1, course=SimRace.CloudCarnival, holdFrames;
         int engineCC=50;
         readonly int[] picks={6,7,8,9};
         readonly Controls input=new Controls();
@@ -58,15 +58,22 @@ namespace SundayServiceKart
             sound=new KartSound(gameObject);
             input.Reset();
             LoadUI();
+            LoadPartyProfile();
             var data=Resources.Load<TextAsset>("Ported/Catalog");
             if(!data){Fail("Missing assets. Run npm run unity:prepare from the repository.");return;}
             roster=JsonUtility.FromJson<Roster>(data.text);
-            if(roster?.Drivers?.Length!=SimRace.DriverCount)
-            {Fail("Rebuild the driver catalog with npm run unity:prepare.");return;}
+            if(roster?.Drivers?.Length!=SimRace.DriverCount || roster.Courses?.Length!=SimRace.CourseCount)
+            {Fail("Rebuild the course and driver catalog with npm run unity:prepare.");return;}
             if(Array.IndexOf(args,"--test-controls")>=0)
             {
                 enabled=false; // Keep virtual pad input out of the menus.
                 StartCoroutine(ControlsCheck.Run());
+                return;
+            }
+            int capture=Array.IndexOf(args,"--test-party-views");
+            if(capture>=0 && capture+1<args.Length)
+            {
+                StartCoroutine(TestPartyViews(args[capture+1]));
                 return;
             }
             if(BeginBenchmark(args))return;
@@ -151,14 +158,16 @@ namespace SundayServiceKart
                 var vehicles=new int[count];
                 Array.Copy(picks,grid,count);
                 Array.Copy(selectedKarts,vehicles,count);
-                sim=new SimRace(track,grid,seed,vehicles:vehicles,engineCC:engineCC);
+                sim=new SimRace(track,grid,seed,vehicles:vehicles,engineCC:engineCC,
+                    partyLayout:partyEnabled ? blocks : null);
                 packet=new int[count];
                 locals=new SimKart[count];
                 Array.Copy(sim.Karts,locals,count);
+                for(int i=0;i<count;i++)locals[i].SteeringAssist=assist[i];
                 Array.Clear(input.Rear,0,input.Rear.Length);
                 rest=0;pb="";
                 race=new RaceWorld();
-                race.Open(sim,locals,roster,input,sound);
+                race.Open(sim,locals,roster,input,sound,Array.ConvertAll(grid,id=>pets[id]));
                 MapBuild(track);
                 race.Render(0);
                 backdrop.enabled=false;
@@ -207,10 +216,12 @@ namespace SundayServiceKart
                     pb="NEW RECORD!";
                 }
             }
+            RememberStars();
             race.Finish();Go(Page.Finish);
         }
         void Update()
         {
+            if(testingPartyViews)return;
             if(benchmark!=null){RunBenchmark();return;}
             displayOutput.Update(page==Page.Settings);
             input.ReadMenu();
@@ -230,6 +241,7 @@ namespace SundayServiceKart
             if(holdFrames>0){holdFrames--;return;}
             if(page==Page.Loading)return;
             if(page==Page.Pause&&input.Pause){Resume();return;}
+            if(page==Page.Clubhouse){ClubInput();return;}
             if(Selecting){SelectionInput();return;}
             if(input.Back){Back();return;}
             if(page==Page.Garage&&Keyboard.current?.spaceKey.wasPressedThisFrame==true)

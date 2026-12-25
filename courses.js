@@ -13,7 +13,8 @@ export { courseCurve };
 import { group, box, cyl, ball, batch, luminous } from "./scenery-parts.js";
 import { palettes } from "./lighting-presets.js";
 import { landscapeTrack } from "./track-worlds.js";
-import { venues, desktopVenues, padLength, padLane } from "./catalog.js";
+import { venues, localVenues, cloudCarnival, racePads } from "./catalog.js";
+import { placeStations, RAMP } from "./block-party.js";
 const V = T.Vector3,
   white = 0xfff6dd,
   ink = 0x17223a;
@@ -46,11 +47,17 @@ export function courseMap(id) {
  </g>
  <circle r="9" fill="#ffda15" stroke="#07153a" stroke-width="3"><animateMotion path="${path}" dur="7s" repeatCount="indefinite"/></circle></svg>`;
 }
-export function circuit(scene, id, trial = false) {
+export function circuit(scene, id, trial = false, plan = null) {
   const route = courseCurve(id),
     { length, frame, streets, cuts, landmarks } = route,
     world = group(scene),
-    pads = [];
+    allPads = racePads(id, route, trial);
+  const stations = placeStations({ ...route, pads: allPads }, plan);
+  // Browser karts cover more ground per second than the desktop 50cc karts.
+  // Leave enough runway to land before another jump. Filter before meshing
+  // so both the geometry and the simulation see exactly the same course.
+  const pads = allPads.filter(p => p.type === "crate" || !stations.some(s =>
+    s.type === RAMP && s.d > p.d - 85 && s.d < p.d + p.size + 85));
   const furniture = group();
   const bridge = bridges[id];
   const river = channels[id] ?? (bridge && riverChannel(route, bridge));
@@ -69,20 +76,21 @@ export function circuit(scene, id, trial = false) {
     return fitRoadside(group(parent), frame(d, x, cut));
   }
   const city = id >= 2;
+  const carnival = id === cloudCarnival;
   const { sky, sun: keylight, ground, night, road, curb } = palettes[id];
   scene.background = new T.Color(sky);
-  scene.fog = new T.Fog(sky, id === 7 ? 30 : 75, id === 7 ? 138 : 202);
+  scene.fog = new T.Fog(sky, carnival ? 140 : id === 7 ? 30 : 75, carnival ? 280 : id === 7 ? 138 : 202);
   scene.add(
     new T.HemisphereLight(
       id === 7 ? 0xcbd9ff : night ? 0xd1d9ff : 0xfffaff,
-      id === 10 ? 0xec95ff : 0xb5aeb3,
-      night ? 1.6 : 1.91,
+      carnival ? 0xb3dafe : id === 10 ? 0xec95ff : 0xb5aeb3,
+      carnival ? 2.21 : night ? 1.6 : 1.91,
     ),
   );
   const sun = new T.DirectionalLight(keylight, night ? 1.1 : 2);
   sun.position.set(-30, 50, 20);
   scene.add(sun);
-  makeTerrain(
+  if (!carnival) makeTerrain(
     world,
     route,
     new T.MeshLambertMaterial({ color: ground, map: surface("grass") }),
@@ -479,13 +487,13 @@ export function circuit(scene, id, trial = false) {
       box(a, ink, 0, 1.5, 0, 0.14, 3, 0.14);
       sign(
         a,
-        distance === 55 ? "BRAKE" : dir > 0 ? ">>>" : "<<<",
+        distance === 55 ? (carnival ? "TURN" : "BRAKE") : dir > 0 ? ">>>" : "<<<",
         0,
         3,
         0,
         4.2,
         1.9,
-        "#d22a2a",
+        carnival ? "#6525b1" : "#d22a2a",
       );
       for (const s of [-1, 1])
         box(a, 0xff6145, s * 5.6 - dir * 9.5, 0.019, 0, 2.52, 0.024, 0.7);
@@ -774,13 +782,13 @@ export function circuit(scene, id, trial = false) {
     }
   sign(
     gate,
-    id === 0 ? "TRAFFAS FARM" : desktopVenues[id].toUpperCase(),
+    id === 0 ? "TRAFFAS FARM" : localVenues[id].toUpperCase(),
     0,
     7.3,
     -0.25,
-    id === 11 ? 14 : 11.5,
+    id === 11 || carnival ? 14 : 11.5,
     2.3,
-    id === 7 ? "#3c1455" : id === 10 ? "#9b0f68" : "#173278",
+    carnival ? "#6826ad" : id === 7 ? "#3c1455" : id === 10 ? "#9b0f68" : "#173278",
   );
   if (id < 4) dress(route, id, at, sign, id === 0 ? sharonParcel : undefined);
   else landscapeTrack({ route, id, at, world, sign, block, tree });
@@ -790,51 +798,37 @@ export function circuit(scene, id, trial = false) {
   if ([2, 6, 7, 8].includes(id)) airWorks({ id, route, at, sign });
 
   parent = furniture;
-  for (const [j, st] of streets.entries()) {
-    const front = !j && id >= 4 ? -st.start - 45 : 0;
-    const len = st.end - st.start - front;
-    for (let t = !id && !j ? 15 : 60; !trial && t < len - 65; t += 182) {
-      const d = st.start + front + t;
-      pads.push({ d, type: "crate" });
-      // Animated instanced crates are drawn by itemEffects.
-    }
-    for (let u = 0; u < len - 182; u += 182) {
-      const d = st.start + front + (!id && !j ? 39 : 84) + u,
-        rail = (j + u / 182) % 2 === 0 && len - u > 210;
-      const x = padLane(id, j, u / 182, rail),
-        a = at(d, x);
-      const size = padLength(d, rail, cuts, id, j);
-      if (!size) continue;
-      pads.push({ d, x, type: rail ? "rail" : "jump", size });
-      box(
-        a,
-        rail ? 0x14cddd : 0xff7711,
-        0,
-        0.49,
-        3,
-        rail ? 2.4 : 5,
-        0.16,
-        6.08,
-      ).rotation.x = -0.157;
-      for (let k = 0; k < 3; k++)
-        for (const s of [-1, 1]) {
-          const chev = group(a, 0, 0.32 + k * 0.256, 1 + k * 1.6);
-          chev.rotation.x = -0.157;
-          box(chev, white, s * 0.43, 0, 0, 1.08, 0.062, 0.211).rotation.y =
-            s * 0.49;
-        }
-      if (rail)
-        for (let t = 6; t < size; t += 2) {
-          const railPost = at(d + t, x);
-          box(railPost, 0x12ebfc, 0, 0.96, 0, 1.15, 0.26, 2.2);
-          if (t % 6 === 0) box(railPost, ink, 0, 0.51, 0, 0.34, 1, 0.35);
-        }
-    }
+  for (const { d, x, type, size } of pads) {
+    if (type === "crate") continue;
+    const rail = type === "rail", a = at(d, x);
+    box(
+      a,
+      rail ? 0x14cddd : 0xff7711,
+      0,
+      0.49,
+      3,
+      rail ? 2.4 : 5,
+      0.16,
+      6.08,
+    ).rotation.x = -0.157;
+    for (let k = 0; k < 3; k++)
+      for (const s of [-1, 1]) {
+        const chev = group(a, 0, 0.32 + k * 0.256, 1 + k * 1.6);
+        chev.rotation.x = -0.157;
+        box(chev, white, s * 0.43, 0, 0, 1.08, 0.062, 0.211).rotation.y =
+          s * 0.49;
+      }
+    if (rail)
+      for (let t = 6; t < size; t += 2) {
+        const railPost = at(d + t, x);
+        box(railPost, 0x12ebfc, 0, 0.96, 0, 1.15, 0.26, 2.2);
+        if (t % 6 === 0) box(railPost, ink, 0, 0.51, 0, 0.34, 1, 0.35);
+      }
   }
   alignAnchors(furniture);
   alignAnchors(world);
   batch(furniture, surface);
   batch(world, surface);
   world.add(furniture);
-  return { ...route, frame, pads, world, furniture, surfaceAt, bridge };
+  return { ...route, frame, pads, stations, world, furniture, surfaceAt, bridge };
 }

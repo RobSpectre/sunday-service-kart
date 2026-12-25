@@ -8,11 +8,11 @@
     "test:unity": "dotnet run -c Release --project UnityClient/Tests/Simulation.csproj",
     "build": "vite build && node bundle.mjs",
     "build:pages": "vite build --mode pages",
-    "test": "node tools/check-routes.mjs && node elevation.test.mjs && node minimap.test.mjs && node traffic.test.mjs && node sharon-animals.test.mjs && node tools/drift-benchmark.mjs && node particles.test.mjs && node gamepad.test.mjs && node tools/split-input.test.mjs && node rewards.test.mjs && node mechanics.test.mjs && node paintballs.test.mjs && node simulation.mjs",
+    "test": "node tools/check-routes.mjs && node elevation.test.mjs && node minimap.test.mjs && node traffic.test.mjs && node sharon-animals.test.mjs && node tools/drift-benchmark.mjs && node particles.test.mjs && node gamepad.test.mjs && node tools/split-input.test.mjs && node rewards.test.mjs && node mechanics.test.mjs && node paintballs.test.mjs && node block-party.test.mjs && node buddies.test.mjs && node simulation.mjs",
     "start": "node server.mjs",
     "test:rooms": "node rooms.test.mjs && node --test tools/split-room.test.mjs",
     "test:drift": "node tools/drift-benchmark.mjs --all",
-    "test:browser": "node tools/party-check.mjs"
+    "test:browser": "node tools/clubhouse-check.mjs && node tools/party-check.mjs"
   },
   "keywords": [],
   "author": "",

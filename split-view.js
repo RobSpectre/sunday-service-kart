@@ -2,6 +2,7 @@ import { MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from "three";
 import { colors, names, MPS_PER_MPH } from "./models.js";
 import { driftMeter } from "./driving.js";
 import { turboPulse } from "./dynamics.js";
+import { starStrip } from "./party-hud.js";
 import { clock } from "./championship.js";
 
 const { clamp, damp } = MathUtils;
@@ -12,8 +13,8 @@ function text(element, value) {
 }
 
 // Each seat has its own spring history, even when two karts trade places.
-function chaseCamera() {
-  const camera = new PerspectiveCamera(60, 1, 0.08, 210);
+function chaseCamera(far) {
+  const camera = new PerspectiveCamera(60, 1, 0.08, far);
   const heading = new Vector3(),
     forward = new Vector3(),
     target = new Vector3();
@@ -141,6 +142,7 @@ function playerHUD(root, r, index, route) {
   pane.innerHTML = `
     <div class="sv-tag"><b>P${index + 1}</b><span>${names[r.id]}</span></div>
     <div class="sv-coins"></div>
+    <div class="star-strip" role="img"></div>
     <div class="sv-item" role="img"></div>
     <div class="sv-guide">
       <svg viewBox="0 0 60 50" aria-hidden="true">
@@ -163,6 +165,7 @@ function playerHUD(root, r, index, route) {
     call = find(".sv-call"),
     guide = find(".sv-guide");
   const marker = find(".sv-item");
+  const stars = starStrip(find(".star-strip"), r);
   return (ground, time, place) => {
     text(rank, String(place));
     text(ordinal, suffix[place]);
@@ -175,7 +178,8 @@ function playerHUD(root, r, index, route) {
       "offroad",
       !r.air && Math.abs(r.x) > (r.cut ? 3.35 : 6.65),
     );
-    text(marker, `Paint · ${r.itemKey}   ★ ${r.tags}`);
+    text(marker, `Paint · ${r.itemKey}   • ${r.tags}`);
+    stars(time, r.itemKey, r.rear);
     updateGuide(guide, r, route, time, ground);
     if (r.finished != null) text(charge, "");
     else updateCharge(charge, r, time);
@@ -213,6 +217,7 @@ function standings(root, racers, players, map) {
 }
 
 export function splitView({
+  far = 210,
   renderer,
   scene,
   route,
@@ -222,6 +227,7 @@ export function splitView({
   ranking,
   radar,
   drawCrates,
+  playground,
 }) {
   const race = document.querySelector("#race");
   const map = race.querySelector("#map");
@@ -229,7 +235,7 @@ export function splitView({
   root.className = "sv-deck";
   const views = players.map((r, i) => ({
     racer: r,
-    aim: chaseCamera(),
+    aim: chaseCamera(far),
     hud: playerHUD(root, r, i, route),
   }));
   const board =
@@ -264,6 +270,7 @@ export function splitView({
           const r = view.racer;
           const ground = route.frame(r.d, r.x, r.cut);
           const cam = view.aim(r, route, ground, width / height, dt, time);
+          r.buddy?.update(time, r.stars, cam);
           view.hud(ground, time, order.indexOf(r) + 1);
           if (!i && board) radar?.draw(dt, ground.f);
           const x = (i % cols) * width;
@@ -278,6 +285,7 @@ export function splitView({
             const behind = Math.abs(other.x - r.x) < 2.5 ? -0.9 : -3.3;
             other.base.visible = ahead >= behind && ahead < 135;
           }
+          playground?.draw(r, time, r.rear);
           drawCrates(time, racers, r, ground.f);
           lighting(ground.pos, ground.f);
           renderer.render(scene, cam);

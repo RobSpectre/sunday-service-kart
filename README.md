@@ -6,9 +6,22 @@ Pick a driver, choose a course and race one lap. Play solo or share a screen wit
 
 Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a green explorer outfit and Nolan wears a black flight suit with a red visor ring. Choose **More drivers** in the browser to find the original six racers.
 
+## Make it your race
+
+**Steering assist** starts on. Use the title screen in the browser or **Options** on desktop to switch it off. In split screen, each racer has a separate switch. You can also pause with Esc, change your setting and resume the same lap. Auto gas stays on either way. Your device remembers the setting for each seat.
+
+Open the **Clubhouse** any time before a race. In the browser, press B on a keyboard or X on a controller.
+
+- **Build a race** by choosing six blocks. Fly through the star on a Sky ramp, hold paint to pop balloons, or steer through either Turbo gate. Pick **Mix it up!** for a surprise, or turn blocks off for a classic lap.
+- **Try a friend's build** by typing six numbers on the Build a race screen. Try `332211` for two gates, two balloon groups and two jumps. You can also tap each block to match the numbers.
+- **Buddies** lets you pair any driver with Pip, Twinkle, Sprout or Zip. A buddy follows along and celebrates your stars. Choose **No buddy** to race solo.
+- **Star book** keeps the best number of stars any family member earned in a single lap on each course. Pick a course here to try for all six. Your stars stay on this device.
+
+![Pip, Twinkle, Sprout and Zip](docs/flying-buddies.png)
+
 ## Play in a browser
 
-Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file works offline. Choose **Race!** for a solo game or **Split screen** to share the keyboard and add controllers. There are 12 courses.
+Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file works offline. Choose **Race!** for a solo game or **Split screen** to share the keyboard and add controllers. There are 13 courses, starting with Cloud Carnival.
 
 | Action | First keyboard player | Second keyboard player |
 | --- | --- | --- |
@@ -22,7 +35,7 @@ Solo drivers can also steer with the arrows or the on-screen buttons. On a contr
 
 ## Play on desktop
 
-The [desktop guide](UnityClient/README.md) covers the Unity edition, with all ten drivers, 25 selectable karts and 20 courses. Both editions use local play. The desktop game has its own settings and build folder.
+The [desktop guide](UnityClient/README.md) covers the Unity edition, with all ten drivers, 25 selectable karts and 21 courses. Both editions use local play. The desktop game has its own settings and build folder.
 
 ## Build from source
 
@@ -33,7 +46,7 @@ npm ci
 npm run build
 ```
 
-Open the resulting `Sunday Service Kart.html`. For development, use `npm run dev`. For static hosting, see [Hosting](HOSTING.md).
+Open the resulting `Sunday Service Kart.html`. GitHub Actions also builds the offline game for pushes to `kid-friendly`. Download **Paintball-Party-Offline** from a successful **Build Paintball Party** run and extract the ZIP. For development, use `npm run dev`. For static hosting, see [Hosting](HOSTING.md).
 
 Run `npm test` for the course, handling, input and race simulations. After building, run `npm run test:browser` with Chrome or Chromium installed. Set `CHROME_PATH` if the browser lives outside the standard Linux locations.
 

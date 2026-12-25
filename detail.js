@@ -1,4 +1,5 @@
 import { palettes } from "./lighting-presets.js";
+import { cloudCarnival } from "./catalog.js";
 import { panorama } from "./scenery.js";
 import * as T from "three";
 const cache = new Map();
@@ -235,7 +236,7 @@ export function detail(scene, renderer, where, world) {
 // A moving world-space volume wraps behind the camera. Each paper strip
 // falls independently of the player's steering.
 function atmosphere(scene, id) {
-  const paper = id === 10,
+  const paper = id === 10 || id === cloudCarnival,
     ghost = id === 7;
   if (!paper && !ghost && ![4, 5, 6, 9, 11].includes(id)) return () => {};
   const colors = paper
@@ -243,7 +244,7 @@ function atmosphere(scene, id) {
     : ghost
       ? [0x7fffe6, 0x8ad4ff, 0xeb8cff]
       : [0xffc526, 0xee7722, 0xa9e235];
-  const count = paper ? 550 : ghost ? 190 : 104;
+  const count = id === cloudCarnival ? 155 : paper ? 550 : ghost ? 190 : 104;
   const mesh = new T.InstancedMesh(
     ghost ? new T.OctahedronGeometry(0.045) : new T.PlaneGeometry(0.087, 0.21),
     new T.MeshBasicMaterial({ side: T.DoubleSide }),

@@ -12,7 +12,9 @@
         <img src="./UnityClient/Assets/Resources/UI/Logo.png?inline" alt="Sunday Service Kart">
         <h1 class="party-title">Paintball Party</h1>
       </header>
+      <button id="club"><img alt=""><span>Clubhouse</span><b id="totalStars">0</b></button>
       <div class="corner">
+        <button id="assist"></button>
         <button id="mute" aria-label="Mute sound"></button>
         <button id="controller" aria-label="How to play">?</button>
       </div>
@@ -41,6 +43,7 @@
         <div id="record"></div>
         <div id="split"></div>
       </aside>
+      <div id="partyStars" class="star-strip" role="img"></div>
       <div id="road"></div>
       <div id="charge"></div>
       <div id="warning"></div>
@@ -61,6 +64,7 @@
     <div id="loading" hidden>
       <div class="shot"></div>
       <div id="loadingInfo"></div>
+      <div id="loadingBlocks"></div>
     </div>
     <dialog>
       <h2></h2>

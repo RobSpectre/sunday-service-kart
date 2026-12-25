@@ -10,8 +10,10 @@ import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { writeSolids } from "./unity-solids.mjs";
-import { desktopCircuits } from "../catalog.js";
+import { localDesktopCircuits } from "../catalog.js";
 import { names } from "../models.js";
+import { buddyNames } from "../buddy-art.js";
+import { stationNames } from "../station-art.js";
 import { vehicleCount } from "../stunt-cars.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -22,9 +24,11 @@ const portraits = resolve(root, "UnityClient/Assets/Resources/UI");
 const pickups = [13,15];
 const jobs = [
   ["driver", names.length],
+  ["buddy", buddyNames.length],
+  ["station", stationNames.length],
   ["vehicle", vehicleCount],
   ["item", pickups],
-  ["course", desktopCircuits.length],
+  ["course", localDesktopCircuits.length],
 ].flatMap(([kind, n]) =>
   (Array.isArray(n) ? n : Array.from({ length: n }, (_, i) => i))
     .map(id => ({ kind, id, name: kind + id })),
@@ -97,8 +101,11 @@ try {
     return filename;
   });
   await page.exposeFunction("saveKartPortrait", async (id, data, series) => {
-    if (!["Kart","Driver","Build","Car"].includes(series)) throw Error("Bad series");
-    const count = series === "Kart" ? vehicleCount : names.length;
+    const count = new Map([
+      ["Kart", vehicleCount], ["Driver", names.length], ["Build", names.length],
+      ["Car", names.length], ["Buddy", buddyNames.length], ["Station", stationNames.length],
+    ]).get(series);
+    if (!count) throw Error("Bad series");
     if (!Number.isInteger(id) || id < 0 || id >= count) throw Error("Unknown kart portrait");
     await writeFile(resolve(portraits, series + id + ".png"), Buffer.from(data, "base64"));
   });
@@ -120,6 +127,10 @@ try {
       ([k, i]) => window.convert(k, i),
       [kind, id],
     );
+    if (kind === "station") {
+      console.log(name, stationNames[id], "menu stamp");
+      continue;
+    }
     const encoded = gzipSync(Buffer.concat(parts), { level: 5 });
     if (kind === "course") {
       stats.solids = writeSolids(id, encoded);
@@ -130,6 +141,13 @@ try {
     await writeFile(resolve(output, name + ".kart"), encoded);
     total += encoded.length;
     console.log(name, (encoded.length / 1048576).toFixed(2) + " MiB", stats);
+  }
+  if (args.includes("buddy")) {
+    const preview = await page.evaluate(async () => {
+      const { buddyLineup } = await import("./tools/unity-art-buddies.js");
+      return buddyLineup();
+    });
+    await writeFile(resolve(root, "docs/flying-buddies.png"), Buffer.from(preview, "base64"));
   }
   // An older desktop checkout may have left generated item models in this
   // ignored folder. Unity ships all of StreamingAssets, including stale files.
@@ -145,7 +163,7 @@ try {
   }
   console.log(
     picks.length +
-      " models, " +
+      " art jobs, " +
       textures.size +
       " texture files, " +
       (total / 1048576).toFixed(2) +

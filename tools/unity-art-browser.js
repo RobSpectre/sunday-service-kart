@@ -1,6 +1,9 @@
 import * as T from "three";
 import { character, chassis, portrait, driverPortraits } from "./unity-art-drivers.js";
+import { buddyModel } from "../buddy-art.js";
+import { stationModel } from "../station-art.js";
 import { circuit } from "../courses.js";
+import { cloudCarnival } from "../catalog.js";
 import { crateEffects } from "../crate-effects.js";
 import { rewards } from "../rewards.js";
 import { surface } from "../detail.js";
@@ -103,16 +106,18 @@ function geometryBuffers(g) {
 const joints = new Set(["seat", "head", "arm", "elbow", "thigh", "shin", "shoe", "wheel"]);
 
 export async function convert(kind, id) {
+  if (kind === "station") return portrait(stationModel(id), id, "Station");
   const world = kind === "course";
   const car = kind === "vehicle";
   const driver = kind === "driver";
-  const posed = car || driver;
+  const buddy = kind === "buddy";
+  const posed = car || driver || buddy;
   const route = world && circuit(new T.Scene(), id);
   if (world) shoulders(route, id);
-  if (world) courseFurniture(route, id);
+  if (world && id !== cloudCarnival) courseFurniture(route, id);
   const root = world
     ? route.world
-    : car ? chassis(id) : driver ? character(id) : item(id);
+    : car ? chassis(id) : driver ? character(id) : buddy ? buddyModel(id) : item(id);
   // Position flyover planes, ghosts and the stage equalizer in a valid pose.
   if (world) root.userData.animate?.(3.75, { distanceToSquared: () => 0 });
   root.updateMatrixWorld(true);
@@ -192,7 +197,7 @@ export async function convert(kind, id) {
       const name = ["Scenic", o.userData.motion, ...axis.toArray().map(v => Math.round(v * 1000))].join(" ");
       origins.push({ name, p });
     }
-    if ((posed && joints.has(o.name)) || (kind === "item" && o.name && o !== root)) {
+    if ((posed && joints.has(o.name)) || ((kind === "item" || buddy) && o.name && o !== root)) {
       joint = origins.length;
       const p = new T.Vector3()
         .setFromMatrixPosition(o.matrixWorld)
@@ -307,6 +312,13 @@ export async function convert(kind, id) {
     await window.sendArtBytes(base64(raw.subarray(i, i + 1048576)));
   if (car) await portrait(root, id);
   if (driver) await driverPortraits(id);
+  if (buddy) {
+    root.getObjectByName("happy").removeFromParent();
+    root.getObjectByName("glints").removeFromParent();
+    root.getObjectByName("wingL").rotation.z = -.22;
+    root.getObjectByName("wingR").rotation.z = .22;
+    await portrait(root,id,"Buddy");
+  }
   return {
     joints: origins.length,
     materials: materials.length,

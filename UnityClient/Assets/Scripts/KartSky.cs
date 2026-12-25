@@ -28,7 +28,7 @@ namespace SundayServiceKart
         internal float SetDistance(int course,int tier)
         {
             float full=course>=15 ? 390 : 280;
-            float distance=tier==1 ? 200 : tier==2 ? full*.8f : full;
+            float distance=tier==1 ? (course==SimRace.CloudCarnival?256:200) : tier==2 ? full*.8f : full;
             RenderSettings.fogStartDistance=Mathf.Min(fogNear,distance*.42f);
             RenderSettings.fogEndDistance=Mathf.Min(fogFar,distance-8);
             return distance;
@@ -46,7 +46,8 @@ namespace SundayServiceKart
             int family = prairie ? 0 : mesa ? 1 : night ? 3 : 2;
             float azimuth = (((910 + course * 657) % 3760 + 110) / 4096f - .5f) * 2 * Mathf.PI;
             Vector3 direction = new Vector3(Mathf.Cos(azimuth), mesa ? .29f : .49f, -Mathf.Sin(azimuth)).normalized;
-            horizon = Panorama(rand, family, course);
+            bool carnival = course == SimRace.CloudCarnival;
+            horizon = carnival ? null : Panorama(rand, family, course);
             clouds = CloudBank(rand);
             skybox = new Material(shader) { name = "Race skyline" };
             skybox.SetTexture("_Horizon", horizon);
@@ -58,7 +59,7 @@ namespace SundayServiceKart
             skybox.SetFloat("_Night", night ? 1 : 0);
             // Sink the city below eye level. The river's downhill approach
             // exposes more of the distant bank than the coastal circuits.
-            skybox.SetFloat("_CityDrop", family < 2 ? 0 : course == 6 ? .147f : .105f);
+            skybox.SetFloat("_CityDrop", carnival ? -1 : family < 2 ? 0 : course == 6 ? .147f : .105f);
             skybox.SetFloat("_SunSize", mesa ? .078f : .049f);
             RenderSettings.skybox = skybox;
             RenderSettings.fog = true;
@@ -88,10 +89,10 @@ namespace SundayServiceKart
             light.shadowResolution = LightShadowResolution.FromQualitySettings;
             RenderSettings.sun = light;
 
-            bool confetti = course == 10 || course == 18, spirits = course == 7;
+            bool confetti = carnival || course == 10 || course == 18, spirits = course == 7;
             bool leaves = course == 4 || course == 5 || course == 6 || course == 9 || course == 11 ||
                 course >= 13 && course <= 17;
-            int count = confetti ? 550 : spirits ? 190 : leaves ? 104 : 60;
+            int count = carnival ? 155 : confetti ? 550 : spirits ? 190 : leaves ? 104 : 60;
             var swatches = confetti ? new[] { 0xff2694, 0x26fcff, 0xffdf47, 0xf2eaff }
                 : spirits ? new[] { 0x7fffe6, 0x8ad4ff, 0xeb8cff }
                 : leaves ? new[] { 0xffc526, 0xee7722, 0xa9e235 }

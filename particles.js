@@ -1,3 +1,4 @@
+import { costume } from "./costumes.js";
 import { turboPulse } from "./dynamics.js";
 import * as T from "three";
 
@@ -226,7 +227,7 @@ export function exhaust(r, scene = r.base.parent, route, local = true) {
         .set(
           rocket ? 0 : j ? 0.61 : -0.61,
           rocket ? 0.88 : 0.32,
-          -tail[r.id] / model.scale.z,
+          -tail[costume(r.id)?.kart ?? r.id] / model.scale.z,
         )
         .applyMatrix4(model.matrixWorld);
       for (let i = 0; i < count; i++) {

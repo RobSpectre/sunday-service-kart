@@ -677,4 +677,34 @@ export const cupRoutes = {
     ],
     cuts: [[2, "Lantern alley"], [12, "Park descent"]],
   },
+  // Cloud Carnival starts at the point of a heart. Each rounded lobe
+  // has a shortcut. The saddle between them looks in at Toybox Castle.
+  20: {
+    sectors: [
+      [0, 510, "Confetti Way"],
+      [-368, 176, "Dreamland"],
+      [-535, -84, "Ribbon Rise"],
+      [-535, -385, "Pinwheel Bend"],
+      [-196, -385, "Castle Approach"],
+      [0, -220, "Toybox Turn"],
+      [196, -385, "Sky Parade"],
+      [535, -385, "Carousel Bend"],
+      [535, -84, "Duck Pond"],
+      [368, 176, "Rainbow Run"],
+    ],
+    shape: {
+      2: [[.49, -24]], 3: [[.51, -34]],
+      6: [[.49, -34]], 7: [[.51, -24]],
+    },
+    marks: [
+      [0, .56, "Balloon Bay", 1], [0, .87, "Cloud Pier", -1],
+      [1, .53, "Sleeping Cloud", -1], [2, .17, "Ribbon Coaster", 1],
+      [2, .78, "Pinwheel Park", -1], [3, .49, "Kite Flight", -1],
+      [4, .39, "Star Steps", -1], [5, 0, "Toybox Castle", 1],
+      [6, .26, "Block Towers", -1], [6, .81, "Carousel Corner", -1],
+      [7, .79, "Cloud Ferris Wheel", 1], [8, .42, "Rainbow Bridge", -1],
+      [9, .12, "Duck Parade", -1], [9, .62, "Confetti Arch", 1],
+    ],
+    cuts: [[3, "Ribbon shortcut"], [7, "Carousel shortcut"]],
+  },
 };

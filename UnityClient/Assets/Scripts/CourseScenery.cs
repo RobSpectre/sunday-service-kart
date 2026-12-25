@@ -310,10 +310,36 @@ namespace SundayServiceKart
                 var axis=V(int.Parse(tag[2]),int.Parse(tag[3]),int.Parse(tag[4])).normalized;
                 var home=part.localPosition;
                 float phase=home.x*.27f+home.z;
+                if(tag[1].StartsWith("coaster",StringComparison.Ordinal))
+                {
+                    // The exported pivot is the ride's origin. Its local X
+                    // is reflected with the course so its model still rides
+                    // the same bank of rails as the browser version.
+                    float delay=int.Parse(tag[1].Substring(7))*.18f;
+                    var basis=Quaternion.LookRotation(axis);
+                    Vector3 Point(float t)=>basis*V(-46*Mathf.Sin(t),
+                        25+16*Mathf.Sin(2*t+.2f)+5*Mathf.Cos(3*t),23*Mathf.Cos(t));
+                    animators.Add(time=>{
+                        float t=time*.62f-delay;
+                        Vector3 p=Point(t);
+                        part.localPosition=home+p;
+                        part.localRotation=Quaternion.FromToRotation(axis,Point(t+.01f)-p);
+                    });
+                    continue;
+                }
                 switch(tag[1])
                 {
                     case "wheel": wheel=part;axle=axis;break;
                     case "pod": cabins.Add((part,home));break;
+                    case "balloon":
+                        animators.Add(t=>part.localPosition=home+Vector3.up*(1.44f*Mathf.Sin(t*.93f+phase)));
+                        break;
+                    case "spinner":
+                        animators.Add(t=>part.localRotation=Quaternion.AngleAxis(-48.7f*t,axis));
+                        break;
+                    case "carousel":
+                        animators.Add(t=>part.localRotation=Quaternion.AngleAxis(25.2f*t,Vector3.up));
+                        break;
                     case "pendulum":
                         animators.Add(t=>part.localRotation=Quaternion.AngleAxis(36*Mathf.Sin(t*1.7f),axis));
                         break;
@@ -331,7 +357,7 @@ namespace SundayServiceKart
                 }
             }
             if(wheel)animators.Add(t=>{
-                var rotation=Quaternion.AngleAxis(1.5f*t,axle);
+                var rotation=Quaternion.AngleAxis((id==SimRace.CloudCarnival?4.75f:1.5f)*t,axle);
                 wheel.localRotation=rotation;
                 // Orbit the spindle while the floors stay level.
                 var center=wheel.localPosition;
@@ -353,8 +379,11 @@ namespace SundayServiceKart
             foliage=new Material(enamel){name="Wind in the leaves"};
             foliage.EnableKeyword("KART_FOLIAGE");
             gardenRandom=new System.Random(id*739+27);
-            Reserve();
             if(id>=15&&course)AnimateLandmarks(course);
+            // The floating course brings its own islands, without ground
+            // districts, houses or trees beneath the suspended raceway.
+            if(id==SimRace.CloudCarnival){BuildAudience();return;}
+            Reserve();
             // A single island at a fixed station, independent of the length
             // and number of waterfront districts.
             if(id==9&&Frame(452,1,82,20,true))

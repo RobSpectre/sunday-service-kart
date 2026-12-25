@@ -170,6 +170,14 @@ Shader "Sunday Service Kart/Race Sky"
                 half3 rim = _GlowTint * cloud.b * (.06 + .14 * saturate(1 - radius));
                 sky = lerp(sky, lerp(silver,moonlight,_Night) + rim, cloud.r * lerp(.9,.46,_Night));
 
+                if (_CityDrop < 0)
+                {
+                    // Float above a drifting bank instead of a city skyline.
+                    half bank = tex2D(_Clouds,float2(u+.15 + t*.0006,elevation*1.8+.26)).r;
+                    half base = smoothstep(-.15,.09,-elevation);
+                    sky = lerp(sky,lerp(_Haze,half3(1,.96,1),.85),base*.63+.33*bank);
+                    return half4(sky,1);
+                }
                 half4 land = tex2D(_Horizon, float2(u, (elevation + _CityDrop) * 2.55));
                 if (_CityDrop > 0)
                 {

@@ -1,6 +1,7 @@
 import * as T from "three";
 import { colors } from "./models.js";
 import { boost } from "./driving.js";
+import { aimAtBalloon, collectStar } from "./block-party.js";
 
 // One front-facing paint marker per kart. The ball stays on its road, including
 // at a fork. A tag helps the painter without interrupting anyone else's race.
@@ -27,7 +28,10 @@ export function paintballs(scene, route, racers, me, say) {
     owner.paintReady = time + (owner.cpu ? 2.4 : 0.45);
     const ball = drop(scene, paints.get(owner), 0.39);
     drop(ball, shine, 0.28).position.set(0.32, 0.58, -0.7);
-    shots.push({ owner, ball, d: owner.d, x: owner.x, cut: owner.cut, speed: owner.v + 66, age: 0 });
+    shots.push({
+      owner, ball, d: owner.d, x: owner.x, cut: owner.cut,
+      speed: owner.v + 66, age: 0, balloon: aimAtBalloon(owner),
+    });
   }
 
   function burst(shot, target) {
@@ -47,14 +51,28 @@ export function paintballs(scene, route, racers, me, say) {
 
   function step(time, dt) {
     for (const r of racers) {
-      if (r.cpu && time > 1.5 + r.count * 0.4 && racers.some(other =>
-        other.cut === r.cut && other.d > r.d && other.d - r.d < 24)) shoot(r, time);
+      if (r.cpu && time > 1.5 + r.count * 0.4 && (aimAtBalloon(r) || racers.some(other =>
+        other.cut === r.cut && other.d > r.d && other.d - r.d < 24))) shoot(r, time);
     }
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i];
       s.age += dt;
       const previous = s.d;
       s.d += s.speed * dt;
+      // A rising paintball follows the curve of the road to the nearest
+      // balloon. Other drivers cannot take this player's target away.
+      if (s.balloon) {
+        const { station, slot, distance, x, from } = s.balloon;
+        const u = Math.min(1, s.age * s.speed / distance);
+        s.ball.position.copy(route.frame(Math.min(s.d, station.d), from + u * (x - from)).pos);
+        s.ball.position.y += 1.4 + 3.1 * u + 2.2 * u * (1 - u);
+        if (u === 1) {
+          collectStar(s.owner, station, slot, time);
+          burst(s, null);
+          shots.splice(i, 1);
+        }
+        continue;
+      }
       let target, gap = 38;
       for (const r of racers) {
         if (r === s.owner || r.cut !== s.cut || r.finished != null || r.d < previous - 1.5) continue;

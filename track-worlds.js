@@ -6,6 +6,8 @@ import { keeper, keeperBridge } from "./keeper.js";
 import { eastRiverBridges, bridgeParks } from "./two-bridges.js";
 import { gypHills, mesa } from "./red-hills.js";
 import { cosmo } from "./cosmo.js";
+import { cloudCarnival } from "./catalog.js";
+import { carnivalWorld } from "./cloud-carnival.js";
 import { hutchinson } from "./hutchinson.js";
 import { ribbon } from "./terrain.js";
 import * as T from "three";
@@ -1084,6 +1086,10 @@ export function landscapeTrack({ route, id, at, world, sign, block }) {
     const p = frame(d, x).pos;
     p.y = 0; // Building clearance is measured on the plan.
     return !samples.some((q) => p.distanceToSquared(q) < (r + 8.3) ** 2);
+  }
+  if (id === cloudCarnival) {
+    carnivalWorld({ world, route, at, sign, clear });
+    return;
   }
   if (id >= 15) {
     cosmo({ world, route, id, at, sign, sailboat, streetlight, fountain, clear, block });

@@ -73,6 +73,16 @@ namespace SundayServiceKart
             if (magnet) Boost(k, 44, .39f);
         }
 
+        static void StartRamp(SimKart r, float at, float lane, float railLength = 0)
+        {
+            r.OnRamp = true;
+            r.RampStart = at;
+            r.RampLane = lane;
+            r.GrabRail = railLength > 0;
+            r.RailEnd = at + railLength;
+            r.QueuedTrick = 0;
+        }
+
         void Collect(SimKart r, float old)
         {
             PassGates(r,old);
@@ -100,14 +110,7 @@ namespace SundayServiceKart
                     CollectPrize(r);
                 }
                 else if (Math.Abs(r.Lane - pad.X) < (pad.Type == 2 ? 2.55f : 2.75f))
-                {
-                    r.OnRamp = true;
-                    r.RampStart = old + gap;
-                    r.RampLane = pad.X;
-                    r.GrabRail = pad.Type == 2;
-                    r.RailEnd = old + gap + pad.Size;
-                    r.QueuedTrick = 0;
-                }
+                    StartRamp(r,old + gap,pad.X,pad.Type == 2 ? pad.Size : 0);
             }
         }
 

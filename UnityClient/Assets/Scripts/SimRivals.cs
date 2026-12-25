@@ -10,7 +10,12 @@ namespace SundayServiceKart
         {
             float speed = r.Speed;
             float look = 9 + r.GroundSpeed * 0.27f;
-            r.GuideLane = Clamp(r.GuideLane + input * Dt * 15, -6.2f, 6.2f);
+            // In manual mode only the driver turns the wheels. Remember the
+            // current line so enabling assist mid-race won't pull a kart back
+            // to a lane selected before the switch. Keep bend braking below.
+            bool manual = !r.CPU && !r.SteeringAssist;
+            float guide = manual ? r.Lane / (r.Cut >= 0 ? .36f : 1) : r.GuideLane + input * Dt * 15;
+            r.GuideLane = Clamp(guide, -6.2f, 6.2f);
             float lane = r.CPU ? 2.82f * Sin(r.Distance * 0.014f + r.Seat * 3.77f) : r.GuideLane;
             int targetCut = r.Cut;
             float targetD = r.Distance + look * Ratio(r.Cut);
@@ -67,7 +72,7 @@ namespace SundayServiceKart
             SimPose point = Sample(targetD, lane, targetCut);
             float desired = Bearing(point.X - r.X, point.Z - r.Z);
             float error = Angle(desired - r.Heading);
-            steer = Clamp(4.1f * error - r.SteerRate * 0.13f, -1, 1);
+            steer = manual ? input : Clamp(4.1f * error - r.SteerRate * 0.13f, -1, 1);
 
             // Read the next bend while there is still room to shed speed.
             float targetSpeed = r.CPU ? r.Pace * r.SpeedFactor : r.TopSpeed;

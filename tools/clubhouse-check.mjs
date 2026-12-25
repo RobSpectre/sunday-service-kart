@@ -1,0 +1,97 @@
+// Verify the no-server game in wide, portrait and short landscape windows.
+import { chromium } from "playwright";
+import { pathToFileURL } from "node:url";
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { existsSync, mkdirSync } from "node:fs";
+
+const shots = process.env.SSK_SHOTS;
+if (shots) mkdirSync(shots, { recursive: true });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || ["/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync),
+});
+try {
+  const page = await browser.newPage({ reducedMotion: "reduce", viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("request", req => { if (/^https?:/.test(req.url())) errors.push(req.url()); });
+  const snap = async name => {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all(Array.from(document.images).filter(img=>img.src).map(img=>img.decode()));
+    });
+    if (shots) await page.screenshot({ path: resolve(shots, "club-" + name + ".png") });
+  };
+  const btn = value => page.getByRole("button", { name: value, exact: true });
+  const pressed = async (selector, expected) =>
+    assert.equal(await page.locator(selector).getAttribute("aria-pressed"), String(expected));
+  await page.goto(pathToFileURL(resolve("Sunday Service Kart.html")).href);
+  await page.waitForSelector(".lineup button");
+  await snap("home");
+  await pressed("#assist", true);
+  await page.click("#assist");
+  await pressed("#assist", false);
+  await page.keyboard.press("b");
+  assert.equal(await page.locator("#slots button").count(), 6);
+  await snap("builder");
+  await page.click("#slots button");
+  assert.equal(await page.locator("#slots button").first().getAttribute("data-type"), "1");
+  await page.keyboard.type("332211");
+  assert.match(await page.locator("#buildRecipe").textContent(), /332 – 211/);
+  await page.click("#blockSwitch");
+  await pressed("#blockSwitch", false);
+  await page.click("#shuffle");
+  await pressed("#blockSwitch", true);
+  const code = await page.locator("#buildRecipe").textContent();
+  await btn("Buddies").click();
+  await btn("Sprout").click();
+  await snap("pets");
+  await page.selectOption("#buddyPreview select", "9");
+  await btn("No buddy").click();
+  await btn("Star book").click();
+  await snap("book");
+  await page.locator("#starBook button").first().click();
+  assert.equal(await page.locator(".lineup button .mini-pet").count(), 3);
+  await page.reload();
+  await page.waitForSelector(".lineup button");
+  await pressed("#assist", false);
+  await page.click("#club");
+  assert.equal(await page.locator("#buildRecipe").textContent(), code);
+  await btn("Buddies").click();
+  await pressed('#petChoices [value="2"]', true);
+  await page.selectOption("#buddyPreview select", "9");
+  await pressed("#noBuddy", true);
+  await btn("Zip").click();
+  await page.selectOption("#buddyPreview select", "6");
+  await btn("Pip").click();
+  await btn("Build a race").click();
+  await btn("Reset blocks").click();
+  await page.keyboard.press("Escape");
+  await page.click("#splitScreen");
+  await page.selectOption("#localCount", "4");
+  await pressed("#localSeats article:nth-child(1) .assist-switch", false);
+  await pressed("#localSeats article:nth-child(2) .assist-switch", true);
+  await page.click("#localSeats article:nth-child(3) .assist-switch");
+  await pressed("#localSeats article:nth-child(3) .assist-switch", false);
+  await pressed("#localSeats article:nth-child(2) .assist-switch", true);
+  assert.equal(await page.locator("#localRace").isDisabled(), true);
+  await snap("seats");
+  await page.keyboard.press("Escape");
+  await page.click("#assist");
+  for (const [name, width, height] of [["portrait",390,844],["short",844,390],["small",320,568],["tablet",1024,768]]) {
+    await page.setViewportSize({ width, height });
+    await snap(name);
+    await page.click("#club");
+    await snap(name + "-builder");
+    await btn("Buddies").click();
+    await snap(name + "-pets");
+    await page.keyboard.press("Escape");
+    await page.click("#splitScreen");
+    await snap(name + "-split");
+    await page.keyboard.press("Escape");
+  }
+  assert.deepEqual(errors, []);
+  console.log("Clubhouse builder, buddies, star book, steering, split seats and saves passed.");
+} finally {
+  await browser.close();
+}

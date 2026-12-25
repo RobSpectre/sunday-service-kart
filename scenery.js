@@ -3,6 +3,7 @@ import { box, ball, group, cyl } from "./scenery-parts.js";
 
 // Wrap a hand-drawn band around the sky so the horizon survives distance fog.
 import { palettes } from "./lighting-presets.js";
+import { cloudCarnival } from "./catalog.js";
 export function panorama(venue) {
   const id = palettes[venue].background;
   const canvas = document.createElement("canvas"),
@@ -26,15 +27,21 @@ export function panorama(venue) {
     }
   }
   const night = id === 3;
+  const carnival = venue === cloudCarnival;
   if (night)
     for (let j = 0; j < 1100; j++)
       disc("#fff9cc", rand() * w, rand() * 630, 0.4 + rand());
   for (let j = 0; j < 36; j++) {
     let x = rand() * w,
       y = 320 + rand() * 325;
+    const wisp = carnival ? c.createLinearGradient(0,y-59,0,y+53) : null;
+    if (wisp) {
+      wisp.addColorStop(0,"#ffffff");
+      wisp.addColorStop(1,"#caecff");
+    }
     for (let k = -3; k <= 3; k++)
       disc(
-        night ? "#a782ed18" : id === 1 ? "#ffdec84d" : "#ffffff70",
+        wisp ?? (night ? "#a782ed18" : id === 1 ? "#ffdec84d" : "#ffffff70"),
         x + k * 27,
         y,
         48,
@@ -46,7 +53,22 @@ export function panorama(venue) {
   for (let r = 110; r > 30; r -= 6) disc("#fff8c20a", x, y, r);
   disc(night ? "#f6eaff" : "#fff7bf", x, y, id === 1 ? 52 : 29);
   if (night) disc("#432c79", x - 11, y - 8, 25);
-  for (let layer = 0; layer < 3; layer++) {
+  if (carnival) {
+    // Three cloud shelves wrap beneath the floating raceway. The overhead
+    // clouds above are shared with the rest of the sunny circuits.
+    for (const [y, top, base] of [[790,"#dafaff","#abd9fb"],[836,"#fffaff","#97cdfa"],
+      [948,"#edf9ff","#b7ccfe"]]) {
+      const cloud=c.createLinearGradient(0,y-111,0,y+76);
+      cloud.addColorStop(0,top);
+      cloud.addColorStop(1,base);
+      rect(cloud,0,y,w,h-y);
+      for(let x=0;x<w;x+=87){
+        const r=40+rand()*60;
+        disc(cloud,x,y,1.7*r,r*.53);
+        disc(cloud,x+r*.41,y-23,r*.71,r*.67);
+      }
+    }
+  } else for (let layer = 0; layer < 3; layer++) {
     const color = [
       ["#98cfc6", "#68b799", "#488c64"],
       ["#d68669", "#c45c45", "#8d4038"],
@@ -108,7 +130,7 @@ export function panorama(venue) {
   fade.addColorStop(0, "#fff");
   fade.addColorStop(0.74, "#ffffffbd");
   fade.addColorStop(1, "#fff0");
-  rect(fade, 0, 0, w, h);
+  if (!carnival) rect(fade, 0, 0, w, h);
   const tex = new T.CanvasTexture(canvas);
   tex.generateMipmaps = false;
   tex.minFilter = T.LinearFilter;

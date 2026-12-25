@@ -203,6 +203,11 @@ const contours = [
   [[650, 5, 176], [1000, 9, 208], [1540, 12, 231], [2020, 7, 205],
     [2430, -4, 168], [2870, 5, 205], [3250, -3, 160], [3950, 3, 171],
     [4320, 10, 207], [4690, 15, 244], [4910, 8, 214]],
+  // Cloud Carnival. Crest the lobes, dip past the castle and climb
+  // gently up the final straight. The start and landing zones stay level.
+  [[282, 4, 170], [560, -3, 156], [830, 5, 185], [1090, 7, 190],
+    [1360, 3, 166], [1612, -5, 174], [1880, 4, 161], [2150, 8, 190],
+    [2450, 4, 175], [2730, -4, 171], [2990, 4, 175]],
 ];
 
 // Catmull-Rom reconstruction shares the slope at adjacent cell edges.

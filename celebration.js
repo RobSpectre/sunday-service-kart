@@ -20,6 +20,8 @@ export function parade({
   start,
   home,
   best,
+  party,
+  newStars = 0,
 }) {
   const split = players.length > 1;
   const winner = order[0],
@@ -30,13 +32,17 @@ export function parade({
   const rows = order.map((r, j) => {
     const seat = players.indexOf(r);
     const color = colors[r.id].toString(16).padStart(6, "0");
-    const score = split && seat >= 0 ? `<small>P${seat + 1} · ★ ${r.tags}</small>` : "";
+    const score = split && seat >= 0
+      ? `<small>P${seat + 1}${party ? " · ★ " + r.stars + "/6" : ""} · ${r.tags} tags</small>` : "";
     return `<span class="${seat >= 0 ? "you" : ""}" style="--livery:#${color}"><i>${j + 1}</i> ${names[r.id]}${score}</span>`;
   }).join("");
   const newBest = best && time < best ? " · New best!" : "";
+  const stars = Math.max(...players.map(r => r.stars));
+  const note = newStars > 0 ? ` · +${newStars} for the star book!` : stars === 6 ? " · Perfect lap!" : "";
+  const prize = party ? `<span>${split ? "Team best " : ""}★ ${stars}/6${note}</span>` : "";
   const summary = split
-    ? `${players.length} players <i>◆</i> ★ ${players.reduce((sum, r) => sum + r.tags, 0)} paint tags`
-    : `${ordinal(rank)} place <i>◆</i> ${formatTime(time)}${newBest} <span>★ ${me.tags} paint tags</span>`;
+    ? `${players.length} players <i>◆</i> ${players.reduce((sum, r) => sum + r.tags, 0)} paint tags ${prize}`
+    : `${ordinal(rank)} place <i>◆</i> ${formatTime(time)}${newBest} · ${me.tags} paint tags ${prize}`;
   card.innerHTML = `<div class="laurels"><small>★ &nbsp;Paintball Party&nbsp; ★</small><b>${names[winner.id]} wins!</b></div>
   <div class="finishing"><div class="result">${summary}</div>
   <div class="standings">${rows}</div>
@@ -106,6 +112,7 @@ export function parade({
       r.parade = elapsed;
       r.winner = j === 0;
       pose(r, time + elapsed, dt, p);
+      r.buddy?.update(time + elapsed, r.stars);
     }
     const swing = Math.sin(elapsed * 0.64) * (portrait ? 2 : 5.1);
     cam.position

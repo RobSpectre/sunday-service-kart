@@ -348,6 +348,42 @@ static partial class SimulationTests
 
     const int Paint = 64 << 5;
 
+    static void SteeringModes()
+    {
+        var sim = new SimRace(Runway(),new[] {6,7,8,9},engineCC:50);
+        Check(sim.Karts.All(k => k.SteeringAssist), "Assist should start on");
+        var manual = sim.Karts[0];
+        var guided = sim.Karts[1];
+        manual.SteeringAssist = sim.Karts[2].SteeringAssist = sim.Karts[3].SteeringAssist = false;
+        int[] input = {0,0,4,8 | (105 << 15)};
+        for (int i = 0; i < 179; i++) sim.Step(input);
+        for (int i = 0; i < 4; i++) Warp(sim,sim.Karts[i],50 + i*50,0,26);
+        manual.Heading = manual.Motion = guided.Heading = guided.Motion = .26f;
+        for (int i = 0; i < 22; i++) sim.Step(input);
+        Check(manual.Speed > 26 && Math.Abs(manual.Heading - .26f) < .001f && manual.Lane > 1.3f &&
+            Math.Abs(guided.Heading) < .1f, "Manual steering corrected the heading or stopped driving");
+        Check(sim.Karts[2].Heading < -.4f && sim.Karts[3].Heading > .1f &&
+            sim.Karts[3].Heading < -sim.Karts[2].Heading*.7f, "Independent keys and analog wheel input");
+        float line = manual.Lane;
+        manual.SteeringAssist = true;
+        for (int i = 0; i < 110; i++) sim.Step(input);
+        Check(manual.Distance > 80 && manual.Recoveries == 0 && Math.Abs(manual.Lane - line) < .5f &&
+            Math.Abs(manual.Heading) < .03f, "Assist failed to resume in the current lane");
+        manual.SteeringAssist = false;
+        input[0] = 2;
+        for (int i = 0; i < 105; i++) sim.Step(input);
+        Check(manual.Speed == 0 && !manual.SteeringAssist, "Manual braking");
+
+        var a = new SimRace(Runway(),Array.Empty<int>());
+        var b = new SimRace(Runway(),Array.Empty<int>());
+        foreach (var k in b.Karts) k.SteeringAssist = false;
+        for (int i = 0; i < 420; i++) { a.Step(null); b.Step(null); }
+        foreach (var k in a.Karts)
+            Check(k.Heading == b.Karts[k.Seat].Heading && k.Distance == b.Karts[k.Seat].Distance,
+                "The human steering toggle affected a computer driver");
+        Console.WriteLine("Independent steering, mid-race switching and computer drivers passed.");
+    }
+
     static void DriversAndControls()
     {
         for (int driver = 0; driver < SimRace.DriverCount; driver++)
@@ -485,6 +521,14 @@ static partial class SimulationTests
         if (args.Contains("--handling") || args.Contains("--classes"))
         {
             HandlingBenchmark(args.Contains("--classes"));
+            return;
+        }
+        SteeringModes();
+        PartyTests();
+        if (args.Contains("--party"))
+        {
+            for (int id = 0; id < SimRace.CourseCount; id++) PartyCourse(id);
+            Console.WriteLine("All Block Party courses passed.");
             return;
         }
         DriversAndControls();

@@ -107,11 +107,13 @@ namespace SundayServiceKart
         {
             string assets = Application.streamingAssetsPath;
             var catalog = JsonUtility.FromJson<Roster>(File.ReadAllText(Path.Combine(Application.dataPath, "Resources", "Ported", "Catalog.json")));
-            if (catalog.Drivers.Length != SimRace.DriverCount)
-                throw new BuildFailedException("Outdated drivers. Run npm run unity:prepare.");
+            if (catalog.Drivers.Length != SimRace.DriverCount || catalog.Courses.Length != SimRace.CourseCount)
+                throw new BuildFailedException("Outdated driver or course catalog. Run npm run unity:prepare.");
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Finales.png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Cosmo.png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Tokyo.png"));
+            RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "CloudCarnival.png"));
+            RequireFile(Path.Combine(Application.dataPath, "Resources", "VictoryMoves.json"));
             string art = Path.Combine(assets, "KartArt");
             for (int i = 0; i < SimRace.DriverCount; ++i)
             {
@@ -123,6 +125,12 @@ namespace SundayServiceKart
             {
                 RequireFile(Path.Combine(art, "vehicle" + i + ".kart"));
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Kart" + i + ".png"));
+            }
+            for (int i = 0; i < 4; ++i)
+            {
+                RequireFile(Path.Combine(art, "buddy" + i + ".kart"));
+                RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Buddy" + i + ".png"));
+                RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Station" + i + ".png"));
             }
             RequireFile(Path.Combine(art, "item13.kart")); // Crate
             RequireFile(Path.Combine(art, "item15.kart")); // Coin

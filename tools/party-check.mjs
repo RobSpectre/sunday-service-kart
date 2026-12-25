@@ -12,7 +12,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  page.setDefaultTimeout(90000);
+  page.setDefaultTimeout(170000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => {
@@ -40,20 +40,33 @@ try {
   await page.setViewportSize({ width: 960, height: 540 });
   await page.click("#mute");
   await page.keyboard.press("ArrowRight");
+  assert.equal(await page.locator(".course b").textContent(), "Cloud Carnival");
   await page.keyboard.press("ArrowDown");
+  assert.equal(await page.locator(".course b").textContent(), "Sharon");
+  await page.keyboard.press("ArrowUp");
   assert.equal(await page.locator(".lineup [aria-pressed=true]").textContent(), "Gavin");
   await page.click("#start");
   await page.waitForSelector("#race canvas:not(#map)");
   await shot("grid");
   await page.keyboard.down("f");
   await page.waitForFunction(() => parseInt(document.querySelector("#speed").textContent) > 15);
-  await page.waitForFunction(() => /★ [1-9]/.test(document.querySelector("#item").textContent));
+  await page.waitForFunction(() => /• [1-9]/.test(document.querySelector("#item").textContent));
   await shot("race");
   await page.keyboard.up("f");
   await page.keyboard.press("Escape");
   await page.waitForSelector("dialog[open]");
+  const pausedAt = await page.textContent("#timer");
+  await page.click("#pauseAssist button");
+  assert.equal(await page.locator("#pauseAssist button").getAttribute("aria-pressed"), "false");
+  assert.equal(await page.textContent("#timer"), pausedAt);
   await shot("pause");
+  await page.getByText("Resume", {exact:true}).click();
+  await page.waitForFunction(value => document.querySelector("#timer").textContent !== value, pausedAt);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("dialog[open]");
+  assert.equal(await page.locator("#pauseAssist button").getAttribute("aria-pressed"), "false");
   await page.getByText("Exit race", {exact:true}).click();
+  assert.equal(await page.locator("#assist").getAttribute("aria-pressed"), "false");
   await page.click("#splitScreen");
   await page.waitForSelector("#localRace");
   await page.selectOption("#localCount", "4");
@@ -67,6 +80,16 @@ try {
   assert.equal(await page.locator(".sv-pane").count(), 2);
   assert.deepEqual(await page.locator(".sv-tag span").allTextContents(), ["Nolan", "Callan"]);
   await shot("split");
+  await page.click("#pause");
+  await page.waitForSelector("#pauseAssist button");
+  const states = () => page.locator("#pauseAssist button").evaluateAll(
+    buttons => buttons.map(b => b.getAttribute("aria-pressed")));
+  assert.deepEqual(await states(), ["false","true"]);
+  await page.locator("#pauseAssist button").nth(1).click();
+  assert.deepEqual(await states(), ["false","false"]);
+  await page.locator("#pauseAssist button").first().click();
+  assert.deepEqual(await states(), ["true","false"]);
+  await shot("split-assist");
   assert.deepEqual(errors, []);
   console.log("Offline lineup, race, paint tags, pause and local split screen passed");
 } finally {

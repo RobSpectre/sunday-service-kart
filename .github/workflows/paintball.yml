@@ -1,0 +1,36 @@
+name: Build Paintball Party
+on:
+  push:
+    branches: [kid-friendly]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paintball-party
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Paintball-Party-Offline
+          path: |
+            Sunday Service Kart.html
+            public/credits.txt
+          if-no-files-found: error
+          retention-days: 14

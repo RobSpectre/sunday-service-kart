@@ -4,6 +4,11 @@ import { minimap } from "./minimap.js";
 import { contact, drive, followRoad, paceScale, turboPulse } from "./dynamics.js";
 import { crateEffects } from "./crate-effects.js";
 import { paintballs } from "./paintballs.js";
+import { assistToggle } from "./assist-toggle.js";
+import { buildPlayground } from "./party-scenery.js";
+import { starStrip } from "./party-hud.js";
+import { createBuddy } from "./buddies.js";
+import { firstBuild, runStation, startStars } from "./block-party.js";
 import { clock } from "./championship.js";
 import { stickPressure, getLayout, padActive } from "./gamepad.js";
 import { rewards, preload, launch, draft } from "./rewards.js";
@@ -32,6 +37,7 @@ import { kartRig } from "./kart-rig.js";
 import { sharonAnimals } from "./sharon-animals.js";
 
 import { circuit } from "./courses.js";
+import { cloudCarnival } from "./catalog.js";
 const $ = (s) => document.querySelector(s),
   V = T.Vector3,
   clamp = T.MathUtils.clamp;
@@ -43,6 +49,10 @@ export function play({
   shade,
   beep,
   split,
+  plan = firstBuild,
+  buddies = [],
+  steering = [],
+  onSteering = () => {},
   random = Math.random,
   onFinish,
   best,
@@ -52,8 +62,8 @@ export function play({
   start,
 }) {
   const scene = new T.Scene(),
-    cam = new T.PerspectiveCamera(60, 1, 0.08, 210);
-  const route = circuit(scene, where, false),
+    cam = new T.PerspectiveCamera(60, 1, 0.08, where === cloudCarnival ? 290 : 210);
+  const route = circuit(scene, where, false, plan),
     { frame, length, pads, world, sector } = route;
   const seated = split?.drivers ?? [who];
   const grid = startingGrid(seated);
@@ -112,6 +122,14 @@ export function play({
   });
   const me = racers.find((r) => r.id === who);
   const players = racers.slice(0, seated.length);
+  const { stations } = route;
+  for (const r of racers) startStars(r, stations);
+  players.forEach((r, seat) => {
+    r.assisted = steering[seat] !== false;
+    r.buddy = createBuddy(r, buddies[seat] ?? -1);
+  });
+  const playground = stations.length ? buildPlayground(scene, route) : null;
+  const drawStars = starStrip($("#partyStars"), me);
   const radar = minimap(route, racers, me);
   const keys = new Set(),
     hud = $("#hud"),
@@ -135,6 +153,7 @@ export function play({
     record = $("#record");
   if (record) record.textContent = best ? "PB " + clock(best) : "";
   const lighting = detail(scene, renderer, where, world);
+  const touch = window.matchMedia?.("(pointer: coarse)").matches;
   const effects = racers
     .filter((r) => players.includes(r) || r.id === 4)
     .map((r) => exhaust(r, scene, route, players.includes(r)));
@@ -166,7 +185,7 @@ export function play({
     hopButton.onpointercancel =
       () => {
         keys.delete("TouchHop");
-        };
+      };
   const events = new AbortController(),
     opts = { signal: events.signal };
   function resize() {
@@ -208,7 +227,7 @@ export function play({
     keys.clear();
     show(
       "Paused",
-      drivingKeys + "<p>Your kart drives forward automatically. Tag a kart to get a boost!</p>",
+      drivingKeys + '<div id="pauseAssist"></div><p>Auto gas stays on with either steering setting.</p>',
       {
         Resume: () => {
           splitInput?.suspend(false);
@@ -218,8 +237,15 @@ export function play({
         Restart: start,
         "Exit race": home,
       },
-      "pause",
     );
+    players.forEach((r, seat) => {
+      const button = document.createElement("button");
+      $("#pauseAssist").append(button);
+      assistToggle(button, seat, r.assisted, (i, on) => {
+        r.assisted = on;
+        onSteering(i, on);
+      }, split ? `P${seat + 1} · ` : "");
+    });
     $("dialog footer button")?.focus?.();
   }
   $("#pause").onclick = pause;
@@ -423,7 +449,7 @@ export function play({
           bend,
           steer,
           braking,
-          true,
+          r.assisted,
           pressure,
         );
       } else {
@@ -506,6 +532,7 @@ export function play({
             if (local) say("Grinding!", 840);
           } else takeoff(r, time);
           if (move) perform(r, time, move, side);
+          else if (p.type === "party") perform(r, time, ["360", "Flip", "Roll"][r.id % 3]);
         }
       }
       if (r.rail) {
@@ -524,6 +551,7 @@ export function play({
           perform(r, time, ["360", "Flip", "Roll"][r.id % 3]);
         flight(r, time, local, say);
       }
+      runStation(r, old, time);
     }
     paintMatch.step(time, dt);
     for (const r of racers) {
@@ -690,6 +718,7 @@ export function play({
     cam.fov = 59 + chase.speed * 5 + chase.surge * 8.4 + Math.abs(me.yaw) * 1.6;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
+    me.buddy?.update(time, me.stars, cam);
     radar.draw(dt, f);
     // The driver badges on the map replace floating names over the road.
     for (const r of racers) {
@@ -745,7 +774,10 @@ export function play({
         cue === "fork" ? Math.ceil(wrap(fork.start - me.d)) + "m" : "";
     const pad = padActive();
     const classic = getLayout() === "classic";
-    itemButton.textContent = "Paint · " + (pad ? (classic ? "B" : "LT") : "F") + "   ★ " + me.tags;
+    const paintKey = pad ? (classic ? "B" : "LT") : "F";
+    itemButton.textContent = "Paint · " + paintKey + "   • " + me.tags + (me.tags === 1 ? " tag" : " tags");
+    drawStars(time, touch && !pad ? "Paint" : paintKey, rear);
+    playground?.draw(me, time, rear);
     const prompt = jumpPrompt(me, time);
     const binding = pad ? (classic ? "A" : "RB") : "Space";
     hopButton.textContent = prompt.replace("Space", binding);
@@ -782,6 +814,7 @@ export function play({
   const views =
     split &&
     splitView({
+      far: cam.far,
       renderer,
       scene,
       route,
@@ -791,6 +824,7 @@ export function play({
       ranking,
       radar,
       drawCrates: crates.draw,
+      playground,
     });
   const held = players.map(() => 0);
   const splitInput =
@@ -851,20 +885,27 @@ export function play({
         prizes.dispose();
         crates.dispose();
         paintMatch.dispose();
+        playground?.dispose();
         for (const emit of effects) emit.dispose();
         engine(null);
         const order = [...racers].sort(ranking);
         place = order.indexOf(me) + 1;
-        onFinish?.({
+        const newStars = onFinish?.({
           time,
           driverTime: me.finished ?? time,
           order: order.map((r) => names[r.id]),
           ids: order.map((r) => r.id),
           place,
           tags: me.tags,
+          stars: me.stars,
+          scores: players.map(r => ({
+            id: r.id, stars: r.stars, mask: r.starMask, tags: r.tags, time: r.finished,
+          })),
           coins: me.coins,
         });
         ceremony = parade({
+          party: !!plan,
+          newStars,
           best,
           scene,
           cam,
@@ -890,6 +931,7 @@ export function play({
       $("#race").classList?.remove("rear-view");
       engine(null);
       ceremony?.dispose();
+      for (const r of players) r.buddy?.dispose();
       if (!done) {
         splitInput?.dispose();
         views?.dispose();
@@ -897,6 +939,7 @@ export function play({
         prizes.dispose();
         crates.dispose();
         paintMatch.dispose();
+        playground?.dispose();
         for (const emit of effects) emit.dispose();
       }
       paint.dispose();

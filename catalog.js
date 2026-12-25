@@ -46,7 +46,11 @@ export const desktopCups = [
   })),
   { name: "Cosmo", state: "International", color: "#8aff94", tracks: [15, 16, 17, 18, 19] },
 ];
-const places = { 13: "Hutchinson, KS", 15: "England", 16: "Russia", 17: "Czechia", 18: "China", 19: "Japan" };
+export const cloudCarnival = 20;
+const places = {
+  13: "Hutchinson, KS", 15: "England", 16: "Russia", 17: "Czechia", 18: "China", 19: "Japan",
+  [cloudCarnival]: "In the clouds",
+};
 function listCircuits(names, groups) {
   return names.map((name, id) => {
     const cup = groups.findIndex((c) => c.tracks.includes(id));
@@ -62,9 +66,28 @@ function listCircuits(names, groups) {
 export const circuits = listCircuits(venues, cups);
 export const desktopCircuits = listCircuits(desktopVenues, desktopCups);
 
+// Local bonus courses don't change the IDs or cup sizes sent to older rooms.
+// Browser menus iterate localCups. The eight desktop-only IDs between 11
+// and Cloud Carnival retain their original slots in the name lookup.
+const playground = { name: "Playground", state: places[cloudCarnival], color: "#76d9ff", tracks: [cloudCarnival] };
+export const localVenues = [...desktopVenues, "Cloud Carnival"];
+export const localCups = [...cups, playground];
+export const localCircuits = [
+  ...desktopCircuits,
+  { id: cloudCarnival, name: localVenues[cloudCarnival], cup: cups.length, place: playground.state, round: 0 },
+];
+export const localDesktopCups = desktopCups.map((cup, i) =>
+  i === 1 ? { ...cup, tracks: [...cup.tracks, cloudCarnival] } : cup);
+export const localDesktopCircuits = listCircuits(localVenues, localDesktopCups);
+
 // Leave 15 metres clear for a shortcut entrance. Keep the shorter grind
 // on approaches such as Sharon's opening straight.
 export function padLength(d, rail, cuts, course, street) {
+  // Keep the six broad approaches free for every Block Party layout.
+  if (course === cloudCarnival) {
+    if ([2, 4, 6, 8].includes(street)) return 0;
+    if ((street === 0 && d > 100) || (street === 9 && d > 3000)) return 0;
+  }
   // Leave the linked Tokyo bends clear. A rail on a short approach sends
   // the driver past the turn-in point while the rear is still in the air.
   if (course === 19 && street !== 0 && street !== 9) return 0;
@@ -90,4 +113,23 @@ export function padLane(course, street, index, rail) {
     if ((course === 8 && street === 9) || (course === 10 && street === 3)) return 6;
   }
   return -2;
+}
+
+// Shared by the interactive browser route and the desktop export. Distances
+// are measured from the gate, 45 m into the first sector of later courses.
+export function racePads(id, route, trial = false) {
+  const pads = [];
+  for (const [j, st] of route.streets.entries()) {
+    const front = !j && id >= 4 ? -st.start - 45 : 0;
+    const length = st.end - st.start - front;
+    for (let t = !id && !j ? 15 : 60; !trial && t < length - 65; t += 182)
+      pads.push({ d: st.start + front + t, type: "crate" });
+    for (let u = 0; u < length - 182; u += 182) {
+      const d = st.start + front + (!id && !j ? 39 : 84) + u;
+      const rail = (j + u / 182) % 2 === 0 && length - u > 210;
+      const size = padLength(d, rail, route.cuts, id, j);
+      if (size) pads.push({ d, x: padLane(id, j, u / 182, rail), type: rail ? "rail" : "jump", size });
+    }
+  }
+  return pads;
 }

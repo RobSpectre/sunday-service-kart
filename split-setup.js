@@ -1,7 +1,9 @@
 import { availableDevices, defaultDevices } from "./split-input.js";
 import { names, colors, cars } from "./models.js";
-import { cups, venues } from "./catalog.js";
+import { localCups as cups, localVenues as venues } from "./catalog.js";
 import "./split-setup.css";
+import { profile, setAssist } from "./party-profile.js";
+import { assistToggle } from "./assist-toggle.js";
 
 export function courseOptions(where) {
   return cups
@@ -56,7 +58,6 @@ export function splitSetup({
   let count = drivers.length;
   let assigned = !!saved?.devices.length;
   let devices = assigned ? saved.devices.slice() : defaultDevices(count);
-  where = saved?.where ?? where;
   show(
     "Split screen",
     `
@@ -100,8 +101,9 @@ export function splitSetup({
         el = document.createElement("article");
         el.innerHTML = `<strong>P${i + 1}</strong><div></div>
           <select aria-label="P${i + 1} driver">${names.map((name, j) => `<option value="${j}">${name}</option>`).join("")}</select>
-          <span></span><select aria-label="P${i + 1} controls"></select><small></small>`;
+          <span></span><select aria-label="P${i + 1} controls"></select><small></small><button></button>`;
         seats.append(el);
+        assistToggle(el.querySelector("button"), i, profile.assist[i], setAssist);
         const [driver, device] = el.querySelectorAll("select");
         driver.onchange = () => {
           swap(drivers, i, Number(driver.value));
@@ -143,7 +145,8 @@ export function splitSetup({
       missing
         ? `Connect ${missing} more controller${missing === 1 ? "" : "s"} and press a button on each.`
         : "Share a keyboard or press a button on each controller.";
-    for (const b of root.querySelectorAll("button")) b.disabled = !!missing;
+    // Kids can set up their seats while someone connects another pad.
+    pick("#localRace").disabled = !!missing;
   }
   pick("#localCount").onchange = (e) => {
     count = Number(e.target.value);

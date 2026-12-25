@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { courseCurve, advance } from "../routes.js";
 import { cupRoutes } from "../cup-routes.js";
-import { circuits, cups, desktopCircuits, desktopCups, padLength } from "../catalog.js";
+import {
+  circuits, cups, desktopCircuits, desktopCups, padLength, racePads, cloudCarnival,
+  localVenues, localCircuits, localCups, localDesktopCircuits, localDesktopCups,
+} from "../catalog.js";
 import { channels } from "../east-river.js";
-import { relief } from "./unity-relief.js";
+import { relief, roadSections } from "./unity-relief.js";
 import { palettes } from "../lighting-presets.js";
 
 // The browser saves numeric venue IDs. Desktop can append a round to each
@@ -18,6 +21,23 @@ assert.deepEqual(desktopCups.map((cup) => cup.tracks), [
 for (const { id, cup, round } of desktopCircuits) {
   assert.equal(desktopCups[cup].tracks[round], id);
   if (id >= 4) assert.ok(cupRoutes[id]);
+}
+
+// The bonus has one stable ID on both builds. IDs 12–19 stay desktop only.
+assert.equal(cloudCarnival, 20);
+assert.equal(localVenues[cloudCarnival], "Cloud Carnival");
+assert.deepEqual(localDesktopCircuits.slice(0, 20), desktopCircuits);
+for (const [groups, lookup, existing] of [
+  [localCups, localCircuits, circuits], [localDesktopCups, localDesktopCircuits, desktopCircuits],
+]) {
+  const ids = groups.flatMap(g => g.tracks);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual(ids.slice().sort((a,b) => a - b), [...existing.map(c => c.id), cloudCarnival]);
+  for (const id of ids) {
+    const { cup, round, name } = lookup[id];
+    assert.equal(groups[cup].tracks[round], id);
+    assert.equal(localVenues[id], name);
+  }
 }
 
 // Only the two raised spans cross the channel. The waterfront parks and
@@ -72,6 +92,14 @@ for (const key of Object.keys(cupRoutes)) {
       frame(start - 80).f.angleTo(frame(start + 80).f) > Math.PI / 3);
     for (const direction of ["LEFT", "RIGHT"])
       assert.ok(turns.filter(s => s.sign === direction).length >= 2, "Lost Tokyo drift opportunities");
+  }
+  if (id === cloudCarnival) {
+    assert.equal(landmarks.length, 14);
+    assert.equal(palettes[id].night, false);
+    assert.deepEqual(new Set(racePads(id, route).map(p => p.type)), new Set(["rail", "crate", "jump"]));
+    assert.ok(roadSections(id, route).length >= 3);
+    for (let d = 0; d < length; d += 3)
+      assert.ok(Math.abs(frame(d).grade) < .12, "Steep approach at " + d);
   }
   assert.ok(point(0).distanceTo(point(length)) < 1e-6);
   assert.equal(cuts.length, 2);

@@ -33,7 +33,7 @@ namespace SundayServiceKart
             Math.Min(kart+KartColumns,SimRace.VehicleCount-1);
         static readonly string[] chapters={"DRIVER","KART","COURSE"};
         bool Selecting=>page==Page.Drivers||page==Page.Karts||page==Page.Courses;
-        string RecordKey(int id)=>"paintball-lap-"+engineCC+"-"+id;
+        string RecordKey(int id)=>"paintball-lap-"+engineCC+"-"+id+(partyEnabled?"-"+BuildCode:"");
         void LoadSelectionArt()
         {
             for(int i=0;i<kartIcons.Length;i++)kartIcons[i]=Resources.Load<Texture2D>("UI/Kart"+i);
@@ -190,8 +190,14 @@ namespace SundayServiceKart
             float x=left+48;
             Box(new Rect(x-13,155,684,648),Panel,22);
             Bar(0,new Rect(x,182,658,73),"Players",count+" racers");
+            Text("CONTROLS",new Rect(x,273,407,37),21,Teal,block);
+            Text("STEERING ASSIST",new Rect(x+427,273,231,37),20,Teal,block);
             for(int i=0;i<count;i++)
-                Bar(i+1,new Rect(x,293+i*87,658,71),"Player "+(i+1),Controls.Label(input.Devices[i]));
+            {
+                float y=323+i*83;
+                Bar(1+2*i,new Rect(x,y,407,68),"P"+(i+1),Controls.Label(input.Devices[i]));
+                Bar(2+2*i,new Rect(x+427,y,231,68),AssistLabel(i));
+            }
             Bar(LaunchButton,new Rect(x,681,658,89),"Pick drivers",null,true);
             x+=712;
             Box(new Rect(x,155,600,648),Panel,22);
@@ -340,7 +346,7 @@ namespace SundayServiceKart
             "Brooklyn Bridge   /   Manhattan Bridge",
             "Thames   /   Tower Bridge", "White nights   /   Palace Square",
             "Charles Bridge   /   Prague Castle", "Civic Center   /   Neon skyline",
-            "Shibuya   /   Tokyo Tower"
+            "Shibuya   /   Tokyo Tower", "Toy castle   /   Balloons   /   Sky coaster"
         };
 
         void Courses()
@@ -355,7 +361,13 @@ namespace SundayServiceKart
             float best=PlayerPrefs.GetFloat(RecordKey(course),0);
             Text(courseDetails[course],new Rect(x+25,469,546,45),29,Frost,body);
             Text(count==1&&best>0?"BEST   "+Clock(best):"ONE LAP",new Rect(x+20,524,556,41),23,Teal,block);
-            Text("Your kart goes by itself. Steer and splash!",new Rect(x+15,580,566,55),30,Foam,body);
+            if(partyEnabled)
+            {
+                for(int i=0;i<blocks.Length;i++)Picture(blockIcons[blocks[i]],x+67+i*66,603,66);
+                Picture(blockIcons[3],x+469,603,58);
+                Text(courseStars[course]+" / 6",new Rect(x+495,574,75,57),25,Sun,block);
+            }
+            else Text("Classic lap   /   Steer and splash!",new Rect(x+15,580,566,55),30,Foam,body);
             var launch=new Rect(x+19,666,558,99);
             Box(launch,Sun,14);
             Text("Start race",launch,46,Ink);
@@ -369,12 +381,13 @@ namespace SundayServiceKart
                 for(int j=0;j<roster.Cups[c].Tracks.Length;j++)
                 {
                     int id=roster.Cups[c].Tracks[j];
-                    float y=210+j*(c==3?102:116);
+                    float step=(c==3?510f:582f)/roster.Cups[c].Tracks.Length;
+                    float y=210+j*step;
                     bool selected=id==course;
-                    Rect r=new Rect(dx+4,y,164,c==3?98:110);
+                    Rect r=new Rect(dx+4,y,164,step-6);
                     Box(r,selected?Sun:Tile,9);
-                    CourseArt(new Rect(dx+9,y+5,154,c==3?62:70),id);
-                    Text(roster.Courses[id].Name,new Rect(dx+8,y+(c==3?65:75),156,33),22,selected?Ink:Foam);
+                    CourseArt(new Rect(dx+9,y+5,154,step-44),id);
+                    Text(roster.Courses[id].Name,new Rect(dx+8,y+step-40,156,33),22,selected?Ink:Foam);
                     Hit(10+id,r);
                 }
                 if(c==3)TourTile(dx);

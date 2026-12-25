@@ -9,21 +9,21 @@ namespace SundayServiceKart
         RaceHUD raceHUD;
         void MapBuild(SimTrack track) { raceHUD=new RaceHUD(track,roster,input,race); }
         int pendingChoice=-1, pendingDirection;
-        static readonly string[] Titles={"Play solo","Play together","Options","Quit"};
+        static readonly string[] Titles={"Play solo","Play together","Clubhouse","Options","Quit"};
         static readonly string[] Pads={"Positions","Letters","Triggers"};
         static readonly string[] Gas={"B / X","A / Y","RT"};
         static readonly string[] Brake={"A","B","LT"};
         static readonly string[] Drift={"RB / RT","RB / RT","A / RB"};
         static readonly string[] Item={"LT / LB","LT / LB","B / LB"};
-        int LaunchButton=>1+count;
+        int LaunchButton=>1+2*count;
         int RowCount()
         {
             switch(page)
             {
-                case Page.Title:return 4;
+                case Page.Title:return Titles.Length;
                 case Page.Garage:return LaunchButton+1;
-                case Page.Settings:return 7;
-                case Page.Pause:return 3;
+                case Page.Settings:return 8;
+                case Page.Pause:return 3+count;
                 case Page.Finish:return 2;
                 default:return 1;
             }
@@ -34,9 +34,9 @@ namespace SundayServiceKart
             switch(page)
             {
                 case Page.Pause: Resume();break;
-                case Page.Settings: PlayerPrefs.Save();Go(optionsFrom,optionsFrom==Page.Title?2:1);break;
-                case Page.Credits:Go(Page.Settings,5);break;
-                case Page.Title:focus=3;break;
+                case Page.Settings: PlayerPrefs.Save();Go(optionsFrom,optionsFrom==Page.Title?3:1+count);break;
+                case Page.Credits:Go(Page.Settings,6);break;
+                case Page.Title:focus=Titles.Length-1;break;
                 case Page.Failure:if(roster==null)Application.Quit();else Leave(Page.Title);break;
                 default:Leave(Page.Title);break;
             }
@@ -51,7 +51,7 @@ namespace SundayServiceKart
         void StartFromGarage()
         {
             ChangeSeats(count);
-            for(int i=0;i<count;i++)if(input.Devices[i]==0){Go(Page.Garage,1+i);return;}
+            for(int i=0;i<count;i++)if(input.Devices[i]==0){Go(Page.Garage,1+2*i);return;}
             sound.Tone(5);
             Array.Clear(stages,0,stages.Length);
             for(int i=0;i<count;i++)selectedKarts[i]=starterKarts[picks[i]];
@@ -62,20 +62,26 @@ namespace SundayServiceKart
             switch(page)
             {
                 case Page.Title:
-                    if(!press){focus=Mod(focus+dir,4);return;}
+                    if(!press){focus=Mod(focus+dir,Titles.Length);return;}
                     if(focus<=1)
                     {
                         input.PreferMenuDevice();
                         ChangeSeats(focus==1?Math.Max(2,count):1);
                         if(focus==0)StartFromGarage();else Go(Page.Garage);
                     }
-                    else if(focus==2)OpenSettings();
+                    else if(focus==2)OpenClub();
+                    else if(focus==3)OpenSettings();
                     else Application.Quit();
                     break;
                 case Page.Garage:
                     if(press&&(focus==0||focus==LaunchButton))StartFromGarage();
                     else if(focus==0)ChangeSeats(2+Mod(count-2+dir,3));
-                    else if(focus<LaunchButton)input.Swap(focus-1,dir);
+                    else if(focus<LaunchButton)
+                    {
+                        int seat=(focus-1)/2;
+                        if(focus%2==1)input.Swap(seat,dir);
+                        else ToggleAssist(seat);
+                    }
                     break;
                 case Page.Settings:
                     if(focus==0)
@@ -90,18 +96,22 @@ namespace SundayServiceKart
                     else if(focus==2){audioOutput.Cycle(dir);sound.Tone(4);}
                     else if(focus==3)RaceGraphics.Cycle(dir);
                     else if(focus==4)displayOutput.Cycle(dir);
-                    else if(press){if(focus==5)Go(Page.Credits);else Back();}
+                    else if(focus==5)ToggleAssist(0);
+                    else if(press){if(focus==6)Go(Page.Credits);else Back();}
                     break;
                 case Page.Pause:
                     if(!press)return;
-                    if(focus==0)Resume();else if(focus==1)OpenSettings();else Leave(Page.Title);
+                    if(focus==0)Resume();
+                    else if(focus<=count)ToggleAssist(focus-1);
+                    else if(focus==count+1)OpenSettings();
+                    else Leave(Page.Title);
                     break;
                 case Page.Finish:
                     if(press){if(focus==0)Load();else Leave(Page.Title);}break;
                 case Page.Credits:case Page.Failure:if(press)Back();break;
             }
         }
-        Texture2D skyPicture,logo,atlas,finales,cosmo,tokyo;
+        Texture2D skyPicture,logo,atlas,finales,cosmo,tokyo,cloudCard;
         readonly Texture2D[] portraits=new Texture2D[SimRace.DriverCount];
         GUIStyle display,body,block;
         readonly GUIContent content=new GUIContent();
@@ -116,6 +126,7 @@ namespace SundayServiceKart
             skyPicture=Resources.Load<Texture2D>("UI/Prairie");
             LoadSelectionArt();
             logo=Resources.Load<Texture2D>("UI/Logo");
+            cloudCard=Resources.Load<Texture2D>("UI/CloudCarnival");
             atlas=Resources.Load<Texture2D>("UI/Atlas");
             tokyo=Resources.Load<Texture2D>("UI/Tokyo");
             cosmo=Resources.Load<Texture2D>("UI/Cosmo");
@@ -202,15 +213,17 @@ namespace SundayServiceKart
                 float height=316+Mathf.Sin(Time.unscaledTime*2+i)*5;
                 Box(new Rect(x-119,642,238,47),Paint(0x07112a,95),24);
                 StandingDriver(id,x,675,height);
+                if(pets[id]>=0)Picture(petIcons[pets[id]],x+96,597+Mathf.Sin(Age*3+i)*7,125);
                 Box(new Rect(x-112,683,224,53),Ink,23);
                 Text(roster.Drivers[id].Name,new Rect(x-105,683,210,53),33,Paint(roster.Drivers[id].Color));
             }
-            for(int i=0;i<4;i++)
-                Bar(i,new Rect(width/2-555+i*280,790-(i==focus?7:0),267,69),Titles[i],null,true);
+            for(int i=0;i<Titles.Length;i++)
+                Bar(i,new Rect(left+44+i*265,790-(i==focus?7:0),252,69),Titles[i],null,true);
         }
         void CourseArt(Rect r,int id)
         {
             if(!Drawing)return;
+            if(id==SimRace.CloudCarnival){GUI.DrawTexture(r,cloudCard,ScaleMode.ScaleAndCrop);return;}
             if(id==SimRace.Tokyo){GUI.DrawTexture(r,tokyo,ScaleMode.ScaleAndCrop);return;}
             if(id>=15)
             {
@@ -238,8 +251,9 @@ namespace SundayServiceKart
             float x=left+55;
             string[] labels={"Effects","Gamepad","Audio out","Graphics","Screen"};
             string[] values={Mathf.RoundToInt(100*sound.Effects)+"%",Pads[input.Layout],audioOutput.Label,RaceGraphics.Label,displayOutput.Label};
-            for(int i=0;i<labels.Length;i++)Bar(i,new Rect(x,171+i*89,583,75),labels[i],values[i]);
-            Bar(5,new Rect(x,631,583,68),"Credits");Bar(6,new Rect(x,721,583,68),"Back");
+            for(int i=0;i<labels.Length;i++)Bar(i,new Rect(x,165+i*80,583,66),labels[i],values[i]);
+            Bar(5,new Rect(x,565,583,66),(optionsFrom==Page.Pause&&count>1?"P1  ":"")+"Steering assist    "+AssistLabel(0));
+            Bar(6,new Rect(x,645,583,66),"Credits");Bar(7,new Rect(x,725,583,66),"Back");
             int l=input.Layout;
             string[][] columns={
                 new[]{"","Steer","Paint","Slow","Hop"},
@@ -252,7 +266,7 @@ namespace SundayServiceKart
             for(int j=0;j<columns.Length;j++)
                 for(int i=0;i<columns[j].Length;i++)
                     Text(columns[j][i],new Rect(x+166*j,314+61*i,166,60),i==0?24:30,i==0?Teal:Foam,i==0?block:body);
-            Text(focus==3?RaceGraphics.Hint:focus==4?displayOutput.Hint:"Use paintballs to tag your friends for a boost.",new Rect(x,676,665,49),29,Teal,body);
+            Text(focus==3?RaceGraphics.Hint:focus==4?displayOutput.Hint:focus==5?"Auto gas stays on when you steer on your own.":"Tag a kart with paint for a boost!",new Rect(x,676,665,49),29,Teal,body);
             Footer(focus==3?"New scenery detail applies next race":focus==4?displayOutput.Name:"");
         }
         void Credits()
@@ -283,10 +297,18 @@ namespace SundayServiceKart
                 Text((i+1).ToString(),new Rect(x,y,64,62),32,Sun,block);
                 Picture(portraits[k.Id],x+91,y+31,63);
                 Text(roster.Drivers[k.Id].Name,new Rect(x+132,y,181,mine?36:62),32,mine?Teal:Foam,display,TextAnchor.MiddleLeft);
-                if(mine)Text("Paint tags   "+k.PaintTags,new Rect(x+132,y+34,346,26),21,Sun,body,TextAnchor.MiddleLeft);
+                if(mine)
+                {
+                    Text("Paint tags  "+k.PaintTags,new Rect(x+132,y+34,174,26),21,Sun,body,TextAnchor.MiddleLeft);
+                    if(partyEnabled)
+                    {
+                        Picture(blockIcons[3],x+392,y+46,31);
+                        Text(k.Stars+" / 6", new Rect(x+410,y+31,67,29),21,Sun,body);
+                    }
+                }
                 Text(k.Finished<0?"":Clock(k.Finished),new Rect(x+313,y,165,mine?36:62),30,Foam,body,TextAnchor.MiddleRight);
             }
-            if(pb!="")Text(pb,new Rect(x,588,504,41),21,Sun,block);
+            Text(pb+(newStars>0?"   +"+newStars+" club star"+(newStars==1?"":"s"):""),new Rect(x,588,504,41),21,Sun,block);
             Bar(0,new Rect(x+24,635,457,76),"Race again",null,true);
             Bar(1,new Rect(x+24,733,457,68),"Main menu");
         }
@@ -296,11 +318,16 @@ namespace SundayServiceKart
             Box(new Rect(x-38,160,756,580),Panel,30);
             if(page==Page.Pause)
             {
-                Text("Pit stop",new Rect(x,202,680,95),69,Sun);
-                Text("v"+Application.version,new Rect(x,292,680,34),22,Teal,block);
-                Bar(0,new Rect(x,354,680,81),"Resume",null,true);
-                Bar(1,new Rect(x,460,680,81),"Options");
-                Bar(2,new Rect(x,566,680,81),"Leave race");
+                Text("Pit stop",new Rect(x,175,680,74),62,Sun);
+                Text("Auto gas stays on. Each driver can choose steering help.",new Rect(x,250,680,39),26,Teal,body);
+                float step=Mathf.Min(81,359f/(count+3));
+                float y=286+(359-step*(count+3))/2;
+                Bar(0,new Rect(x,y,680,step-9),"Resume",null,true);
+                for(int i=0;i<count;i++)
+                    Bar(i+1,new Rect(x,y+step*(i+1),680,step-9),
+                        (count>1?"P"+(i+1)+"   ":"")+"Steering assist    "+AssistLabel(i));
+                Bar(count+1,new Rect(x,y+step*(count+1),680,step-9),"Options");
+                Bar(count+2,new Rect(x,y+step*(count+2),680,step-9),"Leave race");
                 return;
             }
             if(page==Page.Loading)
@@ -342,6 +369,7 @@ namespace SundayServiceKart
             switch(page)
             {
                 case Page.Title:TitleScreen();break;
+                case Page.Clubhouse:DrawClub();break;
                 case Page.Garage:Garage();break;
                 case Page.Drivers:case Page.Karts:case Page.Courses:SelectionScreen();break;
                 case Page.Settings:Options();break;

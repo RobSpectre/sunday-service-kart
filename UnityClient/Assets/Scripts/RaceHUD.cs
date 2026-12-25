@@ -170,6 +170,7 @@ namespace SundayServiceKart
             UnityEngine.Object.Destroy(badges);
             UnityEngine.Object.Destroy(checks);
             UnityEngine.Object.Destroy(plate);
+            if(stars)UnityEngine.Object.Destroy(stars);
             foreach (var texture in guides) UnityEngine.Object.Destroy(texture);
         }
 
@@ -408,8 +409,7 @@ namespace SundayServiceKart
             float radius=(49+10*pulse)*s;
             float x=right-248*s, y=bottom-43*s;
             var color=paint[k.Id];
-            int device=controls.ActiveDevice[index];
-            string key=device>0?(controls.Layout==2?"B":"LT"):device==Controls.Arrows?"ENTER":"F";
+            string key=PaintKey(index);
             Box(x-38*s,y-41*s,286*s,82*s,Ink,28*s);
             // Enlarge briefly on every successful tag, without covering the road.
             GUI.DrawTexture(new Rect(x-radius,y-radius,2*radius,2*radius),world.Splat,
@@ -462,12 +462,14 @@ namespace SundayServiceKart
             Label(race,Number(k.Place),x+49*s,bottom-68*s,153*s,place,7*s);
             Label(race,Ordinal[k.Place],x+141*s,bottom-103*s,48*s,place,4*s);
             LapProgress(sim,k,pane.center.x,bottom,s);
+            bool party=PartyProgress(sim,k,index,!rear && !waiting && k.Finished<0 && sim.Time>=.8f,
+                x,top,pane.center.x,s);
             if(!waiting && k.Finished<0)
             {
                 PaintButton(sim,k,index,right,bottom,s);
-                Guide(sim,k,rear,pane.center.x,top,s);
+                if(!party)Guide(sim,k,rear,pane.center.x,top,s);
             }
-            Call(sim,k,waiting,pane,s);
+            if(!party)Call(sim,k,waiting,pane,s);
         }
 
         public void Draw(SimRace sim, SimKart[] local, bool[] rear, bool waiting, float screenWidth)

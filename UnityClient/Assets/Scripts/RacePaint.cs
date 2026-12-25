@@ -4,9 +4,11 @@ namespace SundayServiceKart
 {
     sealed partial class RaceWorld
     {
-        // One pool per shape across the entire grid, including split screen.
-        // Flight follows the simulation. Only the falling drops are cosmetic.
-        ParticleSystem paintballs, drops, splashes;
+        // Drops and splashes are shared. A split party race also needs a
+        // private flight layer so nobody shoots through a friend's balloon.
+        ParticleSystem[] paintballs;
+        ParticleSystem drops, splashes;
+        bool inFlight;
         Material ballPaint, splashPaint;
         internal Texture2D Splat { get; private set; }
         readonly Color[] paintColors = new Color[SimRace.DriverCount];
@@ -60,10 +62,15 @@ namespace SundayServiceKart
             ballPaint.SetFloat("_Shape",2);
             splashPaint=new Material(glintPaint){mainTexture=Splat};
             splashPaint.SetFloat("_Shape",3);
-            paintballs=ItemLayer(ballPaint,false);
-            paintballs.name="Flying paintballs";
-            var size=paintballs.sizeOverLifetime;size.enabled=false;
-            var fade=paintballs.colorOverLifetime;fade.enabled=false;
+            paintballs=new ParticleSystem[sim.Stations.Length==0?1:local.Length];
+            for(int i=0;i<paintballs.Length;i++)
+            {
+                var pool=paintballs[i]=ItemLayer(ballPaint,false);
+                pool.name="Flying paintballs";
+                if(paintballs.Length>1)pool.gameObject.layer=27+i;
+                var size=pool.sizeOverLifetime;size.enabled=false;
+                var fade=pool.colorOverLifetime;fade.enabled=false;
+            }
             drops=ItemLayer(ballPaint,true);
             drops.name="Paint drops";
             splashes=ItemLayer(splashPaint,false);
@@ -101,15 +108,25 @@ namespace SundayServiceKart
 
         void DrawPaint(float fraction)
         {
-            if(sim.Rounds.Count==0 && paintballs.particleCount==0)return;
+            if(sim.Rounds.Count==0 && !inFlight)return;
+            inFlight=false;
+            for(int i=0;i<paintballs.Length;i++)DrawShots(i,fraction);
+            paintTick=sim.Tick;
+        }
+
+        void DrawShots(int view,float fraction)
+        {
             int count=0;
             foreach(var ball in sim.Rounds)
             {
+                bool pop=ball.AimStation>=0;
+                if(pop && localSlot[ball.Seat]!=view)continue;
+                bool effects=pop || view==0;
                 var tint=paintColors[sim.Karts[ball.Seat].Id];
-                if(ball.Fired>paintTick && localSlot[ball.Seat]>=0)audio.JumpTone(0);
+                if(effects && ball.Fired>paintTick && localSlot[ball.Seat]>=0)audio.JumpTone(0);
                 if(ball.Ended!=0)
                 {
-                    if(ball.Contact && ball.Ended>paintTick)Splash(ball,tint);
+                    if(effects && !pop && ball.Contact && ball.Ended>paintTick)Splash(ball,tint);
                     continue;
                 }
                 var from=Point(ball.From);
@@ -118,11 +135,14 @@ namespace SundayServiceKart
                 airborne[count++]=new ParticleSystem.Particle {
                     position=at,startColor=tint,startSize=.78f,startLifetime=1,remainingLifetime=1
                 };
-                if(sim.Tick>paintTick && NearPlayer(at,75))
-                    Fleck(drops,from,Vector3.zero,tint,.22f,.15f,ball.Fired);
+                if(effects && sim.Tick>paintTick && NearPlayer(at,75))
+                {
+                    if(pop)Fleck(starShine[view],from,Vector3.zero,PartyArt.Gold,.57f,.2f,ball.Fired);
+                    else Fleck(drops,from,Vector3.zero,tint,.22f,.15f,ball.Fired);
+                }
             }
-            paintballs.SetParticles(airborne,count);
-            paintTick=sim.Tick;
+            paintballs[view].SetParticles(airborne,count);
+            inFlight|=count>0;
         }
 
         void DisposePaint()

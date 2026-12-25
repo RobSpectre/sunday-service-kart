@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
-import { desktopCircuits } from "../catalog.js";
+import { localDesktopCircuits } from "../catalog.js";
 
 const assets = new URL("../UnityClient/Assets/StreamingAssets/KartArt/", import.meta.url);
 const file = (name) => new URL(name, assets);
@@ -248,7 +248,7 @@ DefaultImporter:
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const { id } of desktopCircuits) {
+  for (const { id } of localDesktopCircuits) {
     const count = writeSolids(
       id,
       readFileSync(file("course" + id + ".kart")),

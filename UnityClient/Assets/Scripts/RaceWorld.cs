@@ -19,6 +19,7 @@ namespace SundayServiceKart
         Transform scene, props;
         GameObject[] vehicles, chassis, coins, shadow;
         KartArtInstance[] bodies;
+        BuddyView[] companions;
         bool[] onDirt;
         float[] nextRattle, prevBump, cameraReach;
         KartSky sky;
@@ -96,7 +97,7 @@ namespace SundayServiceKart
         }
 #endif
 
-        public void Open(SimRace race,SimKart[] players,Roster roster,Controls input,KartSound sound)
+        public void Open(SimRace race,SimKart[] players,Roster roster,Controls input,KartSound sound,int[] buddies=null)
         {
             sim=race;local=players;controls=input;audio=sound;
             int id=sim.Track.Id,n=local.Length,k=sim.Karts.Length;
@@ -126,6 +127,7 @@ namespace SundayServiceKart
             PrepareSmoke();
             PrepareItemParticles();
             PreparePaint(roster);
+            PrepareStations();
             vehicles=new GameObject[k];shadow=new GameObject[k];
             bodies=new KartArtInstance[k];chassis=new GameObject[k];onDirt=new bool[k];
             nextRattle=new float[n];prevBump=new float[n];cameraReach=new float[n];
@@ -158,6 +160,7 @@ namespace SundayServiceKart
             cameras=new Camera[n];direction=new float[n];surge=new float[n];rise=new float[n];
             prevBoost=new float[n];prevLevel=new int[n];prevCoins=new int[n];
             prevJump=new int[n];prevChain=new int[n];launched=new bool[n];
+            companions=new BuddyView[n];
             for(int i=0;i<n;i++)
             {
                 cameras[i]=Parent(new GameObject("P"+(i+1)+" • Chase"),world.transform).gameObject.AddComponent<Camera>();
@@ -168,6 +171,8 @@ namespace SundayServiceKart
                 cameras[i].cullingMask=(cameras[i].cullingMask&~layers)|(1<<(27+i));
                 guides[i]=new LineGuide(props,guidePaint,27+i);
                 cameras[i].allowHDR=false;direction[i]=local[i].RoadYaw*Rad;
+                if(buddies!=null && i<buddies.Length && buddies[i]>=0)
+                    companions[i]=new BuddyView(world.transform,buddies[i],i);
             }
             coins=new GameObject[sim.Coins.Length];
             for(int i=0;i<coins.Length;i++)
@@ -303,6 +308,9 @@ namespace SundayServiceKart
                     pos=Vector3.Lerp(prior[i],pos,fraction);
                     attitude=Quaternion.Slerp(priorRotation[i],attitude,fraction);
                 }
+                // Don't draw exhaust across town after a reset or a seek.
+                if((shown[i]-pos).sqrMagnitude>225)
+                    foreach(var trail in trails[i])trail.Clear();
                 shown[i]=pos;
                 // Spin around the centre of the body so a flip never swings the driver
                 // through the road. Fade the offset as the wheels touch down.
@@ -354,6 +362,7 @@ namespace SundayServiceKart
                 p.t.localRotation=Quaternion.Euler(8,t*55+d,6);
             }
             AnimateSigns(t);
+            DrawStations();
             prints.Draw(t);
             DrawPaint(fraction);
             breakables.Draw();
@@ -361,6 +370,7 @@ namespace SundayServiceKart
             for(int i=0;i<local.Length;i++)
             {
                 var k=local[i];Follow(i,k,dt);
+                companions[i]?.Update(vehicles[k.Seat].transform,k,t,k.Stars,false,cameras[i]);
                 int pickups=sim.Trial?k.Coins:k.CollectedCoins;
                 guides[i].Draw(sim,k,controls.Rear[i]);
                 if(t>=0)
@@ -462,17 +472,31 @@ namespace SundayServiceKart
             for(int j=0;j<sim.Order.Length;j++)
             {
                 int i=sim.Order[j];var v=vehicles[i];
-                float x=j==0?0:(j%2==1?-3.15f:3.15f);
-                var p=sim.Sample(d-((j+1)/2)*4.64f,x+.24f*Mathf.Sin(age*2+j));
+                int row=j==0?0:j<=2?1:2;
+                float x=j==5?0:row*(j%2==1?-3.21f:3.21f);
+                var p=sim.Sample(d-row*4.64f,x+.24f*Mathf.Sin(age*2+j));
                 var rot=Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,0);
                 v.transform.SetPositionAndRotation(Point(p),rot);
                 shadow[i].transform.SetPositionAndRotation(Point(p)+Vector3.up*.1f,rot);
                 KartArt.Pose(chassis[i],.1f*Mathf.Sin(age*3+j),age*2600,j==0?1:.33f);
+                bodies[i].Victory(sim.Karts[i].Id,age,j==0);
+            }
+            for(int i=0;i<local.Length;i++)
+            {
+                var k=local[i];
+                companions[i]?.Update(vehicles[k.Seat].transform,k,sim.Time+age,k.Stars,true,paradeAge:age);
             }
             var lead=sim.Sample(d);var here=Point(lead);
             var camera=cameras[0];
-            camera.transform.position=here+Rotation(lead.Yaw)*new Vector3(Mathf.Sin(age)*2.6f,4.18f,7.8f);
-            camera.transform.LookAt(here+Vector3.up*1.4f-Rotation(lead.Yaw)*Vector3.forward*2);
+            // Centre the formation in the space left by the results board,
+            // without swinging the lens away from the racers.
+            var frame=Matrix4x4.Perspective(camera.fieldOfView,camera.aspect,
+                camera.nearClipPlane,camera.farClipPlane);
+            frame.m02=Mathf.Min(.39f,550/(900*camera.aspect));
+            camera.projectionMatrix=frame;
+            float back=8.4f+Mathf.Clamp((1.56f-camera.aspect)*12,0,8);
+            camera.transform.position=here+Rotation(lead.Yaw)*new Vector3(Mathf.Sin(age)*2.45f,5.22f,back);
+            camera.transform.LookAt(here+Vector3.up*1.35f-Rotation(lead.Yaw)*Vector3.forward*2);
             victory.transform.position=here+Vector3.up*7.2f;
         }
         public void Dispose()
@@ -484,6 +508,7 @@ namespace SundayServiceKart
             if(world){world.SetActive(false);Object.Destroy(world);}
             foreach(var line in guides)line?.Dispose();
             prints?.Dispose();
+            DisposeStations();
             DisposePaint();
             if(glintPaint)Object.Destroy(glintPaint);
             if(chipPaint)Object.Destroy(chipPaint);

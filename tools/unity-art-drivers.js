@@ -247,6 +247,8 @@ export async function portrait(root, id, series='Kart') {
   }
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
   if(series==='Driver') camera.position.set(id===0?5.45:2.68,1.12,9.9);
+  else if(series==='Buddy') camera.position.set(id===2?-2.1:2.1,1.19,9.9);
+  else if(series==='Station') camera.position.set(...[[-4,3.56,10],[1.2,1.3,10],[-2.5,3,10],[2,.883,10]][id]);
   else if(series==='Build') camera.position.set(2.1,.64,9.9);
   else if(series==='Car')camera.position.set(-6.5,4.3,9.9);
   else if(series==='Kart' && id===24)camera.position.set(9,3.7,-7.3);

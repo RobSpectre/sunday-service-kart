@@ -25,6 +25,8 @@ const contours = [
   [[690, 3, 131, -10], [1070, -4, 133, 37], [1860, 4, 129, -14], [3740, 5, 145, 40], [4600, -5, 140, 33]],
   [[470, 4, 160, -27], [1140, 5, 126, -33], [1700, -3, 151, 42], [2740, -6, 147, -12], [3670, 7, 171, 16], [4240, -4, 158, 35], [5040, 4, 161, -15]],
   [[530, 2, 144, -38], [1150, 3, 132, -23], [1780, 3, 142, 35], [2290, -2, 150, 36], [3110, 3, 152, -45], [4130, 3, 134, 38]],
+  // Bank the upper corners and the turn around the castle inward.
+  [[1036, 1.8, 137, -49], [1612, 1.5, 143, 54], [2188, 1.8, 137, -49]],
 ];
 
 export function relief(route, id) {
@@ -122,5 +124,8 @@ export function roadSections(id, r) {
     case 19: return [[125, st[0].end, ...glow], [st[2].start, st[4].end, ...asphalt],
       [st[5].start, st[6].end, ...glow], [st[9].start, st[10].end, ...slab],
       [st[12].start, st[14].end, ...asphalt]];
+    case 20: return [[st[1].start, st[1].end, "tiles", 0x287dbc, 1],
+      [st[4].start, st[5].end, "tiles", 0x8757bc, 1],
+      [st[8].start, st[8].end, "tiles", 0x287dbc, 1]];
   }
 }

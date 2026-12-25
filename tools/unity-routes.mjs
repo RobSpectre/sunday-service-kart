@@ -9,8 +9,8 @@ import { bridges } from '../elevation.js';
 import { riverChannel } from '../river.js';
 import { channels } from '../east-river.js';
 import { bankGeometry } from '../track-worlds.js';
-import { desktopVenues as venues, desktopCircuits as circuits, desktopCups as cups,
-  padLength, padLane } from '../catalog.js';
+import { localVenues as venues, localDesktopCircuits as circuits, localDesktopCups as cups,
+  racePads } from '../catalog.js';
 import { names, cars, handling, colors } from '../models.js';
 import { palettes } from '../lighting-presets.js';
 import assert from 'node:assert/strict';
@@ -91,21 +91,9 @@ for(const [id,name] of venues.entries()){
   const Path=path(0,r.length);
   assert.deepEqual(Path[0],Path.at(-1));
   const Cuts=r.cuts.map(c=>({Start:round(c.start),End:round(c.end),Lane:c.lane,Path:path(c.start,c.end,c)}));
-  const Pads=[];
-  // courses.js places the gate 45m into the first full sector for the expansion tracks.
-  for(const [j,st] of r.streets.entries()){
-    const front=!j && id>=4?-st.start-45:0;
-    const len=st.end-st.start-front;
-    for(let t=!id&&!j?15:60;t<len-65;t+=182)
-      Pads.push({D:round(st.start+front+t),X:0,Size:0,Type:0});
-    for(let u=0;u<len-182;u+=182){
-      const d=st.start+front+(!id&&!j?39:84)+u;
-      const rail=(j+u/182)%2===0 && len-u>210;
-      const Size=padLength(d,rail,r.cuts,id,j);
-      if(!Size) continue;
-      Pads.push({D:round(d),X:padLane(id,j,u/182,rail),Size,Type:rail?2:1});
-    }
-  }
+  const Pads=racePads(id,r).map(p=>({
+    D:round(p.d), X:p.x??0, Size:p.size??0, Type:p.type==='crate'?0:p.type==='rail'?2:1
+  }));
   assert.equal(Cuts.length,2);
   assert(Pads.some(p=>p.Type===0)&&Pads.some(p=>p.Type===2));
   const Surfaces=roadSections(id,r).map(([start,end,,,Grip],i,sections)=>{

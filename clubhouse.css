@@ -1,0 +1,259 @@
+/* The title stays playable without opening the builder. */
+#club {
+  position: absolute;
+  top: 2.9vmin;
+  left: 3vmin;
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  border-radius: 10px;
+  border: .13em solid var(--ink);
+  box-shadow: 0 .18em var(--ink);
+  color: var(--ink);
+  background: #ffdd22;
+  padding: .26em .33em .26em 1em;
+  font: 400 clamp(17px,3.4vmin,32px)/1 var(--type);
+  transform: skew(-6deg);
+}
+#club img { width: 2.38em; margin: -.68em -.36em -.63em -1.5em; transform: rotate(-10deg) }
+#club b { font: 400 .69em/1 var(--block); background: var(--ink); color: var(--sun); padding: .45em .5em; border-radius: .45em; }
+#club:hover { background: #fff495 }
+#assist { font-size: clamp(14px,2.5vmin,21px); padding-inline: .8em }
+#assist[aria-pressed="true"] { color: #61ffed }
+.lineup .mini-pet {
+  position: absolute;
+  z-index: 2;
+  bottom: 21%;
+  right: -2%;
+  width: 42%;
+  height: 35%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 .65vmin .26vmin #09173580);
+  transform: rotate(7deg);
+}
+.lineup:has(:nth-child(5)) .mini-pet { width: 45%; height: 26%; bottom: 19% }
+@media (prefers-reduced-motion: no-preference) {
+  .lineup [aria-pressed="true"] .mini-pet, .preview-pet { animation: bobPet 1.85s ease-in-out infinite alternate }
+  @keyframes bobPet { from { transform: translateY(-6%) rotate(-6deg) } to { transform: translateY(3%) rotate(5deg) } }
+  #slots button img { animation: slotDrop .22s ease-out }
+  @keyframes slotDrop { from { transform: translateY(-9%) scale(.84) } to { transform: none } }
+}
+#loadingBlocks:not(:empty) {
+  display: flex;
+  justify-content: center;
+  isolation: isolate;
+  background: #091635dc;
+  border-radius: 1rem;
+  margin: 3vh auto;
+  width: max-content;
+  padding: 1vh 2vw;
+}
+#loadingBlocks img { width: min(10vh,12vw); height: min(10vh,12vw); object-fit: contain }
+#loadingBlocks:empty { display: none }
+
+dialog:has(#clubRoom) {
+  max-width: none;
+  width: min(1080px,95vw);
+  max-height: 96dvh;
+  padding: clamp(13px,3.3vmin,28px) clamp(14px,3.5vw,38px);
+  border: 4px solid #4ecded;
+  box-shadow: 0 0 0 5px var(--ink), 0 10px 0 5px var(--ink);
+  border-radius: 24px;
+  text-align: center;
+  background:
+    radial-gradient(#7ddcff12 22%,transparent 25%) center/14px 14px,
+    radial-gradient(ellipse at 30% -1%,#126add,#122b69 58%,#091a49);
+}
+dialog:has(#clubRoom) h2 {
+  position: static;
+  margin: 0 0 .3em;
+  font: 400 clamp(31px,7vh,62px)/1 var(--type);
+  color: white;
+  text-shadow: .04em .09em var(--ink);
+  text-align: left;
+}
+dialog:has(#clubRoom) footer { margin: 0 }
+dialog:has(#clubRoom) footer button {
+  position: absolute;
+  inset: clamp(14px,3.5vmin,32px) clamp(18px,4vw,38px) auto auto;
+  border: .11em solid #071833;
+  border-radius: .52em;
+  padding: .34em 1.34em;
+  font: 400 clamp(17px,3.6vh,30px)/1 var(--type);
+  background: #ffde26;
+  box-shadow: 0 .14em #081537;
+  color: var(--ink);
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+}
+#clubRoom button {
+  font: 400 clamp(16px,2.55vw,25px)/1.1 var(--type);
+  color: white;
+  border-radius: .46em;
+  padding: .51em 1em;
+  background: #0c2359;
+  border: 2px solid #5885ce;
+  transition: transform .16s;
+}
+#clubRoom button:hover { transform: translateY(-.12em); border-color: white }
+#clubRoom button:focus-visible { outline: 3px solid white; outline-offset: 2px }
+#clubRoom .club-tabs {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: .5em;
+  padding: .5em;
+  background: #0a1b48;
+  border-radius: .8em;
+}
+#clubRoom .club-tabs button { padding: .48em .14em; border: 0; background: #153678 }
+#clubRoom button[aria-pressed="true"], #clubRoom #shuffle {
+  background: #65fce6;
+  color: var(--ink);
+  border-color: #fcffff;
+  box-shadow: 0 3px 0 #051332;
+}
+#clubRoom p {
+  margin: .8em auto;
+  color: #e5f3ff;
+  font: 800 clamp(16px,2.8vh,25px)/1.15 Barlow,sans-serif;
+}
+#clubRoom .club-hint {
+  color: #ffed87;
+  font: 400 clamp(18px,3.6vh,29px)/1.1 var(--type);
+}
+#slots { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: clamp(6px, 1.24vw,14px) }
+#clubRoom #slots button {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: minmax(0,1fr) auto;
+  height: clamp(130px,28vh,235px);
+  padding: .51em 0 0;
+  border: .17em solid #0b1637;
+  background: linear-gradient(#ffffff55, transparent 35%,#09163c73),var(--block-color);
+  box-shadow: 0 6px 0 var(--ink);
+  font-size: clamp(16px,2.1vw,23px);
+}
+#clubRoom #slots button.chosen { border-color: var(--sun); box-shadow: 0 0 0 .14em #09162f,0 .32em #09162f }
+#slots button > * { min-width: 0 }
+#slots img {
+  place-self: center;
+  width: 112%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 3px #0714355e);
+}
+#slots small, #slots b { position: absolute; top: .32em; font: 400 .66em var(--block); z-index: 1 }
+#slots small { left: .4em; color: var(--ink) }
+#slots b { right: .35em; color: #fff; background: #081735; padding: .04em .42em; border-radius: 1em }
+#slots span { padding: .3em 0; background: #081735; border-radius: .25em }
+#buildTrack.off #slots { filter: grayscale(.82); opacity: .7 }
+.build-actions { display: flex; justify-content: center; gap: 1.2vw }
+#buildRecipe {
+  margin: 1em auto 0;
+  color: #a8d7ff;
+  font: 400 clamp(13px,2.45vmin,17px) var(--block);
+  letter-spacing: .07em;
+  white-space: pre;
+}
+#buddyShop {
+  display: grid;
+  grid-template-columns: 36% 62%;
+  gap: 2%;
+  margin-top: clamp(13px,2.6vh,27px);
+}
+#buddyPreview {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  padding: 1em;
+  min-width: 0;
+  background: radial-gradient(ellipse at 50% 63%, #fff9,transparent 55%),linear-gradient(#ffffff22,#061739c9),var(--driver);
+  border-radius: 1em;
+  border: 3px solid var(--driver);
+}
+#buddyPreview div { position: relative }
+#buddyPreview img { position: absolute; object-fit: contain; filter: drop-shadow(0 7px 5px #05143270) }
+#buddyPreview .preview-driver { width: 99%; left: -10%; bottom: 5%; height: 99% }
+#buddyPreview .preview-pet { width: 57%; right: -6%; bottom: 3%; height: 47% }
+#buddyPreview select {
+  color: var(--ink);
+  background: var(--sun);
+  padding: .3em;
+  font: 400 clamp(17px,3.7vh,29px) var(--type);
+  border-radius: .43em;
+  text-align: center;
+  border: 2px solid #fff5ae;
+  width: 100%;
+}
+#petChoices > div { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6vh 1.2vw }
+#petChoices p.club-hint { margin: 0 0 .5em; font-size: clamp(22px,4.6vh,37px) }
+#clubRoom #petChoices div button { display:flex; align-items:center; justify-content:center; padding: .4em }
+#petChoices img { width: 52%; height: clamp(67px,14vh,123px); object-fit: contain }
+#petChoices span { padding: 0 5%; font-size: clamp(16px,2.9vw,30px) }
+#noBuddy { margin-top: .6em }
+#starBook { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.3vh 1.1vw }
+#starBook .bonus { grid-column: 2 / -1; display: flex; align-items: center; gap: 1.1vw }
+#starBook .bonus .shot { width: 19%; max-height: 7vh }
+#clubRoom #starBook p { margin: auto }
+#starBook h3 { font: 400 clamp(16px,3.5vh,29px) var(--type); margin: 0 0 .2em }
+#clubRoom #starBook button {
+  margin-top: .45em;
+  padding: .23em;
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  font: 800 clamp(14px,2vw,21px)/1 "Barlow Condensed",sans-serif;
+}
+#starBook .shot { aspect-ratio: 1.5; width: 25%; max-height: 6.5vh; flex-shrink: 0; border-radius: .35em }
+#starBook small { margin-left:auto; color: var(--sun); white-space: nowrap; padding-right: .41em }
+#starBook .complete { border-color: #ffcd17 !important }
+@media(max-aspect-ratio: 1/1) {
+  dialog:has(#clubRoom) h2 { font-size: min(8.5vw,46px); margin-bottom: .62em }
+  dialog:has(#clubRoom) footer button { padding: .3em .8em; font-size: clamp(15px,4.6vw,25px) }
+  #club { left: 4.5vw; top: 1.8vh; font-size: clamp(14px,3.6vw,20px) }
+  .corner { top: 1.5vh; gap: 1vw }
+  .corner button, #assist { padding: .45em .48em; font: 800 clamp(12px,3vw,17px) "Barlow Condensed",sans-serif }
+  #controller { min-width: 34px; min-height: 34px; font-size: 19px; padding: 0; width: 34px }
+  #slots { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2vh 2.6vw }
+  #clubRoom #slots button { height: 19vh; max-height: 235px; font-size: min(4.5vw,25px) }
+  #clubRoom .build-actions button { padding: .53em .58em }
+  #buddyShop { grid-template-columns: 1fr }
+  #buddyPreview div { height: 23vh }
+  #buddyPreview .preview-driver { left: -7%; width: 84% }
+  #buddyPreview .preview-pet { right: 2%; width: 45%; height: 67%; bottom: 12% }
+  #petChoices img { height: 10vh }
+  #starBook { grid-template-columns: 1fr; gap: 1em }
+  #starBook .bonus { grid-column: auto; display: block }
+  #starBook .shot { width: 17% }
+  #clubRoom #starBook button { font-size: 19px }
+}
+@media (max-width: 368px) {
+  #club { padding-inline: .8em .15em; gap: .14em; font-size: 12px }
+  #club img { width: 1.9em }
+  .party-head { margin-top: 3.6vh }
+  #clubRoom .club-tabs { gap: 4px; padding: 4px }
+  #clubRoom button { font-size: 14px }
+  #clubRoom p { font-size: 14px; margin: .58em auto }
+  #clubRoom .club-hint { font-size: 15px }
+  #clubRoom #slots button { height: 16vh; font-size: 14px }
+  #slots img { width: 90% }
+  #petChoices p.club-hint { font-size: 20px }
+  #petChoices img { height: 8vh }
+  #petChoices span { font-size: 14px }
+  #buddyPreview div { height: 17vh }
+}
+@media(max-height: 510px) and (orientation: landscape) {
+  #club { left: 22px; font-size: 15px }
+  #clubRoom button { padding: .4em .6em; font-size: 17px }
+  #clubRoom #slots button { height: 26vh; font-size: 15px }
+  #clubRoom p { font-size: 15px; margin: .58em auto }
+  #clubRoom .club-hint { font-size: 17px }
+  #buddyShop { margin-top: 10px }
+  #petChoices img { height: 11vh; min-height: 42px }
+  #buddyPreview { padding: .6em }
+  #buildRecipe { margin-top: .7em; font-size: 12px }
+}

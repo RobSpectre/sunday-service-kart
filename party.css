@@ -82,7 +82,7 @@ h1.party-title {
   border-color: var(--sun);
   box-shadow: 0 0 0 .55vmin var(--ink),0 1.3vmin 0 var(--ink);
 }
-.lineup button img {
+.lineup button img:not(.mini-pet) {
   display: block;
   width: 141%;
   height: 108%;
@@ -93,8 +93,8 @@ h1.party-title {
   transform-origin: center bottom;
   transition: transform .2s ease-out;
 }
-.lineup button[aria-pressed="true"] img { transform: scale(1.09) }
-.lineup button:hover img { transform: scale(1.07) }
+.lineup button[aria-pressed="true"] img:not(.mini-pet) { transform: scale(1.09) }
+.lineup button:hover img:not(.mini-pet) { transform: scale(1.07) }
 .lineup button span {
   display: block;
   width: 95%;
@@ -177,5 +177,95 @@ h1.party-title {
   .go { padding-bottom: 0 }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lineup button img { transition: none }
+  .lineup button img:not(.mini-pet) { transition: none }
+}
+
+#pauseAssist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,184px),1fr));
+  gap: 10px;
+  margin-block: 1rem;
+}
+dialog .assist-switch, #crew button.assist-switch {
+  font: 800 clamp(15px,2.5vh,20px)/1.1 "Barlow Condensed",sans-serif;
+  border: 2px solid #a9c9ff;
+  padding: .55em .65em;
+  background: #0a2255;
+  color: white;
+  border-radius: 9px;
+}
+#crew button.assist-switch { margin-top: 9px; font-size: clamp(14px,2.3vh,18px) }
+@media (orientation:landscape) and (max-height:510px) {
+  dialog:has(#crew) h2 { font-size: 21px }
+  dialog:has(#crew) footer button { position: absolute; right: 16px; top: 13px }
+  dialog:has(#crew) footer { margin: 0 }
+  #crew button.assist-switch { margin-top: 4px; padding: .32em .18em }
+  #crew #localRace { padding-block: .35em; font-size: 19px }
+  #crewNote { font-size: 14px }
+}
+dialog .assist-switch[aria-pressed="true"], #crew button.assist-switch[aria-pressed="true"] {
+  background: #6dfce5;
+  border-color: white;
+  color: #092147;
+}
+
+.star-strip:not([hidden]) {
+  --star-size: clamp(17px,3.55vmin,34px);
+  position: absolute;
+  display: flex;
+  align-items: center;
+  top: 3%;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: #051532eb;
+  border-radius: .65em;
+  padding: .25em .46em;
+  font: 400 var(--star-size)/1 var(--type);
+  color: white;
+  white-space: nowrap;
+  box-shadow: 0 .13em 0 #07133170;
+}
+.star-strip span { display: flex; gap: .12em; }
+.star-strip i {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background: #748baa;
+  clip-path: polygon(50% 1%,65% 32%,99% 36%,74% 61%,80% 96%,50% 79%,19% 96%,25% 61%,1% 36%,35% 32%);
+}
+.star-strip i::after { content: ""; display: block; width: 100%; height: 100%; transform: scale(.72); clip-path: inherit; background: #273a5c }
+.star-strip i.next { background: #ffda00 }
+.star-strip i.won { background: #ffc100 }
+.star-strip i.won::after { transform: scale(.88); background: linear-gradient(#fff796,#ffda09 56%,#ff9900) }
+.star-strip b { margin-left: .68em; font: 400 .77em var(--type) }
+.star-strip[data-tip]:not([data-tip=""])::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%) skew(-5deg);
+  top: 113%;
+  font: 400 .91em/1.05 var(--type);
+  padding: .22em .66em;
+  background: #ffde13;
+  color: var(--ink);
+  white-space: nowrap;
+  border: .11em solid var(--ink);
+  border-radius: .4em;
+}
+.star-strip.reward::after { background: #6dfce5 !important }
+#race.parade #partyStars, #race.split-play #partyStars { display: none }
+#race #partyStars:not([hidden]) + #road:not(:empty) { left: calc(50% + 24vmin) }
+.sv-pane .star-strip:not([hidden]) {
+  --star-size: min(5.1cqh,3.68cqw);
+  top: 4.5%;
+}
+.sv-pane:has(.star-strip:not([hidden])) .sv-guide { left: 71% }
+@media (max-aspect-ratio: 1/1) {
+  #race #partyStars:not([hidden]) { --star-size: min(4vw,2.85vh); top: 2.3%; }
+  #race #partyStars:not([hidden]) + #road:not(:empty) { left: 50%; top: 13.5% }
+}
+@container (aspect-ratio < 1.47) {
+  .sv-pane .star-strip:not([hidden]) { --star-size: min(4.15cqh,5cqw); top: 14.5% }
+  .sv-pane:has(.star-strip:not([hidden])) .sv-guide { left: 50% }
 }
