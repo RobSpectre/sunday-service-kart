@@ -1,10 +1,16 @@
-# Only include build inputs for the local-play browser game.
+# Only include build inputs for the browser game and optional room relay.
 **
 !package.json
 !package-lock.json
 !index.html
 !bundle.mjs
 !server.mjs
+!rooms.mjs
+!paintball-rooms.mjs
+!intro.mp3
+!UnityClient/LegacyAudio/Encores/*.mp3
+!soundtrack/
+!soundtrack/*.mp3
 !vite.config.js
 !*.js
 !*.css

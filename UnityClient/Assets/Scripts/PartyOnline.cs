@@ -1,0 +1,201 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace SundayServiceKart
+{
+    public sealed partial class ServiceKart
+    {
+        internal const string RoomPath="/paintball-v1";
+        const int ManualSteering=1<<23;
+        string server, joinCode="";
+        bool online;
+        NativeRoom room;
+        NativeRoom.Message lobby, onlineRace;
+        SimInputBuffer frames;
+
+        void OpenOnline()
+        {
+            turnSetup=false;
+            online=true;
+            joinCode="";
+            input.PreferMenuDevice();
+            ChangeSeats(1);
+            Go(Page.Online);
+        }
+
+        void CloseOnline()
+        {
+            room?.Dispose();
+            room=null;
+            online=false;
+            lobby=onlineRace=null;
+            frames=null;
+        }
+
+        void Connect()
+        {
+            room=new NativeRoom();
+            Go(Page.Connecting);
+            room.Connect(server,joinCode,new ArraySegment<int>(picks,0,count).ToArray(),course,
+                new ArraySegment<int>(selectedKarts,0,count).ToArray(),partyEnabled?blocks:Array.Empty<int>());
+        }
+
+        void ReturnToRoom()
+        {
+            room.Back();
+            DisposeWorld();
+            onlineRace=null;
+            frames=null;
+            Go(Page.Connecting);
+        }
+
+        void ReadRoom()
+        {
+            while(room!=null && room.TryRead(out var m))
+            {
+                if(m.type=="error"){Fail(m.message);return;}
+                if(m.type=="lobby")
+                {
+                    if(sim!=null || launchPending)DisposeWorld();
+                    sound.MenuMusic();
+                    frames=null;onlineRace=null;
+                    lobby=m;course=m.where;
+                    Array.Copy(m.localIds,picks,count);
+                    if(page!=Page.Lobby)Go(Page.Lobby);
+                }
+                else if(m.type=="start")
+                {
+                    onlineRace=m;
+                    course=m.where;
+                    frames=new SimInputBuffer();
+                    Load(unchecked((int)m.seed));
+                }
+                else if(m.type=="tick" && sim!=null && !sim.Complete && !frames.Add(m.frame,m.inputs))
+                {Fail("The race clock stopped. Rejoin the room.");return;}
+            }
+            if(room==null || sim==null || frames==null || sim.Complete)return;
+            int due=frames.Due(Time.unscaledDeltaTime);
+            for(int n=0;n<due && !sim.Complete;n++)
+            {
+                var inputs=frames.Take();
+                for(int i=0;i<inputs.Length;i++)if(inputs[i]>=0)
+                {
+                    sim.Karts[i].SteeringAssist=(inputs[i]&ManualSteering)==0;
+                    inputs[i]&=~ManualSteering;
+                }
+                Step(inputs);
+            }
+            if(page!=Page.Race && !sim.Complete)
+            {
+                if(page==Page.Pause)input.LostPad(count);
+                SendControls(false);
+            }
+            race.Render(Time.unscaledDeltaTime,frames.Fraction);
+            if(sim.Complete){sound.Pause(false);Finish();}
+        }
+
+        void SendControls(bool driving)
+        {
+            for(int i=0;i<count;i++)packet[i]=(driving?input.Read(i,count==1):0) |
+                (assist[i]?0:ManualSteering);
+            room.Input(packet);
+        }
+
+        void RoomChoice(int dir,bool press)
+        {
+            if(page==Page.Lobby)
+            {
+                if(!lobby.host || focus==2){if(press)Leave(Page.Title);return;}
+                if(focus==1)room.Course(Mod(course+dir,SimRace.CourseCount));
+                else if(press && lobby.devices>=2)room.StartRace();
+                return;
+            }
+            if(focus==2){ChangeSeats(1+Mod(count-1+dir,4));return;}
+            if(focus>=3 && focus<3+count){input.Swap(focus-3,dir);return;}
+            if(!press)return;
+            joinCode="";
+            if(focus==0)StartFromGarage();
+            else if(focus==1)Go(Page.Join);
+            else Leave(Page.Title);
+        }
+
+        void CodeInput()
+        {
+            var k=Keyboard.current;
+            if(input.Back){Go(Page.Online,1);return;}
+            int choice=pendingChoice;pendingChoice=-1;
+            if(input.X!=0)focus=focus/3*3+Mod(focus%3+input.X,3);
+            if(input.Y!=0)focus=Mod(focus+3*input.Y,12);
+            if(input.Accept)choice=k?.enterKey.wasPressedThisFrame==true&&joinCode.Length==6?11:focus;
+            if(k!=null)
+            {
+                for(int i=0;i<10;i++)
+                    if(k[(Key)((int)Key.Digit1+(i+9)%10)].wasPressedThisFrame ||
+                       k[(Key)((int)Key.Numpad0+i)].wasPressedThisFrame)
+                        choice=i==0?10:i-1;
+                if(k.backspaceKey.wasPressedThisFrame)choice=9;
+            }
+            if(choice<0)return;
+            if(choice==11){if(joinCode.Length==6)StartFromGarage();return;}
+            if(choice==9){if(joinCode.Length>0)joinCode=joinCode.Substring(0,joinCode.Length-1);return;}
+            if(joinCode.Length<6)joinCode+=choice==10?0:choice+1;
+            if(joinCode.Length==6)focus=11;
+        }
+
+        void OnlineScreen()
+        {
+            float x=width/2-358;
+            Banner("Online","PAINTBALL PARTY   /   DESKTOP");
+            Box(new Rect(x-32,143,780,670),Panel,24);
+            if(page==Page.Online)
+            {
+                Text("Race friends with a room code",new Rect(x,156,716,68),43,Teal);
+                Bar(0,new Rect(x,239,716,75),"Create room",null,true);
+                Bar(1,new Rect(x,329,716,75),"Join room",null,true);
+                Bar(2,new Rect(x,423,716,60),"Here",count+(count==1?" driver":" drivers"));
+                for(int i=0;i<count;i++)Bar(3+i,new Rect(x,493+i*56,716,49),"Player "+(i+1),Controls.Label(input.Devices[i]));
+                Bar(3+count,new Rect(x+149,724,418,59),"Back");
+                Footer("Up to six drivers   /   No chat");return;
+            }
+            if(page==Page.Join)
+            {
+                Text("Enter the six digits from your friend",new Rect(x,175,716,60),38,Teal);
+                Text(joinCode.PadRight(6,'–'),new Rect(x,235,716,96),77,Sun,block);
+                for(int i=0;i<12;i++)
+                    Bar(i,new Rect(x+13+i%3*235,354+i/3*105,220,88),
+                        i==9?"Delete":i==11?"Continue":i==10?"0":(i+1).ToString(),null,i==11);
+                Footer("Type the code or use the number pad");return;
+            }
+            if(page==Page.Connecting)
+            {
+                Text(lobby==null?"Connecting…":"Waiting for friends…",new Rect(x,330,716,96),55,Sun);
+                Text(lobby==null?"The server may take a minute to wake up.":"Everyone can return to the room after the lap.",
+                     new Rect(x,437,716,60),32,Foam,body);
+                Bar(0,new Rect(x+100,605,516,78),"Leave");Footer();return;
+            }
+            Text("ROOM CODE   /   SHARE WITH FRIENDS",new Rect(x,158,716,46),26,Teal,block);
+            Text(lobby.code,new Rect(x,195,716,101),82,Sun,block);
+            float cell=716f/lobby.drivers.Length;
+            for(int i=0;i<lobby.drivers.Length;i++)
+            {
+                int id=lobby.drivers[i];
+                bool mine=Array.IndexOf(lobby.localIds,id)>=0;
+                float center=x+cell*(i+.5f);
+                Picture(portraits[id],center,350,104);
+                Text(roster.Drivers[id].Name,new Rect(center-cell/2+3,399,cell-6,45),30,mine?Teal:Foam);
+            }
+            Text(lobby.devices<2?"Waiting for another device to join…":
+                lobby.host?"Your drivers are in teal. Start when everyone is here.":"Your drivers are in teal. Waiting for the host.",
+                new Rect(x,451,716,56),30,Frost,body);
+            if(lobby.host)
+            {
+                Bar(0,new Rect(x,519,716,71),lobby.devices>=2?"Start race":"Waiting for friends…",null,lobby.devices>=2);
+                Bar(1,new Rect(x,606,716,69),"Course",roster.Courses[course].Name);
+            }
+            else Text(roster.Courses[course].Name,new Rect(x,529,716,106),52,Sun);
+            Bar(lobby.host?2:0,new Rect(x+140,701,436,69),"Leave room");
+            Footer(lobby.drivers.Length+" / 6 drivers   •   "+lobby.devices+(lobby.devices==1?" device":" devices"));
+        }
+    }
+}

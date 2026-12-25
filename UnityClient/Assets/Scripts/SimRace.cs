@@ -6,6 +6,13 @@ namespace SundayServiceKart
     public sealed partial class SimKart
     {
         public int Id, Vehicle, Place, Lap = 1, Level, Chain, Coins, Slide, Cut = -1;
+        // Seats and driver scores never move. KartId follows the chassis,
+        // including when two drivers chose the very same vehicle model.
+        public int KartId, DriverHP = 100, KartHP = 100, Gun;
+        public bool Running;
+        public float ParkedDistance, ParkedLane;
+        public int ParkedCut = -1;
+        internal int ReturnTick, BoardLock, BurstLeft;
         public float X, Y, Z, Yaw, Pitch, Roll, Speed, Turn, Height, Distance, Lane, Air, Charge, Draft;
         public float RoadYaw, Heading, VerticalSpeed, Travel, Landed = -10;
         public const int CoinLimit = 20;
@@ -153,7 +160,7 @@ namespace SundayServiceKart
                 var setup = new SimSetup(i < Humans && setups != null && i < setups.Length ? setups[i] : 0);
                 float lane = trial ? 0 : i % 2 == 0 ? -2.6f : 2.6f;
                 var r = new SimKart {
-                    Id = id, Vehicle = vehicle, Seat = i, ClassScale = ClassSpeed(EngineCC),
+                    Id = id, Vehicle = vehicle, Seat = i, KartId = i, ClassScale = ClassSpeed(EngineCC),
                     Setup = setup, BaseSpeed = setup.TopSpeed(vehicle),
                     Distance = -15 + 6 * (i / 2), Lane = lane, GuideLane = lane
                 };
@@ -176,6 +183,7 @@ namespace SundayServiceKart
             LoadSolids();
             if (partyLayout == null) BuildGates();
             else { BuildStations(partyLayout); BuildPals(); }
+            BuildGunPickups();
         }
 
         static uint Next(uint x) { return unchecked(1664525u * x + 1013904223u); }
@@ -212,8 +220,8 @@ namespace SundayServiceKart
             return seat < Humans && controls != null && seat < controls.Length ? controls[seat] : -1;
         }
 
-        // Fixed 60 Hz commands. Inputs for the old inventory and on-foot
-        // actions never enter this race, including during split-screen play.
+        // Resolve boarding in seat order before anyone has moved this tick.
+        // A change of chassis is never a crossing of a scoring or finish gate.
         public void Step(int[] controls)
         {
             if (Complete) return;
@@ -227,17 +235,26 @@ namespace SundayServiceKart
                 r.CPU = bits < 0 || r.Finished >= 0;
                 if (r.Boosts.Count > 1 && r.Boost > Time) RefreshBoost(r);
                 if (r.MessageUntil <= Time) r.Message = "";
+                if (r.Hit > 0 && r.Hit <= Time) Repair(r);
+            }
+            VehicleActions(controls);
+            foreach (SimKart r in Karts)
+            {
+                if (r.Hit > Time) continue;
+                int bits = Read(controls,r.Seat);
                 float old = r.Distance;
                 int branch = r.Cut;
-                Drive(r,bits);
+                if (r.Running) Walk(r,bits);
+                else Drive(r,bits);
+                if (r.Finished < 0) FindGun(r);
                 if (Stations.Length != 0 && r.Finished < 0)
                 {
                     float from = branch == r.Cut ? old : r.Distance;
                     UpdateStation(r, from);
-                    MeetPal(r, from);
+                    if (!r.Running) MeetPal(r, from);
                 }
                 if (r.Distance <= old || r.Finished >= 0) continue;
-                if (branch == r.Cut) Collect(r,old);
+                if (branch == r.Cut && !r.Running) Collect(r,old);
 
                 float finish = Laps * Length;
                 if (r.Distance < finish) continue;
@@ -271,7 +288,7 @@ namespace SundayServiceKart
 
         void Draft(SimKart r)
         {
-            if (r.Speed < 14 || r.Boost > Time || r.Air > 0 || r.Rail || r.Finished >= 0)
+            if (r.Running || r.Speed < 14 || r.Boost > Time || r.Air > 0 || r.Rail || r.Finished >= 0)
             {
                 r.Draft = 0;
                 return;
@@ -279,7 +296,7 @@ namespace SundayServiceKart
             bool wake = false;
             foreach (SimKart lead in Karts)
             {
-                if (lead == r || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Finished >= 0) continue;
+                if (lead == r || lead.Running || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Finished >= 0) continue;
                 if (Cos(lead.Motion - r.Motion) < .8f || Cos(lead.Motion - lead.RoadYaw) < .5f) continue;
                 float gap = (lead.Distance - r.Distance) / Ratio(r.Cut);
                 if (gap > 3.1f && gap < 30 && Math.Abs(lead.Lane - r.Lane) < 1.65f + gap * 0.032f)
@@ -297,7 +314,8 @@ namespace SundayServiceKart
 
         void Contact(SimKart a, SimKart b)
         {
-            if (a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
+            if (a.Running || b.Running || a.Hit > Time || b.Hit > Time ||
+                a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
                 Math.Abs(a.Y - b.Y) > 1.05f || a.Finished >= 0 || b.Finished >= 0) return;
             float gap = Gap(a.Distance - b.Distance) / Ratio(a.Cut);
             float side = a.Lane - b.Lane;

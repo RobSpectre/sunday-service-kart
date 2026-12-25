@@ -40,7 +40,27 @@ assert.equal(chaser.draft, 0);
 const guided = { ...start(), v: 58 };
 for (let i = 0; i < 150; i++)
   steerKart(guided, 1 / 60, 1, -0.15, 12, false, true);
-assert.ok(guided.x < 6.4 && guided.x > 3.3);
+assert.ok(guided.x < 6.5 && guided.x > 6 && guided.v === 58);
+
+// Compare a single step against 0.18.1 before the trajectories diverge.
+// The manual bend loss was .48 and the old assisted loss was .16.
+for (const side of [-1, 1]) {
+  const dt = 1 / 60, bend = .1 * side;
+  const manual = { ...start(), v: 40 }, assisted = { ...manual };
+  steerKart(manual, dt, 0, bend, 12, false, false);
+  steerKart(assisted, dt, 0, bend, 12, false, true);
+  const heading = loss => -bend / 5 * 40 * loss / 15 * (1 - Math.exp(-15 * dt));
+  assert.ok(Math.abs(manual.heading - heading(.48)) < 1e-10);
+  const correction = (assisted.heading - manual.heading) / (heading(.16) - manual.heading);
+  assert.ok(Math.abs(correction - .30) < 1e-10);
+
+  for (const cut of [null, {}]) {
+    const verge = { ...start(), v: 40, cut, x: side * ((cut ? 3.15 : 5.88) + .2) };
+    steerKart(verge, dt, 0, 0, 12, false, true);
+    const oldPush = -side * .35 * (2.1 + .2 * 2.4) * (1 - Math.exp(-19 * dt));
+    assert.ok(Math.abs(verge.lateral / oldPush - .30) < 1e-10);
+  }
+}
 
 const route = courseCurve(0);
 const slots = coinsAlong({ ...route, pads: [] });

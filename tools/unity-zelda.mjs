@@ -1,17 +1,17 @@
 // Bake the original Labrador's rigid joints and stride into the desktop game.
-// Geometry is stored once. Each seat shares the same meshes and pose samples.
+// The race shares one dog across all cameras.
 import { writeFileSync } from "node:fs";
 import { Color } from "three";
-import { makeZelda, makeZeldaSign, zeldaStride, dogSpeed, zeldaSize } from "../sharon-animals.js";
+import { makeZelda, zeldaStride, dogSpeed, zeldaSize } from "../sharon-animals.js";
 
 export function exportZelda(file) {
-  const dog = makeZelda(), sign = makeZeldaSign();
+  const dog = makeZelda();
   const parts = [];
   dog.root.traverse(o => { if (o.isMesh) parts.push(o); });
   const frames = 6 * 24;
   const data = [parts.length, frames, zeldaStride*24/zeldaSize, dogSpeed, zeldaSize];
   const tint = new Color();
-  for (const part of [...parts, sign.root.children[0]]) {
+  for (const part of parts) {
     const {attributes, index} = part.geometry;
     data.push(parts.indexOf(part.parent), attributes.position.count, index.count);
     for (let i=0;i<attributes.position.count;i++) {
@@ -45,5 +45,4 @@ export function exportZelda(file) {
   data.forEach((value,index)=>bytes.writeFloatLE(value,index*4));
   writeFileSync(file,bytes);
   dog.dispose();
-  sign.dispose();
 }

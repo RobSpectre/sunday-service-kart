@@ -5,12 +5,13 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-# The runtime serves a single offline game file.
+# Serve the standalone page and private Paintball Party rooms.
 FROM node:24-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
 COPY --from=build ["/build/Sunday Service Kart.html", "./"]
-COPY server.mjs ./
+COPY server.mjs rooms.mjs paintball-rooms.mjs catalog.js ./
+COPY --from=build /build/node_modules/ws ./node_modules/ws
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

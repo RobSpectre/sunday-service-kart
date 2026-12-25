@@ -124,7 +124,7 @@ namespace SundayServiceKart
         {
             k.UpcomingStation = -1;
             k.StationGap = float.PositiveInfinity;
-            bool crossing = k.Cut < 0 && k.Distance - old < 4;
+            bool crossing = !k.Running && k.Cut < 0 && k.Distance - old < 4;
             foreach (var station in Stations)
             {
                 if (k.HasStar(station.Index)) continue;

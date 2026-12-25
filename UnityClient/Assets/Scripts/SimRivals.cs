@@ -4,6 +4,8 @@ namespace SundayServiceKart
 {
     public sealed partial class SimRace
     {
+        const float AssistStrength = .30f;
+
         // Steer toward a lane a short distance ahead. Holding an arrow moves
         // across the road. Releasing it keeps that line through the next turn.
         void Guide(SimKart r, SimPose road, float input, bool stop, out bool brake, out float steer)
@@ -22,7 +24,11 @@ namespace SundayServiceKart
             // stick nudge moves the target more slowly than a full turn.
             float reach = 9.5f + 4.5f * Math.Abs(input);
             float guide = manual ? actual : r.GuideLane + input * Dt * reach;
-            r.GuideLane = Clamp(guide, -6.2f, 6.2f);
+            // Weaker correction carries more momentum through a lane change.
+            // Leave room for that coast at full lock, without pulling a
+            // manually chosen line inward when help is switched back on.
+            float extent = !r.CPU && !manual && input != 0 ? 4.5f : 6.2f;
+            r.GuideLane = Clamp(guide, -extent, extent);
             float lane = r.CPU ? 2.82f * Sin(r.Distance * 0.014f + r.Strategy * 3.77f) : r.GuideLane;
             int targetCut = r.Cut;
             float targetD = r.Distance + look * Ratio(r.Cut);
@@ -90,8 +96,22 @@ namespace SundayServiceKart
             SimPose point = Sample(targetD, lane, targetCut);
             float desired = Bearing(point.X - r.X, point.Z - r.Z);
             float error = Angle(desired - r.Heading);
-            float correction = r.CPU ? 4.1f : 3.35f;
-            steer = manual ? input : Clamp(correction * error - r.SteerRate * 0.13f, -1, 1);
+            if (manual) steer = input;
+            else if (r.CPU) steer = Clamp(4.1f * error - r.SteerRate * .13f, -1, 1);
+            else
+            {
+                // Limit feedback AFTER clipping the 0.18.1 wheel command.
+                // Even a large heading error cannot snap the wheel to full lock.
+                float correction = Clamp(3.35f * error - r.SteerRate * .13f, -1, 1);
+                // Follow the bend independently of lane or heading error.
+                // Estimate curvature over the near part of the sight line.
+                // The chord to the guide already includes half the bend.
+                const float preview = .65f;
+                float ahead = r.Distance + look * preview * Ratio(r.Cut);
+                float curve = Angle(CourseYaw(ahead, r.Cut) - road.Yaw) / preview;
+                float bend = curve * Clamp(r.GroundSpeed / (look * 1.6f) - .5f, 0, 1.1f);
+                steer = Clamp(bend + AssistStrength * correction, -1, 1);
+            }
 
             // Read the next bend while there is still room to shed speed.
             float targetSpeed = r.CPU ? r.Pace * r.SpeedFactor : r.TopSpeed;

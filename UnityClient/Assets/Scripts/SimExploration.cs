@@ -5,6 +5,177 @@ namespace SundayServiceKart
 {
     public sealed partial class SimRace
     {
+        public const int BoardBit = 32 << 5;
+        const float BoardRange = 5.5f;
+
+        void VehicleActions(int[] controls)
+        {
+            foreach (var k in Karts)
+            {
+                if (k.Finished >= 0 || k.Hit > Time || k.Air > 0 || k.Rail || k.OnRamp) continue;
+                int bits = k.CPU ? 0 : Read(controls,k.Seat);
+                bool recall = (bits & (128 << 5)) != 0;
+                if (k.Running && (recall || (Tick >= k.ReturnTick && (k.CPU || k.ReturnTick > 0))))
+                {
+                    // A displaced driver or a disconnected seat can always
+                    // resume at their own station, even across a fork.
+                    Board(k,0);
+                    continue;
+                }
+                if ((bits & BoardBit) == 0 || recall) continue;
+                if (!k.Running)
+                {
+                    k.ParkedDistance = k.Distance;
+                    k.ParkedLane = k.Lane;
+                    k.ParkedCut = k.Cut;
+                    LeaveKart(k);
+                    Say(k,"On foot!");
+                    continue;
+                }
+                if (k.ReturnTick > Tick) continue;
+                SimKart closest = null;
+                float best = BoardRange * BoardRange;
+                foreach (var other in Karts)
+                {
+                    if (other.Finished >= 0 || other.Hit > Time ||
+                        (other != k && (Tick < other.BoardLock || other.Shield > Time)) ||
+                        (!other.Running && (other.Air > 0 || other.Rail || other.OnRamp))) continue;
+                    int cut = other.Running ? other.ParkedCut : other.Cut;
+                    float d = other.Running ? other.ParkedDistance : other.Distance;
+                    if (cut != k.Cut || Math.Abs(d-k.Distance) > BoardRange*Ratio(cut)) continue;
+                    float lane = other.Running ? other.ParkedLane : other.Lane;
+                    var p = Sample(d,lane,cut);
+                    float x = p.X-k.X, z = p.Z-k.Z, gap = x*x + z*z;
+                    if (gap > best || (gap == best && closest != null && other != k) ||
+                        Math.Abs(p.Y-k.Y) > 2.5f || !ClearReach(k,p)) continue;
+                    best = gap;
+                    closest = other;
+                }
+                if (closest == null)
+                {
+                    Board(k,k.Lane);
+                    Say(k,"Kart delivered!");
+                    continue;
+                }
+                float targetLane = closest.Running ? closest.ParkedLane : closest.Lane;
+                if (closest != k) SwapKart(k,closest);
+                Board(k,targetLane);
+            }
+        }
+
+        bool ClearReach(SimKart k, SimPose p)
+        {
+            var from = new SimPose { X=k.X, Y=k.Y+1, Z=k.Z };
+            p.Y++;
+            return ClearFraction(from,p,.33f) >= 1;
+        }
+
+        static void StopKart(SimKart k)
+        {
+            k.Speed = k.Shove = k.Turn = k.SteerRate = k.DriftYaw = k.ResetTimer = k.BeyondShoulder = 0;
+            k.Boost = k.Draft = k.Turbo = k.Charge = k.Grind = 0;
+            k.Boosts.Clear();
+            k.Slide = k.Level = k.JumpLevel = k.JumpTicks = k.QueuedTrick = k.BurstLeft = 0;
+            k.Braking = false;
+        }
+
+        static void RoadPose(SimKart k, SimPose p, float lane)
+        {
+            k.X = p.X; k.Y = p.Y + k.Height; k.Z = p.Z;
+            k.Motion = k.Heading = k.RoadYaw = p.Yaw;
+            k.Pitch = p.Pitch; k.RoadRoll = p.Roll;
+            k.GuideLane = k.Lane = lane;
+            k.Offroad = !k.OnRoad;
+        }
+
+        void LeaveKart(SimKart k)
+        {
+            StopKart(k);
+            k.Running = true;
+            float side = k.Lane > 0 ? -1.85f : 1.85f;
+            var p = Sample(k.Distance,k.Lane+side,k.Cut);
+            if (SolidAt(p.X,p.Y,p.Z) || !DryLand(p.X,p.Z) || !ClearReach(k,p)) return;
+            RoadPose(k,p,k.Lane+side);
+        }
+
+        void Board(SimKart k, float lane)
+        {
+            StopKart(k);
+            k.Running = false;
+            k.ReturnTick = 0;
+            // Keep the driver's earned distance, never the other driver's
+            // timing point. A reset likewise recalls only the empty vehicle.
+            var p = Sample(k.Distance,lane,k.Cut);
+            if (SolidAt(p.X,p.Y,p.Z,1.3f) || !DryLand(p.X,p.Z))
+            {
+                lane = 0;
+                p = Sample(k.Distance,0,k.Cut);
+            }
+            RoadPose(k,p,lane);
+            Say(k,"Back in!");
+        }
+
+        static void AssignKart(SimKart k, int id, int vehicle, SimSetup setup, int hp)
+        {
+            k.KartId = id;
+            k.Vehicle = vehicle;
+            k.Setup = setup.Part(3,k.Setup.Line);
+            k.KartHP = hp;
+            float speed = k.Setup.TopSpeed(vehicle);
+            k.Pace *= speed / k.BaseSpeed;
+            k.BaseSpeed = speed;
+        }
+
+        void SwapKart(SimKart k, SimKart other)
+        {
+            int id = k.KartId, vehicle = k.Vehicle, hp = k.KartHP;
+            var setup = k.Setup;
+            AssignKart(k,other.KartId,other.Vehicle,other.Setup,other.KartHP);
+            AssignKart(other,id,vehicle,setup,hp);
+            bool occupied = !other.Running;
+            if (occupied) LeaveKart(other);
+            other.ParkedDistance = k.ParkedDistance;
+            other.ParkedLane = k.ParkedLane;
+            other.ParkedCut = k.ParkedCut;
+            // Prevent a chain of steals within one tick. A player who was
+            // already exploring may stay on foot as long as they like.
+            k.BoardLock = other.BoardLock = Tick + 120;
+            if (occupied) other.ReturnTick = Tick + 90;
+            Say(other,"Kart swap!",1.4f);
+        }
+
+        void Walk(SimKart k, int bits)
+        {
+            if (k.CPU || (bits & BoardBit) != 0) bits = 0;
+            if (k.Air <= 0 && (bits & (7 << 5)) != 0)
+                Takeoff(k,Sample(k.Distance,k.Lane,k.Cut),true);
+            float forward = ((bits & 1) != 0 ? 1 : 0) - ((bits & 2) != 0 ? 1 : 0);
+            float side = (bits & 4) != 0 ? -1 : (bits & 8) != 0 ? 1 : 0;
+            int pressure = (bits >> 15) & 255;
+            if (pressure > 0) side *= pressure / 255f;
+            float step = 9 * Dt / (float)Math.Sqrt(Math.Max(1,forward*forward + side*side));
+            float d = Math.Max(-18,k.Distance + forward * step * Ratio(k.Cut));
+            float width = k.Cut < 0 ? Shoulder : CutPavement;
+            float lane = Clamp(k.Lane + side*step,-width,width);
+            int cut = k.Cut;
+            if (cut >= 0 && (d < Track.Cuts[cut].Start || d > Track.Cuts[cut].End)) cut = -1;
+            var p = Sample(d,lane,cut);
+            if (SolidAt(p.X,p.Y,p.Z) || !DryLand(p.X,p.Z) || !ClearReach(k,p))
+            {
+                d = k.Distance; lane = k.Lane; cut = k.Cut;
+                p = Sample(d,lane,cut);
+            }
+            float dx = p.X-k.X, dz = p.Z-k.Z;
+            float travel = (float)Math.Sqrt(dx*dx+dz*dz);
+            k.Travel += travel;
+            k.Speed = travel / (Dt*PaceScale);
+            k.Distance = d;
+            k.Cut = cut;
+            if (k.Air > 0) Flight(k,p);
+            RoadPose(k,p,lane);
+            k.Turn = side;
+        }
+
         // Index the course surface for paintball contact, spectators and water.
         struct Edge { public int Line, Start; }
         sealed class Cell

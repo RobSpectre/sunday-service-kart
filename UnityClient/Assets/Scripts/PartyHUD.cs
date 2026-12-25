@@ -50,16 +50,23 @@ namespace SundayServiceKart
             else GUI.DrawTextureWithTexCoords(r,stars,new Rect(variant*.5f,0,.5f,1));
         }
 
-        string PaintKey(int index)
+        int Device(int index)
         {
             int device=controls.ActiveDevice[index];
+            return device==0?controls.Devices[index]:device;
+        }
+
+        string PaintKey(int index)
+        {
+            int device=Device(index);
             return device>0?(controls.Layout==2?"B":"LT"):device==Controls.Arrows?"ENTER":"F";
         }
 
-        string PartyTip(int type,int index)
+        string PartyTip(int type,int index,int gun)
         {
             if(type==SimStation.Ramp)return "Take the ramp!";
             if(type==SimStation.Gate)return "Pick a gate!";
+            if(gun==0)return "Find a blaster!";
             switch(PaintKey(index))
             {
                 case "B":return "Hold B to pop!";
@@ -77,7 +84,8 @@ namespace SundayServiceKart
             if(!stars)stars=BakeStars();
             float age=sim.Time-k.StarAt;
             bool prize=live && age>=0 && age<1.35f && k.StarStation>=0;
-            bool prompt=live && !prize && k.UpcomingStation>=0 && k.Cut<0 && k.StationGap<=108;
+            bool prompt=live && !prize && k.UpcomingStation>=0 && k.Cut<0 && k.StationGap<=108 &&
+                (!k.Running || sim.Stations[k.UpcomingStation].Type==SimStation.Pop);
             bool fly=prize && age<.73f;
             float y=top+96*s;
             Box(x,y-30*s,346*s,60*s,Ink,22*s);
@@ -93,7 +101,7 @@ namespace SundayServiceKart
             }
             Label(block,starCounts[k.Stars],x+298*s,y,26*s,k.Stars==SimRace.PartyCount?Gold:White);
 
-            bool next = k.PalIndex<sim.Pals.Length && k.Cut<0;
+            bool next = !k.Running && k.PalIndex<sim.Pals.Length && k.Cut<0;
             bool approaching = next && sim.Pals[k.PalIndex].D-k.Distance<=125 &&
                 (!prompt || sim.Pals[k.PalIndex].D<sim.Stations[k.UpcomingStation].D);
             if (live && sim.Time-k.FiveAt<1.12f)
@@ -113,10 +121,10 @@ namespace SundayServiceKart
             if(prompt)
             {
                 var station=sim.Stations[k.UpcomingStation];
-                bool ready=station.Type==SimStation.Pop && k.StationGap<=SimRace.PopRange;
+                bool ready=station.Type==SimStation.Pop && k.Gun>0 && k.StationGap<=SimRace.PopRange;
                 Box(center-163*s,top,326*s,68*s,Ink,22*s);
                 Star(2,center-129*s,top+34*s,(45+3*Mathf.Sin(sim.Time*6))*s);
-                Label(race,PartyTip(station.Type,index),center+24*s,top+33*s,
+                Label(race,PartyTip(station.Type,index,k.Gun),center+24*s,top+33*s,
                     (station.Type==SimStation.Pop?30:34)*s,ready?Gold:White);
             }
             else if(prize)

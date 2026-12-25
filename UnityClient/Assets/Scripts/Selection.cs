@@ -57,6 +57,7 @@ namespace SundayServiceKart
             bool drivers=true,karts=true;
             for(int i=0;i<count;i++){drivers &= stages[i]>0;karts &= stages[i]==2;}
             var next=!drivers?Page.Drivers:!karts?Page.Karts:Page.Courses;
+            if(next==Page.Courses && online && joinCode.Length>0){Connect();return;}
             if(page==next)return;
             Go(next);
         }
@@ -97,7 +98,7 @@ namespace SundayServiceKart
             int step=page==Page.Karts?1:0;
             if(stages[i]>step)Pick(i,"unlock",step);
             else if(step==1)Pick(i,"unlock",0);
-            else Go(count==1?Page.Title:Page.Garage);
+            else Go(online?Page.Online:count==1?Page.Title:Page.Garage);
         }
 
         void SeatInput(int seat,out int dir,out bool confirm,out bool cancel)
@@ -168,6 +169,7 @@ namespace SundayServiceKart
                         Array.Copy(picks,group,count);
                         StartTurns(group);
                     }
+                    else if(online)Connect();
                     else Load();
                 }
                 return;
@@ -245,7 +247,7 @@ namespace SundayServiceKart
                 if(i==step)Box(new Rect(x,26,209,63),Sun,11);
                 Text("0"+(i+1)+"   "+chapters[i],new Rect(x+8,26,193,63),24,i==step?Ink:i<step?Teal:Frost,block);
             }
-            Text(turnSetup?"Take turns   /   One lap each":"Paintball   /   One lap",new Rect(left+726,20,490,78),39,Foam,display,TextAnchor.MiddleRight);
+            Text(online?"Online   /   "+(joinCode.Length==0?"Create room":"Join room"):turnSetup?"Take turns   /   One lap each":"Paintball   /   One lap",new Rect(left+726,20,490,78),39,Foam,display,TextAnchor.MiddleRight);
             Checkers(left+1243,44);
             if(page==Page.Courses)Courses();
             else Cards(step);
@@ -393,7 +395,7 @@ namespace SundayServiceKart
             else Text("Classic lap   /   Steer and splash!",new Rect(x+15,580,566,55),30,Foam,body);
             var launch=new Rect(x+19,666,558,99);
             Box(launch,Sun,14);
-            Text(turnSetup?"Get ready":"Start race",launch,46,Ink);
+            Text(online?"Create room":turnSetup?"Get ready":"Start race",launch,46,Ink);
             Hit(80,launch);
             x+=614;
             for(int c=0;c<roster.Cups.Length;c++)

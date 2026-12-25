@@ -1,5 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { runningLeg } from "./models.js";
+import { alignKart } from "./dynamics.js";
 
 // Keep original UVs and sculpted faces. Small on-screen rivals only need
 // every other ring of high-resolution spheres, plus both edges of each seam.
@@ -53,7 +55,7 @@ function bake(root, paint, light, preserve = true) {
   for (let [mat, list] of bins)
     root.add(new T.Mesh(mergeGeometries(list), mat));
 }
-export function kartRig(source, id, paint, light = false) {
+export function kartRig(source, id, paint, light = false, detachable = false) {
   const m = source.clone();
   m.visible = true;
   // Keep the neck as a pivot when merging the rest of the racer.
@@ -66,15 +68,73 @@ export function kartRig(source, id, paint, light = false) {
   head.position.copy(pivot);
   const wheels = m.children.filter((o) => o.name === "wheel");
   const arms = m.children.filter((o) => o.name === "arm");
-  for (const part of [...wheels, ...arms]) {
+  const rider = detachable && m.getObjectByName("rider");
+  const legs = rider ? [-1,1].map(side => runningLeg(id, side)) : [];
+  for (const part of [...wheels, ...arms, ...legs, ...(rider ? [rider] : [])]) {
     const origin = part.position.clone();
     part.removeFromParent();
     part.position.set(0, 0, 0);
-    bake(part, paint, light, false);
+    bake(part, paint, light, part === rider);
     part.position.copy(origin);
   }
   bake(m, paint, light);
-  m.add(head, ...wheels, ...arms);
   m.scale.setScalar(id === 0 ? 0.84 : 1);
-  return { m, head, neck: pivot, arms, wheels };
+  if (!rider) {
+    m.add(head, ...wheels, ...arms);
+    return { m, head, neck: pivot, arms, wheels };
+  }
+  const chassis = new T.Group();
+  chassis.add(...m.children, ...wheels);
+  m.add(chassis, rider, head, ...arms, ...legs);
+  for (const leg of legs) leg.visible = false;
+  const seat = rider.position.clone();
+  return { m, head, neck: pivot, arms, wheels, legs, rider, chassis, seat,
+    neckOffset: pivot.clone().sub(seat) };
+}
+
+// Move the actual shell and axles, leaving each player's head, suit, arms
+// and camera on their own race node. A parked shell lives in world space.
+export function fitKart(r, rig, scene, route) {
+  if (r.fitted === rig && r.standing === r.onFoot) return;
+  r.fitted = rig;
+  r.standing = r.onFoot;
+  const { chassis, wheels, seat } = rig;
+  const scale = r.kart.id === 0 ? .84 : 1;
+  if (r.onFoot) {
+    const ground = route.frame(r.kart.d, r.kart.x, r.kart.cut);
+    scene.add(chassis);
+    chassis.position.copy(ground.pos);
+    chassis.position.y += .085;
+    alignKart(chassis, ground, 0);
+    chassis.scale.setScalar(scale);
+    r.rider.position.set(0, 1.77, 0);
+  } else {
+    r.m.add(chassis);
+    chassis.position.set(0, 0, 0);
+    chassis.rotation.set(0, 0, 0);
+    chassis.scale.setScalar(1);
+    r.rider.position.copy(seat);
+  }
+  r.m.scale.setScalar(r.onFoot ? 1 : scale);
+  r.neck.copy(r.rider.position).add(r.neckOffset);
+  r.wheels = r.onFoot ? [] : wheels;
+  for (const arm of r.arms) {
+    arm.position.y = r.rider.position.y - .56;
+    arm.position.z = r.rider.position.z;
+  }
+  for (const leg of r.legs) {
+    leg.visible = r.onFoot;
+    leg.position.y = .78;
+  }
+}
+
+export function runningPose(r, shown) {
+  const swing = r.walking ? Math.sin(shown.travel * 1.48) : 0;
+  r.m.position.y = .04 + .13 * Math.abs(swing);
+  for (const leg of r.legs)
+    leg.rotation.x = Math.sign(leg.position.x) * swing * .77;
+  for (const arm of r.arms) {
+    arm.scale.z = 1;
+    arm.rotation.x = arm.position.x < 0 ? 1.02 - .62 * swing : .24;
+  }
 }

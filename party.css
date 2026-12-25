@@ -305,3 +305,90 @@ dialog .assist-switch[aria-pressed="true"], #crew button.assist-switch[aria-pres
   #podium .again { gap: 1vw; }
   #podium .again button { padding-inline: 2vw; font-size: min(3.6vw, 16px); }
 }
+
+#party-intro { position: fixed; inset: 0; z-index: 20; background: #08193a; cursor: pointer }
+#party-intro canvas { display: block; width: 100%; height: 100% }
+#party-intro button { position: absolute; bottom: 6%; right: 5%; z-index: 2; background: #08193a; color: white; font: 20px var(--type); padding: .65em 1em; border-radius: 2em }
+#party-intro .party-head { position: absolute; width: min(78vw, 94vh); height: 42vh; top: 8%; left: 50%; transform: translateX(-50%); animation: intro-card .4s ease-out }
+#party-intro .party-head[hidden] { display:none }
+@keyframes intro-card { from { transform:translate(-50%,-100%) scale(.7) } }
+.room-code { width: 9em; text-align: center; font: 30px var(--type); border-radius: .5em; padding:.25em; letter-spacing:.15em; color:var(--ink); background:white }
+.room-grid { display: flex; flex-wrap:wrap; justify-content:center; gap:.7em; color: var(--sun) }
+.room-grid img { width: 68px; display:block; margin:auto }
+@media (max-width: 490px) { .switch button { font-size:clamp(11px,3.5vw,15px); padding:.6em .45em } }
+
+/* Paint and kart controls sit below the map, clear of the driving buttons. */
+#race .paint-panel {
+  position: absolute;
+  right: 2.2vmin;
+  top: calc(3vmin + clamp(146px, min(34vmin, 23vw), 304px));
+  z-index: 2;
+  display: grid;
+  width: 8.6em;
+  gap: .35em;
+  padding: .5em;
+  color: white;
+  background: #071637e8;
+  font: 800 clamp(13px, 2.15vmin, 21px)/1.05 Barlow, sans-serif;
+  text-transform: uppercase;
+  border-radius: .74em;
+  box-shadow: 0 .22em #0613318c;
+  pointer-events: none;
+}
+#race.parade .paint-panel, #race.split-play > .paint-panel { display: none }
+.paint-panel strong {
+  color: var(--tint);
+  text-align: center;
+  font: 900 1.04em/1 "Barlow Condensed", sans-serif;
+}
+.paint-meter {
+  position: relative;
+  padding: 0 .18em .51em;
+  background: linear-gradient(90deg, var(--bar, #70f9bb) var(--hp), #40537b 0)
+    bottom / 100% .32em no-repeat;
+  white-space: pre;
+  text-align: center;
+  border-radius: .15em;
+  font-variant-numeric: tabular-nums;
+}
+.paint-meter + .paint-meter { --bar: #4fe4ff }
+.paint-meter[aria-valuenow="0"] { color: #ffca48 }
+#race .paint-swap {
+  display: block;
+  text-align: center;
+  font: inherit;
+  white-space: nowrap;
+  background: #ffe03a;
+  color: #0e1d40;
+  text-shadow: none;
+  padding: .52em 0;
+  border: 0;
+  border-radius: .42em;
+  box-shadow: none;
+}
+#race button.paint-swap { pointer-events: auto; touch-action: manipulation; }
+#race button.paint-swap:active { background: #73ffcd }
+#race .sv-pane .paint-panel {
+  top: calc(var(--inset) + clamp(11px, 3.3cqh, 22px) * 3);
+  right: var(--inset);
+  font-size: clamp(10px, min(3.4cqh, 2.55cqw), 17px);
+  gap: .22em;
+  padding: .35em;
+}
+#race .sv-pane .paint-swap { padding: .26em 0 }
+@media (max-aspect-ratio: 1/1) {
+  #race > .paint-panel { top: calc(4.5% + clamp(120px, 37vw, 246px)); right: 3% }
+}
+@media (pointer: coarse), (max-width: 760px) {
+  #race button.paint-swap { min-height: 44px; }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  #race #map { width: min(29vh, 24vw) }
+  #race > .paint-panel { top: 31vh; font-size: 12px; padding: .3em; gap: .18em }
+}
+@container (aspect-ratio < 1.28) {
+  #race .sv-pane .paint-panel { top: 34% }
+}
+@container (height < 205px) {
+  #race .sv-pane .paint-panel { font-size: 9px; gap: .12em }
+}

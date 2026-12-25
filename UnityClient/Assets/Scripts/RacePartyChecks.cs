@@ -9,6 +9,26 @@ namespace SundayServiceKart
     {
         bool testingPartyViews;
 
+        void CheckZelda()
+        {
+            Transform dog=null;
+            foreach(Transform child in race.View(0).transform.parent.Find("Pickups"))
+            {
+                if(child.name!="Zelda")continue;
+                if(dog!=null)throw new InvalidOperationException("Duplicate Labrador");
+                dog=child;
+            }
+            if(dog==null)throw new InvalidOperationException("Missing Labrador");
+            for(int i=0;i<locals.Length;i++)
+            {
+                float left=sim.Length-locals[i].Distance;
+                bool approach=locals[i].Cut<0 && left>=0 && left<=125;
+                bool shown=dog.gameObject.activeInHierarchy &&
+                    (race.View(i).cullingMask & (1<<dog.gameObject.layer))!=0;
+                if(approach!=shown)throw new InvalidOperationException("Wrong Labrador visibility for P"+(i+1));
+            }
+        }
+
         static void SavePlayerView(string directory,string name)
         {
             var picture=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
@@ -62,13 +82,15 @@ namespace SundayServiceKart
                 Check(page==Page.Race && sim.Track.Id==course,"Wrong course on rematch");
                 raceHUD.Pace=new LapPace(key);
                 packet[0]=64<<5;
-                bool cue=false,meter=false;
+                bool cue=false,meter=false,approach=false;
                 while(!sim.Complete && sim.Time<240)
                 {
                     Step(packet);
-                    if(lap==1 && sim.Tick==148)
+                    if(lap==1 && !approach && locals[0].Distance>=sim.Length-32)
                     {
+                        approach=true;
                         race.Render(SimRace.Dt);
+                        CheckZelda();
                         yield return Capture("zelda");
                     }
                     if(lap==1 && sim.Tick==420)
@@ -93,7 +115,7 @@ namespace SundayServiceKart
                         yield return Capture("drift-"+lap);
                     }
                 }
-                Check(sim.Complete && (lap==1 || cue),"No saved splits on rematch");
+                Check(sim.Complete && (lap==1 ? approach : cue),"Missing finish approach or saved splits on rematch");
                 race.Render(0);Finish();
                 opened=Time.unscaledTime-1;
                 race.Parade(1);
@@ -157,6 +179,8 @@ namespace SundayServiceKart
                 Go(Page.Race);
 
                 var lead=locals[0];
+                race.Render(0);
+                CheckZelda();
                 void Advance()
                 {
                     if(sim.Complete || sim.Time>250)
@@ -239,6 +263,12 @@ namespace SundayServiceKart
                     }
                 }
 
+                if(seats>1)
+                {
+                    while(lead.Distance<sim.Length-32)Advance();
+                    race.Render(0);
+                    CheckZelda();
+                }
                 while(!sim.Complete)Advance();
                 for(int i=0;i<seats;i++)
                 {

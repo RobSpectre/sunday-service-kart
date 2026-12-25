@@ -5,6 +5,8 @@ const thresholds = [0.13, 0.43, 0.78, 1.18];
 const duration = [0, 0.84, 1.08, 1.54, 2.12];
 const overdrive = [0, 9, 13, 16.5, 20];
 const damp = T.MathUtils.damp;
+// Fraction of the 0.18.1 automatic correction. Driver input keeps its full range.
+const assistStrength = 0.30;
 export function driftMeter(charge) {
   const step = thresholds.findIndex((n) => charge < n);
   if (step < 0) return 1;
@@ -169,7 +171,7 @@ export function steerKart(
   const align = dir ? 4.25 : grounded ? 15 : 8;
   const curveRate = clamp(bend / 5, -0.08, 0.08) * gripSpeed;
   const loss = sliding ? 0.18 : r.catchTime ? 0.22 : airborne ? 0.54 :
-    assisted ? 0.16 : 0.48;
+    assisted ? 0.48 - assistStrength * (0.48 - 0.16) : 0.48;
   const maxAngle = Math.atan2(steer * 1.19, Math.max(10, gripSpeed));
   const damping = opposite ? 14 : sliding ? 10 : r.catchTime ? 10 : align;
   const input = sliding
@@ -201,12 +203,18 @@ export function steerKart(
     if (margin < 0) target += Math.sign(r.x) * margin * 5;
   }
   if (assisted && !airborne && !r.sideHop) {
-    // Leave the high-five line open. Ease off only close to the verge,
-    // and never add an extra shove when the player is steering back in.
+    // Blend only the verge correction. Never pull the kart into a lane
+    // or add a shove when the player is already steering back in.
     const margin = (r.cut ? 3.15 : 5.88) - Math.abs(r.x);
-    if (target * r.x > 0) target *= clamp(margin / (r.cut ? .85 : 1.25), 0, 1);
+    if (target * r.x > 0) {
+      const taper = clamp(margin / (r.cut ? .85 : 1.25), 0, 1);
+      // Leave room to steer past the old guide line. At the very edge of
+      // the pavement, run out of outward grip before hitting the barrier.
+      const edge = clamp(1 + margin / (r.cut ? .2 : .32), 0, 1);
+      target *= (1 - assistStrength) * edge + assistStrength * taper;
+    }
     if (margin < .15 && dir * r.x >= 0)
-      target -= Math.sign(r.x) * (.15 - margin) * (2.1 + clamp(-margin, 0, 1) * 2.4);
+      target -= assistStrength * Math.sign(r.x) * (.15 - margin) * (2.1 + clamp(-margin, 0, 1) * 2.4);
   }
   if (r.edgeSide) {
     const depth = Math.max(0, r.x * r.edgeSide - (limit - 0.56));

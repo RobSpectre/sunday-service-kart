@@ -1,4 +1,4 @@
-"""Bundle the offline game and its optional, dependency-free HTTP server."""
+"""Bundle the offline game and its optional HTTP and WebSocket server."""
 import argparse
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -23,12 +23,16 @@ Print race-tickets.pdf for four challenges or use the pictures on screen.
 
 To serve the game over HTTP, run node server.mjs with Node.js 22.12 or newer
 from the extracted directory. Then open http://localhost:8080/ in a browser.
-All players in a race use the same device.
+Choose Online to create or join a room. Desktop players can use --server ws://127.0.0.1:8080.
 """
 destination = output_dir / "Sunday-Service-Kart-Paintball-Server.zip"
 with ZipFile(destination, "w", ZIP_DEFLATED) as bundle:
-    for name in ("server.mjs", "Sunday Service Kart.html"):
+    for name in ("server.mjs","paintball-rooms.mjs","rooms.mjs","catalog.js","Sunday Service Kart.html"):
         bundle.write(root / name, name)
+    for source in (root / "node_modules/ws").rglob("*"):
+        if source.is_file():
+            bundle.write(source,source.relative_to(root))
+    bundle.writestr("package.json",'{"private":true,"type":"module"}')
     bundle.writestr("README.txt", howto)
     bundle.write(root / "public/credits.txt", "credits.txt")
     bundle.write(root / "docs/race-tickets.pdf", "race-tickets.pdf")

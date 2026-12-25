@@ -127,9 +127,9 @@ emitted.length = 0;
 frame(10);
 assert.deepEqual(emitted, [], "No synthetic race keys escape to another seat");
 assert.deepEqual(game.poll(), [
-  input({ mask: 21, pressure: 255, actions: 258, view: true, rear: true }),
+  input({ mask: 21, pressure: 255, actions: 34, view: true, rear: true }),
   input({ mask: 26, pressure: 255, actions: 148, view: true }),
-  input({ mask: 21, pressure: 143, actions: 258, view: true, rear: true }),
+  input({ mask: 21, pressure: 143, actions: 34, view: true, rear: true }),
   input({ mask: 26, pressure: 255, actions: 148 }),
 ]);
 key("Space", "keydown", true);
@@ -175,7 +175,7 @@ assert.deepEqual(game.poll(), idle, "Quick taps are consumed once");
 key("KeyF");
 key("Comma");
 second.press(6);
-assert.deepEqual(game.poll().map((s) => s.actions), [64, 256, 64, 0]);
+assert.deepEqual(game.poll().map((s) => s.actions), [64, 32, 64, 0]);
 assert.deepEqual(game.poll().map((s) => s.actions), [64, 0, 64, 0], "Held paint repeats independently on keyboard and pad");
 up("KeyF");
 up("Comma");
@@ -233,7 +233,7 @@ assert.deepEqual(
   game.poll()[3],
   input({
     mask: 17,
-    actions: 257,
+    actions: 33,
     view: true,
     rear: true,
   }),

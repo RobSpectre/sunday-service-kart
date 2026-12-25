@@ -21,6 +21,7 @@ try {
   page.on("console", m => { if (m.type() === "error") errors.push(m.text().slice(0, 200)); });
   page.on("request", req => { if (/^https?:/.test(req.url())) errors.push(req.url()); });
   await page.addInitScript(() => {
+    window.noGL = true;
     Object.defineProperty(navigator, "hardwareConcurrency", { value: 2 });
     Object.defineProperty(navigator, "deviceMemory", { value: 2 });
     navigator.getGamepads = () => { throw new DOMException("Gamepads blocked", "SecurityError"); };
@@ -32,7 +33,6 @@ try {
     };
   });
   await page.goto(url);
-  await page.evaluate(() => { window.noGL = true; });
   await page.tap("#start");
   await page.getByText("Graphics unavailable").waitFor();
   await page.click("dialog footer button");
@@ -67,6 +67,7 @@ try {
   await page.setViewportSize({ width: 640, height: 360 });
   await page.getByText("Exit race", {exact:true}).click();
   await page.reload();
+  await page.evaluate(() => { window.noGL = false; });
   await page.click("#controller");
   assert.equal(await page.textContent("dialog .graphics"), "Graphics · Performance");
   await page.click("dialog footer button");

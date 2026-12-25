@@ -217,12 +217,17 @@ namespace SundayServiceKart
             return true;
         }
 
-        void Label(GUIStyle style, string text, float x, float y, float size, Color color, float outline = 0)
+        void Label(GUIStyle style, string text, float x, float y, float size, Color color, float outline = 0, float width = 0)
         {
             if (string.IsNullOrEmpty(text)) return;
-            if (RaceGraphics.Fast && DrawGlyphs(style,text,x,y,size,color,outline)) return;
+            if (RaceGraphics.Fast && DrawGlyphs(style,text,x,y,size,color,outline,width)) return;
             style.fontSize = Mathf.Max(7, Mathf.RoundToInt(size));
             var content = captions.Next(text);
+            if (width>0)
+            {
+                float measured=style.CalcSize(content).x;
+                if (measured>width) style.fontSize=Mathf.Max(7,Mathf.FloorToInt(style.fontSize*width/measured));
+            }
             Rect area = new Rect(x - 300, y - size, 600, size * 2);
             if (outline > 0)
             {

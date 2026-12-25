@@ -8,8 +8,8 @@ const labels = [
   "Accelerate",
   "Brake",
   "Jump · Drift · Trick",
-  "Use item",
-  "Drop item",
+  "Paint",
+  "Exit · Enter · Take kart",
   "Look back",
 ];
 export function refreshController() {
@@ -43,7 +43,7 @@ export function refreshController() {
   const short = document.querySelector("#padGuide");
   if (short)
     short.textContent = keys
-      .map((k, i) => k + " " + ["gas", "brake", "jump", "use", "drop", "look back"][i])
+      .map((k, i) => k + " " + ["gas", "brake", "jump", "paint", "kart", "look back"][i])
       .join(" · ");
 }
 

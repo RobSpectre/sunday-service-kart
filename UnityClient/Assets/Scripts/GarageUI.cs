@@ -9,7 +9,7 @@ namespace SundayServiceKart
         RaceHUD raceHUD;
         void MapBuild(SimTrack track) { raceHUD=new RaceHUD(track,roster,input,race); }
         int pendingChoice=-1, pendingDirection;
-        static readonly string[] Titles={"Play solo","Play together","Clubhouse","Options","Quit"};
+        static readonly string[] Titles={"Play solo","Play together","Clubhouse","Options","Online","Quit"};
         static readonly string[] Pads={"Positions","Letters","Triggers"};
         static readonly string[] Gas={"B / X","A / Y","RT"};
         static readonly string[] Brake={"A","B","LT"};
@@ -26,7 +26,9 @@ namespace SundayServiceKart
                 case Page.Garage:return LaunchButton+1;
                 case Page.Settings:return 10;
                 case Page.Pause:return 3+count;
-                case Page.Finish:return TakingTurns?2:3;
+                case Page.Online:return 4+count;
+                case Page.Lobby:return lobby.host?3:1;
+                case Page.Finish:return TakingTurns||room!=null?2:3;
                 default:return 1;
             }
         }
@@ -85,8 +87,11 @@ namespace SundayServiceKart
                     }
                     else if(focus==2)OpenClub();
                     else if(focus==3)OpenSettings();
+                    else if(focus==4)OpenOnline();
                     else Application.Quit();
                     break;
+                case Page.Online:case Page.Lobby:RoomChoice(dir,press);break;
+                case Page.Connecting:if(press)Leave(Page.Title);break;
                 case Page.Garage:
                     if(press&&(focus==0||focus==LaunchButton))StartFromGarage();
                     else if(focus==0)ChangeSeats(2+Mod(count-2+dir,3));
@@ -136,7 +141,8 @@ namespace SundayServiceKart
                     break;
                 case Page.Finish:
                     if(!press)return;
-                    if(focus==0 && TakingTurns)NextTurn();
+                    if(room!=null){if(focus==0)ReturnToRoom();else Leave(Page.Title);}
+                    else if(focus==0 && TakingTurns)NextTurn();
                     else if(focus==0)Load();
                     else if(focus==1 && !TakingTurns)
                     {
@@ -260,7 +266,7 @@ namespace SundayServiceKart
                 Text(roster.Drivers[id].Name,new Rect(x-105,683,210,53),33,Paint(roster.Drivers[id].Color));
             }
             for(int i=0;i<Titles.Length;i++)
-                Bar(i,new Rect(left+44+i*265,790-(i==focus?7:0),252,69),Titles[i],null,true);
+                Bar(i,new Rect(left+40+i*222,790-(i==focus?7:0),210,69),Titles[i],null,true);
         }
         void CourseArt(Rect r,int id)
         {
@@ -335,6 +341,7 @@ namespace SundayServiceKart
             if(TakingTurns && LastTurn){DrawTurnResults();return;}
             float x=width-550+550*(1-Mathf.SmoothStep(0,1,Age*1.6f));
             Box(new Rect(x-15,54,540,785),Panel,24);
+            bool hasStars=sim.Stations.Length>0;
             bool crown=false;
             foreach(var player in locals)if(player.WonCrown)crown=true;
             Text(crown?"Crown earned!":"Great race!",new Rect(x,77,505,92),crown?55:63,Sun);
@@ -349,9 +356,9 @@ namespace SundayServiceKart
                 Text(roster.Drivers[k.Id].Name,new Rect(x+132,y,181,mine?36:62),32,mine?Teal:Foam,display,TextAnchor.MiddleLeft);
                 if(mine)
                 {
-                    Text("Tags "+k.PaintTags+(partyEnabled?"   Paws "+k.HighFives+"/3":""),
+                    Text("Tags "+k.PaintTags+(hasStars?"   Paws "+k.HighFives+"/3":""),
                         new Rect(x+132,y+34,245,26),21,Sun,body,TextAnchor.MiddleLeft);
-                    if(partyEnabled)
+                    if(hasStars)
                     {
                         Picture(blockIcons[3],x+392,y+46,31);
                         Text(k.Stars+" / 6", new Rect(x+410,y+31,67,29),21,Sun,body);
@@ -360,8 +367,8 @@ namespace SundayServiceKart
                 Text(k.Finished<0?"":Clock(k.Finished),new Rect(x+313,y,165,mine?36:62),30,Foam,body,TextAnchor.MiddleRight);
             }
             Text(pb+(newStars>0?"   +"+newStars+" club star"+(newStars==1?"":"s"):""),new Rect(x,588,504,41),21,Sun,block);
-            Bar(0,new Rect(x+24,635,457,76),TakingTurns?"Next player":"Race again",null,true);
-            if(TakingTurns)Bar(1,new Rect(x+24,733,457,68),"Main menu");
+            Bar(0,new Rect(x+24,635,457,76),room!=null?"Back to room":TakingTurns?"Next player":"Race again",null,true);
+            if(TakingTurns||room!=null)Bar(1,new Rect(x+24,733,457,68),"Main menu");
             else
             {
                 Bar(1,new Rect(x+24,733,269,68),"Next course");
@@ -376,7 +383,7 @@ namespace SundayServiceKart
             {
                 Text("Pit stop",new Rect(x,175,680,74),62,Sun);
                 string help=input.MissingSeat>0 ? "P"+input.MissingSeat+" pad offline. Reconnect or press Start on a new pad." :
-                    "Auto gas stays on. Each driver can choose steering help.";
+                    room!=null?"The online race keeps going. Resume to steer!":"Auto gas stays on. Each driver can choose steering help.";
                 Text(help,new Rect(x,250,680,39),26,Teal,body);
                 float step=Mathf.Min(81,359f/(count+3));
                 float y=286+(359-step*(count+3))/2;
@@ -417,6 +424,7 @@ namespace SundayServiceKart
             left=(width-1400)/2;
             GUI.matrix=Matrix4x4.TRS(new Vector3(0,(Screen.height-900*unit)/2,0),Quaternion.identity,new Vector3(unit,unit,1));
             Rect full=new Rect(0,(900-Screen.height/unit)/2,width,Screen.height/unit);
+            if(page==Page.Opening){DrawOpening();return;}
             if(page==Page.Tour){TourOverlay();return;}
             if(helpOpen){HelpScreen(full);return;}
             if(page!=Page.Finish)
@@ -427,6 +435,7 @@ namespace SundayServiceKart
             switch(page)
             {
                 case Page.Title:TitleScreen();break;
+                case Page.Online:case Page.Join:case Page.Connecting:case Page.Lobby:OnlineScreen();break;
                 case Page.Clubhouse:DrawClub();break;
                 case Page.TurnReady:DrawTurnReady();break;
                 case Page.Garage:Garage();break;

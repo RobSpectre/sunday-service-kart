@@ -74,13 +74,17 @@ static partial class SimulationTests
         // Two players aim through the same lane, a third and fourth each
         // take an outside balloon. Fire again before the first shots arrive.
         int[] slots = {1,1,0,2};
+        foreach (var driver in race.Karts.Take(slots.Length)) Warp(race,driver,18,0,0);
+        race.Step(controls);
+        Check(race.Karts.Take(slots.Length).All(driver => driver.Gun == SimRace.SMG),
+            "A shared stand failed to equip every nearby driver");
         for (int i = 0; i < slots.Length; i++)
             Warp(race,race.Karts[i],station.D - 50 + 5*i, (slots[i] - 1)*5.5f,0);
         int pops = 0;
         for (int tick = 0; tick < 130; tick++)
         {
             for (int i = 0; i < slots.Length; i++)
-                controls[i] = tick == 0 || tick == SimRace.PaintCooldown ? 2 | Paint : 2;
+                controls[i] = tick == 0 || tick == SimRace.GunCooldown(SimRace.SMG) ? 2 | Paint : 2;
             race.Step(controls);
             if (tick == 0)
                 Check(race.Rounds.Count == 4 && race.Karts.All(k => k.Stars == 0), "Instant balloon score");
@@ -103,6 +107,8 @@ static partial class SimulationTests
 
         var blocked = new SimRace(Runway(),new[] {6},trial:true,partyLayout:layout);
         Step(blocked,2,180);
+        Warp(blocked,blocked.Karts[0],18,0,0);
+        Step(blocked,2);
         Warp(blocked,blocked.Karts[0],station.D - 50,0,0);
         blocked.AddSolid(0,station.D - 20,10,1,0,0,15);
         Step(blocked,2 | Paint,100);
@@ -116,6 +122,11 @@ static partial class SimulationTests
         var race = new SimRace(track,new[] {6,7,8,9},23,engineCC:50,partyLayout:SimRace.DefaultPartyLayout);
         var custom = new[] {2,2,1,1,0,0};
         var other = new SimRace(track,new[] {9},91u,partyLayout:custom);
+        Check(race.GunPickups.Select(p => p.Gun).Distinct().Count() == 10 &&
+            race.GunPickups.All(p => {
+                var pose = race.Sample(p.Distance,p.Lane);
+                return p.Distance > 0 && p.Distance < race.Length && !race.SolidAt(pose.X,pose.Y,pose.Z);
+            }), "Missing or blocked paint stand on " + id);
         Check(race.Stations.Length == 6 && !race.Gates.Any() &&
             other.Stations.Select(s => s.Type).SequenceEqual(custom), "Unexpected course layout " + id);
         foreach (var s in race.Stations)
@@ -135,7 +146,7 @@ static partial class SimulationTests
         {
             bool paints = k.Seat >= race.Humans || (controls[k.Seat] & Paint) != 0;
             Check(k.Stars == (paints ? 6 : 4) && race.Stations.All(s => k.HasStar(s.Index) ==
-                (paints || s.Type != SimStation.Pop)), $"Wrong stars on course {id}, seat {k.Seat}");
+                (paints || s.Type != SimStation.Pop)), $"Wrong stars on course {id}, seat {k.Seat}: {string.Join(",",race.Stations.Where(s=>!k.HasStar(s.Index)).Select(s=>s.Index))}");
         }
         Console.WriteLine($"Party {id,2}, four players and two rivals passed in {race.Time:F1}s.");
         if (id == SimRace.CloudCarnival || id == SimRace.PumpkinParade) PlaygroundSolo(track);

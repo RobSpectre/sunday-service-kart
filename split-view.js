@@ -2,6 +2,7 @@ import { MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from "three";
 import { colors, names, MPS_PER_MPH } from "./models.js";
 import { driftMeter } from "./driving.js";
 import { turboPulse } from "./dynamics.js";
+import { paintHUD, paintStatus } from "./paint-hud.js";
 import { starStrip } from "./party-hud.js";
 import { clock } from "./championship.js";
 
@@ -136,7 +137,7 @@ function updateCharge(el, r, time) {
   }
 }
 
-function playerHUD(root, r, index, route) {
+function playerHUD(root, r, index, route, racers) {
   const pane = document.createElement("section");
   pane.className = "sv-pane";
   pane.style.setProperty("--paint", paint(r));
@@ -166,6 +167,7 @@ function playerHUD(root, r, index, route) {
     call = find(".sv-call"),
     guide = find(".sv-guide");
   const marker = find(".sv-item");
+  const panel = paintHUD(pane, r, racers);
   const stars = starStrip(find(".star-strip"), r);
   return (ground, time, place) => {
     text(rank, String(place));
@@ -179,7 +181,8 @@ function playerHUD(root, r, index, route) {
       "offroad",
       !r.air && Math.abs(r.x) > (r.cut ? 3.35 : 6.65),
     );
-    text(marker, `Paint · ${r.itemKey}   • ${r.tags}`);
+    text(marker, !r.marker ? "Find a marker" : `Paint · ${r.itemKey}   • ${r.tags}`);
+    panel.update(time, r.swapKey);
     stars(time, r.itemKey, r.rear);
     updateGuide(guide, r, route, time, ground);
     if (r.finished != null) text(charge, "");
@@ -187,7 +190,7 @@ function playerHUD(root, r, index, route) {
     call.classList.toggle("start", time < 0.72);
     text(call, time < 0 ? String(Math.ceil(-time))
       : time < 0.72 ? "Go!"
-      : r.finished != null ? "Finish! " + clock(r.finished) : "");
+      : r.finished != null ? "Finish! " + clock(r.finished) : paintStatus(r, time));
   };
 }
 
@@ -239,7 +242,7 @@ export function splitView({
   const views = players.map((r, i) => ({
     racer: r,
     aim: chaseCamera(far),
-    hud: playerHUD(root, r, i, route),
+    hud: playerHUD(root, r, i, route, racers),
   }));
   const board =
     players.length === 3 ? standings(root, racers, players, map) : null;
@@ -290,7 +293,7 @@ export function splitView({
           }
           playground?.draw(r, time, r.rear);
           drawCrates(time, racers, r, ground.f);
-          drawPaint(r);
+          drawPaint(r, time);
           drawZelda(time,r);
           lighting(ground.pos, ground.f);
           renderer.render(scene, cam);

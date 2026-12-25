@@ -300,6 +300,7 @@ static partial class SimulationTests
         for (int frame = 0; frame < 1800; frame++)
         {
             controls[0] = 1 | ((frame / 55) % 2 == 0 ? 4 : 8) | (124 << 15) |
+                (frame % 540 == 340 || frame % 540 == 360 ? SimRace.BoardBit : 0) |
                 (frame % 240 == 0 ? 1 << 5 : 0) | (frame % 47 == 0 ? 64 << 5 : 0);
             a.Step(controls);
             b.Step(controls);
@@ -308,7 +309,9 @@ static partial class SimulationTests
                 var x = a.Karts[i];
                 var y = b.Karts[i];
                 Check(x.X == y.X && x.Z == y.Z && x.Yaw == y.Yaw && x.Speed == y.Speed &&
-                    x.Distance == y.Distance && x.Place == y.Place && x.UsedItem == y.UsedItem && x.PaintTags == y.PaintTags,
+                    x.Distance == y.Distance && x.Place == y.Place && x.UsedItem == y.UsedItem && x.PaintTags == y.PaintTags &&
+                    x.Gun == y.Gun && x.KartId == y.KartId && x.Running == y.Running &&
+                    x.DriverHP == y.DriverHP && x.KartHP == y.KartHP && x.ParkedDistance == y.ParkedDistance,
                     "Packed input replay diverged");
             }
         }
@@ -360,15 +363,20 @@ static partial class SimulationTests
         for (int i = 0; i < 4; i++) Warp(sim,sim.Karts[i],50 + i*50,0,26);
         manual.Heading = manual.Motion = guided.Heading = guided.Motion = .26f;
         for (int i = 0; i < 22; i++) sim.Step(input);
-        Check(manual.Speed > 26 && Math.Abs(manual.Heading - .26f) < .001f && manual.Lane > 1.3f &&
-            Math.Abs(guided.Heading) < .1f, "Manual steering corrected the heading or stopped driving");
+        Check(manual.Speed > 26 && Math.Abs(manual.Heading - .26f) < .001f && manual.Lane > 1.3f,
+            "Manual steering corrected the heading or stopped driving");
+        // The softer assist should roughly halve the error before settling,
+        // leaving the first few tenths of a second for a manual correction.
+        Check(guided.Heading > .06f && guided.Heading < .15f,
+            $"Assisted heading after 22 ticks: {guided.Heading}");
         Check(sim.Karts[2].Heading < -.4f && sim.Karts[3].Heading > .1f &&
             sim.Karts[3].Heading < -sim.Karts[2].Heading*.7f, "Independent keys and analog wheel input");
         float line = manual.Lane;
         manual.SteeringAssist = true;
-        for (int i = 0; i < 110; i++) sim.Step(input);
+        for (int i = 0; i < 240; i++) sim.Step(input);
+        Check(Math.Abs(guided.Heading) < .1f, "Assisted heading failed to settle");
         Check(manual.Distance > 80 && manual.Recoveries == 0 && Math.Abs(manual.Lane - line) < .5f &&
-            Math.Abs(manual.Heading) < .03f, "Assist failed to resume in the current lane");
+            Math.Abs(manual.Heading) < .03f, $"Assist failed to resume at {line}, lane {manual.Lane}, heading {manual.Heading}");
         manual.SteeringAssist = false;
         input[0] = 2;
         for (int i = 0; i < 105; i++) sim.Step(input);
@@ -401,7 +409,7 @@ static partial class SimulationTests
             float stopped = player.Distance;
             Step(race,2,30);
             Check(player.Speed == 0 && Math.Abs(player.Distance-stopped)<.01f, "Hold brake to stop");
-            Step(race,(8 | 32) << 5,60);
+            Step(race,8 << 5,60);
             Check(player.Speed > 0 && player.Distance > stopped && player.Vehicle == driver && player.Id == driver, "Retired actions interfered");
         }
         var steer = Trial(Runway(),6);
@@ -424,6 +432,8 @@ static partial class SimulationTests
             for (int i = 0; i < 180; i++) race.Step(controls);
             var owner = race.Karts[0];
             var other = race.Karts[1];
+            Warp(race,owner,18,0,0);
+            race.Step(controls);
             Warp(race,owner,30,0,0);
             Warp(race,other,52,0,0);
             other.Coins = 6;
@@ -433,14 +443,16 @@ static partial class SimulationTests
             race.Step(controls);
             Check(race.Rounds.Count == 1 && race.Rounds[0].Ended == 0 && owner.PaintTags == 0,
                 "The paintball should take time to fly");
-            for (int i = 1; i < SimRace.PaintCooldown; i++) race.Step(controls);
-            Check(owner.LastPulseTick == 181, "Cooldown failed");
+            int fired = race.Tick, cooldown = SimRace.GunCooldown(owner.Gun);
+            for (int i = 1; i < cooldown; i++) race.Step(controls);
+            Check(owner.LastPulseTick == fired, "Cooldown failed");
             race.Step(controls);
-            Check(owner.LastPulseTick == 181 + SimRace.PaintCooldown, "Repeated paint throw");
+            Check(owner.LastPulseTick == fired + cooldown, "Repeated paint throw");
+            controls[0] = 0;
+            while (race.Tick < fired + 5) race.Step(controls);
             Check(owner.PaintTags == (cover ? 0 : 1) && other.Coins == 6 && other.Vehicle == 7 &&
                 other.Speed == 0 && other.Hit == 0 && (other.TaggedAt >= 0) != cover, "Paint contact or cover");
             if (!cover) Check(owner.Boost > race.Time && owner.ConfirmedAt > 0, "Tag reward");
-            controls[0] = 0;
             for (int i = 0; i < 120; i++) race.Step(controls);
             Check(race.Rounds.Count == 0, "Expired paintball");
         }
@@ -526,6 +538,9 @@ static partial class SimulationTests
         }
         SteeringModes();
         PartyTests();
+        PaintPartyTests();
+        Paintball();
+        Replay();
         if (args.Contains("--party"))
         {
             for (int id = 0; id < SimRace.CourseCount; id++) PartyCourse(id);
@@ -533,9 +548,7 @@ static partial class SimulationTests
             return;
         }
         DriversAndControls();
-        Paintball();
         Pickups();
-        Replay();
         SetupCodes();
         EngineTests();
         BalanceTests();

@@ -181,7 +181,7 @@ namespace SundayServiceKart
         {
             int device=solo?SoloDevice(i):Devices[i];
             ActiveDevice[i]=device;
-            bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false;
+            bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,board=false;
             float steer=0;
             Rear[i]=false;
             if(device>0 && Pad(device) is Gamepad pad)
@@ -202,6 +202,7 @@ namespace SundayServiceKart
                 Rear[i]=pad.dpad.up.isPressed||(Layout==0?pad.buttonNorth:pad.buttonWest).isPressed;
                 zoom=pad.leftStickButton.wasPressedThisFrame||(Layout==2&&pad.buttonNorth.wasPressedThisFrame);
                 reset=pad.selectButton.wasPressedThisFrame;
+                board=pad.rightStickButton.wasPressedThisFrame;
             }
             if(Keyboard.current is Keyboard k)
             {
@@ -217,6 +218,7 @@ namespace SundayServiceKart
                 item|=wasd&&(k.fKey.isPressed||k.fKey.wasPressedThisFrame)||
                     arrows&&(k.enterKey.isPressed||k.enterKey.wasPressedThisFrame);
                 reset|=wasd&&k.rKey.wasPressedThisFrame||arrows&&k.backspaceKey.wasPressedThisFrame;
+                board|=wasd&&k.eKey.wasPressedThisFrame||arrows&&k.rightCtrlKey.wasPressedThisFrame;
                 zoom|=wasd&&k.vKey.wasPressedThisFrame||arrows&&k.periodKey.wasPressedThisFrame;
                 Rear[i]|=wasd&&k.qKey.isPressed||arrows&&k.slashKey.isPressed;
             }
@@ -232,7 +234,7 @@ namespace SundayServiceKart
                 cameraFrame[i]=Time.frameCount;
             }
             int side=steer<-.018f?-1:steer>.018f?1:0;
-            int actions=(item?64:0)|(reset?128:0);
+            int actions=(board?32:0)|(item?64:0)|(reset?128:0);
             if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
             return (gas?1:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold?16:0)|
                 (actions<<5)|((side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255))<<15);

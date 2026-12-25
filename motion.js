@@ -111,7 +111,7 @@ export function pose(r, time, dt, ground, shown = r) {
       const t = clamp((time - s.start) / s.duration, 0, 1);
       m.rotation[s.axis] += cycle * ease(t) * s.sign;
     }
-  const center = r.id === 0 ? 1.48 : 1.22;
+  const center = (r.kart?.id ?? r.id) === 0 ? 1.48 : 1.22;
   pivot.set(0, center, 0).applyEuler(m.rotation);
   m.position.set(
     -pivot.x + 0.22 * r.yaw,

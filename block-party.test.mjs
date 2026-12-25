@@ -1,3 +1,4 @@
+import { markers } from "./paint-markers.js";
 import assert from "node:assert/strict";
 import { Group } from "three";
 import { advance, courseCurve } from "./routes.js";
@@ -158,6 +159,7 @@ for (const miss of [{ cut: {} }, { height: 7 }, { x: -9 }, { finished: 0 }, { ga
   });
   Object.assign(racers[3], { cpu: true, count: 3 });
   const match = paintballs(scene, route, racers, racers[0], assert.fail);
+  for (const r of racers) r.marker = markers[0];
   for (let tick = 0; tick < 110; tick++) {
     const time = 3 + tick / 60;
     if (tick === 0 || tick === 28)
@@ -232,11 +234,16 @@ try {
   assert.equal(button["aria-pressed"], "false");
   assert.deepEqual(loadProfile().assist, [true, false, true, true]);
   assert.deepEqual(JSON.parse(saved.get("ssk.v2.party.assist")), profile.assist);
-  turn(12);
-  assert.ok(seats[0].x < 6 && seats[1].x > 6.5);
+  // The weaker assist lets P1 steer past the old line. Re-enable P2
+  // before the unassisted kart is already committed to hitting the wall.
+  turn(8);
+  assert.ok(seats[0].x > 6 && seats[0].x < 6.5 && seats[1].x > 7);
+  const before = seats[1].x;
   button.onclick();
-  turn(60);
-  assert.ok(seats.every(r => r.x < 6.2 && r.v === 46));
+  turn(1);
+  assert.ok(seats[1].x > before, "Switching assist on must preserve outward momentum");
+  turn(59);
+  assert.ok(seats.every(r => r.x > 6 && r.x < 6.5 && r.v === 46));
 
   saved.set("ssk.v2.party.stars.0", "7");
   assert.equal(bestStars(0), 0);

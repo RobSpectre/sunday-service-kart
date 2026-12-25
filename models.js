@@ -28,8 +28,8 @@ export const handling = [
 export const colors = [
   0x27a34c, 0xee3523, 0x2782ec, 0xb79ad8, 0xff8e11, 0x8942e6,
 ];
-// Browser drivers come with a kart. Desktop keeps its own independent
-// chassis list, so a costume driver can sit in any of the 25 vehicles.
+// Browser drivers start in their signature kart. The chassis and driver
+// keep separate identities when trading rides during a lap.
 export const regulars = names.map((_, id) => id);
 export const crew = costumes.map((_, i) => regulars.length + i);
 for (const outfit of costumes) {
@@ -313,6 +313,22 @@ export function racingGlove(grip, id, side) {
   box(grip,stripe,side*.186,.006,.002,.023,.108,.086,.011).rotation.x = .28;
 }
 
+// Legs pivot at the hips. Only the race rig needs them, so the original
+// seated models keep their existing geometry for the lineup and intro.
+export function runningLeg(id, side) {
+  const outfit = costume(id);
+  const leg = group();
+  const pants = outfit?.pants ?? 0x212e4c;
+  const shoe = outfit?.shoe ?? 0x25324b;
+  cyl(leg, pants, 0, -.28, 0, .151, .6, "y", .19);
+  ball(leg, pants, 0, -.3, .015, .177, .192, .18);
+  cyl(leg, outfit?.trim ?? colors[id], 0, -.51, 0, .162, .08);
+  ball(leg, shoe, 0, -.625, .085, .194, .161, .32);
+  box(leg, white, 0, -.733, .091, .362, .081, .565, .04);
+  leg.position.x = side * .232;
+  return leg;
+}
+
 export function vehicle(id) {
   const outfit = costume(id), i = outfit?.kart ?? id;
   let g = group(),
@@ -369,6 +385,7 @@ export function vehicle(id) {
   }
   const y = farm ? 2.295 : i === 4 ? 2.13 : van ? 1.813 : 1.717;
   let d = driver(id);
+  d.name = "rider";
   d.position.set(0, y, farm ? 0.42 : 0.08);
   g.add(d);
   for (let s of [-1, 1]) {

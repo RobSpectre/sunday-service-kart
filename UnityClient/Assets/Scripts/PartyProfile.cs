@@ -68,7 +68,7 @@ namespace SundayServiceKart
         {
             int profile = ProfileSeat(seat);
             assist[profile] = !assist[profile];
-            if (sim!=null && seat<locals.Length) locals[seat].SteeringAssist = assist[profile];
+            if (room==null && sim!=null && seat<locals.Length) locals[seat].SteeringAssist = assist[profile];
             if (testingTurns) return;
             PlayerPrefs.SetInt(AssistKey(profile),assist[profile] ? 1 : 0);
             PlayerPrefs.Save();

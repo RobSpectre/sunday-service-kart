@@ -32,6 +32,22 @@ namespace SundayServiceKart
         static IEnumerator CheckLayouts()
         {
             if (!Application.isFocused) throw new InvalidOperationException("Focus the desktop player for --test-controls");
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                var keys = new Controls();
+                keys.Devices[0] = Controls.Wasd;
+                keys.Devices[1] = Controls.Arrows;
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.E));
+                yield return null;
+                if(keys.Read(0,false)!=SimRace.BoardBit || keys.Read(1,false)!=0)
+                    throw new InvalidOperationException("E changed the wrong seat");
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.E,Key.RightCtrl));
+                yield return null;
+                if(keys.Read(0,false)!=0 || keys.Read(1,false)!=SimRace.BoardBit)
+                    throw new InvalidOperationException("Held E repeated or right Ctrl changed the wrong seat");
+            }
+            finally { InputSystem.RemoveDevice(keyboard); }
             var pad = InputSystem.AddDevice<Gamepad>();
             try
             {
@@ -59,6 +75,11 @@ namespace SundayServiceKart
                         throw new InvalidOperationException("Held paint button was lost");
                     yield return Send(neutral);
                     if(controls.Read(1,false)!=0)throw new InvalidOperationException("Release failed");
+                    yield return Send(neutral,GamepadButton.RightStick);
+                    if(controls.Read(1,false)!=(32<<5) || controls.Read(0,false)!=0)
+                        throw new InvalidOperationException($"Kart button failed in layout {layout}");
+                    yield return null;
+                    if(controls.Read(1,false)!=0)throw new InvalidOperationException("Held kart button repeated");
                 }
                 var split=new Controls();
                 var other=InputSystem.AddDevice<Gamepad>();

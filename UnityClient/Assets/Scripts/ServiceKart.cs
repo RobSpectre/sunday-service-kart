@@ -12,7 +12,7 @@ namespace SundayServiceKart
 
     public sealed partial class ServiceKart : MonoBehaviour
     {
-        enum Page { Title, Clubhouse, Garage, Drivers, Karts, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour }
+        enum Page { Title, Clubhouse, Garage, Drivers, Karts, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour, Opening, Online, Join, Connecting, Lobby }
         Page page, optionsFrom;
         int focus, count=1, course=SimRace.CloudCarnival, holdFrames;
         int engineCC=50;
@@ -55,6 +55,9 @@ namespace SundayServiceKart
             listener.AddComponent<AudioListener>();
             audioOutput=listener.AddComponent<AudioOutput>();
             var args=Environment.GetCommandLineArgs();
+            server=Environment.GetEnvironmentVariable("SSK_SERVER")??"wss://sunday-service-kart.onrender.com";
+            int host=Array.IndexOf(args,"--server");
+            if(host>=0 && host+1<args.Length)server=args[host+1];
             sound=new KartSound(gameObject);
             input.Reset();
             LoadUI();
@@ -94,7 +97,8 @@ namespace SundayServiceKart
                 return;
             }
             displayOutput.Restore(args);
-            Go(Page.Title);
+            if(Array.IndexOf(args,"--skip-intro")>=0)Go(Page.Title);
+            else StartOpening();
         }
         void Go(Page next,int select=0)
         {
@@ -113,14 +117,14 @@ namespace SundayServiceKart
         }
         void Leave(Page next)
         {
-            DisposeWorld();EndTurns();Go(next);
+            CloseOnline();DisposeWorld();EndTurns();Go(next);
         }
         void Fail(string why)
         {
             Debug.LogWarning("Session ended: "+why);
             error=why;Leave(Page.Failure);
         }
-        void OnDestroy(){CloseTour();CloseGarage();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
+        void OnDestroy(){openingRide?.Dispose();CloseOnline();CloseTour();CloseGarage();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
         void OnApplicationFocus(bool focused)
         {
             if(!focused&&page==Page.Race)Pause();
@@ -129,12 +133,12 @@ namespace SundayServiceKart
         {
             input.Quiet();
             Array.Clear(packet,0,packet.Length);
-            sound.Pause(true);
+            if(room==null)sound.Pause(true);else SendControls(false);
             Go(Page.Pause);
         }
         void Resume()
         {
-            sound.Pause(false);
+            if(room==null)sound.Pause(false);
             Go(Page.Race);
         }
         void OpenSettings()
@@ -171,22 +175,31 @@ namespace SundayServiceKart
                 var vehicles=new int[count];
                 Array.Copy(picks,grid,count);
                 Array.Copy(selectedKarts,vehicles,count);
-                sim=new SimRace(track,grid,seed,vehicles:vehicles,engineCC:engineCC,
-                    partyLayout:partyEnabled ? blocks : null);
+                int[] layout=partyEnabled?blocks:null;
+                if(onlineRace!=null)
+                {
+                    grid=onlineRace.grid;vehicles=onlineRace.vehicles;
+                    layout=onlineRace.layout.Length==0?null:onlineRace.layout;
+                }
+                sim=new SimRace(track,grid,seed,vehicles:vehicles,engineCC:engineCC,partyLayout:layout);
                 packet=new int[count];
                 locals=new SimKart[count];
-                Array.Copy(sim.Karts,locals,count);
-                for(int i=0;i<count;i++)locals[i].SteeringAssist=assist[ProfileSeat(i)];
+                for(int i=0;i<count;i++)
+                {
+                    locals[i]=sim.Karts[Array.IndexOf(grid,picks[i])];
+                    if(room==null)locals[i].SteeringAssist=assist[ProfileSeat(i)];
+                }
                 Array.Clear(input.Rear,0,input.Rear.Length);
                 input.BeginRace();
                 rest=0;pb="";
                 race=new RaceWorld();
-                race.Open(sim,locals,roster,input,sound,Array.ConvertAll(grid,id=>pets[id]),courseCrowns[course]);
+                race.Open(sim,locals,roster,input,sound,Array.ConvertAll(locals,k=>pets[k.Id]),courseCrowns[course]);
                 sound.QueueRace(course);
                 MapBuild(track);
-                if(count==1 && !testingTurns)raceHUD.Pace=new LapPace(RecordKey(course));
+                if(count==1 && !testingTurns && room==null)raceHUD.Pace=new LapPace(RecordKey(course));
                 race.Render(0);
                 backdrop.enabled=false;
+                room?.Loaded();
                 Go(Page.Race);
             }
             catch(Exception ex)
@@ -241,22 +254,26 @@ namespace SundayServiceKart
             sound.UpdateMusic();
             displayOutput.Update(page==Page.Settings);
             input.ReadMenu();
+            if(page==Page.Opening){UpdateOpening();return;}
+            if(room!=null)ReadRoom();
             if(page==Page.Tour){TourInput();return;}
             if(AllowsHelp && HandleHelp())return;
             if(launchPending&&Time.frameCount>0&&Age>.1f){Launch();return;}
-            if(page==Page.Garage||Selecting)input.Refresh(count);
+            if(page==Page.Garage||page==Page.Online||Selecting)input.Refresh(count);
             if(page==Page.Race)
             {
                 if(input.LostPad(count) || input.Pause&&Age>.18f){Pause();return;}
+                if(room!=null){input.ReadMouse(locals);SendControls(true);return;}
                 Drive();
                 race.Render(Time.unscaledDeltaTime,rest/SimRace.Dt);
                 if(sim.Complete)Finish();
                 return;
             }
-            if(page==Page.Pause)input.LostPad(count);
+            if(page==Page.Pause && room==null)input.LostPad(count);
             if(page==Page.Finish)race.Parade(Age);
             if(holdFrames>0){holdFrames--;return;}
             if(page==Page.Loading)return;
+            if(page==Page.Join){CodeInput();return;}
             if(page==Page.Pause&&input.Pause){Resume();return;}
             if(page==Page.Clubhouse){ClubInput();return;}
             if(Selecting){SelectionInput();return;}
@@ -265,7 +282,7 @@ namespace SundayServiceKart
             {StartFromGarage();return;}
             bool press=input.Accept;int direction=input.X;
             int vertical=input.Y;
-            if(page==Page.Pause||page==Page.Finish||page==Page.TurnReady||page==Page.Title)
+            if(page==Page.Pause||page==Page.Finish||page==Page.TurnReady||page==Page.Title||page==Page.Connecting)
             {
                 if(vertical==0)vertical=direction;
                 direction=0;

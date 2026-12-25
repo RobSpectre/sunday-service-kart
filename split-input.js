@@ -65,7 +65,7 @@ function press(seat, code, keys) {
     seat.actions |=
       (side < 0 ? 2 : side > 0 ? 4 : 1) | (keys.has("ArrowDown") ? 16 : 0);
   } else if (code === "KeyF") seat.actions |= 64;
-  else if (code === "KeyE") seat.actions |= 256;
+  else if (code === "KeyE") seat.actions |= 32;
   else if (code === "KeyR") seat.actions |= 128;
   else if (code === "KeyV") seat.view = true;
 }

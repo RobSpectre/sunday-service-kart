@@ -1,26 +1,42 @@
 # Sunday Service Kart · Paintball Party
 
 <!-- paintball-downloads -->
-## [Download Paintball Party 0.18.1](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.18.1)
+## [Download Paintball Party 0.19.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.19.0)
 
-[Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/Sunday-Service-Kart-Paintball-Windows.zip) · [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/Sunday-Service-Kart-Paintball-macOS.zip) · [Linux tar.gz](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/Sunday-Service-Kart-Paintball-Linux.tar.gz) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.1/SHA256SUMS.txt)
+[Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.0/Sunday-Service-Kart-Paintball-Windows.zip) · [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.0/Sunday-Service-Kart-Paintball-macOS.zip) · [Linux tar.gz](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.0/Sunday-Service-Kart-Paintball-Linux.tar.gz) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.19.0/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
 Extract the whole archive before starting the game. Open `SundayServiceKart.exe` on Windows, `Sunday Service Kart.app` on macOS or `SundayServiceKart.x86_64` on Linux. The desktop builds are portable, with no installer or automatic updater. See the [desktop guide](UnityClient/README.md) for controls and setup. For a one-file game, save the offline HTML and open it in your browser.
 
 ![Callan, Gavin, Brian and Nolan in their Halloween costumes](docs/costume-drivers.png)
 
-Pick a driver, choose a course and race one lap. Play solo or share a screen with up to three friends. Your kart accelerates automatically and helps you turn. Hold the paint button to splash a kart ahead and earn a quick boost. The other driver keeps racing at full speed.
+Watch the opening ride or press a key to skip. Pick a driver, choose a course and race one lap. Play solo, share a screen with up to three friends or race online. The kart accelerates automatically. Steering corrections are 70% lighter than in 0.18.1. You can turn them off per player.
 
 Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a green explorer outfit and Nolan wears a black flight suit with a red visor ring. Choose **More drivers** in the browser to find the original six racers.
 
+## Race online
+
+Use the same edition on every device. Windows, Mac and Linux players can race together. Browser players have their own rooms.
+
+1. On desktop, choose **Online → Create room**, select your driver, kart and course, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
+2. On the other devices, choose **Online → Join room**, enter the code and pick your drivers and karts.
+3. Check who's on the grid and choose **Start race** on the host. Up to six drivers can race. **Back to room** brings everyone together for another lap.
+
+In the browser, pick a driver and course first, then choose **Online** or press **O**. Each browser brings one driver. Create a room or enter the code and choose **Join**.
+
+Both editions use the original game's room server. Paintball Party rooms have no public directory or chat. Anyone with the code and matching edition can join before the start, so give it only to friends. Opening the pause menu leaves the online race running. If a player disconnects, a computer driver takes over.
+
+## Collect paint and swap karts
+
+Everyone starts empty-handed. Drive through a floating paint blaster to pick it up. Each type has its own firing pattern. Hold **F** to paint. Drivers and karts each start with **100 HP**. At zero there's a brief break or repair, then you're back in the race.
+
+Press **E** to hop out. Move with **WASD** and press **E** again beside a parked or occupied kart to take it. The previous driver can get back in the race with a spare. **R** calls your kart back. Your progress, stars and driver HP stay with you. Kart HP travels with the kart.
+
 ## Look for Zelda
 
-![Zelda the chocolate Labrador runs alongside the starting grid on Cloud Carnival](docs/zelda.png)
+![Zelda running at the Cloud Carnival finish line](docs/zelda.png)
 
-Watch for the teal collar and the gold bone that says **Zelda**. She greets the starting grid and runs alongside the track several times each lap. Each split-screen player gets their own visits. She stays clear of the karts.
-
-Steering assist now makes smaller corrections and gives you more room to choose your line. You can still switch it off for each player. Auto gas stays on.
+Watch the right side of the finish line on the last stretch. One chocolate Labrador runs a loop there, shared across the split-screen views.
 
 ## Music
 
@@ -81,11 +97,13 @@ Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file work
 | --- | --- | --- |
 | Steer | A / D | Left / Right |
 | Paint | F | Enter |
+| Get out or take a kart | E | Comma |
+| Call your kart | R | Backspace |
 | Slow down | S | Down |
 | Hop | Space | Right Shift |
 | Pause | Esc | Esc |
 
-Solo drivers can also steer with the arrows or the on-screen buttons. On a controller, steer with the left stick and use the left trigger for paint on the default layout. Drive through the question boxes for a boost. Everyone gets to finish the lap.
+Solo drivers can also steer with the arrows or the on-screen buttons. On a controller, steer with the left stick and use the left trigger for paint on the default layout. Use LB to get out or take a kart. Drive through the question boxes to switch paint markers. Everyone gets to finish the lap.
 
 ### Smoother racing
 
@@ -93,7 +111,7 @@ Open **How to play** or pause to change **Graphics**. Auto adjusts the scene to 
 
 ## Play on desktop
 
-The [desktop guide](UnityClient/README.md) covers the Unity edition, with all ten drivers, 25 selectable karts and 22 courses. Both editions use local play. The desktop game has its own settings and build folder.
+The [desktop guide](UnityClient/README.md) covers the Unity edition, with all ten drivers, 25 selectable karts and 22 courses. Both editions support local play and online rooms. The desktop game has its own settings and build folder.
 
 ## Build from source
 
@@ -105,6 +123,8 @@ npm run build
 ```
 
 Open the resulting `Sunday Service Kart.html`. GitHub Actions also builds the offline game for pushes to `kid-friendly`. For development, use `npm run dev`. See [desktop builds and releases](docs/paintball-releases.md) for all three platforms and [Hosting](HOSTING.md) for static hosting.
+
+Run `npm run test:rooms` for relay isolation, connection limits and lobby behavior. After building the browser game, `npm run test:online -- --lap` runs two browser clients against a temporary local relay through the finish and rematch.
 
 Run `npm test` for the courses, input, steering, render budgets, replay and high-five simulations. Use `npm run test:drift` for all 4,680 drift comparisons. Run `npm run test:rates` to compare the same race at six frame rates from 15 to 144 Hz.
 

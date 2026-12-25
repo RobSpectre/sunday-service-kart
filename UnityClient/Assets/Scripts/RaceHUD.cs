@@ -363,7 +363,7 @@ namespace SundayServiceKart
         bool Guide(SimRace sim, SimKart k, bool rear, float x, float y, float s)
         {
             if (rear) { Label(block,"REAR",x,y+26*s,29*s,White,3*s); return true; }
-            if (k.Cut >= 0 || k.Finished >= 0) return false;
+            if (k.Running || k.Cut >= 0 || k.Finished >= 0) return false;
             foreach (var cut in sim.Track.Cuts)
             {
                 float gap = sim.Wrap(cut.Start - k.Distance);
@@ -402,7 +402,50 @@ namespace SundayServiceKart
                 float pop = Mathf.Clamp01((k.MessageUntil-time-.61f)*4.4f);
                 // Share the top slot with turn and station prompts, keeping
                 // the horizon clear even while a child holds the paint button.
-                Label(race,k.Message,x,pane.y+65*s,(35+5*pop)*s,k.Hit > time ? RGB(0xff905d) : Gold,3*s);
+                Label(race,k.Message,x,pane.y+65*s,(35+5*pop)*s,k.Hit > time ? RGB(0xff905d) : Gold,3*s,332*s);
+            }
+        }
+
+        void HealthBar(string label,int value,float x,float y,float s,Color tint)
+        {
+            int hp=Mathf.Clamp(value,0,100);
+            if(hp<=25)tint=Spark[2];
+            Label(condensed,label,x+58*s,y,27*s,White);
+            Box(x+113*s,y-9*s,157*s,18*s,Navy,7*s);
+            if(hp>0)Box(x+113*s,y-9*s,1.57f*hp*s,18*s,tint,7*s);
+            Label(block,Number(hp),x+306*s,y,24*s,tint);
+        }
+
+        void Health(SimRace sim,SimKart k,float x,float y,float s)
+        {
+            Box(x,y,346*s,82*s,Ink,20*s);
+            HealthBar("Driver HP",k.DriverHP,x,y+23*s,s,Mint);
+            HealthBar("Kart HP",k.KartHP,x,y+59*s,s,Spark[1]);
+            float age=sim.Time-k.TaggedAt;
+            if(age>=0 && age<.42f)
+            {
+                float size=(44+15*Mathf.Sin(age*8))*s;
+                GUI.DrawTexture(new Rect(x+343*s-size/2,y+41*s-size/2,size,size),
+                    world.Splat,ScaleMode.StretchToFill,true,0,Spark[2],0,0);
+            }
+        }
+
+        // Briefly show the same two colours above a freshly tagged racer.
+        // Viewport coordinates work for both native and scaled split cameras.
+        void TaggedRacers(SimRace sim,SimKart player,int index,Rect pane,float s)
+        {
+            var camera=world.View(index);
+            foreach(var k in sim.Karts)
+            {
+                if(k==player || k.Finished>=0 || sim.Time-k.TaggedAt>1.25f)continue;
+                var at=camera.WorldToViewportPoint(world.MeterPosition(k));
+                if(at.z<3 || at.z>62)continue;
+                float x=pane.x+at.x*pane.width,y=pane.yMax-at.y*pane.height;
+                if(x<pane.x+60*s || x>pane.xMax-60*s || y<pane.y+158*s || y>pane.yMax-178*s)continue;
+                if(y<pane.y+285*s && (x<pane.x+442*s || x>pane.xMax-364*s))continue;
+                Box(x-54*s,y-10*s,108*s,(k.Running?20:31)*s,Ink,8*s);
+                if(k.DriverHP>0)Box(x-48*s,y-4*s,.96f*k.DriverHP*s,8*s,Mint,3*s);
+                if(!k.Running && k.KartHP>0)Box(x-48*s,y+7*s,.96f*k.KartHP*s,8*s,Spark[1],3*s);
             }
         }
 
@@ -411,20 +454,53 @@ namespace SundayServiceKart
             float age=sim.Time-k.ConfirmedAt;
             float pulse=age>=0 && age<.32f?Mathf.Sin(Mathf.PI*age/.32f):0;
             float radius=(49+10*pulse)*s;
-            float x=right-248*s, y=bottom-43*s;
+            float x=right-296*s, y=bottom-43*s;
             var color=paint[k.Id];
             string key=PaintKey(index);
-            Box(x-38*s,y-41*s,286*s,82*s,Ink,28*s);
+            Box(x-38*s,y-41*s,334*s,82*s,Ink,24*s);
             // Enlarge briefly on every successful tag, without covering the road.
             GUI.DrawTexture(new Rect(x-radius,y-radius,2*radius,2*radius),world.Splat,
                 ScaleMode.StretchToFill,true,0,color,0,0);
             Label(block,Number(k.PaintTags),x,y,(28+4*pulse)*s,White,3*s);
-            Label(block,"PAINT",x+104*s,y-4*s,28*s,White);
-            Box(x+163*s,y-26*s,74*s,52*s,Gold,14*s);
-            Label(block,key,x+200*s,y-1*s,(key=="ENTER"?16:26)*s,Ink);
-            float ready=Mathf.Clamp01((sim.Tick-k.LastPulseTick)/(float)SimRace.PaintCooldown);
-            Box(x+55*s,y+17*s,97*s,7*s,Navy);
-            if(ready>0)Box(x+55*s,y+17*s,97*s*ready,7*s,color);
+            if(k.Gun==0)
+            {
+                Label(race,"Find a blaster!",x+160*s,y-15*s,31*s,Gold);
+                Label(condensed,k.Running?"Run through a pickup":"Drive through a pickup",x+160*s,y+16*s,25*s,White);
+                return;
+            }
+            Label(condensed,SimRace.GunName(k.Gun),x+126*s,y-8*s,29*s,White,0,151*s);
+            Box(x+211*s,y-26*s,74*s,52*s,Gold,14*s);
+            Label(block,key,x+248*s,y-1*s,(key=="ENTER"?16:26)*s,Ink);
+            float ready=Mathf.Clamp01((sim.Tick-k.LastPulseTick)/(float)SimRace.GunCooldown(k.Gun));
+            Box(x+52*s,y+16*s,148*s,9*s,Navy,4*s);
+            if(ready>0)Box(x+52*s,y+16*s,148*s*ready,9*s,PaintMarkerArt.Accent(k.Gun),4*s);
+        }
+
+        void RideHint(SimRace sim,SimKart k,int index,float right,float bottom,float center,float s)
+        {
+            int device=Device(index);
+            string board=device>0?"R3":device==Controls.Arrows?"R CTRL":"E";
+            float x=right-167*s,y=bottom-113*s;
+            bool returning=k.Running && k.ReturnTick>sim.Tick;
+            if(k.Hit>sim.Time || returning)
+            {
+                Box(x-148*s,y-21*s,296*s,42*s,Ink,16*s);
+                string cue=k.DriverHP==0?"Time out!":k.KartHP==0?"Quick repair!":"Kart on its way!";
+                Label(race,cue,x,y,29*s,Gold);
+                return;
+            }
+            if(k.Air>0 || k.Rail || k.OnRamp)return;
+            float w=(k.Running?334:234)*s, start=right-w;
+            Box(start,y-21*s,w,42*s,Ink,16*s);
+            Box(start+5*s,y-16*s,83*s,32*s,Mint,12*s);
+            Label(block,board,start+46*s,y,(board=="R CTRL"?17:22)*s,Ink);
+            Label(condensed,k.Running?"Take nearby kart":"Exit kart",
+                start+w*.5f+43*s,y,28*s,White);
+            if(!k.Running)return;
+            string recall=device>0?"View to call kart":device==Controls.Arrows?"Backspace to call kart":"R to call kart";
+            Box(center-166*s,y-8*s,332*s,52*s,Ink,18*s);
+            Label(block,"ON FOOT",center-98*s,y+17*s,20*s,Mint);
+            Label(condensed,recall,center+59*s,y+17*s,25*s,White,0,189*s);
         }
 
         void LapProgress(SimRace sim,SimKart k,float x,float bottom,float s)
@@ -484,6 +560,7 @@ namespace SundayServiceKart
         void Panel(SimRace sim,SimKart k,int index,int seats,bool rear,bool waiting,Rect pane)
         {
             float s=Mathf.Min(pane.height/900,pane.width/1120);
+            if(!waiting && k.Finished<0 && sim.Time>.8f)TaggedRacers(sim,k,index,pane,s);
             float x=pane.x+30*s, top=pane.y+30*s, right=pane.xMax-30*s, bottom=pane.yMax-30*s;
             Tag(x,top,226*s,59*s,Ink);
             if(seats>1)
@@ -504,19 +581,23 @@ namespace SundayServiceKart
             Label(race,Number(k.Place),x+49*s,bottom-68*s,153*s,place,7*s);
             Label(race,Ordinal[k.Place],x+141*s,bottom-103*s,48*s,place,4*s);
             LapProgress(sim,k,pane.center.x,bottom,s);
-            if(!waiting && !rear && k.Finished<0 && sim.Time>0)DriveMeter(sim,k,pane.center.x,bottom,s);
-            bool prompt=PartyProgress(sim,k,index,!rear && !waiting && k.Finished<0 && sim.Time>=.8f,
+            if(!waiting && !rear && !k.Running && k.Finished<0 && sim.Time>0)DriveMeter(sim,k,pane.center.x,bottom,s);
+            bool prompt=PartyProgress(sim,k,index,!rear && !waiting && k.Finished<0 && k.Hit<=sim.Time && sim.Time>=.8f,
                 x,top,pane.center.x,s);
+            float healthY=top+(sim.Stations.Length>0?134:69)*s;
+            Health(sim,k,x,healthY,s);
             if(seats==1 && !rear && Pace?.Cue(sim.Time) is string gap)
             {
-                float y=top+(sim.Stations.Length>0?134:69)*s;
+                float y=healthY+90*s;
                 Tag(x,y,246*s,46*s,Ink);
                 Label(block,gap,x+123*s,y+22*s,23*s,Pace.Ahead?Gold:White);
             }
             if(!waiting && k.Finished<0)
             {
                 PaintButton(sim,k,index,right,bottom,s);
-                if(!prompt && sim.Time>=.8f)prompt=Guide(sim,k,rear,pane.center.x,top,s);
+                if(sim.Time>=0)RideHint(sim,k,index,right,bottom,pane.center.x,s);
+                if(!prompt && sim.Time>=.8f && k.Hit<=sim.Time && k.MessageUntil<=sim.Time)
+                    prompt=Guide(sim,k,rear,pane.center.x,top,s);
             }
             if(!prompt)Call(sim,k,waiting,pane,s);
         }

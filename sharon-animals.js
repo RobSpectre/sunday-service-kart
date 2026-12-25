@@ -19,7 +19,7 @@ export const dogSpeed = (2 * reach * strideHz) / stance;
 export const zeldaStride = strideHz;
 export const zeldaSize = 1.38;
 
-// Each rigid part is a single multicolour draw. Animal skins, tags and
+// Each rigid part is a single multicolour draw. Animal skins and
 // feathers are modelled directly so the same rig works offline and in Node.
 function rig(name) {
   const root = new T.Group();
@@ -87,59 +87,7 @@ function rig(name) {
     root.traverse((m) => m.geometry?.dispose());
     coat.dispose();
   }
-  return { root, add, oval, rod, curve, segment, dispose };
-}
-
-// The ink on the little brass dog bone is geometry too. Z E L D A
-const strokes = [
-  [
-    [0, 1],
-    [0.65, 1],
-    [0, 0],
-    [0.65, 0],
-  ],
-  [
-    [0.65, 1],
-    [0, 1],
-    [0, 0.5],
-    [0.57, 0.5],
-    [0, 0.5],
-    [0, 0],
-    [0.65, 0],
-  ],
-  [
-    [0, 1],
-    [0, 0],
-    [0.65, 0],
-  ],
-  [
-    [0, 0],
-    [0, 1],
-    [0.38, 1],
-    [0.65, 0.77],
-    [0.65, 0.23],
-    [0.38, 0],
-    [0, 0],
-  ],
-  [
-    [0, 0],
-    [0.325, 1],
-    [0.65, 0],
-    [0.52, 0.4],
-    [0.13, 0.4],
-  ],
-];
-function nameplate(draw, sign) {
-  const { oval, rod, add } = draw;
-  add(new T.BoxGeometry(4.84, 1.68, 0.35), gold);
-  for (const s of sides)
-    for (const y of sides)
-      oval(gold, 2.61 * s, 0.655 * y, 0, 0.676, 0.661, 0.228);
-  for (const [i, glyph] of strokes.entries()) {
-    const at = ([x, y]) => [x + i - 2.325, y - 0.5, 0.201];
-    for (let j = 1; j < glyph.length; j++)
-      rod(sign ? ink : walnut, at(glyph[j - 1]), at(glyph[j]), 0.084, 0.084, 6);
-  }
+  return { root, oval, rod, curve, segment, dispose };
 }
 
 // Solve elbows and knees in the animal's sagittal plane. A planted paw
@@ -179,7 +127,7 @@ function fitBone(bone, x, y, z, endY, endZ) {
 
 export function makeZelda() {
   const draw = rig("Zelda");
-  const { root, add, oval, rod, curve, segment, dispose } = draw;
+  const { root, oval, rod, curve, segment, dispose } = draw;
   // Deep chest, tucked waist and strong retriever hindquarters.
   oval(fur, 0, 0, 0.09, 0.412, 0.413, 0.921, 0.083, 0, 24);
   oval(fur, 0, -0.025, 0.469, 0.446, 0.515, 0.523, 0, 0, 20);
@@ -187,7 +135,7 @@ export function makeZelda() {
   oval(fur, 0, 0.255, 0.694, 0.361, 0.596, 0.35, 0.51, 0, 20);
   oval(0x9f542c, 0, -0.077, 0.803, 0.272, 0.343, 0.201, -0.17, 0, 16);
   const body = segment(root, "Chest");
-  // Collar slopes toward the sternum. The brass clasp hangs clear of the chin.
+  // Collar slopes toward the sternum. Keep just the brass studs.
   rod(0x086071, [0, 0.091, 0.64], [0, 0.331, 0.79], 0.428, 0.432, 32);
   rod(0x08d1c0, [0, 0.113, 0.656], [0, 0.307, 0.774], 0.439, 0.439, 32);
   for (const s of sides)
@@ -200,11 +148,7 @@ export function makeZelda() {
         0.042,
       );
     }
-  add(new T.TorusGeometry(0.071, 0.021, 7, 16), gold, 0, -0.1, 1.092);
   segment(body, "Teal collar");
-  nameplate(draw, false);
-  const tag = segment(body, "Zelda's brass tag", 0, -0.233, 1.101);
-  tag.scale.setScalar(0.082);
   // Rounded cranium, wide cheeks, soft muzzle, mouth and raised nose.
   oval(fur, 0, 0.05, 0, 0.551, 0.507, 0.506, 0, 0, 26);
   oval(walnut, 0, -0.113, 0.187, 0.494, 0.344, 0.391, 0, 0, 24);
@@ -365,7 +309,6 @@ export function makeZelda() {
       0.076 + 0.924 * smoothstep(Math.min(blink, 2.76 - blink), 0.005, 0.082);
     tongue.rotation.x = 0.013 + 0.197 * sin(gait + 0.41);
     tongue.rotation.z = 0.15 * sin(gait * 0.5);
-    tag.rotation.z = 0.156 * sin(gait);
     tail.rotation.y = 0.606 * sin(time * 12.99);
     tail.rotation.x = 0.124 + 0.16 * sin(gait - 0.426);
     tip.rotation.y = 0.554 * sin(time * 12.99 - 0.789);
@@ -411,13 +354,6 @@ function softShadow() {
   return new T.Mesh(geo, paint);
 }
 
-export function makeZeldaSign() {
-  const sign = rig("Zelda name sign");
-  nameplate(sign, true);
-  sign.segment(sign.root, "Brass dog bone");
-  return sign;
-}
-
 export function sharonAnimals(
   scene,
   route,
@@ -432,9 +368,8 @@ export function sharonAnimals(
   scene.add(group);
   const dog = makeZelda();
   dog.root.scale.setScalar(zeldaSize);
-  const sign = makeZeldaSign();
   const patch = softShadow();
-  group.add(dog.root, sign.root, patch);
+  group.add(dog.root, patch);
   const flocks = (farm ? [false, true] : []).map((guinea) => {
     const first = makeBird(guinea);
     return Array.from({ length: guinea ? 4 : 3 }, (_, j) => {
@@ -445,51 +380,39 @@ export function sharonAnimals(
       return { bird, shade };
     });
   });
+  dog.root.visible = patch.visible = false;
   function zelda(time, observer) {
-    // Choose the nearest pass per camera. Reposition only out of view.
-    const interval = route.length / 4;
-    const base = 8 - dogSpeed * time;
-    const pass = Math.round((observer.d - base) / interval);
-    const gap = base + pass * interval - observer.d;
-    const d = route.wrap(observer.d + gap);
-    const side = pass % 2 ? -1 : 1;
-    dog.root.visible = patch.visible = !observer.cut && gap > -14 && gap < 125;
-    sign.root.visible = false;
+    // Only the final approach counts. The grid is also beside the finish,
+    // so test unwrapped progress before sampling the road.
+    const left = route.length - observer.d;
+    dog.root.visible = patch.visible = !observer.cut && left >= 0 && left <= 125;
     if (!dog.root.visible) return;
-    const bridge = route.bridge;
-    const onDeck = bridge
-      ? 1 -
-        smoothstep(
-          Math.abs(bridge.center - d),
-          bridge.half - 2,
-          bridge.half + 12,
-        )
-      : 0;
-    let x = 7.64 + 0.135 * sin(time * 2.12) - .55 * onDeck;
+
+    // One oval on the shoulder just short of the arch. Only the race clock
+    // sets her position and stride, even when split cameras swap order.
+    const run = time * 0.6;
+    const radius = 1.2, half = 10 + Math.PI * radius;
+    const travel = (run * dogSpeed) % (2 * half);
+    const side = travel < half ? 1 : -1;
+    const leg = travel % half;
+    const turn = Math.max(0, leg - 10) / radius;
+    const d = route.length - 12 + side * (5 - Math.min(10, leg) - radius * sin(turn));
+    let x = 7.8 - side * radius * cos(turn);
     for (const r of racers) {
-      if (r.cut || (r.x ?? 0) * side < 5) continue;
+      if (r.cut || (r.x ?? 0) < 4) continue;
       const near = 1 - smoothstep(Math.abs(delta(d - r.d)), 6, 24);
-      x += near * Math.max(0, r.x * side + 2.53 - x);
+      x += near * Math.max(0, r.x + 2.53 - x);
     }
-    const ground = route.frame(d, side * x);
+    const ground = route.frame(d, x);
     const leap = 1.981 * sin(Math.PI * smoothstep(x, 9.03, 10.89));
     dog.root.position.copy(ground.pos);
     dog.root.position.y += leap;
-    alignKart(dog.root, ground, Math.PI);
-    dog.animate(time / zeldaSize);
+    alignKart(dog.root, ground, (side === 1 ? Math.PI : 0) - turn);
+    dog.animate(run / zeldaSize);
     patch.position.copy(ground.pos);
     patch.position.y += 0.069;
     patch.quaternion.copy(dog.root.quaternion);
     patch.scale.set(1.32, 1, 2.36);
-    if (gap > 4 && gap < 76) {
-      const size = smoothstep(gap, 4, 9) * (1 - smoothstep(gap, 57, 76));
-      sign.root.visible = true;
-      sign.root.position.copy(dog.root.position);
-      sign.root.position.y += 4.1 + sin(time * 4.23) * 0.061;
-      const p = route.frame(observer.d, observer.x ?? 0).pos;
-      sign.root.rotation.y = Math.atan2(p.x - ground.pos.x, p.z - ground.pos.z);
-      sign.root.scale.setScalar(size * (0.54 + gap * 0.011));
-    }
   }
   function tick(time) {
     if (viewers.length === 1) zelda(time, viewer);
@@ -537,7 +460,6 @@ export function sharonAnimals(
   function dispose() {
     group.removeFromParent();
     dog.dispose();
-    sign.dispose();
     patch.geometry.dispose();
     patch.material.dispose();
     for (const flock of flocks) flock[0].bird.dispose();

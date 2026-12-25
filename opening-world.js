@@ -254,7 +254,7 @@ export function openingWorld(renderer, models, shade) {
     roughness: 0.45,
   });
   const drivers = models.map((source, id) => {
-    const r = kartRig(source, id, paint);
+    const r = kartRig(source, [6,7,8,1,9,5][id], paint);
     const base = group(scene);
     const patch = shade.clone();
     patch.position.y = 0.082;

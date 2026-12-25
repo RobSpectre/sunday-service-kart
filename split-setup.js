@@ -1,3 +1,4 @@
+import { getLayout } from "./gamepad.js";
 import { availableDevices, defaultDevices } from "./split-input.js";
 import { names, colors, cars } from "./models.js";
 import { localCups as cups, localVenues as venues } from "./catalog.js";
@@ -31,11 +32,11 @@ export function courseOptions(where) {
 
 const hint = (id) =>
   id === "wasd"
-    ? "A / D · Steer   F · Paint"
+    ? "A/D steer · F paint · E kart"
     : id === "arrows"
-      ? "← / → · Steer   Enter · Paint"
+      ? "← → steer · Enter paint · , kart"
       : id
-        ? "Xbox layout"
+        ? (getLayout() === "classic" ? "B" : "LT") + " paint · LB kart"
         : "Press a controller button";
 
 function swap(slots, i, value) {

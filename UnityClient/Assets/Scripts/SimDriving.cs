@@ -164,12 +164,12 @@ namespace SundayServiceKart
 
         void DriveWheels(SimKart r, SimPose road, float steer, bool fast, bool brake)
         {
-            // Wind in lock gradually at speed. Clear the previous direction
-            // on reversal so a correction doesn't spend a beat steering away.
+            // Only an explicit manual reversal clears the previous lock.
+            // Automatic corrections must unwind continuously through zero.
             bool steering = !r.CPU && r.Air <= 0;
             bool unwind = steering && (steer == 0 || r.Turn * steer < 0);
             float pace = Smooth((r.Speed - 22) / 53);
-            if (unwind && steer != 0) r.Turn = r.SteerRate = 0;
+            if (unwind && steer != 0 && !r.SteeringAssist) r.Turn = r.SteerRate = 0;
             r.Turn = Ease(r.Turn, steer, !steering ? 28 : unwind ? 56 : (24 - 7f * pace) * r.Setup.Response);
             Drift(r, road);
 

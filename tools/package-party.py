@@ -46,7 +46,9 @@ def verify(folder):
     DESKTOP["require"](tickets)
     files = [web, folder / SERVER, tickets]
     with zipfile.ZipFile(files[1]) as archive:
-        if set(archive.namelist()) != {"server.mjs", "Sunday Service Kart.html", "README.txt", "credits.txt", TICKETS}:
+        runtime = {"server.mjs","paintball-rooms.mjs","rooms.mjs","catalog.js","package.json"}
+        runtime.update(path.relative_to(ROOT).as_posix() for path in (ROOT/"node_modules/ws").rglob("*") if path.is_file())
+        if "node_modules/ws/index.js" not in runtime or set(archive.namelist()) != runtime | { "Sunday Service Kart.html", "README.txt", "credits.txt", TICKETS}:
             raise ValueError("Unexpected server package contents")
         if archive.read(TICKETS) != tickets.read_bytes():
             raise ValueError("Server and standalone tickets differ")

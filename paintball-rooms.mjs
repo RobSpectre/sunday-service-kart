@@ -1,0 +1,149 @@
+// Paintball Party uses a different simulation and driver catalog from Sunday
+// Service Kart. Only the socket budget, heartbeat and 60 Hz clock are shared.
+import { randomBytes, randomInt } from "node:crypto";
+
+export const partyRoutes = new Set(["/paintball-v1", "/paintball-web-v1"]);
+const valid = (n, limit) => Number.isInteger(n) && n >= 0 && n < limit;
+const drivers = [6,7,8,9,0,1,2,3,4,5];
+const field = room => room.people.flatMap(p => p.seats);
+const ids = seats => seats.map(s => s.id);
+const edges = 1023 << 5;
+const paint = 64 << 5;
+
+export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, maxRooms, log }) {
+  const rooms = new Map();
+  function lobby(room) {
+    room.phase = "lobby";
+    room.until = Date.now() + lobbyTimeout;
+    const seats = field(room);
+    for (const p of room.people) {
+      p.back = p.loaded = false;
+      send(p, { type: "lobby", code: room.code, host: p === room.people[0],
+        devices: room.people.length, drivers: ids(seats), vehicles: seats.map(s => s.vehicle),
+        localIds: ids(p.seats), where: room.where, layout: room.layout });
+    }
+  }
+  function finish(room) {
+    if (room.people.every(p => p.back)) lobby(room);
+  }
+  function connect(p, route) {
+    let room, reset = 0, requests = 0;
+    const joinTimer = setTimeout(() => p.close(1008, "Join timed out"), joinTimeout);
+    p.alive = true;
+    p.on("pong", () => p.alive = true);
+    p.on("error", () => p.terminate());
+    function reject(message) {
+      send(p, {type:"error",message});
+      p.close(1008);
+    }
+    p.on("message", data => {
+      if (p.readyState !== 1) return;
+      const now = Date.now();
+      if (now >= reset) { reset = now + 1000; requests = 0; }
+      if (++requests > (room?.phase === "race" ? 360 : 40)) return reject("Please reconnect.");
+      let m;
+      try { m = JSON.parse(data); } catch { return; }
+      if (!m || typeof m !== "object") return;
+      if (!room) {
+        if (!["create","join"].includes(m.type)) return;
+        if (!Array.isArray(m.drivers) || !m.drivers.length || m.drivers.length > 4 ||
+            !m.drivers.every(id => valid(id,10)) || !Array.isArray(m.vehicles) ||
+            m.vehicles.length !== m.drivers.length || !m.vehicles.every(id => valid(id,25)))
+          return reject("Choose a driver and kart for each seat.");
+        if (m.type === "create") {
+          if (rooms.size >= maxRooms) return reject("Rooms are busy. Try again soon.");
+          if (!valid(m.where,22) || !Array.isArray(m.layout) || ![0,6].includes(m.layout.length) ||
+              !m.layout.every(n => valid(n,3))) return reject("Check your course and blocks.");
+          let code;
+          do { code = String(randomInt(1000000)).padStart(6,"0"); } while (rooms.has(code));
+          room = {code, route, people:[], where:m.where, layout:m.layout};
+          rooms.set(code,room);
+        } else {
+          const match = rooms.get(m.code);
+          if (!match || match.route !== route) return reject("Check the code and use the same edition.");
+          if (match.phase !== "lobby") return reject("Race underway. Join after this lap.");
+          if (field(match).length + m.drivers.length > 6) return reject("There are not enough open seats.");
+          room = match;
+        }
+        clearTimeout(joinTimer);
+        const free = new Set(drivers);
+        for (const seat of field(room)) free.delete(seat.id);
+        const selected = m.drivers.map(id => free.delete(id) ? id : null);
+        const fallback = free.values();
+        p.seats = selected.map((id,i) => ({id:id ?? fallback.next().value,vehicle:m.vehicles[i]}));
+        room.people.push(p);
+        return lobby(room);
+      }
+      if (room.phase === "lobby") {
+        if (p !== room.people[0]) return;
+        if (m.type === "course" && valid(m.where,22)) {
+          room.where = m.where;
+          return lobby(room);
+        }
+        if (m.type !== "start" || room.people.length < 2) return;
+        room.phase = "loading";
+        room.until = now + loadingTimeout;
+        room.grid = field(room);
+        room.frame = 0;
+        for (const seat of room.grid) seat.held = seat.taps = 0;
+        const seed = randomBytes(4).readUInt32LE();
+        for (const q of room.people) send(q, {type:"start",seed,grid:ids(room.grid),
+          localIds:ids(q.seats),vehicles:room.grid.map(s => s.vehicle),where:room.where,layout:room.layout});
+        return;
+      }
+      if (room.phase === "loading") {
+        if (m.type !== "loaded") return;
+        p.loaded = true;
+        if (room.people.every(q => q.loaded)) {
+          room.phase = "race";
+          room.until = now + 15*60*1000;
+          log?.("Paintball race ready",{course:room.where,seats:room.grid.length});
+        }
+        return;
+      }
+      if (p.back) return;
+      if (m.type === "back") {
+        p.back = true;
+        for (const seat of p.seats) seat.held = -1;
+        return finish(room);
+      }
+      if (m.type !== "input" || !Array.isArray(m.inputs) || m.inputs.length !== p.seats.length ||
+          !m.inputs.every(n => valid(n,1<<24))) return;
+      p.seats.forEach((seat,i) => {
+        const bits = m.inputs[i];
+        // One-shot commands survive a press and release within one tick.
+        // Paint is held. Bit 23 carries manual steering on every frame.
+        seat.held = bits & ~(edges ^ paint);
+        seat.taps |= bits & edges;
+      });
+    });
+    p.on("close", () => {
+      clearTimeout(joinTimer);
+      if (!room) return;
+      room.people = room.people.filter(q => q !== p);
+      if (!room.people.length) return rooms.delete(room.code);
+      if (room.phase !== "race") return lobby(room);
+      for (const seat of p.seats) seat.held = -1;
+      finish(room);
+    });
+  }
+  function tick(now) {
+    for (const room of rooms.values()) {
+      if (now > room.until) {
+        if (room.phase === "lobby") {
+          for (const p of room.people) p.close(1001,"Room expired");
+        } else lobby(room);
+        continue;
+      }
+      if (room.phase !== "race") continue;
+      const inputs = room.grid.map(s => {
+        const n = s.held | s.taps;
+        s.taps = 0;
+        return n;
+      });
+      const packet = JSON.stringify({type:"tick",frame:room.frame++,inputs});
+      for (const p of room.people) if (!p.back) send(p,packet);
+    }
+  }
+  return { connect, tick };
+}

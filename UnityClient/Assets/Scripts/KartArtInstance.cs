@@ -137,6 +137,7 @@ namespace SundayServiceKart
             ref Limb side = ref (node.localPosition.x < 0 ? ref left : ref right);
             switch (node.name)
             {
+                case "seat": Seat = node; break;
                 case "head": head = node; neck = node.localPosition; break;
                 case "arm": side.arm = node; break;
                 case "elbow": side.elbow = node; break;
@@ -163,6 +164,53 @@ namespace SundayServiceKart
             actor.transform.SetParent(seat, false);
             // The combine is reduced to 84% in the chassis export.
             if (combine) actor.transform.localScale = Vector3.one * .84f;
+        }
+
+        // A race has one articulated driver per player and one fitted body
+        // per kart. Move the runner's whole rig, including its profile scale.
+        // The socket itself retains the suspension height of its own kart.
+        internal void SetRider(KartArtInstance runner, Transform racer, bool onFoot, bool combine)
+        {
+            var actor = runner.driver;
+            driver = onFoot ? null : actor;
+            actor.running = onFoot;
+            actor.staged = true;
+            actor.reach = !onFoot && combine ? .95f : 1;
+            float scale = !onFoot && combine ? .84f : 1;
+            float rise = onFoot ? 0 : (runner.Seat.localScale.y - 1) * .88f * scale;
+            runner.transform.SetParent(onFoot ? racer : Seat, false);
+            runner.transform.SetLocalPositionAndRotation(Vector3.up * rise, Quaternion.identity);
+            runner.transform.localScale = Vector3.one * scale;
+
+            // A parked kart should sit level even after a jump or hard turn.
+            load = lift = lateral = previousSpeed = 0;
+            transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            for (int i = 0; i < count; i++) wheels[i].localPosition = WheelRest(i);
+        }
+
+        internal void RunPose(float phase, float pace, float side, float cheer, float tuck)
+        {
+            float turn = side * pace;
+            driver.Animate(-turn, phase, cheer, pace);
+            var actor = driver.transform;
+            actor.localRotation = Quaternion.Euler(0, turn * 64, 0) * actor.localRotation;
+            if (tuck <= 0) return;
+            driver.left.Fold(tuck, -63, 87, -18, new Vector3(14,-38,0), -32);
+            driver.right.Fold(tuck, -21, 75, -17, new Vector3(29,38,0), -27);
+        }
+
+        // The models from the original race point down local +X. Keep the
+        // grip by the glove through the runner's sway and the kart's lean.
+        internal void CarryPaint(Transform prop, float pop)
+        {
+            var arm = driver.right.arm;
+            var hand = driver.right.elbow;
+            arm.localRotation = Quaternion.Inverse(driver.transform.localRotation) * Quaternion.Euler(13,49,0);
+            hand.localRotation = Quaternion.Euler(-13-6*pop,-49,0);
+            prop.SetPositionAndRotation(hand.TransformPoint(-.078f,.215f,.54f-.065f*pop),
+                hand.rotation * Quaternion.Euler(0,-90,0));
+            // Restore the wheel grip on the first frame without a marker.
+            driver.previousCheer = -1;
         }
 
         internal void Pose(float steer, float spin, float cheer, float pace)

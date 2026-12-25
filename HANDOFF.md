@@ -14,8 +14,9 @@ The standalone HTML and generated Unity imports are ignored by Git. When switchi
 
 - In the browser, `main.js` handles the picker and local setup, `race.js` runs the race and `paintballs.js` handles splashes and boosts. Use the checks in the [browser guide](README.md).
 - On desktop, `SimRace.cs` advances at 60 Hz. `SimRounds.cs` handles paint trajectories and tags. `RacePaint.cs` draws the result for each camera. See the [desktop guide](UnityClient/README.md) for build and test commands.
-- Both games use six karts, one lap and a 0.45 second paint cooldown. A tag helps the painter. Keep it free of damage, lost turns or eliminations.
-- `party-music.js` and `tools/unity-routes.mjs` load the original title, twelve themes, New York finish and four instrumental encores. Leave the original voice recordings, unused item art, online service and installers outside the playable builds. Verify the offline file with `npm run test:music`.
+- The shared Render host uses the server from main. `paintball-rooms.mjs` runs code-only races on two versioned routes. Keep the server module in sync across branches. Use a new route when incompatible input or simulation changes ship.
+- Both games use six karts and one lap. Start without a marker. Every marker fires paint. Kart HP moves with the chassis and driver HP stays with the driver. Both recover automatically.
+- `party-music.js` and `tools/unity-routes.mjs` load the original title, twelve themes, New York finish and four instrumental encores. Leave the original voice recordings and installers outside the playable builds. Verify the offline file with `npm run test:music`.
 - Edit Zelda in `sharon-animals.js`. The desktop exporter in `tools/unity-zelda.mjs` samples her joints and exports a single mesh set for all seats. Rebuild with `npm run unity:prepare` before running the player tests.
 
 ## The Clubhouse

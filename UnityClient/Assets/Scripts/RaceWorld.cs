@@ -16,8 +16,10 @@ namespace SundayServiceKart
         Controls controls;
         KartSound audio;
         Transform scene, props;
-        GameObject[] vehicles, chassis, coins, shadow;
-        KartArtInstance[] bodies;
+        GameObject[] vehicles, coins, shadow;
+        // Racers, buddies and cameras stay with the player. Only bodies and
+        // parking spots are indexed by physical kart, even for identical cars.
+        KartArtInstance[] bodies, riders;
         BuddyView[] companions;
         bool[] onDirt;
         float[] nextRattle, prevBump, cameraReach;
@@ -132,7 +134,7 @@ namespace SundayServiceKart
             PreparePaint(roster);
             PrepareStations();
             vehicles=new GameObject[k];shadow=new GameObject[k];
-            bodies=new KartArtInstance[k];chassis=new GameObject[k];onDirt=new bool[k];
+            bodies=new KartArtInstance[k];riders=new KartArtInstance[k];onDirt=new bool[k];
             nextRattle=new float[n];prevBump=new float[n];cameraReach=new float[n];
             sparks=new ParticleSystem[k];trails=new TrailRenderer[k][];
             for(int i=0;i<k;i++)
@@ -140,10 +142,13 @@ namespace SundayServiceKart
                 var seat=sim.Karts[i];
                 localSlot[i]=Array.IndexOf(local,seat);
                 var kart=vehicles[i]=new GameObject("Racer "+seat.Id);Parent(kart,world.transform);
-                chassis[i]=KartArt.BuildVehicle(seat.Id,seat.Vehicle,lightModels);
-                Parent(chassis[i],kart.transform);
-                bodies[i]=chassis[i].GetComponent<KartArtInstance>();
-                bodies[i].Fit(seat.Vehicle,seat.Setup);
+                var car=KartArt.BuildVehicle(-1,seat.Vehicle,lightModels);
+                Parent(car,kart.transform);
+                var body=bodies[seat.KartId]=car.GetComponent<KartArtInstance>();
+                body.Fit(seat.Vehicle,seat.Setup);
+                var runner=KartArt.BuildRunner(seat.Id,lightModels);
+                Parent(runner,kart.transform);
+                riders[i]=runner.GetComponent<KartArtInstance>();
                 shadow[i]=new GameObject("Tyre shadow");
                 Parent(shadow[i],world.transform);
                 shadow[i].AddComponent<MeshFilter>().sharedMesh=ellipse;
@@ -159,6 +164,7 @@ namespace SundayServiceKart
                     trail.minVertexDistance=.14f;
                 }
                 sparks[i]=Particles(kart.transform,false);
+                AssignRide(seat);
             }
             cameras=new Camera[n];direction=new float[n];surge=new float[n];rise=new float[n];
             prevBoost=new float[n];prevLevel=new int[n];prevCoins=new int[n];
@@ -230,8 +236,15 @@ namespace SundayServiceKart
 
         void Dress(int i,SimKart k,float dt)
         {
+            if(k.Running)
+            {
+                onDirt[i]=false;
+                Run(i,k,dt);
+                return;
+            }
+            var body=bodies[k.KartId];
             bool rough=k.Offroad&&k.Speed>2 && k.Air<=0;
-            bodies[i].Suspend(k,sim.Time,dt,rough);
+            body.Suspend(k,sim.Time,dt,rough);
             onDirt[i]=rough;
             if(rough&&dt>0)
             {
@@ -248,7 +261,7 @@ namespace SundayServiceKart
                     },1);
                 }
             }
-            bodies[i].Pose(Mathf.Clamp(k.Turn,-1,1),
+            body.Pose(Mathf.Clamp(k.Turn,-1,1),
                 k.Travel*118,k.Finished>=0?1:k.Chain>0?.72f:0,1);
         }
 
@@ -307,16 +320,19 @@ namespace SundayServiceKart
             {
                 var k=sim.Karts[i];var vehicle=vehicles[i];var pos=Position(k);
                 var attitude=BodyPose(k);
-                if(sim.Tick>0 && (pos-prior[i]).sqrMagnitude<16)
+                bool changed=RideChanged(k);
+                if(changed)AssignRide(k);
+                if(!changed && sim.Tick>0 && (pos-prior[i]).sqrMagnitude<16)
                 {
                     pos=Vector3.Lerp(prior[i],pos,fraction);
                     attitude=Quaternion.Slerp(priorRotation[i],attitude,fraction);
                 }
-                bool teleport=(shown[i]-pos).sqrMagnitude>225;
+                bool teleport=changed || (shown[i]-pos).sqrMagnitude>225;
+                if(k.Running && !teleport)StepRunner(i,k,pos-shown[i],dt);
                 shown[i]=pos;
                 // Spin around the centre of the body so a flip never swings the driver
                 // through the road. Fade the offset as the wheels touch down.
-                if(k.Chain>0)
+                if(!k.Running && k.Chain>0)
                 {
                     var pivot=Vector3.up*(1.06f*Mathf.Clamp01(k.Height*2));
                     pos+=pivot-attitude*pivot;
@@ -327,11 +343,19 @@ namespace SundayServiceKart
                     k.RoadYaw*Rad,k.RoadRoll*Rad);
                 shadow[i].transform.SetPositionAndRotation(pos+Vector3.up*(.094f-k.Height),ground);
                 Dress(i,k,dt);
-                var axle=bodies[i].RearAxle;
-                var footprints=ground*Rotation(k.Yaw-k.RoadYaw);
-                SmokeTires(k,pos,footprints,axle,dt);
-                prints.Trace(k,pos,footprints,axle,t,wakes[i].pressure);
-                if(k.ChristPose>0)bodies[i].ChristAir(k.ChristPose);
+                if(!k.Running)
+                {
+                    var body=bodies[k.KartId];
+                    var axle=body.RearAxle;
+                    var footprints=ground*Rotation(k.Yaw-k.RoadYaw);
+                    // A paint timeout is a stationary break. Only the paint
+                    // and recovery sparkles should come off a stopped kart.
+                    if(k.Hit>t)wakes[i]=default;
+                    else SmokeTires(k,pos,footprints,axle,dt);
+                    prints.Trace(k,pos,footprints,axle,t,wakes[i].pressure);
+                    if(k.ChristPose>0)body.ChristAir(k.ChristPose);
+                }
+                EquipPaint(k);
                 // On a reset, skip one emission after moving the sockets.
                 // Otherwise Unity links the new point to the old street.
                 if(teleport)
@@ -339,12 +363,13 @@ namespace SundayServiceKart
                     exhaust[i].active=false;
                     foreach(var trail in trails[i]){trail.emitting=false;trail.Clear();}
                 }
-                else DrawExhaust(i,k,t,dt);
+                else if(!k.Running)DrawExhaust(i,k,t,dt);
                 ShowPrizes(k,i,pos);
             }
             // Only animate pickups within the union of the local views.
             // Availability and collection still advance on the race clock.
             float detail=RaceGraphics.Fast?170:242;
+            DrawGunPickups(detail);
             for(int i=0;i<coins.Length;i++)
             {
                 var coin=sim.Coins[i];
@@ -382,7 +407,7 @@ namespace SundayServiceKart
                 zelda.Draw(sim,k,i,cameras[i]);
                 companions[i]?.Update(vehicles[k.Seat].transform,k,t,k.Stars,false,cameras[i]);
                 int pickups=sim.Trial?k.Coins:k.CollectedCoins;
-                guides[i].Draw(sim,k,controls.Rear[i]);
+                guides[i].Draw(sim,k,k.Running || controls.Rear[i]);
                 if(t>=0)
                 {
                     if(onDirt[k.Seat]&&t>=nextRattle[i]&&k.Hit<=t)
@@ -429,17 +454,18 @@ namespace SundayServiceKart
         void Follow(int i,SimKart k,float dt)
         {
             var camera=cameras[i];
-            float speed=Mathf.Clamp01(k.Speed/81);
+            float speed=k.Running?0:Mathf.Clamp01(k.Speed/81);
             float facing=Mathf.LerpAngle(k.RoadYaw*Rad,k.Motion*Rad,.72f);
             facing=Mathf.LerpAngle(facing,k.Heading*Rad,.21f);
-            if(k.OnRoad && k.Cut<0 && !controls.Rear[i])
+            if(k.Running)facing=k.Heading*Rad;
+            else if(k.OnRoad && k.Cut<0 && !controls.Rear[i])
             {
                 // Aim a little into the approaching corner before turn-in.
                 float ahead=sim.Sample(k.Distance+8+.34f*k.GroundSpeed).Yaw*Rad;
                 facing+=Mathf.Clamp(Mathf.DeltaAngle(k.RoadYaw*Rad,ahead)*.23f,-8,8)*speed;
             }
             direction[i]=dt==0?facing:Mathf.LerpAngle(direction[i],facing,1-Mathf.Exp(-dt*12));
-            surge[i]=Mathf.Lerp(surge[i],sim.Time>=0 && k.Boost>sim.Time?1:0,1-Mathf.Exp(-dt*10));
+            surge[i]=Mathf.Lerp(surge[i],!k.Running && sim.Time>=0 && k.Boost>sim.Time?1:0,1-Mathf.Exp(-dt*10));
             rise[i]=Mathf.Lerp(rise[i],k.Height,1-Mathf.Exp(-dt*14));
             float sign=controls.Rear[i]?-1:1;
             var rotation=Quaternion.Euler(0,direction[i],0);
@@ -447,8 +473,9 @@ namespace SundayServiceKart
             float zoom=controls.Zoom[i]==0?0:controls.Zoom[i]==1?2.7f:-1.34f;
             // Preserve headroom in the high New Shepard and combine seats,
             // even when a wall shortens the boom or a jump rises quickly.
-            float tall=Mathf.Max(0,bodies[k.Seat].Seat.localPosition.y-1.72f);
-            float back=8.45f+tall+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f;
+            float tall=k.Running?.52f:Mathf.Max(0,bodies[k.KartId].Seat.localPosition.y+
+                riders[k.Seat].transform.localPosition.y-1.72f);
+            float back=(k.Running?10.6f:8.45f+tall)+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f;
             float slope=sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
             float kick=sim.Time-k.Landed;
             float bob=kick>0&&kick<.38f?.21f*Mathf.Sin(kick*19)*Mathf.Exp(-kick*8):0;
@@ -458,8 +485,8 @@ namespace SundayServiceKart
             var anchor=shown[k.Seat]+Vector3.up*(3.45f+tall+1.85f*k.ChristPose);
             const float look=6;
             float skyline=sim.Track.Id>=15 && sign>0 ? .84f : 0;
-            camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Lane*.13f));
-            camera.transform.Rotate(0,0,-k.Turn*.95f-k.DriftYaw*3.4f);
+            camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Running?0:k.Lane*.13f));
+            if(!k.Running)camera.transform.Rotate(0,0,-k.Turn*.95f-k.DriftYaw*3.4f);
             camera.fieldOfView=(camera.aspect<1?74:67)+speed*5+surge[i]*6;
             // A fully obstructed view must end above the driver, never inside the head.
             camera.transform.position=CameraEye(i,anchor,camera.transform.position,dt);
@@ -467,6 +494,8 @@ namespace SundayServiceKart
 
         public void Finish()
         {
+            // A final tick can change who crossed the line in which kart.
+            foreach(var k in sim.Karts)if(RideChanged(k))AssignRide(k);
             props.gameObject.SetActive(false);
             foreach(var s in sparks)s.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             foreach(var pair in trails)foreach(var t in pair){t.emitting=false;t.Clear();}
@@ -490,8 +519,15 @@ namespace SundayServiceKart
                 var rot=Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,0);
                 v.transform.SetPositionAndRotation(Point(p),rot);
                 shadow[i].transform.SetPositionAndRotation(Point(p)+Vector3.up*.1f,rot);
-                KartArt.Pose(chassis[i],.1f*Mathf.Sin(age*3+j),age*685,j==0?1:.33f);
-                bodies[i].Victory(sim.Karts[i].Id,age,j==0);
+                var k=sim.Karts[i];
+                float cheer=j==0?1:.33f;
+                if(k.Running)riders[i].Pose(0,age*355,cheer,.81f);
+                else
+                {
+                    var body=bodies[k.KartId];
+                    body.Pose(.1f*Mathf.Sin(age*3+j),age*685,cheer,1);
+                    body.Victory(k.Id,age,j==0);
+                }
             }
             for(int i=0;i<local.Length;i++)
             {

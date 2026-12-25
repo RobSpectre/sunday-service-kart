@@ -8,11 +8,24 @@ Extract the whole archive. Keep the game and its data folder together. Open `Sun
 2. In split screen, assign a keyboard layout or a controller for each player. Pick a driver and a kart. The four costume racers are Callan, Gavin, Brian and Nolan. All ten drivers can use any of the 25 karts.
 3. Choose one of the 22 courses. Each race is one lap at 50cc, with six karts on the road.
 
-Your kart accelerates and helps with corners. Collect coins and question boxes for automatic bonuses. Hold the paint button to splash a kart in front and earn a short boost. A splash leaves the other kart in control. The race waits for every local driver to finish.
+Press a key to skip the opening ride. Your kart accelerates automatically. Pick up a blaster on the road, then hold Paint to tag racers. Driver and kart each have 100 HP. If either bar empties, a brief timeout or repair lets you recover.
+
+Press **E** or click the right stick to hop out. Run to a parked or occupied kart, then press the same button to take it. A displaced driver gets a spare. Call your own kart with **R** or **View**. Race progress stays with the driver. Kart HP stays with the vehicle.
+
+## Online rooms
+
+1. Use Paintball Party 0.19.0 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
+2. Choose **Create room** and select drivers, karts and course. Give the six digits to your friends. Only share them with people you want in the room.
+3. Other players choose **Join room**, enter those digits, then pick their drivers and karts. If two players choose the same driver the newcomer gets an available one.
+4. Check the roster before choosing **Start race**. A room needs at least two devices and supports up to six drivers. The host's course and Clubhouse layout apply to everyone. Choose **Back to room** on every device to play again.
+
+Online races continue when someone pauses. A computer driver takes over for disconnected seats. Rooms have no chat or public directory. The browser edition and original game use separate rooms on the same server.
+
+## On the course
 
 Find **Cloud Carnival** under Air Capitol and **Pumpkin Parade** under Barber County. With either selected, press T or LB for a scenic tour. Use left and right to look around and Esc or A to return.
 
-Look for **Zelda**, the chocolate Labrador with the teal collar. Watch the shoulder during the countdown and along both sides of every track. She runs past every player, even in a split-screen race.
+Look for **Zelda**, the chocolate Labrador with the teal collar, running a loop near the finish line on the last stretch of every course.
 
 ## Music
 
@@ -40,7 +53,7 @@ Steer over the glowing paw prints to high-five Poppy, Biscuit and Sprig for a bo
 
 Use **Options → Graphics** to pick Auto, Performance, Balanced or Quality. Auto considers your graphics card, number of players and frame times. If the game feels slow, try Performance and a smaller size under **Options → Window**. The Screen row moves the game between monitors. Scenery detail updates when you load the next race.
 
-If a controller disconnects, the race pauses. Reconnect it or press Start on a new pad, then resume. The other players keep their seats.
+If a controller disconnects, the local pause menu opens. Online races continue. Reconnect it or press Start on a new pad, then resume. The other players keep their seats.
 
 Try the four printable challenges in `race-tickets.pdf`, included next to this guide in the desktop downloads. Each code works on every course. Match the six pictures in **Build a race** if you're playing with a controller.
 
@@ -52,6 +65,8 @@ Use the arrow keys or the stick to move through menus. Confirm with Enter or B a
 | --- | --- | --- | --- |
 | Steer | A / D | Left / Right | Left stick or D-pad |
 | Paint | F | Enter | LT or LB |
+| Exit or take a kart | E | Right Ctrl | Click right stick |
+| Call your kart | R | Backspace | View |
 | Speed up | W | Up | B or X |
 | Slow down | S | Down | A |
 | Hop | Space | Right Shift | RB or RT |

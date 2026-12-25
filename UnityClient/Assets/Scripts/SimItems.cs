@@ -20,6 +20,69 @@ namespace SundayServiceKart
 
     public sealed partial class SimRace
     {
+        public sealed class Pickup
+        {
+            public readonly float Distance, Lane;
+            public readonly int Gun;
+            internal Pickup(float distance, float lane, int gun)
+            {
+                Distance = distance;
+                Lane = lane;
+                Gun = gun;
+            }
+        }
+
+        public readonly List<Pickup> GunPickups = new List<Pickup>();
+
+        void BuildGunPickups()
+        {
+            // Each driver can use the same stand. Cover the starting lanes
+            // before the first balloon, then offer different lines to take.
+            GunPickups.Add(new Pickup(18, -4.6f, Shotgun));
+            GunPickups.Add(new Pickup(18, 0, SMG));
+            GunPickups.Add(new Pickup(18, 4.6f, Carbine));
+            int[] sides = { Sniper, Plasma, Cannon, RPG, Lever, Gatling, Rifle, Shotgun, SMG, Carbine };
+            int[] center = { Rifle, Gatling, Carbine, SMG, Shotgun };
+            int row = 0;
+            for (float d = 110; d < Length - 35; d += 12)
+            {
+                bool clear = true;
+                foreach (var pad in Track.Pads)
+                    if (d > pad.D - 10 && d < pad.D + pad.Size + (pad.Type == 0 ? 10 : 48)) clear = false;
+                foreach (var station in Stations)
+                    if (d > station.D - 12 && d < station.D + (station.Type == SimStation.Ramp ? 55 : 12)) clear = false;
+                foreach (var cut in Track.Cuts)
+                    if (Math.Abs(d - cut.Start) < 12 || Math.Abs(d - cut.End) < 12) clear = false;
+                var p = Sample(d);
+                if (!clear || SolidAt(p.X,p.Y,p.Z,6.6f)) continue;
+                GunPickups.Add(new Pickup(d, -5.5f, sides[2*row % sides.Length]));
+                if (row % 2 == 0) GunPickups.Add(new Pickup(d, 0, center[row/2 % center.Length]));
+                GunPickups.Add(new Pickup(d, 5.5f, sides[(2*row+1) % sides.Length]));
+                row++;
+                d += 104;
+            }
+        }
+
+        void FindGun(SimKart k)
+        {
+            if (k.Cut >= 0 || k.Height > 1.7f || k.Rail || k.Hit > Time) return;
+            Pickup nearest = null;
+            float reach = 2.65f;
+            foreach (var p in GunPickups)
+            {
+                if (p.Distance > k.Distance + 1.6f) break;
+                if (p.Distance < k.Distance - 1.6f) continue;
+                float offset = Math.Abs(p.Lane - k.Lane);
+                if (offset >= reach) continue;
+                nearest = p;
+                reach = offset;
+            }
+            if (nearest == null || nearest.Gun == k.Gun) return;
+            k.Gun = nearest.Gun;
+            k.BurstLeft = 0;
+            Say(k, GunName(k.Gun) + "!");
+        }
+
         // Keep the original asset IDs so the crate effects and magnet
         // animation match the same pickup in every viewport.
         public static readonly int[] Deck = { 3, 5, 10 };

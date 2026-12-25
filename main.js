@@ -1,3 +1,5 @@
+import { onlineMenu } from "./party-online.js";
+import { opening } from "./party-intro.js";
 import "@fontsource/luckiest-guy/latin-400.css";
 import "@fontsource/bungee/latin-400.css";
 import "@fontsource/barlow-condensed/latin-900.css";
@@ -191,7 +193,9 @@ $("#controller").onclick = () => {
   <button id="soloAssist"></button>
   <button class="graphics"></button><button class="music-level"></button>
   <p><b>Steer</b> with A and D, the arrows or a controller stick.</p>
-  <p><b>Paint</b> with F or ${getLayout() === "classic" ? "B" : "LT"}. Hold to keep splashing. Tag a kart to get a speed boost.</p>
+  <p>Find a paint marker on the road, then <b>paint</b> with F or ${getLayout() === "classic" ? "B" : "LT"}. Hold to keep splashing. Tag a kart to get a speed boost.</p>
+  <p>E or LB gets you out or takes a nearby kart. Hold jump to run. R or View calls a spare. Both HP bars recover after a short break.</p>
+  <p>Press O for Online. Give the code to friends using the same browser edition.</p>
   <p>Use Play together to race side by side or take turns with one controller.</p>
   <p>Tap Space to hop. Hold it through a turn and release for a turbo. Press Esc to pause.</p>
   <p>Steer over the three glowing paw prints for high fives. Try for all three in one lap!</p>
@@ -232,6 +236,30 @@ const shade = new T.Mesh(
 );
 shade.rotation.x = -Math.PI / 2;
 
+function getRenderer(seats = 1) {
+    if (renderer?.getContext().isContextLost()) {
+      renderer.domElement.remove();
+      renderer.dispose();
+      renderer = null;
+    }
+    if (!renderer) {
+      const tier = graphicsTier(graphicsMode(), hardware(), seats);
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("webgl2", { antialias: tier !== "Performance", alpha: true });
+      if (!context) throw new Error("WebGL 2 unavailable");
+      renderer = new T.WebGLRenderer({ canvas, context });
+    }
+    return renderer;
+}
+$("#partyOnline").onclick = () => {
+  beep();
+  onlineMenu({show, who, where, image, plan:profile.enabled ? profile.build.slice() : null,
+    start(net) {
+      where = net.where;
+      course();
+      start(null, null, net);
+    }, clear:home});
+};
 function home() {
   game?.dispose();
   game = null;
@@ -245,61 +273,49 @@ function ready(round) {
   home();
   showTurn({ show, round, image, go: () => start(null, round), home, beep });
 }
-async function start(split, round) {
+async function start(split, round, network) {
   if (loading) return;
   loading = true;
   beep(735, 0.24);
   artwork($("#loading"), where);
   $("#loadingInfo").textContent = venues[where] + " · One lap";
-  $("#loadingBlocks").innerHTML = profile.enabled
-    ? profile.build.map(id => `<img alt="" src="${image("Station",id)}">`).join("") : "";
+  const layout = network ? network.layout : profile.enabled ? profile.build : [];
+  $("#loadingBlocks").innerHTML = layout.length
+    ? layout.map(id => `<img alt="" src="${image("Station",id)}">`).join("") : "";
   $("#loading").hidden = false;
   $("main").hidden = true;
   await new Promise(resolve => setTimeout(resolve, 70));
   game?.dispose();
   game = null;
   try {
-    if (renderer?.getContext().isContextLost()) {
-      renderer.domElement.remove();
-      renderer.dispose();
-      renderer = null;
-    }
-    if (!renderer) {
-      const tier = graphicsTier(graphicsMode(), hardware(), split?.drivers.length ?? 1);
-      const canvas = document.createElement("canvas");
-      const context = canvas.getContext("webgl2", { antialias: tier !== "Performance", alpha: true });
-      if (!context) {
-        home();
-        show("Graphics unavailable", "<p>This browser couldn't start WebGL 2. Enable hardware acceleration or try the desktop game.</p>", { Back: () => {} });
-        return;
-      }
-      renderer = new T.WebGLRenderer({ canvas, context });
-    }
+    if (network && !network.active()) return;
+    getRenderer(split?.drivers.length ?? 1);
     // Construct only the six karts that make this starting grid.
     const turn = round?.seat;
-    const seats = split?.drivers ?? [round ? round.drivers[turn] : who];
-    const random = round?.pace() ?? Math.random;
-    const grid = startingGrid(seats, Math.floor(random() * regulars.length));
+    const seats = network?.localIds ?? split?.drivers ?? [round ? round.drivers[turn] : who];
+    const random = network?.random ?? round?.pace() ?? Math.random;
+    const grid = startingGrid(network?.grid ?? seats, Math.floor(random() * regulars.length));
     for (const id of grid)
       models[id] ??= vehicle(id);
     $("#race").hidden = false;
     $("#race").append(renderer.domElement);
-    const plan = profile.enabled ? profile.build.slice() : null;
+    const plan = layout.length ? layout.slice() : null;
     const key = lapKey(where, plan);
-    const pace = split ? null : lapPace(key);
+    const pace = split || network ? null : lapPace(key);
     music?.queue(where);
     game = play({
       renderer, who: seats[0], where, models, shade, beep,
-      engine: mixer?.engine, music, musicButton, split, show, home, best: pace?.best, plan,
+      engine: mixer?.engine, music, musicButton, split, show, network, home:network?.leave ?? home, best: pace?.best, plan,
       crowned: hasCrown(where),
       pace,
-      nextCourse: round ? null : () => { if (!loading) { course(1); start(split); } },
+      nextCourse: round || network ? null : () => { if (!loading) { course(1); start(split); } },
       buddies: seats.map(id => profile.buddies[id]),
       steering: profile.assist, onSteering: setAssist, firstSeat: turn,
       random, grid,
-      replayLabel: round ? (turn + 1 === round.drivers.length ? "See results" : "Next player") : undefined,
+      replayLabel: network ? "Back to room" : round ? (turn + 1 === round.drivers.length ? "See results" : "Next player") : undefined,
       start: () => {
-        if (round && round.seat !== turn) ready(round);
+        if (network) network.waiting();
+        else if (round && round.seat !== turn) ready(round);
         else start(split, round);
       },
       onFinish({driverTime, scores, place}) {
@@ -308,9 +324,14 @@ async function start(split, round) {
         return plan ? recordStars(where, scores) : 0;
       },
     });
+    network?.ready();
   } catch (error) {
+    if (network) network.leave(); else home();
+    if (error.message === "WebGL 2 unavailable") {
+      show("Graphics unavailable", "<p>This browser couldn't start WebGL 2. Enable hardware acceleration or try the desktop game.</p>", { Back: () => {} });
+      return;
+    }
     console.error(error);
-    home();
     show("Pit stop", "<p>This race could not load. Try another course or a browser with WebGL 2.</p>", { Back: () => {} });
   } finally {
     $("#loading").hidden = true;
@@ -324,7 +345,7 @@ window.addEventListener("keydown", event => {
     event.preventDefault();
     return;
   }
-  if (modal.open || game || loading || event.altKey || event.ctrlKey || event.metaKey) return;
+  if ($("main").hidden || modal.open || game || loading || event.altKey || event.ctrlKey || event.metaKey) return;
   const { code } = event;
   if (code === "Enter" || code === "Space") {
     if (event.target.tagName === "BUTTON" && !isControllerEvent(event) &&
@@ -338,8 +359,11 @@ window.addEventListener("keydown", event => {
     course(code === "ArrowUp" || code === "KeyW" ? -1 : 1);
   } else if (code === "KeyQ") $("#more").click();
   else if (code === "KeyE") $("#splitScreen").click();
+  else if (code === "KeyO" && !event.repeat) $("#partyOnline").click();
   else if (code === "KeyB" && !event.repeat) $("#club").click();
   else return;
   event.preventDefault();
 });
 installGamepad(() => game?.pause());
+
+opening(getRenderer, shade);
