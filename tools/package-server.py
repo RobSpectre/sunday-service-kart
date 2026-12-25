@@ -51,7 +51,7 @@ guide = guide.replace('[Server setup and checks](HOSTING.md)', '[Server setup an
 guide = guide.split('To build it from source,')[0] + '\n\nIf your browser' + guide.split('If your browser',1)[1]
 guide = guide.split(' or `npm run test:browser`')[0] + '.\n\n## Racing' + guide.split('## Racing',1)[1]
 with ZipFile(output_dir / "Sunday-Service-Kart-Server.zip", "w", ZIP_DEFLATED) as bundle:
-    for name in ['server.mjs', 'rooms.mjs', 'rooms.test.mjs', 'catalog.js', 'MAPS.md', 'Sunday Service Kart.html']:
+    for name in ['server.mjs', 'rooms.mjs', 'paintball-rooms.mjs', 'rooms.test.mjs', 'catalog.js', 'MAPS.md', 'Sunday Service Kart.html']:
         bundle.write(root/name, name)
     bundle.writestr('package.json',json.dumps(runtime,indent=2))
     bundle.writestr('README.txt',howto)

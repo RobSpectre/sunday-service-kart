@@ -1,3 +1,4 @@
+import { partyRoutes, partyRelay } from "./paintball-rooms.mjs";
 import { venues, cups, desktopVenues, desktopCups } from "./catalog.js";
 import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
@@ -154,6 +155,7 @@ export function attachRooms(
   {
     gameOrigin,
     exclusive = false,
+    partyOnly = false,
     log,
     maxClients = 192,
     maxRooms = 32,
@@ -170,12 +172,24 @@ export function attachRooms(
     maxFragments: 32,
     closeTimeout: 1500,
   });
+  const party = partyRelay({send, joinTimeout, lobbyTimeout, loadingTimeout, maxRooms, log});
   http.on("upgrade", (request, socket, head) => {
     function reject(status) {
       socket.end(
         `HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
       );
     }
+    if (partyRoutes.has(request.url)) {
+      // File downloads send Origin: null. Never relax origin checks on
+      // the existing game or allow browser connections to desktop rooms.
+      const origin = request.headers.origin;
+      if (request.url === "/paintball-v1" ? origin !== undefined :
+          origin !== "null" && origin !== "https://robspectre.github.io" && !allowed(request, gameOrigin))
+        return reject("403 Forbidden");
+      if (wss.clients.size >= maxClients) return reject("503 Service Unavailable");
+      return wss.handleUpgrade(request, socket, head, client => party.connect(client, request.url));
+    }
+    if (partyOnly) return reject("404 Not Found");
     const garage = garageRoutes.has(request.url);
     const native = garage || request.url === "/race-v2";
     if (!native && request.url !== "/race") {
@@ -566,6 +580,7 @@ export function attachRooms(
   let deadline = performance.now(), phase = 0, frames;
   function tick() {
     const now = Date.now();
+    if (!(phase % 2)) party.tick(now);
     for (const room of rooms.values()) {
       if (now > room.until) {
         if (room.phase === "shop") { finishShop(room); continue; }
