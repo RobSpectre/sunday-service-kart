@@ -1,5 +1,13 @@
 # Sunday Service Kart · Paintball Party
 
+<!-- paintball-downloads -->
+## [Download Paintball Party 0.18.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.18.0)
+
+[Windows ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/Sunday-Service-Kart-Paintball-Windows.zip) · [macOS ZIP](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/Sunday-Service-Kart-Paintball-macOS.zip) · [Linux tar.gz](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/Sunday-Service-Kart-Paintball-Linux.tar.gz) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.18.0/SHA256SUMS.txt)
+<!-- /paintball-downloads -->
+
+Extract the whole archive before starting the game. Open `SundayServiceKart.exe` on Windows, `Sunday Service Kart.app` on macOS or `SundayServiceKart.x86_64` on Linux. The desktop builds are portable, with no installer or automatic updater. See the [desktop guide](UnityClient/README.md) for controls and setup. For a one-file game, save the offline HTML and open it in your browser.
+
 ![Callan, Gavin, Brian and Nolan in their Halloween costumes](docs/costume-drivers.png)
 
 Pick a driver, choose a course and race one lap. Play solo or share a screen with up to three friends. Your kart accelerates automatically and helps you turn. Hold the paint button to splash a kart ahead and earn a quick boost. The other driver keeps racing at full speed.
@@ -84,7 +92,7 @@ npm ci
 npm run build
 ```
 
-Open the resulting `Sunday Service Kart.html`. GitHub Actions also builds the offline game for pushes to `kid-friendly`. Download **Paintball-Party-Offline** from a successful **Build Paintball Party** run and extract the ZIP. For development, use `npm run dev`. For static hosting, see [Hosting](HOSTING.md).
+Open the resulting `Sunday Service Kart.html`. GitHub Actions also builds the offline game for pushes to `kid-friendly`. For development, use `npm run dev`. See [desktop builds and releases](docs/paintball-releases.md) for all three platforms and [Hosting](HOSTING.md) for static hosting.
 
 Run `npm test` for the courses, input, steering, render budgets, replay and high-five simulations. Use `npm run test:drift` for all 4,680 drift comparisons. Run `npm run test:rates` to compare the same race at six frame rates from 15 to 144 Hz.
 

@@ -22,7 +22,7 @@ The standalone HTML and generated Unity imports are ignored by Git. When switchi
 - Browser menus use `localCups` for 14 tracks with stable route IDs 0–11, 20 and 21. The desktop export uses `localDesktopCups` for all 22. Cloud Carnival is the default. Regenerate the two bonus course pictures with `node tools/cloud-carnival-card.mjs` and `node tools/pumpkin-parade-card.mjs`.
 - `block-party.js` and `SimParty.cs` place six activities on clear intervals, using the shared routes and pad positions. A build code records the activities in order. Classic laps omit the stations. Lap records include the layout, while each star book entry takes the maximum across layouts and individual local racers.
 - `party-profile.js` and `PartyProfile.cs` store steering help by seat and buddies by driver. Keep auto gas working independently from steering help. Shared celebration timing lives in `VictoryMoves.json`.
-- The Paintball Party GitHub workflow tests the web game and saves a downloadable offline archive. It has read-only repository access. Publishing to Pages and signing installers are separate workflows.
+- The Paintball Party GitHub workflow tests the web game and saves a downloadable offline archive. A licensed builder can also produce all three desktop players. Use the [release guide](docs/paintball-releases.md) to publish a versioned Paintball prerelease and update the download links. Keep Pages and the original game's update feed separate.
 
 ## Paintball Party 0.18.0
 
