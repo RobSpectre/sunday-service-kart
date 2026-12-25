@@ -7,6 +7,7 @@ namespace SundayServiceKart
     public sealed partial class ServiceKart
     {
         OpeningRide openingRide;
+        float openingTime;
         void StartOpening()
         {
             try
@@ -14,6 +15,7 @@ namespace SundayServiceKart
                 openingRide=new OpeningRide();
                 openingRide.Open(roster.Courses[0]);
                 backdrop.enabled=false;
+                openingTime=0;
                 Go(Page.Opening);
                 sound.MenuMusic();
             }
@@ -32,16 +34,19 @@ namespace SundayServiceKart
         }
         void UpdateOpening()
         {
-            if(Age>=OpeningRide.End || input.Accept || input.Back || input.Pause ||
+            // Awake runs during startup. Don't let loading or a shader stall skip a shot.
+            float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
+            openingTime+=dt;
+            if(openingTime>=OpeningRide.End || input.Accept || input.Back || input.Pause ||
                Keyboard.current?.anyKey.wasPressedThisFrame==true || Mouse.current?.leftButton.wasPressedThisFrame==true)
             {
                 EndOpening();return;
             }
-            openingRide.Frame(Age,Mathf.Min(.1f,Time.unscaledDeltaTime));
+            openingRide.Frame(openingTime,dt);
         }
         void DrawOpening()
         {
-            float t=Age;
+            float t=openingTime;
             float bars=38*(1-Mathf.Clamp01(t-OpeningRide.Reveal));
             Box(new Rect(0,0,width,bars),Ink);
             Box(new Rect(0,900-bars,width,bars),Ink);
