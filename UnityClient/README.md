@@ -23,7 +23,7 @@ The driver and kart each have 100 HP. Empty either bar while driving and you'll 
 
 ## Online rooms
 
-1. Use Paintball Party 0.24.0 on all computers. Online rooms for 0.24.0 open once the room server is updated. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
+1. Use Paintball Party 0.24.0 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
 2. Choose **Create room** and select drivers, karts, engine and course. Give the six digits to your friends. Only share them with people you want in the room.
 3. Other players choose **Join room**, enter those digits, then pick their drivers and karts. If two players choose the same driver the newcomer gets an available one.
 4. Check the roster before choosing **Start race**. A room supports up to twelve drivers. The host's course and Clubhouse layout apply to everyone. Choose **Back to room** on every device to play again.

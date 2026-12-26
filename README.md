@@ -16,7 +16,7 @@ Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a g
 
 ## Race online
 
-Use version 0.24.0 on every device. Online rooms for 0.24.0 open once the room server is updated. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
+Use version 0.24.0 on every device. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
 
 1. On desktop, choose **Online → Create room**, select your driver, kart, engine and course, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
 2. On the other devices, choose **Online → Join room**, enter the code and pick your drivers and karts.
