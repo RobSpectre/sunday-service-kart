@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { WebSocket } from "ws";
 import { attachRooms } from "./rooms.mjs";
+import { partyRoutes } from "./paintball-rooms.mjs";
 
 const server = createServer();
 const shutdown = attachRooms(server,{exclusive:true,loadingTimeout:1500});
@@ -81,7 +82,7 @@ try {
   assert.equal((await b.read("lobby")).host,true);
   // A split-screen host's passengers must never become the next host.
   // Disconnect in each phase, including a rematch with one client waiting.
-  for (const path of ["/paintball-v2","/paintball-web-v2","/paintball-v3","/paintball-web-v3","/paintball-v4","/paintball-web-v4"]) {
+  for (const path of ["/paintball-v2","/paintball-web-v2","/paintball-v3","/paintball-web-v3","/paintball-v4","/paintball-web-v4","/paintball-v5","/paintball-web-v5","/paintball-v6","/paintball-web-v6"]) {
     const classes=!path.endsWith("-v2");
     const connect=()=>open(path,path.includes("web")?"null":undefined);
     const creator=await connect();
@@ -147,7 +148,7 @@ try {
     assert.deepEqual((await returning.read("start")).grid,[2]);
     returning.close();
   }
-  for (const path of ["/paintball-v3","/paintball-web-v3","/paintball-v4","/paintball-web-v4"]) {
+  for (const path of ["/paintball-v3","/paintball-web-v3","/paintball-v4","/paintball-web-v4","/paintball-v5","/paintball-web-v5","/paintball-v6","/paintball-web-v6"]) {
     const master=await open(path), peer=await open(path);
     master.send("create",{...spec,cc:"200"});
     const lobby=await master.read("lobby");
@@ -166,7 +167,66 @@ try {
   await assert.rejects(open("/paintball-web-v3","https://other.example"),/403/);
   await assert.rejects(open("/paintball-v4","null"),/403/);
   await assert.rejects(open("/paintball-web-v4","https://other.example"),/403/);
-  console.log("PASS synced 50/100/200cc, host-only choices, class retention and v3/v4 isolation");
+  await assert.rejects(open("/paintball-v5","null"),/403/);
+  await assert.rejects(open("/paintball-web-v5","https://other.example"),/403/);
+  await assert.rejects(open("/paintball-v6","null"),/403/);
+  await assert.rejects(open("/paintball-web-v6","https://other.example"),/403/);
+  console.log("PASS synced 50/100/200cc, host-only choices, class retention and v3/v4/v5/v6 isolation");
+  // Older editions still seat six of ten drivers. v5 and v6 seat all twelve, with
+  // one-seat and split-screen devices sharing the room.
+  for (const [version,limit] of [[4,6],[5,12],[6,12]]) for (const path of ["/paintball-v","/paintball-web-v"].map(s=>s+version)) {
+    const cast=[6,7,8,9,10,11,0,1,2,3,4,5].filter(id=>version>=5 || id<10).slice(0,limit);
+    const party=[], groups=[cast.slice(0,4),cast.slice(4,6),...cast.slice(6).map(id=>[id])];
+    let code;
+    for (const drivers of groups) {
+      const p=await open(path);
+      p.send(party.length ? "join" : "create",{...spec,code,drivers,vehicles:drivers,cc:100});
+      const lobby=await p.read("lobby");
+      code=lobby.code;
+      assert.deepEqual(lobby.localIds,drivers);
+      for (const q of party) assert.equal((await q.read("lobby")).drivers.length,lobby.drivers.length);
+      party.push(p);
+    }
+    const extra=await open(path);
+    extra.send("join",{code,drivers:[0],vehicles:[0]});
+    assert.match((await extra.read("error")).message,/open seats/);
+    const stranger=await open(path);
+    stranger.send("create",{...spec,drivers:[version>=5 ? 12 : 10],vehicles:[0]});
+    await stranger.read("error");
+    party[0].send("start");
+    const starts=await Promise.all(party.map(p=>p.read("start")));
+    for (const m of starts) assert.deepEqual([m.grid,m.seed],[cast,starts[0].seed]);
+    for (const p of party) p.send("loaded");
+    const ticks=await Promise.all(party.map(p=>p.read("tick")));
+    assert.ok(ticks.every(m=>m.inputs.length===limit && m.frame===0));
+    party.at(-1).send("input",{inputs:groups.at(-1).map((_,i,all)=>i===all.length-1 ? 9 : 0)});
+    let held;
+    do { held=await party[0].read("tick"); } while (!held.inputs[limit-1] && held.frame<60);
+    assert.deepEqual(held.inputs,[...Array(limit-1).fill(0),9]);
+    // Analog steering in the last second must not use up the lobby's budget.
+    for (let i=0;i<60;i++) party[0].send("input",{inputs:groups[0].map(()=>i%2)});
+    // Everyone returns, then the same full room starts a rematch.
+    for (const p of party) p.send("back");
+    const lobbies=await Promise.all(party.map(p=>p.read("lobby")));
+    assert.ok(lobbies.every(m=>m.drivers.length===limit));
+    party[0].send("start");
+    assert.deepEqual((await party.at(-1).read("start")).grid,cast);
+    for (const p of party) p.close();
+  }
+  console.log("PASS full rooms of six on v4 and twelve on v5 and v6, unique drivers and rematch");
+  // Older editions don't have the Grand Prix circuits to load.
+  for (const path of [...partyRoutes].filter(p => /-v[45]$/.test(p))) {
+    const latest = path.endsWith("5"), host = await open(path);
+    host.send("create",{...spec,where:latest ? 26 : 21});
+    assert.equal((await host.read("lobby")).where,latest ? 26 : 21);
+    host.send("course",{where:latest ? 27 : 22});
+    host.send("course",{where:latest ? 22 : 20});
+    assert.equal((await host.read("lobby")).where,latest ? 22 : 20);
+    host.close();
+    const guest = await open(path);
+    guest.send("create",{...spec,where:latest ? 27 : 22});
+    assert.match((await guest.read("error")).message,/course/);
+  }
   await assert.rejects(open("/paintball-v2","null"),/403/);
   await assert.rejects(open("/paintball-web-v2","https://other.example"),/403/);
   console.log("PASS v2 host succession, private routes, held aim, CPU handoff, solo rematch");
