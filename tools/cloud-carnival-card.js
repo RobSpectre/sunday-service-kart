@@ -2,6 +2,8 @@
 // distances so the main landmarks still read at course-tile size.
 import * as T from "three";
 import { toyboxCastle, carnivalWheel, balloonRide, duck } from "../cloud-carnival.js";
+import { garden, tulips, cake, presents, sheep } from "../cloud-park.js";
+import { put, helter, castleBounce, balloons as bunch } from "../trackside.js";
 import { batch } from "../scenery-parts.js";
 import { group, box, ball, ring } from "../model-parts.js";
 import { stationModel } from "../station-art.js";
@@ -70,6 +72,19 @@ function landmarks(scene) {
   const duckling = duck(toys, 16.6, .46, -30, 1.87);
   duckling.rotation.y = Math.PI - .97;
   duckling.rotation.z = -.085;
+  // Floating gardens from the park beside the road.
+  for (const [x, y, z, size, kit, scale] of [
+    [-20.5, 1.5, -47, 1.15, cake(), 1.5], [-33, 2.5, -62, 1.5, helter("sky", [pink, 0x25b9e8, 0xffc93c]), .8],
+    [18.5, 1.2, -44, .8, presents(), 1.1], [2.4, 4, -74, 1.2, castleBounce("sky", [0x25b9e8, pink, 0xffc93c, violet]), .8],
+  ]) {
+    const isle = group(toys, x, y, z);
+    isle.rotation.y = Math.atan2(x, z);
+    put(isle, garden(), 0, 0, 0, size);
+    put(isle, kit, 0, .05, 0, scale);
+    for (let i = 0; i < 12; i++)
+      put(isle, tulips(), 5 * size * Math.cos(i * .52), .05, 5 * size * Math.sin(i * .52), 1.3, i);
+    put(isle, bunch("sky", [pink, violet, mint]), -4 * size, .05, 2, .8);
+  }
   for (const group of [toys, balloons]) {
     batch(group, () => null);
     for (const obj of group.children) {

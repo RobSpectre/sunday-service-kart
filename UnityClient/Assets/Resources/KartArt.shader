@@ -43,7 +43,7 @@ Shader "Sunday Service Kart/Kart Art"
             CGPROGRAM
             #pragma target 3.0
             #pragma vertex vert
-            #pragma multi_compile_local __ KART_FINISH KART_FOLIAGE KART_WORLD KART_PICKUP KART_NEON KART_PRIZE KART_MATTE
+            #pragma multi_compile_local __ KART_FINISH KART_FOLIAGE KART_WORLD KART_PICKUP KART_NEON KART_PRIZE KART_MATTE KART_COAT KART_COAT_FINISH
             #pragma fragment frag
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_fog
@@ -51,6 +51,14 @@ Shader "Sunday Service Kart/Kart Art"
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
+            // Freshly painted karts and drivers swap to these two variants.
+            #ifdef KART_COAT_FINISH
+                #define KART_FINISH
+                #define KART_COAT
+            #endif
+            #ifdef KART_COAT
+                #include "KartCoat.cginc"
+            #endif
 
             sampler2D _MainTex, _Grain;
             float4 _MainTex_ST;
@@ -83,6 +91,9 @@ Shader "Sunday Service Kart/Kart Art"
                 #ifdef KART_FINISH
                     float3 model : TEXCOORD5;
                 #endif
+                #ifdef KART_COAT
+                    float3 coat : TEXCOORD6;
+                #endif
                 UNITY_FOG_COORDS(3)
                 SHADOW_COORDS(4)
             };
@@ -96,6 +107,9 @@ Shader "Sunday Service Kart/Kart Art"
                 #endif
                 #ifdef KART_FINISH
                     o.model = v.vertex.xyz;
+                #endif
+                #ifdef KART_COAT
+                    o.coat = v.vertex.xyz*_CoatScale.xyz + _CoatRest.xyz;
                 #endif
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.normal = UnityObjectToWorldNormal(v.normal);
@@ -201,6 +215,19 @@ Shader "Sunday Service Kart/Kart Art"
                     lit += albedo * key * (.085 + .28 * edge * back);
                 #endif
                 half4 result = half4(lerp(lit, albedo, _Unlit), 1);
+                #ifdef KART_COAT
+                    // A thick clearcoat of its own, over glass, lamps and decals.
+                    float thick;
+                    half4 wet = WetCoat(i.coat,thick);
+                    half3 eye = normalize(i.eye), bent = CoatNormal(n,i.eye,thick);
+                    half3 paint = wet.rgb * (fill + .16 + .5*key*saturate(dot(bent,light)));
+                    half3 mirror = reflect(-eye,bent);
+                    half gleam = pow(saturate(dot(mirror,normalize(half3(-.35,.85,.1)-.4*eye))),20);
+                    half skin = 1-saturate(dot(bent,eye));
+                    paint += gleam*.42 + .3*skin*skin*skin
+                        + key*(.75*pow(saturate(dot(bent,normalize(light+eye))),110));
+                    result.rgb = lerp(result.rgb,paint,wet.a);
+                #endif
                 #ifdef KART_WORLD
                     // Heterogeneous grass, cracked paving and drifting cloud
                     // shade. World coordinates keep adjacent strips seamless.

@@ -12,11 +12,11 @@ namespace SundayServiceKart
         readonly float[] nextMove = new float[4];
         readonly int[] lastMove = new int[4];
         readonly Texture2D[] kartIcons = new Texture2D[SimRace.VehicleCount];
-        readonly Texture2D[] standingDrivers = new Texture2D[SimRace.DriverCount];
-        // Keep stable IDs for artwork. Put the four costume drivers first in both rows of controls.
-        static readonly int[] lineup={6,7,8,9,0,1,2,3,4,5};
-        static readonly int[] starterKarts={0,1,2,3,4,5,5,1,3,2};
-        const int DriverColumns=5;
+        readonly Texture2D[] standingDrivers = new Texture2D[SimRace.DriverCount], liveryIcons = new Texture2D[SimRace.DriverCount];
+        // Keep stable IDs for artwork. Put the costume drivers in the first row of controls.
+        static readonly int[] lineup={6,7,8,9,10,11,0,1,2,3,4,5};
+        static readonly int[] starterKarts={0,1,2,3,4,5,5,1,3,2,4,0};
+        const int DriverColumns=6;
         static readonly string[] vehicleNames=new string[SimRace.VehicleCount] {
             "Combine","Outback","E63 AMG","Prius","New Shepard","Pacifica","New Glenn",
             "Explorer Interceptor","Model 3 Plaid","R8","Hoonicorn","Hoonipig","Hoonitron","Airslayer","Family Huckster","BRATAROO",
@@ -38,8 +38,13 @@ namespace SundayServiceKart
         void LoadSelectionArt()
         {
             for(int i=0;i<kartIcons.Length;i++)kartIcons[i]=Resources.Load<Texture2D>("UI/Kart"+i);
+            for(int i=0;i<liveryIcons.Length;i++)
+                if(KartArt.OwnLivery(i,starterKarts[i]))liveryIcons[i]=Resources.Load<Texture2D>("UI/Livery"+i);
             for(int i=0;i<standingDrivers.Length;i++)standingDrivers[i]=Resources.Load<Texture2D>("UI/Build"+i);
         }
+
+        Texture2D KartIcon(int driver,int kart) =>
+            KartArt.OwnLivery(driver,kart) && liveryIcons[driver] ? liveryIcons[driver] : kartIcons[kart];
 
         // Keep the shoes on one baseline at the same scale as the race models.
         // The smaller HUD and multiplayer icons still use the face closeups.
@@ -315,7 +320,7 @@ namespace SundayServiceKart
                 var stats=KartStats(driver,kart,cc);
                 Box(new Rect(px,512,w,183),Panel,17);
                 float art=count==1?201:count==2?169:118;
-                Picture(kartIcons[kart],px+art*.5f+12,603,art);
+                Picture(KartIcon(driver,kart),px+art*.5f+12,603,art);
                 float detail=px+art+24,space=w-art-38;
                 string name="P"+(i+1)+"   "+roster.Drivers[driver].Name;
                 if(count==1)
@@ -462,12 +467,12 @@ namespace SundayServiceKart
                         string costume=id>=6?SimDriver.For(id).Name:"Sunday regular";
                         Text(costume,new Rect(hero-303,649,606,48),36,Teal,body);
                     }
-                    float size=count==1?118:Math.Min(64,(w-28)/DriverColumns);
+                    float size=count==1?98:Math.Min(64,(w-28)/DriverColumns);
                     float top=count==1?336:559;
                     for(int j=0;j<lineup.Length;j++)
                     {
                         int other=lineup[j];
-                        float px=caption+(j%DriverColumns-2)*size,py=top+(j/DriverColumns)*(size+(count==1?43:3));
+                        float px=caption+(j%DriverColumns-(DriverColumns-1)*.5f)*size,py=top+(j/DriverColumns)*(size+(count==1?43:3));
                         Rect panel=new Rect(px-size*.47f,py,size*.94f,size+(count==1?29:0));
                         Box(panel,id==other?Sun:Tile,12);
                         Picture(portraits[other],px,py+size*.5f,size*.99f);
@@ -492,7 +497,7 @@ namespace SundayServiceKart
                             float px=hero+(j%KartColumns-(slots-1)*.5f)*pitch,py=608+row*60;
                             var slot=new Rect(px-pitch*.5f+2,py-28,pitch-4,55);
                             Box(slot,j==kart?Sun:Tile,9);
-                            Picture(kartIcons[j],px,py,j==kart?pitch:pitch-4);
+                            Picture(KartIcon(id,j),px,py,j==kart?pitch:pitch-4);
                             if(!locked)Hit(200+j,slot);
                         }
                         Text(p.Name+"    /    "+(kart+1).ToString("00")+" OF "+kartIcons.Length,
@@ -533,7 +538,10 @@ namespace SundayServiceKart
             "Thames   /   Tower Bridge", "White nights   /   Palace Square",
             "Charles Bridge   /   Prague Castle", "Civic Center   /   Neon skyline",
             "Shibuya   /   Tokyo Tower", "Toy castle   /   Balloons   /   Sky coaster",
-            "Glowing pumpkins   /   Candy floats   /   Fall festival"
+            "Glowing pumpkins   /   Candy floats   /   Fall festival",
+            "Harbor   /   Hairpin   /   Casino hill", "Forest hills   /   Raidillon climb",
+            "Snail corner   /   Lotus grandstand", "Figure eight   /   Ferris wheel",
+            "Lakeside   /   Banked climb   /   Sunset"
         };
 
         void Courses()
@@ -559,24 +567,25 @@ namespace SundayServiceKart
             SelectionButton(BackButton,new Rect(x+18,666,230,99),"<   Back to engine");
             SelectionButton(NextButton,new Rect(x+262,666,316,99),online?"Create room":turnSetup?"Get ready":"Start race",true);
             x+=614;
+            float column=716f/roster.Cups.Length, tile=column-7;
             for(int c=0;c<roster.Cups.Length;c++)
             {
-                float dx=x+179*c;
-                Box(new Rect(dx,149,172,649),Panel,14);
-                Text(roster.Cups[c].Name,new Rect(dx+7,158,158,50),25,c==cup?Sun:Foam);
+                float dx=x+column*c;
+                Box(new Rect(dx,149,tile,649),Panel,14);
+                Text(roster.Cups[c].Name,new Rect(dx+7,158,tile-14,50),25,c==cup?Sun:Foam);
                 for(int j=0;j<roster.Cups[c].Tracks.Length;j++)
                 {
                     int id=roster.Cups[c].Tracks[j];
                     float step=(c==3?510f:582f)/roster.Cups[c].Tracks.Length;
                     float y=210+j*step;
                     bool selected=id==course;
-                    Rect r=new Rect(dx+4,y,164,step-6);
+                    Rect r=new Rect(dx+4,y,tile-8,step-6);
                     Box(r,selected?Sun:Tile,9);
-                    CourseArt(new Rect(dx+9,y+5,154,step-44),id);
-                    Text(roster.Courses[id].Name,new Rect(dx+8,y+step-40,156,33),22,selected?Ink:Foam);
+                    CourseArt(new Rect(dx+9,y+5,tile-18,step-44),id);
+                    Text(roster.Courses[id].Name,new Rect(dx+8,y+step-40,tile-16,33),22,selected?Ink:Foam);
                     Hit(10+id,r);
                 }
-                if(c==3)TourTile(dx);
+                if(c==3)TourTile(dx,tile-8);
             }
             Footer("MOVE    Pick a course");
         }

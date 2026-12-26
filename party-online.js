@@ -1,6 +1,7 @@
 import { names } from "./models.js";
 import { localVenues } from "./catalog.js";
 import { defaultCC, engineClass } from "./engine-class.js";
+import { gridSize } from "./starting-grid.js";
 
 const $ = selector => document.querySelector(selector);
 // The shared relay preserves bit 14 as a one-tick action. Older clients
@@ -9,7 +10,7 @@ const readySignal = 1<<14;
 export function onlineMenu({show, who, where, raceSetup, cc = defaultCC, image, plan, start, clear}) {
   const dialog = $("dialog");
   function menu() {
-    show("Online", `<p>Race as <b>${names[who]}</b> with up to five friends. Everyone needs the browser edition.</p>
+    show("Online", `<p>Race as <b>${names[who]}</b> with up to eleven friends. Everyone needs the browser edition.</p>
       <p>Choose an engine and course for your room or join a friend’s three-lap race.</p>
       <input class="room-code" aria-label="Room code" inputmode="numeric" maxlength="6" placeholder="6 digits" autocomplete="off">`,
       {Back:()=>{}, "Create room":()=>raceSetup((course, speed)=>{
@@ -71,8 +72,8 @@ export function onlineMenu({show, who, where, raceSetup, cc = defaultCC, image, 
         const buttons = {Leave:leave};
         if (m.host) buttons["Start race"]=()=>send("start");
         show("Room "+m.code,`<p>Share the six digits with your friends.</p>
-          <div class="room-grid">${m.drivers.map(id=>`<div><img alt="" src="${image("Driver",id)}">${names[id]}${id===m.localIds[0]?" ★":""}</div>`).join("")}</div>
-          <p>${localVenues[m.where]} · <b>${m.cc}cc</b> · ${m.drivers.length} / 6 drivers</p>
+          <div class="room-grid${m.drivers.length>6 ? " full" : ""}">${m.drivers.map(id=>`<div><img alt="" src="${image("Driver",id)}">${names[id]}${id===m.localIds[0]?" ★":""}</div>`).join("")}</div>
+          <p>${localVenues[m.where]} · <b>${m.cc}cc</b> · ${m.drivers.length} / ${gridSize} drivers</p>
           <p>${hosting()} ${m.host?"Start when everyone is here.":"Waiting for the start…"}</p>`, buttons);
       } else if (m.type==="start") {
         dialog.close();
@@ -108,7 +109,7 @@ export function onlineMenu({show, who, where, raceSetup, cc = defaultCC, image, 
     const url=location.hostname==="localhost" || location.hostname==="127.0.0.1" ?
       (location.protocol==="https:"?"wss://":"ws://")+location.host : "wss://sunday-service-kart.onrender.com";
     try {
-      socket=new WebSocket(url+"/paintball-web-v4");
+      socket=new WebSocket(url+"/paintball-web-v5");
       timer=setTimeout(()=>error("Server unavailable. Try again in a minute."),90000);
       socket.onopen=()=>send(code?"join":"create",{code,drivers:[who],vehicles:[who],where,layout:plan??[],...(code?{}:{cc})});
       socket.onmessage=receive;

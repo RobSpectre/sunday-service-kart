@@ -252,7 +252,10 @@ namespace SundayServiceKart
                     hold=pad.buttonSouth.isPressed||pad.rightShoulder.isPressed;
                     jump=pad.buttonSouth.wasPressedThisFrame||pad.rightShoulder.wasPressedThisFrame;
                     Rear[i]=pad.buttonWest.isPressed;
-                    item|=pad.rightTrigger.isPressed||pad.rightTrigger.wasPressedThisFrame;
+                    // The triggers paint. The left bumper throws the held item.
+                    item=paint.isPressed||paint.wasPressedThisFrame||
+                        pad.rightTrigger.isPressed||pad.rightTrigger.wasPressedThisFrame;
+                    discard=pad.leftShoulder.wasPressedThisFrame;
                     var stick=pad.rightStick.ReadValue();
                     if(stick.sqrMagnitude>.015f)
                     {
@@ -276,7 +279,7 @@ namespace SundayServiceKart
                 jump|=wasd&&k.spaceKey.wasPressedThisFrame||arrows&&k.rightShiftKey.wasPressedThisFrame;
                 item|=wasd&&(k.fKey.isPressed||k.fKey.wasPressedThisFrame)||
                     arrows&&(k.enterKey.isPressed||k.enterKey.wasPressedThisFrame);
-                discard|=!walk && (wasd&&k.gKey.wasPressedThisFrame||arrows&&k.deleteKey.wasPressedThisFrame);
+                discard|=wasd&&k.gKey.wasPressedThisFrame||arrows&&k.deleteKey.wasPressedThisFrame;
                 reset|=wasd&&k.rKey.wasPressedThisFrame||arrows&&k.backspaceKey.wasPressedThisFrame;
                 board|=wasd&&k.eKey.wasPressedThisFrame||arrows&&k.rightCtrlKey.wasPressedThisFrame;
                 zoom|=wasd&&k.vKey.wasPressedThisFrame||arrows&&k.periodKey.wasPressedThisFrame;

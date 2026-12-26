@@ -1,11 +1,13 @@
-import { newShepard } from "./new-shepard.js";
+import { newShepard, livery, comet } from "./new-shepard.js";
 import { face, faceGeometry } from "./faces.js";
 import { coiffure, lock, bun, band, visor, raceSuit, frames } from "./driver-details.js";
 import { baseballCap } from "./caps.js";
 import * as T from "three";
 import { group, part, box, ball, cyl, ring, line } from "./model-parts.js";
 import { costume, costumes, dress } from "./costumes.js";
+import { paw, toes } from "./dog-drivers.js";
 import { engineClasses, defaultCC } from "./engine-class.js";
+import { gridSize } from "./starting-grid.js";
 export { group, box, ball, cyl };
 export const names = ["Traffas", "Keegan", "Rob", "Jess", "Brock", "Curly"];
 export const cars = [
@@ -49,7 +51,7 @@ const classStats = new Map(engineClasses.map(c => [c.cc, handling.map(
 export const classHandling = cc => classStats.get(cc) ?? classStats.get(defaultCC);
 export function startingGrid(seats, guest = 0) {
   const visitors = [...regulars.slice(guest), ...regulars.slice(0, guest)];
-  return [...new Set([...seats, ...crew, ...visitors])].slice(0, 6);
+  return [...new Set([...seats, ...crew, ...visitors])].slice(0, gridSize);
 }
 const black = 0x182037,
   white = 0xfff8e8,
@@ -303,6 +305,7 @@ export function driver(i) {
 // stripe and thumb share the hand's pivot in both the browser and Unity rigs.
 export function racingGlove(grip, id, side) {
   grip.scale.setScalar(.62+.38*frames[id].sleeve);
+  if (costume(id)?.dog) return paw(grip, costume(id));
   const glove = costume(id)?.glove ?? (id === 3 ? 0x292433 : white);
   const stripe = costume(id)?.trim ?? (id === 3 ? 0xccaccf : suitColor(id));
   const geo = new T.SphereGeometry(1, 32, 32);
@@ -333,7 +336,8 @@ export function runningLeg(id, side) {
   ball(leg, pants, 0, -.3, .015, .177, .192, .18);
   cyl(leg, outfit?.trim ?? colors[id], 0, -.51, 0, .162, .08);
   ball(leg, shoe, 0, -.625, .085, .194, .161, .32);
-  box(leg, white, 0, -.733, .091, .362, .081, .565, .04);
+  if (outfit?.dog) toes(leg, shoe, 0, -.66, .33);
+  else box(leg, white, 0, -.733, .091, .362, .081, .565, .04);
   leg.position.x = side * .232;
   return leg;
 }
@@ -504,8 +508,9 @@ export function vehicle(id) {
       box(g, steel, k * 0.207, 0.207, 2.24, 0.146, 0.063, 0.419).rotation.x =
         0.12;
 
-    plate("MASSEY FERGUSON", 1.31, 1.287, 0.977, 0.135, true);
-    plate("MASSEY FERGUSON", 1.21, -1.482, 1.65, 0.234);
+    const badge = outfit?.sign ?? "MASSEY FERGUSON";
+    plate(badge, 1.31, 1.287, 0.977, 0.135, true);
+    plate(badge, 1.21, -1.482, 1.65, 0.234);
     for (const [x, y] of [
       [-0.14, 1.908],
       [0.14, 1.908],
@@ -517,10 +522,10 @@ export function vehicle(id) {
     for (let s of [-1, 1])
       box(g, 0xff4545, s * 0.742, 1.612, -1.64, 0.34, 0.132, 0.056, 0.012);
   } else if (i === 4) {
-    newShepard(g);
+    newShepard(g, outfit?.paint, outfit ? comet : livery, outfit ? 0xffb5f2 : undefined);
     for (const s of [-1, 1]) {
-      alloy(g, i, s * 0.87, -1.23, 0.4);
-      alloy(g, i, s * 0.84, 1.13, 0.345);
+      alloy(g, i, s * 0.87, -1.23, 0.4, outfit?.paint);
+      alloy(g, i, s * 0.84, 1.13, 0.345, outfit?.paint);
     }
   } else {
     const wagon = i === 1,
@@ -617,7 +622,7 @@ function shell(g, color, sections, roughness = 0.29, glass = false) {
   });
   return mesh;
 }
-export function alloy(g, i, x, z, r) {
+export function alloy(g, i, x, z, r, tint = 0x1663c7) {
   const a = group(g, x, r, z),
     s = Math.sign(x);
   a.name = "wheel";
@@ -674,7 +679,7 @@ export function alloy(g, i, x, z, r) {
     for (const sign of i === 2 || i === 1 ? [-1, 1] : [1])
       box(
         f,
-        i === 4 ? 0x1663c7 : i === 6 ? 0xe28b2e : steel,
+        i === 4 ? tint : i === 6 ? 0xe28b2e : steel,
         s * 0.185,
         r * 0.385,
         sign * 0.027,

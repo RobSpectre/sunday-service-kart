@@ -1,4 +1,4 @@
-import { costume } from "./costumes.js";
+import { chassisOf } from "./costumes.js";
 import { turboPulse } from "./dynamics.js";
 import * as T from "three";
 
@@ -152,7 +152,7 @@ function stream(scene, additive, capacity) {
 // A bounded ring, independent of game randomness and of the physics timestep.
 // Every puff and spark retains its launch momentum as the driver steers away.
 export function exhaust(r, scene = r.base.parent, route, local = true) {
-  let chassis = r.id, rocket = chassis === 4;
+  let chassis = r.id, body = chassisOf(chassis), rocket = body === 4;
   const root = scene || r.base;
   const light = stream(root, true, 256),
     road = stream(root, false, 384);
@@ -227,7 +227,7 @@ export function exhaust(r, scene = r.base.parent, route, local = true) {
         .set(
           rocket ? 0 : j ? 0.61 : -0.61,
           rocket ? 0.88 : 0.32,
-          -tail[costume(chassis)?.kart ?? chassis] / model.scale.z,
+          -tail[body] / model.scale.z,
         )
         .applyMatrix4(model.matrixWorld);
       for (let i = 0; i < count; i++) {
@@ -463,7 +463,8 @@ export function exhaust(r, scene = r.base.parent, route, local = true) {
     if (disposed || time === lastTime) return;
     if (!r.onFoot && r.kart && r.kart.id !== chassis) {
       chassis = r.kart.id;
-      rocket = chassis === 4;
+      body = chassisOf(chassis);
+      rocket = body === 4;
       for (const w of wheels) {
         const hub = r.wheels.find(({ position: p }) => p.z < 0 && p.x * w.s > 0);
         w.local.set(hub?.position.x ?? w.s * .81, 0, hub?.position.z ?? -1.1);
@@ -536,7 +537,7 @@ export function exhaust(r, scene = r.base.parent, route, local = true) {
           tread,
           current,
           1.22,
-          chassis === 0 ? 0.155 : 0.129,
+          body === 0 ? 0.155 : 0.129,
           0x191420,
           loose ? 0.21 : 0.48,
         );

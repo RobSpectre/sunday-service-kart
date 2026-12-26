@@ -42,7 +42,7 @@ export function pointerAim(camera, r, x, y, route) {
     const t = (low + high) / 2;
     ray.ray.at(t, point);
     const distance = Math.hypot(point.x - origin.x, point.z - origin.z);
-    const height = route ? paintHeight(route, point.x, point.z, distance, range) : origin.y + 1.4;
+    const height = route ? paintHeight(route, point.x, point.z, distance, range, origin.y) : origin.y + 1.4;
     if (point.y > height) low = t;
     else high = t;
   }

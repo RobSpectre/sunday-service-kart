@@ -19,7 +19,7 @@ namespace SundayServiceKart
         readonly Material enamel=Paint("Paintball enamel",.42f,.56f);
         readonly List<Mesh> meshes=new List<Mesh>();
         readonly Dictionary<int,Mesh> models=new Dictionary<int,Mesh>();
-        readonly Dictionary<int,Mesh> lights=new Dictionary<int,Mesh>();
+        readonly Dictionary<int,Mesh> lights=new Dictionary<int,Mesh>(), plinths=new Dictionary<int,Mesh>();
 
         static (int power,int light,int shade) Palette(int kind)
         {
@@ -61,16 +61,22 @@ namespace SundayServiceKart
         internal MeshFilter Marker(Transform parent,int kind) =>
             Part(parent,Model(kind),enamel).GetComponent<MeshFilter>();
 
-        internal Transform Stand(Transform parent,int kind,Material glow,out Transform marker)
+        // A striped drum under a column of light, topped with the marker.
+        internal Transform Stand(Transform parent,int kind,Material beam,out Transform marker,out GameObject light)
         {
-            if(!lights.TryGetValue(kind,out var rays))
+            var palette=kind>0?Palette(kind):(power:0x16dcff,light:0xfff3b0,shade:0xff8c1a);
+            if(!plinths.TryGetValue(kind,out var plinth))
             {
-                Rays(Palette(kind).power);
-                lights[kind]=rays=Bake("Paintball pickup");
+                Drum(palette.power,palette.shade);
+                plinths[kind]=plinth=Bake("Pickup stand");
+                Rays(palette.power);
+                lights[kind]=Bake("Pickup light");
             }
-            var baseRing=Part(parent,rays,glow);
-            marker=Part(baseRing,Model(kind),enamel);
-            return baseRing;
+            var root=Part(parent,plinth,enamel);
+            light=Part(root,lights[kind],beam).gameObject;
+            marker=kind>0?Part(root,Model(kind),enamel):null;
+            if(marker)marker.localScale=Vector3.one*1.42f;
+            return root;
         }
 
         public void Dispose()
@@ -344,14 +350,37 @@ namespace SundayServiceKart
 
         void Rays(int power)
         {
-            for(int i=0;i<32;i++)
+            for(int i=0;i<24;i++)
             {
-                float a=i*Tau/32,b=(i+1)*Tau/32;
-                Face(power,Radial(a,.69f),Radial(b,.69f),
-                    Radial(b,.769f),Radial(a,.769f),233,233);
-                float h=i%5==0?2.34f:.84f;
-                Face(power,Radial(a,.69f),Radial(b,.69f),
-                    V(0,h,0)+Radial(b,.92f),V(0,h,0)+Radial(a,.92f),i%5==0?(byte)140:(byte)78,0);
+                float a=i*Tau/24,b=(i+1)*Tau/24;
+                // Keep the light thin around the toy and bright above it.
+                void Ring(float low,float high,byte bottom,byte top) =>
+                    Face(power,Radial(a,1.07f)+V(0,low,0),Radial(b,1.07f)+V(0,low,0),
+                        Radial(b,1.07f)+V(0,high,0),Radial(a,1.07f)+V(0,high,0),bottom,top);
+                Ring(.36f,1,150,26);
+                Ring(1,2.7f,26,26);
+                Ring(2.7f,3.7f,26,128);
+                Ring(3.7f,8.5f,128,0);
+                // A soft pool of light on the grass.
+                Face(power,Radial(a,1.4f)+V(0,.1f,0),Radial(b,1.4f)+V(0,.1f,0),
+                    Radial(b,2.35f)+V(0,.1f,0),Radial(a,2.35f)+V(0,.1f,0),150,0);
+            }
+        }
+
+        void Drum(int power,int shade)
+        {
+            const int n=16;
+            for(int i=0;i<n;i++)
+            {
+                float a=i*Tau/n,b=(i+1)*Tau/n;
+                // The skirt runs into the ground so a slope never shows a gap.
+                Face(i%2==0?Ivory:power,Radial(a,1.43f)-V(0,.6f,0),Radial(b,1.43f)-V(0,.6f,0),
+                    Radial(b,1.34f)+V(0,.22f,0),Radial(a,1.34f)+V(0,.22f,0));
+                Face(Gold,Radial(a,1.34f)+V(0,.22f,0),Radial(b,1.34f)+V(0,.22f,0),
+                    Radial(b,1.12f)+V(0,.34f,0),Radial(a,1.12f)+V(0,.34f,0));
+                Face(power,Radial(a,1.12f)+V(0,.34f,0),Radial(b,1.12f)+V(0,.34f,0),
+                    Radial(b,.74f)+V(0,.34f,0),Radial(a,.74f)+V(0,.34f,0));
+                Face(shade,Radial(a,.74f)+V(0,.34f,0),Radial(b,.74f)+V(0,.34f,0),V(0,.34f,0));
             }
         }
 
@@ -394,7 +423,7 @@ namespace SundayServiceKart
         }
         static Material Paint(string name,float gloss,float fill)
         {
-            var paint=new Material(Resources.Load<Shader>("KartArt")){name=name};
+            var paint=new Material(Resources.Load<Shader>("KartArt")){name=name,enableInstancing=true};
             paint.SetFloat("_Gloss",gloss);paint.SetFloat("_Unlit",fill);paint.SetFloat("_Cull",0);
             return paint;
         }

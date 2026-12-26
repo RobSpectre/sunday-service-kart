@@ -28,9 +28,9 @@ namespace SundayServiceKart
                 for (int direction=0; direction<12; direction++)
                 {
                     float angle=yaw + direction*Tau/12;
-                    var q=TerrainPose(p.X+ring*Sin(angle),p.Z+ring*Cos(angle),yaw);
+                    var q=TerrainPose(p.X+ring*Sin(angle),p.Z+ring*Cos(angle),yaw,p.Y);
                     if (Math.Abs(q.Y-p.Y)>1.5f || !DryLand(q.X,q.Z) || SolidAt(q.X,q.Y,q.Z,.85f)) continue;
-                    if (RoadEdge(At(q.X,q.Z),q.X,q.Z,out _)>=-3.8f) return q;
+                    if (RoadEdge(At(q.X,q.Z),q.X,q.Z,out _,q.Y)>=-3.8f) return q;
                 }
             return p;
         }

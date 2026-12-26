@@ -1,6 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { runningLeg } from "./models.js";
+import { chassisOf } from "./costumes.js";
 import { alignKart } from "./dynamics.js";
 import { drivingFrame } from "./free-drive.js";
 
@@ -79,7 +80,7 @@ export function kartRig(source, id, paint, light = false, detachable = false) {
     part.position.copy(origin);
   }
   bake(m, paint, light);
-  m.scale.setScalar(id === 0 ? 0.84 : 1);
+  m.scale.setScalar(chassisOf(id) === 0 ? 0.84 : 1);
   if (!rider) {
     m.add(head, ...wheels, ...arms);
     return { m, head, neck: pivot, arms, wheels };
@@ -100,7 +101,7 @@ export function fitKart(r, rig, scene, route) {
   r.fitted = rig;
   r.standing = r.onFoot;
   const { chassis, wheels, seat } = rig;
-  const scale = r.kart.id === 0 ? .84 : 1;
+  const scale = chassisOf(r.kart.id) === 0 ? .84 : 1;
   if (r.onFoot) {
     const ground = drivingFrame(route, r.kart);
     scene.add(chassis);

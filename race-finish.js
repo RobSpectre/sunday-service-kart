@@ -1,6 +1,7 @@
 import { MathUtils } from "three";
 import { paceScale } from "./dynamics.js";
 import { clock } from "./championship.js";
+import { finishLane } from "./starting-grid.js";
 
 const celebration = 2.5;
 export const raceLaps = 3;
@@ -49,6 +50,7 @@ export function crossFlag(r, old, oldX, length, time, dt, deadline = Infinity) {
     return false;
   }
   r.finished = r.cheer = crossing;
+  r.reverse = r.backing = false;
   r.slide = r.charge = r.level = r.boost = r.turboEnd = r.draft = 0;
   r.braking = false;
   return true;
@@ -58,7 +60,7 @@ export function crossFlag(r, old, oldX, length, time, dt, deadline = Infinity) {
 // Keep the actual speed and lane at the line, then ease into formation.
 export function rollOut(r, dt) {
   const damp = MathUtils.damp;
-  const lane = (r.count % 2 ? 1 : -1) * (1.45 + Math.floor(r.count / 2) * 1.65);
+  const lane = finishLane(r.count);
   r.v = damp(r.v, r.onFoot ? 9 : 24, 1.6, dt);
   r.travel += r.v * dt * paceScale;
   r.d += r.v * dt * paceScale;
@@ -92,7 +94,7 @@ export function finishClock() {
         // stops, changes vehicles or disconnects before the results.
         const base = racers[0].cc === 50 ? 30 : 20;
         const moving = racers.some(r => !r.cpu && r.finished == null && r.lap === raceLaps && r.v > 0);
-        deadline = first + (moving ? MathUtils.clamp(first * .18, base + 5, 60) : base);
+        deadline = first + (moving ? MathUtils.clamp(first * .22, base + 20, 80) : base);
       }
       if (humans && !pending) end = last + celebration;
       else if (!humans && racers.every(r => r.finished != null)) end = time;

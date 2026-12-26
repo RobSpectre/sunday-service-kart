@@ -1,78 +1,23 @@
 import * as T from "three";
 import { colors } from "./models.js";
-import { aimAtBalloon, collectStar, POP } from "./block-party.js";
+import { aimAtBalloon, collectStar } from "./block-party.js";
 import { markerGeometry, markers } from "./paint-markers.js";
 import { splash, startKart, stopped } from "./kart-party.js";
 import { drivingFrame } from "./free-drive.js";
 import { paintLine, paintPoint, firstTag } from "./paint-aim.js";
-
-// One stand on alternating verges. Leave room to collect a blaster and
-// line up a shot before each Paint Pop, even on an all-balloon build.
-export function markerRows(route) {
-  const stops = (route.stations ?? []).filter(s => s.type === POP).map(s => s.d - 37);
-  for (let d = 26; d < route.length - 40; d += 220) {
-    if (stops.every(other => Math.abs(other - d) >= 95)) stops.push(d);
-  }
-  // An outside lane on this stretch may be the middle of a shortcut or
-  // the opposite side of a hairpin. Test the entire road once per build.
-  const lanes = [];
-  if (route.point) {
-    for (let d=0; d<route.length; d+=2)
-      lanes.push({at:route.point(d), limit:10.6**2});
-    for (const cut of route.cuts ?? []) {
-      const n=Math.ceil(cut.path.getLength()/2);
-      for (let i=0; i<=n; i++)
-        lanes.push({at:cut.path.getPointAt(i/n), limit:6.5**2});
-    }
-  }
-  const rows=[];
-  for (const stop of stops.sort((a,b)=>a-b)) {
-    // Search both verges, then upstream so a nearby balloon remains in reach.
-    search: for (let offset=0; offset<=20; offset+=2) {
-      const d=stop-offset;
-      for (const side of [1,-1]) {
-        const x=(rows.length%2 ? -11 : 11)*side;
-        const p=route.frame(d,x).pos;
-        if (lanes.some(({at,limit}) => (p.x-at.x)**2+(p.z-at.z)**2 < limit)) continue;
-        rows.push({d,x,marker:markers[rows.length%markers.length]});
-        break search;
-      }
-    }
-  }
-  return rows;
-}
+import { pickupRows, touching } from "./roadside-pickups.js";
 
 export function paintballs(scene, route, racers, me, say) {
   const shots = [], splashes = [];
-  const rows = markerRows(route);
+  const { blasters } = pickupRows(route);
   const signGroup = new T.Group();
-  const signs = [], held = new Map(), meshes = new Map();
+  const held = new Map(), meshes = new Map();
   const enamel = new T.MeshLambertMaterial({ vertexColors: true });
   function mesh(marker) {
     if (!meshes.has(marker)) meshes.set(marker, markerGeometry(marker));
     return meshes.get(marker);
   }
-  const halo = new T.RingGeometry(1.36, 1.6, 32).rotateX(-Math.PI / 2);
-  const plinth = new T.CylinderGeometry(2.55, 2.32, .54, 32);
-  const blue = new T.MeshLambertMaterial({ color: 0x2360ce });
   const mint = new T.MeshBasicMaterial({ color: 0x5fffea, side: T.DoubleSide });
-  for (const row of rows) {
-    const { x, d, marker } = row;
-    const { pos, yaw } = route.frame(d, x);
-    const sign = new T.Mesh(mesh(marker), enamel);
-    sign.position.copy(pos);
-    sign.scale.setScalar(.97);
-    const ring = new T.Mesh(halo, mint);
-    ring.position.copy(pos);
-    ring.position.y += .2;
-    // The sky course has no grass beneath the verge. The wide stand
-    // meets the edge of the track so walkers have a visible landing area.
-    const base = new T.Mesh(plinth, blue);
-    base.position.copy(pos);
-    base.position.y -= .21;
-    signGroup.add(sign, ring, base);
-    signs.push({ sign, ring, base, row, y: pos.y, yaw });
-  }
   const geometry = new T.SphereGeometry(1, 12, 8);
   const paints = new Map();
   const shine = new T.MeshBasicMaterial({ color: 0xffffff });
@@ -110,11 +55,9 @@ export function paintballs(scene, route, racers, me, say) {
   }
 
   function pick(r, time) {
-    if (!r.onFoot || r.returning || (r.cut && !r.exploring) || r.air || r.rail ||
+    if (!r.onFoot || r.returning || r.air || r.rail ||
         r.finished != null || stopped(r)) return false;
-    const row = r.exploring
-      ? signs.find(({ ring }) => Math.hypot(r.exploring.x - ring.position.x, r.exploring.z - ring.position.z) <= 2)?.row
-      : rows.find(p => Math.abs(r.d - p.d) <= 2 && Math.hypot(r.d - p.d, r.x - p.x) <= 2);
+    const row = blasters.find(p => touching(r, p));
     if (!row || r.stand === row) return false;
     const { marker } = row;
     r.stand = row;
@@ -203,8 +146,9 @@ export function paintballs(scene, route, racers, me, say) {
       }
       // Sweep straight through world space, even across a bend or out on
       // the grass. Walking, boarding or changing aim cannot steer this shot.
-      const target = firstTag(route, racers, s, time, old, s.distance)?.target;
-      const tag = target && splash(target, s.marker, time);
+      const hit = firstTag(route, racers, s, time, old, s.distance), target = hit?.target;
+      const tag = target && splash(target, s.marker, time, s.owner,
+        paintPoint(route, s.line, hit.distance, new T.Vector3()).addScaledVector(s.line.dir, -1.3));
       if (tag) {
         s.tagged?.add(target);
         s.owner.tags++;
@@ -262,14 +206,6 @@ export function paintballs(scene, route, racers, me, say) {
         dot.scale.setScalar(.045 + .004 * d);
       });
     }
-    for (const { sign, ring, base, row, y, yaw } of signs) {
-      const { d, x } = row;
-      base.visible = viewer.exploring ? viewer.base.position.distanceToSquared(ring.position) < 145 ** 2 : Math.abs(viewer.d - d) < 145;
-      sign.visible = ring.visible = viewer.stand !== row && base.visible;
-      if (!sign.visible) continue;
-      sign.position.y = y + 1.65 + .14 * Math.sin(time * 3 + x);
-      sign.rotation.set(0, yaw + .42 * Math.sin(time * 2 + d), .16);
-    }
     for (const [r, { prop, bubbles }] of held) {
       if (r.marker) prop.geometry = mesh(r.marker);
       prop.scale.setScalar(.54);
@@ -297,9 +233,6 @@ export function paintballs(scene, route, racers, me, say) {
     signGroup.removeFromParent();
     tip.geometry.dispose();
     reticle.dispose();
-    plinth.dispose();
-    blue.dispose();
-    halo.dispose();
     mint.dispose();
     for (const { prop, bubbles } of held.values()) {
       prop.removeFromParent();

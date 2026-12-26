@@ -9,9 +9,10 @@ import {
 } from "../terrain.js?original";
 import { surface } from "../detail.js";
 import { palettes } from "../lighting-presets.js";
+import { cloudCarnival, pumpkinParade } from "../catalog.js";
 import { relief, roadSections } from "./unity-relief.js";
 import { prepareBreakables } from "./unity-breakables.js";
-export { makeTerrain } from "../terrain.js?original";
+export { makeTerrain, terrainTiles } from "../terrain.js?original";
 
 // The inside edges of the rumble strips mark the simulation's soft limits.
 const roadScale = 9 / (7.21 - 0.32);
@@ -34,9 +35,12 @@ function nativeLane(x, cut) {
 export function courseCurve(id) {
   const route = relief(originalCourse(id), id);
   const source = route.frame;
+  // CourseScenery builds the everyday districts itself.
+  route.native = true;
   route.frame = (d, lane = 0, cut = null) => ({
     ...source(d, nativeLane(lane, cut), cut),
-    lane, cut, height: route.height,
+    lane, cut,
+    height: route.onDeck?.(d) && !cut ? (x, z) => route.roadHeight(d, x, z) : route.height,
   });
   return route;
 }
@@ -153,7 +157,8 @@ export function shoulders(route, id) {
   const prairie = [0, 1, 4, 5, 12].includes(id);
   const material = new T.MeshLambertMaterial({
     map: surface(prairie ? "grass" : "stone"),
-    color: prairie ? 0xb09a60 : palettes[id].night ? 0x6e6883 : 0x94887a,
+    color: id === cloudCarnival ? 0xa9b8ff : id === pumpkinParade ? 0xa8705c :
+      prairie ? 0xb09a60 : palettes[id].night ? 0x6e6883 : 0x94887a,
     side: T.DoubleSide,
   });
   for (const side of [-1, 1]) {

@@ -1,15 +1,15 @@
 import { names } from "./models.js";
 import { nearbyKart, kartOffset } from "./kart-party.js";
-import { itemReel } from "./pickups.js";
+import { itemReel, items } from "./pickups.js";
 
 export const paintHelp = "<p>Drive through ? blocks for items. Tap to use one or hold under balloons to pop them. Press G or click the left stick to drop an item.</p>" +
-  "<p>E or LB hops out or into a nearby kart. Walk with WASD, arrows or the left stick. Pick up a blaster off-road on foot. Aim with the mouse or right stick. Follow the dots to the ring, then hold the action button or click to paint.</p>" +
+  "<p>E or LB hops out or into a nearby kart. Walk with WASD, arrows or the left stick. Roadside stands have blasters and more ? blocks for anyone on foot. Press G or click the left stick to throw an item. Aim with the mouse or right stick. Follow the dots to the ring, then hold the action button or click to paint.</p>" +
   "<p>At zero driver or kart HP, run back after you land. R or View calls a spare only on a normal walk. In split play, the arrows seat uses comma for the kart, Backspace to reset and semicolon to drop.</p>";
 
 export function actionHUD(button, beep) {
   let reel;
   return (r, time, key, drop) => {
-    if (!r.onFoot && !r.ejection) {
+    if (!r.ejection && (!r.onFoot || (r.item != null && !r.marker && !r.returning))) {
       reel ??= itemReel(button, (cue, i) => {
         if (cue === "lock") beep?.(900, .11);
         else if (i % 3 === 0) beep?.(400 + i * 20, .035);
@@ -36,7 +36,7 @@ export function paintStatus(r, time) {
   return "";
 }
 
-export function paintHUD(root, r, racers, switchKart) {
+export function paintHUD(root, r, racers, switchKart, useItem) {
   const panel = document.createElement("div");
   panel.className = "paint-panel";
   const label = document.createElement("strong");
@@ -62,8 +62,25 @@ export function paintHUD(root, r, racers, switchKart) {
   swap.className = "paint-swap";
   if (switchKart) swap.onclick = switchKart;
   panel.append?.(swap);
+  // The prize behind a blaster, whose paint has the action button.
+  const prize = document.createElement(useItem ? "button" : "b");
+  prize.className = "paint-prize";
+  prize.hidden = true;
+  if (useItem) prize.onclick = useItem;
+  panel.append?.(prize);
   root.append(panel);
-  function update(time, key) {
+  function update(time, key, throwKey) {
+    const carried = r.onFoot && r.marker && !r.ejection && r.item != null;
+    prize.hidden = !carried;
+    if (carried) {
+      const rolling = time < r.ready;
+      const text = rolling ? "Rolling…" : (throwKey ? throwKey + " · " : "") + items[r.item] +
+        (r.item === 9 ? " ×" + r.peppers : "");
+      if (prize.textContent !== text) {
+        prize.textContent = text;
+        prize.style.setProperty?.("--icon", rolling ? "none" : `var(--loot${r.item})`);
+      }
+    }
     const name = r.returning ? "Your kart" : !r.onFoot ? names[r.kart.id] + "'s kart" :
       r.marker ? r.marker.name + " paint" : "Look off-road";
     if (label.textContent !== name) {

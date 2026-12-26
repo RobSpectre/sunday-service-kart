@@ -1,9 +1,9 @@
 # Sunday Service Kart · Paintball Party
 
 <!-- paintball-downloads -->
-## [Download Paintball Party 0.23.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.23.0)
+## [Download Paintball Party 0.24.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.24.0)
 
-[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.23.0/SHA256SUMS.txt)
+[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
 Close the game before installing. Run Setup on Windows or open the package on macOS. On Linux x86-64, in your download folder, run `chmod +x Sunday-Service-Kart-Paintball-Linux.run && ./Sunday-Service-Kart-Paintball-Linux.run`. The installers are unsigned and updates are manual. The [desktop guide](UnityClient/README.md) covers setup and controls. For the browser game, save the offline HTML and open it locally.
@@ -12,15 +12,15 @@ Close the game before installing. Run Setup on Windows or open the package on ma
 
 Watch the opening ride or press a key to skip. Pick a driver, choose your engine and race three laps on a course. Play solo, share a screen with up to three friends or race online. Steering corrections are 70% lighter than in 0.18.1. You can turn them off per player.
 
-Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a green explorer outfit and Nolan wears a black flight suit with a red visor ring. Choose **More drivers** in the browser to find the original six racers.
+Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a green explorer outfit and Nolan wears a black flight suit with a red visor ring. Ada and Zelda, the family dogs, race too. Ada flies a pink rocket and Zelda drives a teal combine. Choose **More drivers** in the browser to find the original six racers. Twelve karts line up for every race.
 
 ## Race online
 
-Use version 0.23.0 on every device. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
+Use version 0.24.0 on every device. Online rooms for 0.24.0 open once the room server is updated. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
 
 1. On desktop, choose **Online → Create room**, select your driver, kart, engine and course, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
 2. On the other devices, choose **Online → Join room**, enter the code and pick your drivers and karts.
-3. Check who's on the grid and choose **Start race** on the host. Up to six drivers can race. **Back to room** brings everyone together for another race.
+3. Check who's on the grid and choose **Start race** on the host. Up to twelve drivers can race. **Back to room** brings everyone together for another race.
 
 In the browser, pick a driver, then choose **Online** or press **O**. Each browser brings one driver. Create a room to choose an engine and course, or enter the code and choose **Join**.
 
@@ -30,7 +30,7 @@ Both editions use the original game's room server. Paintball Party rooms have no
 
 After choosing your driver and kart, pick **50cc Cruise**, **100cc Sport** or **200cc Expert** on the engine screen. Click a class, or move with the arrows or stick and confirm with **Enter** or **B**. Then choose your course. Go back one screen to change the engine. In the browser, select **Choose engine** or press **C** after choosing a driver. The host sets the speed for everyone online.
 
-**Hold the gas to drive.** Use **W**, **↑**, **B / X** on the default controller layout or the on-screen **Gas** button. For a rocket start, wait until the second light shows **2**, then press and hold the gas through **GO**. Holding it from **3** gives a normal start. Release to coast. Use **S** or **↓** to brake. The chase camera stays steady when you back up. Hold **Q** to look behind you.
+**Hold the gas to drive.** Use **W**, **↑**, **B / X** on the default controller layout or the on-screen **Gas** button. For a rocket start, wait until the second light shows **2**, then press and hold the gas through **GO**. Holding it from **3** gives a normal start. Release to coast. Use **S** or **↓** to brake. Hold **Q** to look behind you.
 
 Compare speed, launch, handling and braking on the desktop kart screen. Each player sees ratings for their own driver and kart. In the browser, open **Kart stats** or press **K** to compare signature rides. Choose **Pick** to switch drivers.
 
@@ -46,6 +46,14 @@ Press **E** to hop out. Walk up to a blaster stand beside the road to collect a 
 
 Press **E** beside a parked or occupied kart to hop in. If someone takes your ride, you get a spare. Drivers and karts each have 100 HP. Empty either bar while driving and the kart spins, the driver tumbles out and you have to run back and hop in. You can't call a spare to skip that run.
 
+## Hop out for blasters and prizes
+
+Rows of glowing stands line both sides of every course, about 32 metres apart. One side has a blaster and the other has a prize box, then they swap. Walk into either one to pick it up. Prize boxes refill in three seconds. In the browser, each racer has their own. Every prize also works on foot. Cider, the lucky shoe, peppers and the magnet give you quick feet.
+
+Prizes depend on your place. The leader gets light ones such as the mud pail, pumpkin or cube. The further back you are, the more likely you are to find a rooster, a twister, fire peppers or a storm.
+
+Hit someone and they wear your paint. Each new hit covers more of the kart and driver, and other colors land on top. It runs down and drips off over about 12 seconds.
+
 ## Dodge the peanuts
 
 On **Sharon**, **Times Square** and **Pumpkin Parade**, watch the right shoulder near the halfway point. When Toasty shouts “Let him have it, boys!” look for three gold rings on the road. Steer wide to miss them or hop over the peanuts. A hit spins your kart once and costs speed. You keep all your HP.
@@ -54,7 +62,7 @@ On **Sharon**, **Times Square** and **Pumpkin Parade**, watch the right shoulder
 
 Watch for **Ada** on the right just past the starting arch in East Village, Battery Park, Times Square, Williamsburg Waterfront and Two Bridges. Look for her white blaze, pink bone tag and the little fang on the left side of her underbite. Two Bridges is a desktop course.
 
-![Zelda running at the Cloud Carnival finish line](docs/zelda.png)
+![Zelda beside Callan near the Traffas Farm finish line](docs/zelda.png)
 
 Watch the right side of the finish line on the last stretch of lap three. One chocolate Labrador runs a loop there, shared across the split-screen views.
 
@@ -69,11 +77,25 @@ The original title music, twelve course themes, four Air Capitol encores and the
 | ![Toy castle, rainbow blocks and balloons](UnityClient/Assets/Resources/UI/CloudCarnival.png) | ![The Pumpkin King in a festival of lights](UnityClient/Assets/Resources/UI/PumpkinParade.png) |
 | Catch the star above the rainbow ramp. Look for the giant duck and the sky coaster. | Follow the lanterns past the candy floats. Try the Cider Press and Lantern Loft shortcuts. |
 
+## Race the Grand Prix cup
+
+![Climbing to the casino in Monaco](docs/grand-prix.png)
+
+Five famous circuits follow their real maps and hills, sized for karts. Tight corners such as Monaco's hairpin are opened up to fit the road.
+
+| Course | Look for |
+| --- | --- |
+| Monaco | The climb to Casino Square, the hairpin, the tunnel and the yachts in the harbor |
+| Spa-Francorchamps | The plunge to Eau Rouge and the climb up Raidillon into the forest |
+| Shanghai | The long spiral of the first four turns and the giant wings over the grandstand |
+| Suzuka | The Ferris wheel, cherry blossom and the bridge where the track crosses over itself |
+| Interlagos | The drop through the Senna S, the lakes and the long climb to the line. This one runs anticlockwise. |
+
 ## Meet the Paw Pals
 
-![Callan lines up a high five from Biscuit on Pumpkin Parade](docs/paw-pals.png)
+![Callan high-fives Biscuit on Pumpkin Parade](docs/paw-pals.png)
 
-On a Block Party lap, watch for an arrow and steer onto the glowing paw. Poppy the cat, Biscuit the pup and Sprig the frog each give a speed boost. Find all three during a race and Waffles brings the duck parade.
+On a Block Party lap, follow the paw prints as they light up along the road. Your pal leans out from a painted crate and your driver reaches out to meet the slap. Poppy the cat, Biscuit the pup and Sprig the frog each give a speed boost. Find all three during a race and Waffles brings the duck parade.
 
 Collect all six stars and three high fives **with one driver in the same race** to earn a crown. Look in the family Star book, then come back to see who is wearing it. For a different surprise, try `131313` in **Clubhouse → Build a race**.
 
@@ -111,7 +133,7 @@ Print the [four race tickets](docs/race-tickets.pdf) and give each racer a chall
 
 ## Play in a browser
 
-Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file works offline. Select **Choose engine** for a solo game, or **Play together** for two to four racers. There are 14 courses, starting with Cloud Carnival and Pumpkin Parade.
+Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file works offline. Select **Choose engine** for a solo game, or **Play together** for two to four racers. There are 19 courses, including Cloud Carnival, Pumpkin Parade and the Grand Prix cup.
 
 | Action | First keyboard player | Second keyboard player |
 | --- | --- | --- |
@@ -121,9 +143,11 @@ Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file work
 | Drop an item | G | Semicolon |
 | Get out or take a kart | E | Comma |
 | Call your kart | R | Backspace |
-| Slow down | S | Down |
+| Brake, then reverse | S | Down |
 | Hop | Space | Right Shift |
 | Pause | Esc | Esc |
+
+Hold the brake to stop and then drive backwards, as fast as you go forwards. Left is still left on the screen, and the camera turns to show where you're going. Hold gas and brake together to stay put. With steering help on, slow down and hold the wheel to turn right round.
 
 Solo drivers can also steer with the arrows or the on-screen buttons. On a controller, steer with the left stick and use the left trigger for paint on the default layout. Use LB to get out or take a kart. Use the right stick to aim on foot. Click the left stick to drop a kart item.
 
@@ -133,7 +157,7 @@ Open **How to play** or pause to change **Graphics**. Auto adjusts the scene to 
 
 ## Play on desktop
 
-The [desktop guide](UnityClient/README.md) covers the Unity edition, with all ten drivers, 25 selectable karts and 22 courses. Both editions support local play and online rooms. The desktop game has its own settings and build folder.
+The [desktop guide](UnityClient/README.md) covers the Unity edition, with all twelve drivers, 25 selectable karts and 27 courses. Both editions support local play and online rooms. The desktop game has its own settings and build folder.
 
 ## Build from source
 
@@ -148,7 +172,7 @@ Open the resulting `Sunday Service Kart.html`. GitHub Actions also builds the of
 
 Run `npm run test:rooms` for relay isolation, connection limits and lobby behavior. After building the browser game, `npm run test:online -- --lap` runs two browser clients against a temporary local relay through the finish and rematch.
 
-Run `npm test` for the courses, input, steering, render budgets, replay and high-five simulations. Use `npm run test:drift` for all 4,680 drift comparisons. Run `npm run test:rates` to compare the same race at six frame rates from 15 to 144 Hz.
+Run `npm test` for the courses, input, steering, render budgets, replay and high-five simulations. Use `npm run test:drift` for all 5,616 drift comparisons. Run `npm run test:rates` to compare the same race at six frame rates from 15 to 144 Hz.
 
 After building, use Chrome or Chromium for these offline checks. Set `CHROME_PATH` if the browser lives outside the standard Linux locations.
 
@@ -159,6 +183,6 @@ After building, use Chrome or Chromium for these offline checks. Set `CHROME_PAT
 | `npm run test:pals` | Drive by the arrows, earn a crown, then reload and check the Star book |
 | `npm run test:replay` | Disconnect a pad, finish, rematch, compare splits and change tracks from the podium |
 | `npm run test:turns` | Share one input across four complete laps |
-| `npm run test:tour` | Run all 14 courses with different drivers and layouts in one browser session |
+| `npm run test:tour` | Run all 19 courses with different drivers and layouts in one browser session |
 
 See [development notes](HANDOFF.md), [course sources](MAPS.md) and [third-party notices](public/credits.txt).

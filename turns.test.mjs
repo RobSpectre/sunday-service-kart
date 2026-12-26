@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { familyRound, awardResults } from "./turns.js";
 
 const drivers = [6,7,8,9];
-for (const ids of [[], [3], [4,4], [1,2,3,4,5], [0,10], [null,0]]) {
+for (const ids of [[], [3], [4,4], [1,2,3,4,5], [0,12], [null,0]]) {
   assert.throws(() => familyRound({drivers:ids}), RangeError);
 }
 let seed = 0;

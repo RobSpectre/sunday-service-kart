@@ -1,6 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { boost } from "./driving.js";
+import { way } from "./dynamics.js";
 
 // Only a fresh press during the second light counts. Keep the start of
 // this uninterrupted hold, so holding through 3 or tapping on 1 won't arm.
@@ -36,13 +37,13 @@ export function draft(r, racers, dt, time) {
   const inWake = racers.some((lead) => {
     if (
       lead === r ||
-      lead.cut !== r.cut ||
+      lead.cut !== r.cut || way(lead) !== way(r) ||
       lead.v < 15 ||
       lead.air ||
       lead.finished != null || lead.exploring
     )
       return false;
-    const distance = (lead.d - r.d) / (r.cut?.ratio || 1);
+    const distance = way(r) * (lead.d - r.d) / (r.cut?.ratio || 1);
     return (
       distance > 3.1 &&
       distance < 30 &&
@@ -99,8 +100,19 @@ export function coinsAlong(route) {
 
 export function collect(r, tokens, route, old, time) {
   if ((r.air && r.height > 1.7) || r.finished != null) return false;
-  const delta = r.d - old;
-  if (delta <= 0) return false;
+  if (r.onFoot) {
+    // A walker picks up coins by touch, or reaches further with a magnet.
+    const reach = r.magnet > time ? 14 : 1.7;
+    const token = !r.exploring && tokens.find(t => t.next <= time && t.cut === r.cut &&
+      Math.abs(t.x - r.x) < reach && Math.abs(t.d - r.d) < reach * (r.cut?.ratio ?? 1));
+    if (!token) return false;
+    token.next = time + 4;
+    r.coins = Math.min(10, (r.coins || 0) + 1);
+    r.gleam = time;
+    return true;
+  }
+  const delta = Math.abs(r.d - old);
+  if (!delta) return false;
   for (const token of tokens) {
     if (
       token.next > time ||
@@ -108,7 +120,7 @@ export function collect(r, tokens, route, old, time) {
       ((r.magnet <= time || r.magnet == null) && Math.abs(token.x - r.x) > 1.85)
     )
       continue;
-    const gap = route.wrap(token.d - old);
+    const gap = route.wrap(r.d > old ? token.d - old : old - token.d);
     if (gap === 0 || gap > delta) continue;
     token.next = time + 4;
     r.coins = Math.min(10, (r.coins || 0) + 1);

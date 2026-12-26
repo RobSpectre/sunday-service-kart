@@ -59,88 +59,6 @@ namespace SundayServiceKart
 
     public sealed partial class SimRace
     {
-        public sealed class Pickup
-        {
-            public readonly float Distance, Lane;
-            public readonly int Gun;
-            public readonly SimPose At;
-            internal Pickup(float distance, float lane, int gun, SimPose at)
-            {
-                Distance = distance;
-                Lane = lane;
-                Gun = gun;
-                At = at;
-            }
-        }
-
-        public readonly List<Pickup> GunPickups = new List<Pickup>();
-
-        void BuildGunPickups()
-        {
-            // One stand on a verge, with a clear path all the way from the
-            // centre line. Prefer the approach to a balloon challenge.
-            // On long bridges, keep the last safe stand before the bridge.
-            int[] types = { SMG, Shotgun, Carbine, Rifle, Plasma, Gatling, Sniper, Cannon, RPG, Lever };
-            var stops = new List<float>();
-            foreach (var station in Stations)
-                if (station.Type == SimStation.Pop) stops.Add(station.D - 37);
-            for (float d = 40; d < Length - 40; d += 200)
-                if (!stops.Exists(other => Math.Abs(d-other) < 90)) stops.Add(d);
-            stops.Sort();
-            foreach (float stop in stops)
-            {
-                for (int i = 0; i <= 54; i++)
-                {
-                    float d = stop + (i > 44 ? i-22 : (i%2 == 0 ? 1 : -1)*((i+1)/2));
-                    int side = GunPickups.Count%2 == 0 ? 1 : -1;
-                    float lane = 17.35f*side;
-                    if (!StandClear(d,lane,out var at))
-                    {
-                        lane = -lane;
-                        if (!StandClear(d,lane,out at)) continue;
-                    }
-                    GunPickups.Add(new Pickup(d,lane,types[GunPickups.Count % types.Length],at));
-                    break;
-                }
-            }
-        }
-
-        bool StandClear(float d,float lane,out SimPose at)
-        {
-            var end = Sample(d,lane);
-            at = TerrainPose(end.X,end.Z,end.Yaw);
-            // Check the full rendered ribbon, including bridges, both arms
-            // of a hairpin and every shortcut, not just this sample's lane.
-            if (RoadEdge(At(at.X,at.Z),at.X,at.Z,out _) < 2 ||
-                SolidAt(at.X,at.Y,at.Z,1.5f)) return false;
-            var start = Sample(d);
-            var from = FootGround(start.X,start.Z,start.Yaw);
-            for (int i = 1; i <= 20; i++)
-            {
-                var p = Between(start,at,i/20f);
-                var to = FootGround(p.X,p.Z,start.Yaw);
-                if (!ClearStep(from,to)) return false;
-                from = to;
-            }
-            return true;
-        }
-
-        void FindGun(SimKart k)
-        {
-            if (!k.Running || k.Flying || k.Height > 1.7f || k.Hit > Time) return;
-            foreach (var p in GunPickups)
-            {
-                if (p.Gun == k.Gun) continue;
-                var at = p.At;
-                float x = at.X-k.X, z = at.Z-k.Z;
-                if (x*x+z*z > 4 || Math.Abs(k.Y-at.Y)>2.5f || !ClearReach(k,at)) continue;
-                k.Gun = p.Gun;
-                k.BurstLeft = 0;
-                Say(k, GunName(k.Gun) + "!");
-                return;
-            }
-        }
-
         // Keep the original draw IDs and physics. The party deck uses
         // toys and paint splashes for the four special area effects.
         public const int Mallet = 16, Splash = 18, Chaser = 19, Barrel = 21, Puddle = 22;
@@ -201,7 +119,7 @@ namespace SundayServiceKart
             coin.Return = Time + 4;
             k.Coins = Math.Min(SimKart.CoinLimit, k.Coins + 1);
             if (!Trial) k.CollectedCoins++;
-            if (magnet) Boost(k, 44, .39f);
+            if (magnet && !k.Running) Boost(k, 44, .39f);
         }
 
         static void StartRamp(SimKart r, float at, float lane, float railLength = 0)
@@ -216,13 +134,14 @@ namespace SundayServiceKart
 
         void Collect(SimKart r, float old)
         {
-            PassGates(r,old);
+            bool back = r.Distance < old;
+            if (!back) PassGates(r,old);
             if (r.Height > 1.7f) return;
-            float moved = r.Distance - old;
+            float moved = Math.Abs(r.Distance - old);
             foreach (SimCoin coin in Coins)
             {
                 if (!coin.Active || coin.Cut != r.Cut || (r.Magnet <= Time && Math.Abs(coin.Lane - r.Lane) > 1.85f)) continue;
-                float gap = Wrap(coin.Distance - old);
+                float gap = Wrap(back ? old - coin.Distance : coin.Distance - old);
                 if (gap <= 0 || gap > moved) continue;
                 TakeCoin(r, coin);
                 if (!r.Rail) r.Speed = Math.Min(Math.Max(r.Speed, r.TopSpeed), r.Speed + 1.7f);
@@ -231,16 +150,16 @@ namespace SundayServiceKart
             for (int i=0; i<Track.Pads.Length; i++)
             {
                 SimPad pad=Track.Pads[i];
-                float gap = Wrap(pad.D - old);
+                float gap = Wrap(back ? old - pad.D : pad.D - old);
                 if (gap <= 0 || gap > moved) continue;
                 if (pad.Type == 0)
                 {
                     int column = r.Lane < -2 ? 0 : r.Lane < 2 ? 1 : 2;
                     if (r.ReserveItem >= 0 || Math.Abs(r.Lane) >= 5.8f || !CrateAvailable(i,column)) continue;
-                    crateReady[3*i+column] = Tick + 3*60;
+                    crateReady[3*i+column] = Tick + PickupRefill;
                     RollItem(r,r.Item >= 0);
                 }
-                else if (Math.Abs(r.Lane - pad.X) < (pad.Type == 2 ? 2.55f : 2.75f))
+                else if (!back && Math.Abs(r.Lane - pad.X) < (pad.Type == 2 ? 2.55f : 2.75f))
                     StartRamp(r,old + gap,pad.X,pad.Type == 2 ? pad.Size : 0);
             }
         }
@@ -258,35 +177,6 @@ namespace SundayServiceKart
             }
         }
 
-        // Per-driver bags guarantee a fair mix, independent of the order in
-        // which rivals pick up crates.
-        internal void RollItem(SimKart r, bool reserve = false)
-        {
-            int[] bag = r.Bag;
-            if (r.BagLeft == 0)
-            {
-                uint state = PrizeKey(r,r.DrawCount);
-                for (int i = 0; i < bag.Length; i++) bag[i] = Deck[i];
-                for (int i = bag.Length - 1; i > 0; i--)
-                {
-                    state = Next(state);
-                    int j = (int)(((ulong)state * (ulong)(i + 1)) >> 32);
-                    int tmp = bag[i]; bag[i] = bag[j]; bag[j] = tmp;
-                }
-                r.BagLeft = bag.Length;
-                if (bag[bag.Length - 1] == r.Last)
-                {
-                    bag[bag.Length - 1] = bag[0];
-                    bag[0] = r.Last;
-                }
-            }
-            r.DrawCount++;
-            r.Last = DrawStorm(r) ? Chaser : bag[--r.BagLeft];
-            float ready = Time + 1.05f;
-            float useAt = ready + .24f + .013f*(PrizeKey(r,r.DrawCount)%49);
-            r.StorePrize(r.Last, r.Last == 9 ? 3 : 0, ready, useAt, reserve);
-        }
-
         // Paint repeats on foot. The same held action uses one prize per
         // press in a kart, even when a render frame spans several ticks.
         void ItemInput(SimKart k, int bits)
@@ -294,8 +184,15 @@ namespace SundayServiceKart
             bool pressed = !k.CPU && (bits & (64 << 5)) != 0;
             bool tap = pressed && !k.ActionHeld && (bits & (BoardBit | (128 << 5))) == 0;
             k.ActionHeld = pressed;
-            if (k.Running || k.Hit > Time || k.Finished >= 0 || k.Item < 0 || Time < k.Ready) return;
-            if (!k.CPU && (bits & DiscardBit) != 0)
+            if (k.Flying || k.Hit > Time || k.Finished >= 0 || k.Item < 0 || Time < k.Ready) return;
+            bool drop = !k.CPU && (bits & DiscardBit) != 0;
+            // On foot the action button paints, so the drop button throws
+            // the prize. Until there's a blaster, either one does.
+            if (k.Running)
+            {
+                if (k.CPU ? AutoUse(k) : drop || (tap && k.Gun == 0)) Use(k);
+            }
+            else if (drop)
             {
                 Say(k,"Dropped " + ItemNames[k.Item]);
                 k.AdvancePrize();
@@ -306,11 +203,11 @@ namespace SundayServiceKart
         bool AutoUse(SimKart k)
         {
             int type = k.Item;
-            if (type < 0 || k.Running || Time < k.UseAt) return false;
+            if (type < 0 || Time < k.UseAt) return false;
             if (type == Chaser) return k.Place > 1;
             if (k.Air > 0 || k.Hit > Time || k.Rail) return false;
             if (type == 3 || type == 9 || type == 10)
-                return k.Boost <= Time + .12f;
+                return k.Boost <= Time + .12f && k.Sprint <= Time;
             if (type == 5 || type == 1 || type == Puddle) return true;
 
             // Wait briefly for a useful firing angle. The driver can still
@@ -347,6 +244,7 @@ namespace SundayServiceKart
             if ((!Trial && type != 9) || --r.Peppers <= 0) r.AdvancePrize();
             Say(r, ItemNames[type] + "!");
             if (type >= Mallet) { Special(r,type); return; }
+            if (r.Running && SpeedShoes(r,type)) return;
             switch (type)
             {
                 case 1: Drop(r,false); return;
@@ -432,7 +330,7 @@ namespace SundayServiceKart
             }
             item.Yaw = Bearing(item.VX,item.VZ);
             if (!OnMap(item.X,item.Z)) { item.Life=0; return; }
-            var ground = TerrainPose(item.X,item.Z,item.Yaw);
+            var ground = TerrainPose(item.X,item.Z,item.Yaw,item.Y);
             if (item.Y > ground.Y+size) return;
             if (!DryLand(item.X,item.Z)) { item.Life=0; return; }
             float speed = (float)Math.Sqrt(item.VX*item.VX+item.VZ*item.VZ);
@@ -474,8 +372,10 @@ namespace SundayServiceKart
 
         bool DrawStorm(SimKart k)
         {
-            if (StormsIssued >= StormLimit || Tick < nextStorm || k.Place < 4 || k.Last == Chaser ||
-                (k.DrawCount - 1) % 3 != (int)(PrizeKey(k,-1) % 3)) return false;
+            // Only for the last 40% of the field.
+            if (StormsIssued >= StormLimit || Tick < nextStorm || 5*(k.Place-1) < 3*(Karts.Length-1) ||
+                Array.IndexOf(k.Recent,Chaser) >= 0 ||
+                k.DrawCount % 3 != (int)(PrizeKey(k,-1) % 3)) return false;
             foreach (var other in Karts)
                 if ((other.Item == Chaser || other.ReserveItem == Chaser) && other.Finished < 0) return false;
             foreach (var item in Items)
@@ -545,7 +445,7 @@ namespace SundayServiceKart
             float t = ClearFraction(a,b,.32f);
             float x = a.X+(b.X-a.X)*t, z = a.Z+(b.Z-a.Z)*t;
             if (!OnMap(x,z) || !DryLand(x,z)) return;
-            var p = TerrainPose(x,z,k.Heading);
+            var p = TerrainPose(x,z,k.Heading,Level(k));
             Items.Add(new SimItem {
                 Type = pad ? Puddle : 1, Owner = k.Seat, Life = pad ? 38 : 19,
                 X = x, Y = p.Y + (pad ? .27f : .04f), Z = z, Yaw = k.Heading
@@ -586,8 +486,9 @@ namespace SundayServiceKart
             o.Life = 0;
             float radius = pad ? 16 : chase ? 10 : splash ? 12 : BarrelRadius;
             foreach (var k in Karts)
-                if (k.Seat != o.Owner && Nearby(k,o.X,o.Y,o.Z,radius) && ClearFraction(center,PulseOrigin(k)) >= 1)
-                    ItemHit(k,o.Type,chase ? 1.28f : splash ? .92f : .8f,chase ? .16f : .32f);
+                if (k.Seat != o.Owner && Nearby(k,o.X,o.Y,o.Z,radius) && ClearFraction(center,PulseOrigin(k)) >= 1 &&
+                    ItemHit(k,o.Type,chase ? 1.28f : splash ? .92f : .8f,chase ? .16f : .32f) && !chase)
+                    Stain(k,Karts[o.Owner],center,Nearby(k,o.X,o.Y,o.Z,radius*.45f) ? 5 : 2);
         }
 
         void MovePrize(SimItem o)

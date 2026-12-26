@@ -24,29 +24,66 @@ export const items = [
 export const MALLET = 13, BALLOON = 14, BARREL = 15, PAD = 16, STORM = 17;
 export const spinTime = 1.05;
 
-// Give each driver a separate permutation. Only advancing the simulation
-// draws an item. Rendering at a different rate cannot change the result.
-export function drawItem(r, seed, time, storm = false) {
+// Power of each prize in dense order, from a peel to drop behind you (0) to
+// the comeback prizes (4). A storm chaser is a 4 as well. The desktop game
+// has the same two tables in SimPrizes.cs. Change both.
+export const power = [
+  1, // Puzzle cube
+  0, // Mud pail
+  2, // Tumbleweed
+  1, // Hot cider
+  3, // Rooster
+  4, // Lucky shoe
+  1, // Cowbell
+  3, // Corn volley
+  3, // Twister
+  4, // Fire peppers
+  0, // Farm magnet
+  0, // Prickly Pear
+  0, // Pumpkin Bounce
+  2, // Bouncy mallet
+  2, // Paint balloon
+  3, // Paint barrel
+  2, // Splash pad
+];
+// Chance of each prize at the front, the middle and the back of the field,
+// by power. Places in between blend the two nearest rows.
+export const odds = [
+  [10, 6, 0, 0,  0],
+  [ 5, 6, 8, 5,  2],
+  [ 1, 1, 4, 9, 16],
+];
+// Whole numbers only, so both games and every machine agree.
+export function prizeWeight(item, place, racers) {
+  let span = racers - 1, at = 2 * (place - 1);
+  if (span <= 0) span = at = 1;
+  const [lead, middle, last] = odds.map(row => row[power[item]]);
+  return at <= span ? lead * (span - at) + middle * at
+    : middle * (2 * span - at) + last * (at - span);
+}
+
+// Mix the seed, driver and draw number. Only advancing the simulation draws
+// an item. Rendering at a different rate cannot change the result.
+export function prizeKey(seed, id, draw) {
+  let key = seed ^ Math.imul(id + 1, 0x9e3779b9) ^ Math.imul(draw, 0xb5297a4d);
+  key = Math.imul(key ^ key >>> 16, 0x85ebca6b);
+  key = Math.imul(key ^ key >>> 13, 0xc2b2ae35);
+  return (key ^ key >>> 16) >>> 0;
+}
+
+export function drawItem(r, seed, time, { place = 1, racers = 1, storm = false } = {}) {
   if (r.reserve) return false;
-  if (!r.pool?.length) {
-    const pool = Array.from({length: STORM}, (_, i) => i);
-    let state =
-      (seed +
-        Math.imul(r.id + 1, 1664525) +
-        Math.imul((r.drawCount ?? 0) + 1, 1013904223)) >>>
-      0;
-    for (let j = pool.length - 1; j > 0; j--) {
-      state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-      const k = Math.floor((state / 4294967296) * (j + 1));
-      [pool[k], pool[j]] = [pool[j], pool[k]];
-    }
-    if (pool.at(-1) === r.lastItem)
-      [pool[0], pool[pool.length - 1]] = [pool.at(-1), pool[0]];
-    r.pool = pool;
+  // Skip the last three prizes, whoever is in front.
+  const draw = r.drawCount ?? 0, recent = (r.recent ??= []);
+  let item = STORM;
+  if (!storm) {
+    const weights = power.map((_, i) => recent.includes(i) ? 0 : prizeWeight(i, place, racers));
+    let roll = Math.floor(prizeKey(seed, r.id, -2 - draw) * weights.reduce((a, b) => a + b) / 4294967296);
+    item = weights.findIndex(weight => (roll -= weight) < 0);
   }
-  r.drawCount = (r.drawCount ?? 0) + 1;
+  recent[draw % 3] = item;
+  r.drawCount = draw + 1;
   r.picked = time;
-  const item = (r.lastItem = storm ? STORM : r.pool.pop());
   const roll = { item, rolled: time, ready: time + spinTime, peppers: item === 9 ? 3 : 0 };
   if (r.item == null) Object.assign(r, roll);
   else r.reserve = roll;

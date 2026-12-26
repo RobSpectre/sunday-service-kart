@@ -41,7 +41,7 @@ namespace SundayServiceKart
                 blockIcons[i] = Resources.Load<Texture2D>("UI/Station" + i);
             }
             for (int i=0; i<pets.Length; i++)
-                pets[i] = Mathf.Clamp(PlayerPrefs.GetInt(PetKey(i), i >= 6 ? i - 6 : i % 4),-1,3);
+                pets[i] = Mathf.Clamp(PlayerPrefs.GetInt(PetKey(i), (i >= 6 ? i - 6 : i) % 4),-1,3);
             for (int i=0; i<courseStars.Length; i++)
             {
                 courseStars[i] = Mathf.Clamp(PlayerPrefs.GetInt(StarsKey(i),0),0,SimRace.PartyCount);

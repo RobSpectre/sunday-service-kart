@@ -1,4 +1,5 @@
 import { read, save } from "./championship.js";
+import { names } from "./models.js";
 import { firstBuild, validBuild } from "./block-party.js";
 import { defaultCC, engineClass } from "./engine-class.js";
 
@@ -17,8 +18,8 @@ export function loadProfile() {
   return {
     cc: preference("cc", defaultCC, engineClass),
     assist: Array.from({ length: 4 }, (_, i) => seat[i] !== false),
-    buddies: Array.from({ length: 10 }, (_, i) =>
-      choice(pet[i]) ? pet[i] : i >= 6 ? i - 6 : i % 4),
+    buddies: Array.from({ length: names.length }, (_, i) =>
+      choice(pet[i]) ? pet[i] : (i >= 6 ? i - 6 : i) % 4),
     enabled: read("party.blocks") !== false,
     build: preference("build", firstBuild, validBuild).slice(),
   };

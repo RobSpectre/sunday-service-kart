@@ -1,12 +1,13 @@
 import { Vector3 } from "three";
 import { drivingFrame } from "./free-drive.js";
-import { paceScale } from "./dynamics.js";
+import { paceScale, way } from "./dynamics.js";
 import { stopped } from "./kart-party.js";
 import { aimAtBalloon, balloonLane, POP, popRange } from "./block-party.js";
 
 export const flightTime = .85;
-export const paintHeight = (route, x, z, distance, range) =>
-  route.height(x, z) + 1.4 + .75 * Math.sin(Math.PI * Math.min(1, distance / range));
+const surface = (route, x, z, level) => route.surface?.(x, z, level) ?? route.height(x, z);
+export const paintHeight = (route, x, z, distance, range, level) =>
+  surface(route, x, z, level) + 1.4 + .75 * Math.sin(Math.PI * Math.min(1, distance / range));
 
 // A balloon is elevated and can be around a bend. Its lane alone isn't
 // the direction from a blaster on the shoulder.
@@ -56,7 +57,7 @@ export function paintPoint(route, line, distance, out) {
     out.y += 1.4 + 3.1 * u + 2.2 * u * (1 - u);
   } else {
     out.copy(origin).addScaledVector(dir, Math.min(distance, range));
-    out.y = paintHeight(route, out.x, out.z, distance, range);
+    out.y = paintHeight(route, out.x, out.z, distance, range, origin.y);
   }
   return out;
 }
@@ -76,7 +77,8 @@ export function firstTag(route, racers, shot, time, start, end) {
     const at = drivingFrame(route, r).pos;
     const x = at.x - origin.x, z = at.z - origin.z;
     const d = Math.max(start, Math.min(end, x * dir.x + z * dir.z));
-    if (d < nearest && Math.hypot(x - d * dir.x, z - d * dir.z) <= (r.onFoot ? 1.1 : 2)) {
+    if (d < nearest && Math.hypot(x - d * dir.x, z - d * dir.z) <= (r.onFoot ? 1.1 : 2) &&
+        (!route.surface || Math.abs(surface(route, at.x, at.z, origin.y) - at.y) < 4)) {
       nearest = d;
       target = r;
     }
@@ -93,13 +95,14 @@ export function stickLead(route, owner, racers, time, angle) {
   for (const r of racers) {
     if (!canTag(owner, r, time)) continue;
     const frame = drivingFrame(route, r);
+    if (route.surface && Math.abs(surface(route, frame.pos.x, frame.pos.z, pos.y) - frame.pos.y) > 4) continue;
     const gap = frame.pos.sub(pos);
     gap.y = 0;
     const x = gap.dot(side), z = gap.dot(f);
     const along = x * Math.sin(angle) + z * Math.cos(angle);
     const across = Math.abs(x * Math.cos(angle) - z * Math.sin(angle));
     if (along <= 0 || across > .95 + .035 * along || across / along >= error) continue;
-    const velocity = new Vector3().copy(frame.f).multiplyScalar(r.v * paceScale * (r.run ?? 1))
+    const velocity = new Vector3().copy(frame.f).multiplyScalar(way(r) * r.v * paceScale * (r.run ?? 1))
       .addScaledVector(frame.side, (r.lateral || 0) * paceScale);
     const dot = gap.dot(velocity);
     const square = dot * dot + gap.lengthSq() * (speed * speed - velocity.lengthSq());

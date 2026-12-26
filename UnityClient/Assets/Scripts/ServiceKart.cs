@@ -102,6 +102,12 @@ namespace SundayServiceKart
             }
             int capture=Array.IndexOf(args,"--test-party-views");
             int replay=Array.IndexOf(args,"--test-replay");
+            int walk=Array.IndexOf(args,"--test-pickups");
+            if(walk>=0 && walk+1<args.Length)
+            {
+                StartCoroutine(TestPickups(args[walk+1]));
+                return;
+            }
             if(replay>=0 && replay+1<args.Length)
             {
                 StartCoroutine(TestReplay(args[replay+1]));
@@ -112,7 +118,43 @@ namespace SundayServiceKart
                 StartCoroutine(TestPartyViews(args[capture+1]));
                 return;
             }
-            if(BeginBenchmark(args))return;
+            int tour=Array.IndexOf(args,"--test-scenery");
+            if(tour>=0 && tour+1<args.Length)
+            {
+                StartCoroutine(TestSceneryViews(args[tour+1],tour+2<args.Length?args[tour+2]:null));
+                return;
+            }
+            int field=Array.IndexOf(args,"--test-field");
+            if(field>=0 && field+1<args.Length)
+            {
+                StartCoroutine(TestField(args[field+1]));
+                return;
+            }
+            int handling=Array.IndexOf(args,"--test-driving-views");
+            if(handling>=0 && handling+1<args.Length)
+            {
+                StartCoroutine(TestDrivingViews(args[handling+1]));
+                return;
+            }
+            int people=Array.IndexOf(args,"--test-roster");
+            if(people>=0 && people+1<args.Length)
+            {
+                StartCoroutine(TestRoster(args[people+1]));
+                return;
+            }
+            int coat=Array.IndexOf(args,"--test-paint-coat");
+            if(coat>=0 && coat+1<args.Length)
+            {
+                StartCoroutine(TestPaintCoat(args[coat+1]));
+                return;
+            }
+            int dogs=Array.IndexOf(args,"--test-dogs");
+            if(dogs>=0 && dogs+1<args.Length)
+            {
+                StartCoroutine(TestDogViews(args[dogs+1]));
+                return;
+            }
+            if(BeginBenchmark(args) || BeginCourseViews(args))return;
             if(Array.IndexOf(args,"--test-course-loads")>=0)
             {
                 StartCoroutine(TestCourseLoads());

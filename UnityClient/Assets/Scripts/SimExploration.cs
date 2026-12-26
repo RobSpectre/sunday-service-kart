@@ -8,6 +8,7 @@ namespace SundayServiceKart
         public SimPose ParkedPose;
         internal bool ParkedOffTrack;
         internal float ReturnStartTravel;
+        internal int AbandonTick = int.MaxValue;
     }
 
     public sealed partial class SimRace
@@ -70,6 +71,9 @@ namespace SundayServiceKart
                 {
                     if (recall || k.CPU) FaceKart(k);
                     if (Time > k.Landed && !recall && (k.CPU || (bits & BoardBit) != 0) && AtKart(k)) Remount(k);
+                    // The way back can be shut off by a wall. After ten seconds
+                    // either button does, and a rival needs none.
+                    else if (!k.Flying && Tick >= k.AbandonTick && (k.CPU || (bits & (BoardBit | (128 << 5))) != 0)) Remount(k);
                     continue;
                 }
                 if (k.Running && (recall || (Tick >= k.ReturnTick && (k.CPU || k.ReturnTick > 0))))
@@ -136,6 +140,7 @@ namespace SundayServiceKart
             k.Boosts.Clear();
             k.Slide = k.Level = k.JumpLevel = k.JumpTicks = k.QueuedTrick = k.BurstLeft = 0;
             k.Braking = false;
+            k.Park();
         }
 
         static void RoadPose(SimKart k, SimPose p, float lane)
@@ -154,7 +159,7 @@ namespace SundayServiceKart
             float side = k.Lane > 0 ? -1.85f : 1.85f;
             for (int i = 0; i < 2; i++, side = -side)
             {
-                var p = k.Exploring ? FootGround(k.X+Cos(k.Heading)*side,k.Z-Sin(k.Heading)*side,k.Heading)
+                var p = k.Exploring ? FootGround(k.X+Cos(k.Heading)*side,k.Z-Sin(k.Heading)*side,k.Heading,Level(k))
                     : Sample(k.Distance,k.Lane+side,k.Cut);
                 if (SolidAt(p.X,p.Y,p.Z) || !DryLand(p.X,p.Z) || !ClearReach(k,p)) continue;
                 RoadPose(k,p,k.Exploring ? k.Lane : k.Lane+side);
@@ -256,7 +261,7 @@ namespace SundayServiceKart
             k.AimPitch = Clamp(k.AimPitch + y*1.9f*Dt,-.49f,.62f);
         }
 
-        SimPose FootGround(float x,float z,float yaw) => TerrainPose(x,z,yaw);
+        SimPose FootGround(float x,float z,float yaw,float level) => TerrainPose(x,z,yaw,level);
 
         bool ClearStep(SimPose from,SimPose to)
         {
@@ -271,21 +276,22 @@ namespace SundayServiceKart
             if ((bits & BoardBit) != 0) bits &= ~31;
             ReadAim(k,bits);
             float yaw = k.Heading;
-            var start = FootGround(k.X,k.Z,k.RoadYaw);
+            float level = Level(k);
+            var start = FootGround(k.X,k.Z,k.RoadYaw,level);
             if (k.Air <= 0 && (bits & (7 << 5)) != 0) Takeoff(k,start,true);
             float forward = ((bits & 1) != 0 ? 1 : 0) - ((bits & 2) != 0 ? 1 : 0);
             float side = (bits & 4) != 0 ? -1 : (bits & 8) != 0 ? 1 : 0;
             int pressure = (bits >> 16) & 127;
             if (pressure > 0) side *= pressure / 127f;
-            float step = 9 * Dt / (float)Math.Sqrt(Math.Max(1,forward*forward + side*side));
+            float step = (k.Sprint > Time ? 9*k.SprintPace : 9) * Dt / (float)Math.Sqrt(Math.Max(1,forward*forward + side*side));
             float dx = (Sin(yaw)*forward + Cos(yaw)*side)*step;
             float dz = (Cos(yaw)*forward - Sin(yaw)*side)*step;
-            var p = FootGround(k.X+dx,k.Z+dz,k.RoadYaw);
+            var p = FootGround(k.X+dx,k.Z+dz,k.RoadYaw,level);
             if (!ClearStep(start,p))
             {
                 // Slide along the open axis instead of sticking at a fence.
-                p = FootGround(k.X+dx,k.Z,k.RoadYaw);
-                if (!ClearStep(start,p)) p = FootGround(k.X,k.Z+dz,k.RoadYaw);
+                p = FootGround(k.X+dx,k.Z,k.RoadYaw,level);
+                if (!ClearStep(start,p)) p = FootGround(k.X,k.Z+dz,k.RoadYaw,level);
                 if (!ClearStep(start,p)) p = start;
             }
             dx = p.X-k.X; dz = p.Z-k.Z;
@@ -412,7 +418,7 @@ namespace SundayServiceKart
 
         // Query rendered road coverage independently of timed race progress.
         // A bridge, another arm of a bend, or a shortcut can cover water.
-        float RoadEdge(Cell cell, float x, float z, out SimPose nearest)
+        float RoadEdge(Cell cell, float x, float z, out SimPose nearest, float level = float.NaN)
         {
             nearest = default(SimPose);
             float best = float.MaxValue;
@@ -420,9 +426,11 @@ namespace SundayServiceKart
             foreach (Edge edge in cell.Roads)
             {
                 float d2 = SegmentDistance(edge,x,z,out float station,out float px,out float pz);
-                if (d2 > 18*18) continue;
+                if (d2 > 18*18 || Overhead(edge,station,level)) continue;
                 float width = edge.Line != 0 ? 4.9f : Math.Abs(station-BridgeStation) <= 42 ? 15.205f : 14.4f;
                 float gap = (float)Math.Sqrt(d2) - width;
+                // Standing on a bridge, its deck hides the road underneath.
+                if (edge.Line == 0 && gap <= 0 && OnDeck(station)) gap -= 100;
                 if (gap >= best) continue;
                 best = gap;
                 nearest = Sample(station, 0, edge.Line-1);
@@ -460,14 +468,14 @@ namespace SundayServiceKart
             return h + (bridge.Y - 6.5f - h) * influence;
         }
 
-        public SimPose TerrainPose(float x, float z, float heading)
+        public SimPose TerrainPose(float x, float z, float heading, float level = float.NaN)
         {
             float dx = Sin(heading), dz = Cos(heading);
             var bridge = BridgeStation >= 0 ? Sample(BridgeStation) : default(SimPose);
             float gx = (GroundY(x+1,z,bridge)-GroundY(x-1,z,bridge))*.5f;
             float gz = (GroundY(x,z+1,bridge)-GroundY(x,z-1,bridge))*.5f;
             float y = GroundY(x,z,bridge);
-            float gap = RoadEdge(At(x,z),x,z,out var road);
+            float gap = RoadEdge(At(x,z),x,z,out var road,level);
             if (gap < 2)
             {
                 float t = Smooth(1 - gap*.5f);

@@ -1,12 +1,15 @@
 import { createSplitInput } from "./split-input.js";
 import { splitView } from "./split-view.js";
 import { minimap } from "./minimap.js";
-import { contact, drive, followRoad, paceScale, turboPulse } from "./dynamics.js";
+import { contact, drive, followRoad, paceScale, shift, turboPulse, watchDirection, way } from "./dynamics.js";
 import { kartItems } from "./kart-items.js";
 import { itemIcons } from "./pickups.js";
 import { aimBits, readAim, pressureBits, readPressure, pointerAim, footCamera } from "./foot-aim.js";
+import { thinPlanting } from "./scenery-parts.js";
 import { adaptiveResolution, renderBudget, graphicsButton, graphicsTier, graphicsMode, hardware } from "./race-graphics.js";
 import { paintballs } from "./paintballs.js";
+import { paintCoats } from "./paint-coat.js";
+import { roadsideView } from "./roadside-pickups.js";
 import { stickLead } from "./paint-aim.js";
 import { peanutChallenge } from "./peanut-challenge.js";
 import { peanutView } from "./peanut-view.js";
@@ -14,6 +17,7 @@ import { shoutPeanut } from "./peanut-voice.js";
 import { assistToggle } from "./assist-toggle.js";
 import { buildPlayground } from "./party-scenery.js";
 import { placePals, startPals, meetPal } from "./high-five.js";
+import { fiveKick } from "./pal-moves.js";
 import { starStrip } from "./party-hud.js";
 import { createBuddy } from "./buddies.js";
 import { firstBuild, runStation, startStars } from "./block-party.js";
@@ -23,8 +27,8 @@ import { padKeys, pedalHelp, pedalHint } from "./controls.js";
 import { rewards, preload, launch, draft } from "./rewards.js";
 import { parade } from "./celebration.js";
 import { crossFlag, drivingNotice, finishClock, raceDistance, raceLaps, raceScore, ranking, rollOut } from "./race-finish.js";
-import { drivingFrame, explore, leaveRoad, returnToRoad } from "./free-drive.js";
-import { pose, rememberPose, displayPose, chaseDirection } from "./motion.js";
+import { drivingFrame, explore, leaveRoad, returnToRoad, turnRound } from "./free-drive.js";
+import { pose, rememberPose, displayPose, chaseDirection, inView, travelView, lookAhead, trailSpeed } from "./motion.js";
 import { advance } from "./routes.js";
 import { detail, disposeCourse } from "./detail.js";
 import {
@@ -42,7 +46,10 @@ import {
   exhaust,
 } from "./driving.js";
 import * as T from "three";
-import { group, startingGrid, names, classHandling, MPS_PER_MPH } from "./models.js";
+import { gridSlot, ordinal, rivalPace } from "./starting-grid.js";
+import { elbowRoom, rivalLine } from "./pack.js";
+import { group, startingGrid, regulars, names, classHandling, MPS_PER_MPH } from "./models.js";
+import { chassisOf } from "./costumes.js";
 import { defaultCC, engineClass } from "./engine-class.js";
 import { kartRig, fitKart, runningPose, tumblePose } from "./kart-rig.js";
 import { recover, resetKart, stopped, switchKart, walk, runBack, tumble } from "./kart-party.js";
@@ -50,7 +57,7 @@ import { actionHUD, paintHUD, paintHelp, paintStatus } from "./paint-hud.js";
 import { sharonAnimals } from "./sharon-animals.js";
 
 import { circuit } from "./courses.js";
-import { cloudCarnival } from "./catalog.js";
+import { cloudCarnival, isGrandPrix } from "./catalog.js";
 import { gapText } from "./lap-pace.js";
 const $ = (s) => document.querySelector(s),
   V = T.Vector3,
@@ -86,7 +93,7 @@ export function play({
   start,
 }) {
   const scene = new T.Scene(),
-    cam = new T.PerspectiveCamera(60, 1, 0.08, where === cloudCarnival ? 290 : 210);
+    cam = new T.PerspectiveCamera(60, 1, 0.08, where === cloudCarnival || isGrandPrix(where) ? 290 : 210);
   const route = circuit(scene, where, false, plan),
     { frame, length, pads, world, sector } = route;
   const selected = engineClass(network?.cc ?? cc) ?? engineClass(defaultCC);
@@ -95,7 +102,7 @@ export function play({
   const humanCount = network?.grid.length ?? seated.length;
   const device = hardware(renderer);
   const light = graphicsTier(graphicsMode(), device, seated.length) === "Performance";
-  grid ??= startingGrid(seated, Math.floor(random() * 6));
+  grid ??= startingGrid(seated, Math.floor(random() * regulars.length));
   const paint = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.58,
@@ -126,12 +133,11 @@ export function play({
       heading: 0,
       thrust: 0,
       m,
-      x: j % 2 ? 2.6 : -2.6,
       cpu: j >= humanCount,
       coins: 0,
       draft: 0,
       lap: 1, completedDistance: 0,
-      d: -15 + Math.floor(j / 2) * 6,
+      ...gridSlot(j, grid.length),
       v: 0,
       cc: selected.cc,
       classScale: selected.speed,
@@ -141,9 +147,8 @@ export function play({
       cut: null,
       turn: 0,
       lateral: 0,
-      // A quick rival and a shortcut specialist start near the back.
       // Their pace is set at the grid. A good driver can pull away.
-      pace: handling[id][0] * ((j === humanCount ? .968 : j === 3 ? .92 : .82) + random() * .044),
+      pace: handling[id][0] * rivalPace(j, humanCount, grid.length, random()),
       count: j,
       air: 0,
       spin: 0,
@@ -159,7 +164,7 @@ export function play({
   });
   const me = racers.find((r) => r.id === who);
   // All drivers sharing a Take turns seed get the same opponents' lines.
-  const raceLine = Math.floor(random() * 6);
+  const raceLine = Math.floor(random() * grid.length);
   const players = network ? [me] : racers.slice(0, seated.length);
   const { stations } = route;
   const pals = placePals(route, where);
@@ -187,7 +192,7 @@ export function play({
     message = "",
     until = 0,
     done = false,
-    place = 6;
+    place = racers.length;
   const animals = sharonAnimals(scene, route, me, racers, players, where === 0, where);
   const prizes = rewards(scene, route, me, beep, players);
   const purse = $("#coins"),
@@ -200,7 +205,7 @@ export function play({
   const lighting = detail(scene, renderer, where, world);
   const touch = window.matchMedia?.("(pointer: coarse)").matches;
   const effects = racers
-    .filter((r) => players.includes(r) || r.id === 4)
+    .filter((r) => players.includes(r) || chassisOf(r.id) === 4)
     .map((r) => exhaust(r, scene, route, players.includes(r)));
   const hopButton = $("#hop"),
     charge = $("#charge");
@@ -249,6 +254,7 @@ export function play({
     adaptive.setLimit(limit);
     renderer.setDrawingBufferSize?.(w, h, ratio);
     lighting.shadows?.(shadow);
+    thinPlanting(world, tier);
     cam.aspect = w / h;
     cam.updateProjectionMatrix();
   }
@@ -437,16 +443,19 @@ export function play({
   }
   const itemButton = $("#item"), road = $("#road");
   const paintMatch = paintballs(scene, route, racers, me, say);
+  const coats = paintCoats(scene, route, racers, rigs, light);
   const loot = kartItems(scene, route, racers, players,
     network?.seed ?? Math.floor(random() * 4294967296), say, beep);
   if ($("#race").style?.setProperty) itemIcons($("#race"));
   const drawAction = !split && actionHUD(itemButton, beep);
+  const roadside = roadsideView(scene, route);
   let peanuts, toasty;
   function drawItems(viewer, time, camera) {
     paintMatch.draw(viewer, time, camera);
+    roadside.draw(viewer, time);
     toasty?.draw(viewer, time);
   }
-  const paintPanel = !split && paintHUD($("#race"), me, racers, requestSwap);
+  const paintPanel = !split && paintHUD($("#race"), me, racers, requestSwap, () => special());
   let mouseSeat = null;
   // Mouse coordinates belong to a viewport. Only send the quantized
   // heading to the simulation, never the local camera or pointer position.
@@ -496,9 +505,10 @@ export function play({
     keys.add("TouchPaint");
     if (!paused && !done) soloActions |= 64;
   };
+  const special = () => { if (!paused && !done) soloActions |= 256; };
   itemButton.oncontextmenu = e => {
     e.preventDefault();
-    if (!paused && !done && !me.onFoot) soloActions |= 256;
+    if (!me.onFoot) special();
   };
   itemButton.onlostpointercapture = itemButton.onpointercancel = itemButton.onpointerup =
     () => keys.delete("TouchPaint");
@@ -576,7 +586,8 @@ export function play({
       const { left } = sector(r.d);
       const ground = frame(r.d, r.x, r.cut);
       followRoad(r, ground);
-      const bend = frame(r.d + 5, 0, r.cut).f.dot(ground.side);
+      if (r.cpu && r.reverse) { shift(r, false); r.v = 0; }
+      const bend = frame(r.d + 5 * way(r), 0, r.cut).f.dot(ground.side);
       const fork = route.cuts.find((c) => wrap(c.start - r.d) < 68);
       const bits = inputs?.[j] ?? -1;
       const cpu = inputs ? bits < 0 : j !== 0;
@@ -596,6 +607,10 @@ export function play({
       if (inputs && edge && (action & 7))
         doJump(r, action & 2 ? -1 : action & 4 ? 1 : 0, action & 16);
       if (r.onFoot) {
+        if (loot.forage(r, time, j) && local) beep(680, .18);
+        // The action button paints, so the drop button throws the prize.
+        // Until there's a blaster, either one does.
+        if (cpu ? r.item != null && time >= r.useAt : (action & 256) || (tap && !r.marker)) loot.use(r, time);
         if (cpu) {
           if (r.returning) runBack(r, route, racers, time, dt);
           continue;
@@ -606,6 +621,7 @@ export function play({
         walk(r, route, dt, dir * pressure, braking || (foot & 2) ? -1 : forward ? 1 : 0);
         if (!r.returning) crossFlag(r, old, oldX, length, time, dt, finish.deadline);
         paintMatch.pick(r, time);
+        if (r.finished == null) prizes.pick(r, old, time);
         if (pressed) paintMatch.shoot(r, time);
         // Walking past a station must not block all later challenges.
         while (!r.returning && r.nextStation && r.nextStation.end <= r.d)
@@ -614,6 +630,7 @@ export function play({
       }
       if (tap || (action & 256) || (cpu && r.item != null && time >= r.useAt))
         loot.use(r, time, !!(action & 256));
+      if (!cpu) turnRound(route, r, dir * pressure, time, dt);
       if (r.exploring) {
         if (explore(route, r, time, dt, dir * pressure, braking, handling[r.kart.id], finish.deadline, gas) && local)
           beep(1046, .32);
@@ -636,16 +653,16 @@ export function play({
           dir,
           bend,
           steer,
-          braking,
+          r.reverse ? gas : braking,
           r.assisted,
           pressure,
         );
       } else {
         // Look through the corner, leave space to pass and aim for nearby ramps.
-        const style = (j + raceLine) % 6;
+        const style = (j + raceLine) % racers.length;
         const apex = frame(r.d + 24, 0, r.cut).f.dot(frame(r.d, 0, r.cut).side);
         let target =
-          2.9 * Math.sin(r.d * 0.014 + style * 3.77) + clamp(apex * 4, -2.1, 2.1);
+          rivalLine(r.d, style) + clamp(apex * 4, -2.1, 2.1);
         if (!r.cut) {
           const ramp = pads.find(
             (p) => p.type !== "crate" && wrap(p.d - r.d) < 43,
@@ -673,6 +690,7 @@ export function play({
             if (Math.abs(obstacle.x + side * 3.6) > 6) side *= -1;
             target = obstacle.x + side * 3.6;
           }
+          target = elbowRoom(r, racers, target, length);
         }
 
         if (r.cut) target *= 0.48;
@@ -695,9 +713,10 @@ export function play({
       const cap = speedLimit(r, time, top, grass, cpu, j);
       drive(r, time, dt, gas, braking, cap, accel, brakes);
       const onCut = !!r.cut;
-      r.travel += r.v * dt * paceScale;
+      r.travel += way(r) * r.v * dt * paceScale;
       r.bump = T.MathUtils.damp(r.bump || 0, 0, 7, dt);
-      advance(route, r, progressSpeed(r, bend) * dt, !r.rail && !r.ramp);
+      advance(route, r, way(r) * progressSpeed(r, bend) * dt, !r.rail && !r.ramp);
+      if (r.ramp && r.d < r.ramp.start) r.ramp = null;
       if (!onCut && crossFlag(r, old, oldX, length, time, dt, finish.deadline) && local)
         beep(1046, .32);
       if (r.air || r.ramp || r.rail) followRoad(r, frame(r.d, r.x, r.cut));
@@ -706,8 +725,9 @@ export function play({
       if (onCut && !r.cut) r.x = clamp(r.x, -8.2, 8.2);
       if (!r.cut && !onCut && r.finished == null)
         for (const p of pads) {
-          const gap = wrap(p.d - old);
-          if (gap <= 0 || gap > r.d - old + 1e-8 || r.air > 0 || r.rail)
+          const back = r.d < old;
+          const gap = wrap(back ? old - p.d : p.d - old);
+          if (gap <= 0 || gap > Math.abs(r.d - old) + 1e-8 || r.air > 0 || r.rail || back && p.type !== "crate")
             continue;
           if (p.type === "crate") {
             if (loot.pick(r, p.d, time, j) && local) beep(680, 0.18);
@@ -749,11 +769,13 @@ export function play({
       if (r.finished != null) continue;
       runStation(r, old, time);
       if (local || network && j < humanCount) meetPal(r, old, time);
+      if (local && r.fiveAt === time) beep(780, 0.07);
       peanuts?.step(r, old, oldX, time, local && !cpu);
     }
     loot.step(time, dt);
     paintMatch.step(time, dt);
     for (const r of racers) {
+      watchDirection(r);
       if (draft(r, racers, dt, time) && r === me) say("Slipstream!", 940);
     }
     // Separate passing rivals, including when they choose the same lane.
@@ -807,7 +829,9 @@ export function play({
       if (r.ejection) tumblePose(r, shown, time);
       else if (r.onFoot) runningPose(r, shown);
       else if (peanuts) r.m.rotation.y += peanuts.turn(r, time);
+      playground?.greet(r, time);
     }
+    coats.draw(time, players);
     for (const emit of effects) emit(time, dt);
     animals?.tick(time);
     prizes.draw(time, racers);
@@ -853,13 +877,14 @@ export function play({
       charge.className = "level1 charging";
       charge.style?.setProperty("--fill", me.draft);
     }
-    const { pos, f, side, grade } = me.shown.ground;
+    const ground = travelView(chase, me, me.shown.ground, dt);
+    const { pos, f, side, grade, facing } = ground;
     lighting(pos, f);
     const portrait = cam.aspect < 0.85;
     const boosting = time >= 0 && me.boost > time && !me.braking;
     const exitPulse = turboPulse(me, time);
     const damp = T.MathUtils.damp;
-    chase.speed = damp(chase.speed, Math.min(1, me.v / 38), 5, dt);
+    trailSpeed(chase, me, dt);
     // Keep the lens calm during the small landing kick. Wind up while
     // charging, then open the view briefly on turbo release.
     const landingKick =
@@ -868,17 +893,17 @@ export function play({
     chase.surge = damp(chase.surge, surge, surge > chase.surge ? 16 : 6, dt);
     chase.offset = damp(
       chase.offset,
-      me.lateral * 0.082 + me.yaw * 0.84,
+      way(me) * me.lateral * 0.06 + me.yaw * 0.84,
       8,
       dt,
     );
-    const ahead = me.exploring ? me.shown.ground : frame(me.shown.d + Math.min(22, me.v * 0.46), me.shown.x, me.cut);
+    const ahead = lookAhead(chase, me, ground, route, me.shown);
     const upcoming = ahead.f;
     chase.pitch = damp(chase.pitch, grade * 0.52 + ahead.grade * 0.23, 7, dt);
     chase.look = damp(
       chase.look,
-      clamp(upcoming.dot(side) * 2.4 + me.heading * 2, -1.9, 1.9),
-      7,
+      clamp(upcoming.dot(side) * 3 + me.heading * 2.4, -2.3, 2.3),
+      6,
       dt,
     );
     chase.rise = damp(chase.rise, me.shown.height, 10, dt);
@@ -889,11 +914,12 @@ export function play({
     const rear = pressedOn("KeyQ");
     const look = rear ? -1 : 1;
     const zoom = [0, 2.2, -1.42][view];
+    const back = (portrait ? 9 : 7.45) + zoom + chase.surge * 0.45 + chase.stretch;
     cam.position
       .copy(pos)
       .addScaledVector(
         forward,
-        -look * ((portrait ? 9 : 7.45) + zoom + chase.surge * 0.45),
+        -look * back,
       )
       .addScaledVector(side, -sway * chase.offset);
     const landingAge = time - (me.landed ?? -10);
@@ -901,7 +927,6 @@ export function play({
       landingAge > 0 && landingAge < 0.38
         ? Math.sin(landingAge * 19) * Math.exp(-landingAge * 9)
         : 0;
-    const back = (portrait ? 9 : 7.45) + zoom + chase.surge * 0.45;
     cam.position.y =
       pos.y -
       look * chase.pitch * back +
@@ -916,29 +941,29 @@ export function play({
         .addScaledVector(f, look * 6.7)
         .addScaledVector(
           side,
-          (me.exploring ? 0 : -me.x * (portrait ? 0.06 : 0.24)) +
+          (me.exploring ? 0 : -me.x * facing * (portrait ? 0.06 : 0.24)) +
             look * (chase.look + me.yaw * 0.74) * sway,
         )
         .add(new V(0, 0.81 + chase.rise * 0.72 + look * chase.pitch * 6.7, 0)),
     );
-    cam.rotateZ(-me.yaw * 0.031 - me.turn * 0.009);
-    cam.fov = 59 + chase.speed * 5 + chase.surge * 8.4 + Math.abs(me.yaw) * 1.6;
+    cam.rotateZ(-me.yaw * 0.031 - chase.look * 0.012);
+    cam.fov = 57 + chase.speed ** 2 * 10 + chase.surge * 8.4 + Math.abs(me.yaw) * 1.6;
     cam.updateProjectionMatrix();
     if (me.onFoot) footCamera(cam, me, rear);
+    fiveKick(cam, me, time);
     cam.updateMatrixWorld();
     me.buddy?.update(time, me.stars, cam);
     radar.draw(dt, f);
     // The driver badges on the map replace floating names over the road.
     for (const r of racers) {
       if (r === me) continue;
-      const gap = (((r.d - me.d + length * 5.5) % length) - length / 2) * look;
-      r.base.visible = gap >= (me.onFoot ? -12 : -3.3) && gap < 135;
+      const gap = ((r.d - me.d + length * 5.5) % length) - length / 2;
+      r.base.visible = inView(me, gap, facing, rear);
     }
-    const suffix = ["", "st", "nd", "rd", "th", "th", "th"][place];
-    const status = `<strong>${place}<sup>${suffix}</sup></strong><span>Lap ${me.lap}/${raceLaps} · ${me.cc}cc</span>`;
+    const status = `<strong>${place}<sup>${ordinal(place)}</sup><sub>/${racers.length}</sub></strong><span>Lap ${me.lap}/${raceLaps} · ${me.cc}cc</span>`;
     if (hud.innerHTML !== status) hud.innerHTML = status;
     const offroad =
-      !me.air && (me.exploring || Math.abs(me.x) > (me.cut ? 3.35 : 6.65));
+      !me.air && (me.exploring ? !me.exploring.paved : Math.abs(me.x) > (me.cut ? 3.35 : 6.65));
     speed.classList?.toggle("offroad", offroad);
     alert.textContent =
       time < 0
@@ -995,7 +1020,7 @@ export function play({
     drawStars(time, touch && !pad ? "Item" : paintKey, rear);
     playground?.draw(me, time, rear);
     drawItems(me, time, cam);
-    paintPanel.update(time, pad ? "LB" : touch ? "" : "E");
+    paintPanel.update(time, pad ? "LB" : touch ? "" : "E", pad ? "LS" : touch ? "" : "G");
     const prompt = me.onFoot ? "Run · Space" : jumpPrompt(me, time);
     const binding = pad ? (classic ? "A" : "RB") : "Space";
     hopButton.textContent = prompt.replace("Space", binding);
@@ -1075,7 +1100,7 @@ export function play({
       held[i] = state | (held[i] & (511 << 5)) | (actions << 5);
     });
   }
-  let remainder = 0, streaming = false;
+  let remainder = 0, streaming = false, paradeTime = 0;
   function onlineControls() {
     const side = direction(), brake = brakeDown(), gas = gasDown();
     const paint = actionDown();
@@ -1123,6 +1148,7 @@ export function play({
     last = now;
     if (done) {
       ceremony.draw(frameDt);
+      coats.draw(paradeTime += frameDt);
       renderer.render(scene, cam);
     } else if (!paused || network) {
       if (network) onlineSteps(dt);
@@ -1145,6 +1171,7 @@ export function play({
         $("#race").style?.setProperty("--finish-shade", clamp(1 - (finish.end - time) / .36, 0, 1));
       if (complete) {
         done = true;
+        paradeTime = time;
         if (network && paused) $("dialog").close();
         music?.victory();
         splitInput?.dispose();
@@ -1155,6 +1182,7 @@ export function play({
         prizes.dispose();
         loot.dispose();
         paintMatch.dispose();
+        roadside.dispose();
         toasty?.dispose();
         // Seat every driver for the parade, including on-foot finishers.
         for (const r of racers) {
@@ -1221,9 +1249,11 @@ export function play({
         prizes.dispose();
         loot.dispose();
         paintMatch.dispose();
+        roadside.dispose();
         toasty?.dispose();
         for (const emit of effects) emit.dispose();
       }
+      coats.dispose();
       paint.dispose();
       lighting();
       me.base.traverse((o) => {

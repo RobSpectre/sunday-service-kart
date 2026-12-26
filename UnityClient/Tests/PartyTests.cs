@@ -43,8 +43,9 @@ static partial class SimulationTests
 
     static void PartyGates()
     {
-        var race = new SimRace(Runway(),new[] {6,7,8,9,0,1},partyLayout:Enumerable.Repeat(SimStation.Gate,6).ToArray());
-        int[] controls = {1,1,1,1,2,2};
+        var race = new SimRace(Runway(),Everyone,partyLayout:Enumerable.Repeat(SimStation.Gate,6).ToArray());
+        int[] controls = Hold(3);
+        for (int i = 0; i < 4; i++) controls[i] = 1;
         for (int i = 0; i < 180; i++) race.Step(controls);
         float d = race.Stations[0].D;
         var left = race.Karts[0];
@@ -67,9 +68,9 @@ static partial class SimulationTests
     static void PartyPaint()
     {
         var layout = Enumerable.Repeat(SimStation.Pop,6).ToArray();
-        var race = new SimRace(Runway(),new[] {6,7,8,9,0,1},partyLayout:layout);
+        var race = new SimRace(Runway(),Everyone,partyLayout:layout);
         var station = race.Stations[0];
-        var controls = Enumerable.Repeat(2,6).ToArray();
+        var controls = Hold(3);
         for (int i = 0; i < 180; i++) race.Step(controls);
         // Two players aim through the same lane, a third and fourth each
         // take an outside balloon. Fire again before the first shots arrive.
@@ -115,7 +116,7 @@ static partial class SimulationTests
                 "Incorrect balloon feedback for seat " + k.Seat);
 
         var blocked = new SimRace(Runway(),new[] {6},trial:true,partyLayout:layout);
-        Step(blocked,2,180);
+        Step(blocked,3,180);
         Step(blocked,Board);
         blocked.Karts[0].Gun=SimRace.SMG;
         Warp(blocked,blocked.Karts[0],station.D - 50,0,0);
@@ -132,10 +133,8 @@ static partial class SimulationTests
         var custom = new[] {2,2,1,1,0,0};
         var other = new SimRace(track,new[] {9},91u,partyLayout:custom);
         Check(race.GunPickups.Select(p => p.Gun).Distinct().Count() == 10 &&
-            race.GunPickups.All(p => {
-                var pose = race.Sample(p.Distance,p.Lane);
-                return p.Distance > 0 && p.Distance < race.Length && !race.SolidAt(pose.X,pose.Y,pose.Z);
-            }), "Missing or blocked paint stand on " + id);
+            race.GunPickups.Concat(race.PrizeBoxes).All(p =>
+                p.Distance > 0 && p.Distance < race.Length && !race.SolidAt(p.At.X,p.At.Y,p.At.Z)), "Missing or blocked paint stand on " + id);
         Check(race.Stations.Length == 6 && !race.Gates.Any() &&
             other.Stations.Select(s => s.Type).SequenceEqual(custom), "Unexpected course layout " + id);
         foreach (var s in race.Stations)

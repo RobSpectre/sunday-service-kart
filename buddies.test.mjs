@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { Group, Matrix4, MeshStandardMaterial, PerspectiveCamera, Vector3 } from "three";
 import { buddyNames, createBuddy } from "./buddies.js";
 import { stationModel } from "./station-art.js";
-import { vehicle } from "./models.js";
+import { colors, crew, names, regulars, vehicle } from "./models.js";
+import { chassisOf, costume, liveries } from "./costumes.js";
 import { kartRig } from "./kart-rig.js";
 import { pose } from "./motion.js";
 import { sampleVictory } from "./victory.js";
@@ -113,7 +114,24 @@ for (const [i,pet] of friends.entries()) {
 globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
 const paint = new MeshStandardMaterial({ vertexColors: true });
 assert.equal(sampleVictory(5, 2), null);
-assert.equal(sheet.moves.length, 4);
+assert.equal(sheet.moves.length, crew.length);
+
+// Pickers, results and the minimap tell all of the drivers apart by name and
+// colour. A shared chassis needs its own paint for the same reason.
+assert.equal(names.length, regulars.length + crew.length);
+assert.equal(new Set(names).size, names.length);
+assert.equal(new Set(colors).size, names.length);
+assert.equal(new Set(crew.map(chassisOf)).size, crew.length);
+assert(crew.every(id => regulars.includes(chassisOf(id))));
+assert(liveries.every(id => costume(id).paint !== colors[chassisOf(id)]));
+for (const id of crew) {
+  let triangles = 0;
+  vehicle(id).traverse(({ geometry: g }) => {
+    if (g) triangles += (g.index ?? g.attributes.position).count / 3;
+  });
+  assert(triangles < 112000, `${names[id]} has ${triangles} triangles`);
+}
+
 for (const [i, clip] of sheet.moves.entries()) {
   const id = i + 6;
   const car = vehicle(id);
@@ -121,7 +139,7 @@ for (const [i, clip] of sheet.moves.entries()) {
   const r = { ...kartRig(car, id, paint), id, base: new Group(), v: 27,
     travel: 0, turn: .12, yaw: 0, winner: true };
   r.base.add(r.m);
-  const buddy = createBuddy(r, i);
+  const buddy = createBuddy(r, i % 4);
   const axles = r.wheels.map(w => w.position.clone());
   const shoulders = r.arms.map(a => a.position.clone());
   const point = new Vector3();

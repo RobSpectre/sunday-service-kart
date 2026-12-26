@@ -15,7 +15,7 @@ const { clamp, smoothstep } = T.MathUtils;
 
 // Baked highlights keep small details readable against bright skies as
 // well as at night. Reserve dynamic lighting and shadows for the karts.
-function batch(parts) {
+function batch(parts, shade = 0.39) {
   parts.updateMatrixWorld(true);
   const meshes = [];
   parts.traverse(obj => {
@@ -26,7 +26,7 @@ function batch(parts) {
     const n = g.attributes.normal, c = obj.material.color;
     const rgb = new T.BufferAttribute(new Float32Array(n.count * 3), 3);
     for (let i = 0; i < n.count; i++) {
-      const light = 0.61 + 0.39 * Math.max(-1, -0.39 * n.getX(i) + 0.67 * n.getY(i) + 0.63 * n.getZ(i));
+      const light = 1 - shade + shade * Math.max(-1, -0.39 * n.getX(i) + 0.67 * n.getY(i) + 0.63 * n.getZ(i));
       const spec = light > 0.93 ? (light - 0.93) * 1.45 : 0;
       rgb.setXYZ(i, c.r * light + spec, c.g * light + spec, c.b * light + spec);
     }
@@ -115,21 +115,22 @@ export function buildPlayground(scene, route, pals, crowned) {
   root.name = "Block Party";
   const geometries = new Map();
   const material = new T.MeshBasicMaterial({ vertexColors: true });
-  const anchor = (d, lane, y, align = false) => {
+  const anchor = (d, lane, y, align = false) => settle(group(root), d, lane, y, align);
+  function settle(pivot, d, lane, y, align = false) {
     const { pos, yaw, grade, cross } = route.frame(d, lane);
-    const pivot = group(root, pos.x, pos.y + y, pos.z);
+    pivot.position.set(pos.x, pos.y + y, pos.z);
     pivot.rotation.set(align ? Math.atan(grade) : 0, yaw + Math.PI,
       align ? Math.atan(cross) : 0, "YXZ");
     return pivot;
-  };
-  function piece(parent, key, make) {
-    if (!geometries.has(key)) geometries.set(key, batch(make()));
+  }
+  function piece(parent, key, make, shade) {
+    if (!geometries.has(key)) geometries.set(key, batch(make(), shade));
     const part = new T.Mesh(geometries.get(key), material);
     parent.add(part);
     return part;
   }
   const bunny = route.stations.map(s => s.type + 1).join("") === "131313";
-  const drawPals = buildPals(root, pals, bunny, anchor, piece, crowned);
+  const { draw: drawPals, greet, glove, dispose: disposePals } = buildPals(root, pals, bunny, { anchor, settle, piece }, crowned);
   const star = parent => piece(parent, "star", () => stationModel(3));
   const renderers = route.stations.map(s => {
     if (s.type === RAMP) {
@@ -230,8 +231,11 @@ export function buildPlayground(scene, route, pals, crowned) {
     const u = (time - Math.max(r.starAt, r.fiveAt)) / 0.82;
     confetti.visible = u >= 0 && u < 1;
     if (!confetti.visible) return;
-    confetti.position.copy(r.base.position);
-    confetti.position.y += r.height + 1.1;
+    if (r.fiveAt > r.starAt && glove(r)) confetti.position.copy(glove(r));
+    else {
+      confetti.position.copy(r.base.position);
+      confetti.position.y += r.height + 1.1;
+    }
     for (let i = 0; i < confetti.count; i++) {
       const t = i * 2.4;
       const radius = 1.35 + 5.8 * u * (0.59 + (i % 9) / 16);
@@ -249,6 +253,7 @@ export function buildPlayground(scene, route, pals, crowned) {
   }
   function dispose() {
     root.removeFromParent();
+    disposePals();
     for (const geometry of geometries.values()) geometry.dispose();
     confetti.dispose();
     spark.dispose();
@@ -259,5 +264,5 @@ export function buildPlayground(scene, route, pals, crowned) {
     for (const render of renderers) render(r, time, false, 0);
     drawPals(r, time, false, true);
   }
-  return { draw, parade, dispose };
+  return { draw, greet, parade, dispose };
 }

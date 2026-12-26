@@ -33,7 +33,7 @@ try {
   await page.waitForSelector(".lineup button");
   await page.evaluate(() => document.fonts.ready);
   assert.deepEqual(await page.locator(".lineup button").allTextContents(),
-    ["Callan", "Gavin", "Brian", "Nolan"]);
+    ["Callan", "Gavin", "Brian", "Nolan", "Ada", "Zelda"]);
   assert.equal(await page.textContent("#engineCC b"), "50cc");
   await shot("wide");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -76,8 +76,11 @@ try {
   await page.keyboard.press("ArrowDown");
   assert.equal(await page.locator(".course b").textContent(), "Pumpkin Parade");
   await page.keyboard.press("ArrowDown");
+  assert.equal(await page.locator(".course b").textContent(), "Monaco");
+  await shot("grand-prix");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
   assert.equal(await page.locator(".course b").textContent(), "Sharon");
-  await page.keyboard.press("ArrowUp");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   assert.equal(await page.locator(".lineup [aria-pressed=true]").textContent(), "Gavin");
   await page.click("#start");
@@ -96,10 +99,18 @@ try {
   // A rail can still be under this driver when the first reel stops.
   for (let tries = 0; tries < 8; tries++) {
     await page.keyboard.press("e");
-    await page.waitForFunction(() => document.querySelector("#item").dataset.state === "walking" ||
+    await page.waitForFunction(() => !document.querySelector(".paint-swap").textContent.includes("Exit") ||
       document.querySelector("#alert").textContent.includes("Land first"));
-    if ((await page.getAttribute("#item", "data-state")) === "walking") break;
+    if (!(await page.textContent(".paint-swap")).includes("Exit")) break;
     await page.waitForFunction(() => !document.querySelector("#alert").textContent.includes("Land first"));
+  }
+  // Anything still in hand works on foot. Three peppers and a spare at most.
+  for (let tries = 0; tries < 6; tries++) {
+    await page.waitForFunction(() => ["ready", "walking"].includes(document.querySelector("#item").dataset.state));
+    if ((await page.getAttribute("#item", "data-state")) === "walking") break;
+    const held = await page.textContent("#item");
+    await page.keyboard.press("f");
+    await page.waitForFunction(text => document.querySelector("#item").textContent !== text, held);
   }
   assert.match(await page.textContent("#item"), /Find a blaster/);
   await page.keyboard.press("r");
@@ -118,9 +129,12 @@ try {
   assert.equal(await page.locator("#pauseAssist button").getAttribute("aria-pressed"), "false");
   await page.getByText("Exit race", {exact:true}).click();
   assert.equal(await page.locator("#assist").getAttribute("aria-pressed"), "false");
+  // The last driver's partner wraps round to the first of the crew.
+  await page.click('.lineup button[value="11"]');
   await page.click("#splitScreen");
   await page.click('[data-cc="100"]');
   await page.waitForSelector("#localRace");
+  assert.deepEqual(await page.locator("#localSeats article select:first-of-type").evaluateAll(all => all.map(el => el.value)), ["11", "6"]);
   await page.selectOption("#localCount", "4");
   assert.equal(await page.locator("#localSeats article").count(), 4);
   await page.selectOption("#localCount", "2");

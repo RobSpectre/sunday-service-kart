@@ -106,6 +106,9 @@ h1.party-title {
 }
 .lineup button[aria-pressed="true"] span { background: var(--sun); color: var(--ink); border-color: var(--ink) }
 .lineup button[aria-pressed="true"] span::before { content: "✓ "; font-family: sans-serif; font-weight: 900 }
+.lineup button span { white-space: nowrap }
+.lineup:has(:nth-child(5)) { width: min(95vw,152vh) }
+.lineup:has(:nth-child(5)) button span { font-size: min(3.85vh,2.5vw) }
 .switch, .go, .course { display:flex; align-items:center; justify-content:center; }
 .switch { gap: 2.1vw }
 .go { align-self: center; gap: min(1.8vw, 2.5vh); width: min(96vw, 130vh); padding-bottom: 2vh; }
@@ -278,8 +281,8 @@ dialog .course small { margin-top: .5em }
   .corner button { font-size: 14px; padding: .5em }
   #controller { font-size: 18px }
   .lineup { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows: minmax(0,1fr); gap: 2.2vh 2vw; width: min(90vw,62vh) }
-  .lineup:has(:nth-child(5)) { grid-template-columns: repeat(3,minmax(0,1fr)) }
-  .lineup button span { font-size: min(4.8vw, 2.6vh) }
+  .lineup:has(:nth-child(5)) { grid-template-columns: repeat(3,minmax(0,1fr)); width: min(92vw,66vh) }
+  .lineup button span, .lineup:has(:nth-child(5)) button span { font-size: min(4.4vw, 2.6vh) }
   .course, #engineCC, #start { height: 9vh; min-height: 44px }
   .course b { font-size: min(4.2vw, 3.3vh) }
   .course small { font-size: 3vw }
@@ -411,6 +414,11 @@ dialog .assist-switch[aria-pressed="true"], #crew button.assist-switch[aria-pres
 .room-code { width: 9em; text-align: center; font: 30px var(--type); border-radius: .5em; padding:.25em; letter-spacing:.15em; color:var(--ink); background:white }
 .room-grid { display: flex; flex-wrap:wrap; justify-content:center; gap:.7em; color: var(--sun) }
 .room-grid img { width: 68px; display:block; margin:auto }
+.room-grid.full { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25em .4em; font-size: .85em }
+.room-grid.full div { text-align: center; white-space: nowrap }
+.room-grid.full img { width: 52px }
+@media (max-width: 490px) { .room-grid.full { grid-template-columns: repeat(4, minmax(0, 1fr)) } }
+@media (max-height: 510px) { .room-grid.full { font-size: .75em } .room-grid.full img { width: 34px } }
 @media (max-width: 490px) { .switch button { font-size:clamp(11px,3.5vw,15px); padding:.6em .45em } }
 
 /* Paint and kart controls sit below the map, clear of the driving buttons. */
@@ -462,7 +470,17 @@ dialog .assist-switch[aria-pressed="true"], #crew button.assist-switch[aria-pres
   border-radius: .42em;
   box-shadow: none;
 }
-#race button.paint-swap { pointer-events: auto; touch-action: manipulation; }
+#race .paint-prize:not([hidden]) {
+  display: block;
+  font: inherit;
+  text-align: center;
+  color: #071638;
+  background: #12d9e4 var(--icon) .2em 50% / 1.7em no-repeat;
+  padding: .52em .2em .52em 2em;
+  border: 0;
+  border-radius: .42em;
+}
+#race button.paint-swap, #race button.paint-prize { pointer-events: auto; touch-action: manipulation; }
 #race button.paint-swap:active { background: #73ffcd }
 #race .sv-pane .paint-panel {
   top: calc(var(--inset) + clamp(11px, 3.3cqh, 22px) * 3);
@@ -472,11 +490,12 @@ dialog .assist-switch[aria-pressed="true"], #crew button.assist-switch[aria-pres
   padding: .35em;
 }
 #race .sv-pane .paint-swap { padding: .26em 0 }
+#race .sv-pane .paint-prize { padding-block: .26em }
 @media (max-aspect-ratio: 1/1) {
   #race > .paint-panel { top: calc(4.5% + clamp(120px, 37vw, 246px)); right: 3% }
 }
 @media (pointer: coarse), (max-width: 760px) {
-  #race button.paint-swap { min-height: 44px; }
+  #race button.paint-swap, #race button.paint-prize { min-height: 44px; }
 }
 @media (max-height: 510px) and (orientation: landscape) {
   #race #map { width: min(29vh, 24vw) }

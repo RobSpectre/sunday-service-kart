@@ -61,7 +61,7 @@ namespace SundayServiceKart
             for(int i=0;i<lineup.Length;i++)
                 if(!portraits[i] || !standingDrivers[i] || string.IsNullOrEmpty(roster.Drivers[i].Name))
                     throw new System.InvalidOperationException("Missing driver "+i);
-            if(!cloudCard || !pumpkinCard || courseDetails.Length!=SimRace.CourseCount ||
+            if(!cloudCard || !pumpkinCard || MissingArt(grandPrixCards) || courseDetails.Length!=SimRace.CourseCount ||
                 MissingArt(petIcons) || MissingArt(blockIcons) || MissingArt(turnPrizes))
                 throw new System.InvalidOperationException("Missing Clubhouse, course or prize art");
             var seen=new bool[SimRace.CourseCount];

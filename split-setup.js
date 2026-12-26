@@ -55,7 +55,7 @@ export function splitSetup({
   who,
 }) {
   const pick = (s) => document.querySelector(s);
-  const drivers = saved?.drivers.slice() ?? [who, who === 9 ? 6 : who + 1];
+  const drivers = saved?.drivers.slice() ?? [who, who === names.length - 1 ? 6 : who + 1];
   let count = drivers.length;
   let turns = saved?.turns === true;
   let assigned = !!saved?.devices.length;

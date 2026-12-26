@@ -244,6 +244,7 @@ namespace SundayServiceKart
             partyArt?.Dispose();
             if(partyPaint)Object.Destroy(partyPaint);
             if(partyRoad)Object.Destroy(partyRoad);
+            if(palPaint)Object.Destroy(palPaint);
         }
     }
 }

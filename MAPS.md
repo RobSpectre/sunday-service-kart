@@ -88,6 +88,20 @@ The grid faces the sweeping blue roof of the [Civic Center](https://pnr.sz.gov.c
 
 The [night circuit](cosmo-tokyo.js) links Shibuya to the National Stadium, Tokyo Dome, Skytree, the waterfront and Tokyo Tower. Across three laps, accumulate 60 m of forward drift through paved bends. Straight sliding, airborne tricks and stationary spins do not count. Arriving short sends you back to the last 910 m with your drift progress intact.
 
+## Grand Prix circuits
+
+Courses 22–26 follow the outlines of five real circuits. [grand-prix-traces.js](grand-prix-traces.js) holds each lap as a knot every ten metres. The tracings started from the published coordinates in [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits). Before scaling, each measured within 0.6% of the official lap length. It is used under the MIT License. See the [credits](public/credits.txt).
+
+| Course | Official lap | Scale | Direction |
+| --- | --- | --- | --- |
+| Monaco | 3,337 m | 1.30 | Clockwise |
+| Spa-Francorchamps | 7,004 m | 0.82 | Clockwise |
+| Shanghai | 5,451 m | 1.00 | Clockwise |
+| Suzuka | 5,807 m | 1.00 | Clockwise |
+| Interlagos | 4,309 m | 1.10 | Anticlockwise |
+
+The road is 18 metres wide, so hairpins and chicanes too tight to fit are eased. Corner order and direction stay the same. The height profiles in [grand-prix-routes.js](grand-prix-routes.js) are drawn by hand from 30-metre SRTM ground heights, read through OpenTopoData, and from the known shape of each circuit. Suzuka's back straight crosses the earlier part of the lap on a bridge. The two shortcuts on each course are invented. Buildings, stands and boards are stylized, with made-up names and no sponsor or team marks.
+
 ## Updating a course
 
 Each sector contains its east and south coordinates, an internal label and an optional water side. A positive side is on the driver's right. Each shape entry is a pair of the fraction along the straight between two anchors and a signed lateral offset in metres. [routes.js](routes.js) rounds the junctions, measures the resulting splines and joins cuts at matching tangents. Landmark distances are fractions of the rounded sectors. The legacy courses still use [roads.json](roads.json) and the Sharon control points.

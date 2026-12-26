@@ -1,4 +1,5 @@
 import { boost } from "./driving.js";
+import { cloudCarnival } from "./catalog.js";
 
 export const friends = ["Poppy", "Biscuit", "Sprig"];
 export const pawLane = 4.3;
@@ -32,7 +33,11 @@ export function placePals({ length, cuts, pads, stations, frame }, course) {
       if (score < best) { best = score; d = p; }
     }
     if (d === undefined) break;
-    pals.push({ d, index, friend: (index + course) % 3, x: (course + index) % 2 ? pawLane : -pawLane });
+    // The stand is on the verge. The carnival's rails run closer to the
+    // road, so there it leans on the rail and the pal skips along the top.
+    const side = (course + index) % 2 ? 1 : -1, rail = course === cloudCarnival;
+    pals.push({ d, index, friend: (index + course) % 3, x: side * pawLane,
+      stand: side * (rail ? 9.2 : 7.6), ledge: rail ? 1.03 : 0 });
   }
   return pals;
 }

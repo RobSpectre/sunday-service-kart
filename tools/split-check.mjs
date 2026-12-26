@@ -1,125 +1,118 @@
-// Exercise the actual production client, matching the check for single-seat rooms.
-import { chromium } from "playwright";
+// Two and four seats on one screen, a few fixed ticks per frame: one driver
+// backs up while the other races, and both wear paint. Set SSK_SHOTS to a
+// folder to keep pictures. Rooms are covered by check-party-online.mjs.
 import assert from "node:assert/strict";
-const base = process.env.URL || "http://127.0.0.1:8080/";
-const browser = await chromium.launch({
-  executablePath: "/usr/bin/google-chrome",
-  args: [
-    "--enable-unsafe-swiftshader",
-    "--disable-background-timer-throttling",
-    "--disable-renderer-backgrounding",
-    "--no-sandbox",
-  ],
+import { existsSync, mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { chromium } from "playwright";
+import { createServer } from "vite";
+
+const shots = process.env.SSK_SHOTS;
+if (shots) mkdirSync(shots, { recursive: true });
+const server = await createServer({
+  configFile: false,
+  server: { host: "127.0.0.1", port: 0, hmr: false, watch: null, fs: { strict: false } },
+  plugins: [{
+    name: "step-by-tick",
+    enforce: "pre",
+    transform(source, id) {
+      if (!id.endsWith("/race.js")) return;
+      return source
+        .replace("let dt = frameDt;", "const skip = Math.min(6, Math.max(1, window.ticks - 1)), dt = window.ticks > 0 ? skip / 60 : 0; if (dt) window.ticks -= skip;")
+        .replace("      draw(frameDt);\n", "      window.racers = racers; window.clock = time; draw(dt);\n");
+    },
+  }],
 });
-const errors = [];
-async function open(pads, search = "") {
-  const p = await browser.newPage({
-    viewport: { width: 1080, height: 640 },
-    reducedMotion: "reduce",
-  });
-  p.setDefaultTimeout(90000);
-  p.on("pageerror", (e) => {
-    errors.push(e.message);
-    console.error(e);
-  });
-  await p.addInitScript((n) => {
-    window.pads = Array.from({ length: n }, (_, index) => ({
-      connected: true,
-      index,
-      mapping: "standard",
-      id: "Xbox Controller",
-      axes: [0, 0, 0, 0],
-      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
-    }));
-    Object.defineProperty(navigator, "getGamepads", {
-      value: () => window.pads,
-    });
-  }, pads);
-  await p.goto(new URL(search, base).href, { waitUntil: "domcontentloaded" });
-  return p;
-}
-const waitForSpeed = (p, count) =>
-  p.waitForFunction((n) => {
-    const values = [...document.querySelectorAll(".sv-speed strong")].map(
-      (el) => Number(el.textContent),
-    );
-    return values.length === n && values.every((speed) => speed > 5);
-  }, count);
-async function accelerate(p) {
-  await p.evaluate(() => {
-    for (const pad of window.pads) pad.buttons[1] = { pressed: true, value: 1 };
-  });
-  await p.keyboard.down("w");
-  await p.keyboard.down("ArrowUp");
-}
+await server.listen();
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || ["/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync),
+  args: ["--no-sandbox", "--mute-audio", "--enable-unsafe-swiftshader"],
+});
 try {
-  const host = await open(2);
-  await host.waitForSelector("#enter");
-  await host.click("#splitScreen");
-  await host.selectOption("#localCount", "4");
-  await host.selectOption("#localCourse", "2");
-  await host.selectOption('[aria-label="P1 driver"]', "3");
-  await host.screenshot({ path: "/tmp/ssk-crew.png" });
-  assert.deepEqual(
-    await host
-      .locator("#localSeats select:first-of-type")
-      .evaluateAll((els) => els.map((el) => el.value)),
-    ["3", "1", "2", "0"],
-  );
-  await host.click("#localHost");
-  await host.waitForSelector("#invite");
-  const code = (await host.locator("dialog h2").textContent()).split(" ").pop();
-  assert.match(code, /^[0-9A-F]{4}$/);
-  assert.equal(await host.locator(".seats .mine").count(), 4);
-  assert.equal(await host.inputValue("#roomCourse"), "2");
-  const guest = await open(0, "?room=" + code);
-  await guest.click("#onlineSplit");
-  assert.equal(await guest.inputValue("#localCode"), code);
-  await guest.click("#crew form button");
-  await host.waitForFunction(
-    () => document.querySelectorAll(".seats button:disabled").length === 6,
-  );
-  assert.equal(await guest.locator(".seats .mine").count(), 2);
-  await host.selectOption("#roomCourse", "0");
-  await guest.waitForFunction(
-    () => document.querySelector("#roomCourse")?.value === "0",
-  );
-  console.log(
-    "Four host drivers and two guests share six seats. Course changes synchronized.",
-  );
-  await host.click("#launch");
-  await Promise.all(
-    [host, guest].map(async (p) => {
-      await p.waitForSelector(".sv-pane");
-      await accelerate(p);
-    }),
-  );
-  await Promise.all([waitForSpeed(host, 4), waitForSpeed(guest, 2)]);
-  await host.screenshot({ path: "/tmp/ssk-four.png" });
-  await guest.screenshot({ path: "/tmp/ssk-two.png" });
-  console.log("All six drivers accelerating in Chrome on a shared grid.");
-  await host.keyboard.press("Escape");
-  await host.getByRole("button", { name: "Leave room" }).click();
-  await guest.keyboard.press("Escape");
-  await guest.getByRole("button", { name: "Leave room" }).click();
-  await guest.close();
-  await host.click("#splitScreen");
-  await host.selectOption("#localCount", "3");
-  await host.click("#localRace");
-  await host.waitForSelector(".sv-board #map");
-  await host.keyboard.press("p");
-  await host.getByRole("button", { name: "Resume" }).click();
-  await host.keyboard.press("Escape");
-  await host.getByRole("button", { name: "Exit race" }).click();
-  await host.waitForSelector("#crew");
-  assert.equal(await host.locator(".sv-deck").count(), 0);
-  await host.keyboard.press("Escape");
-  await host.click("#enter");
-  await host.waitForSelector('main[data-screen="driver"]');
+  const page = await browser.newPage({ viewport: { width: 1280, height: 640 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("console", m => { if (m.type() === "error") errors.push(m.text().slice(0, 250)); });
+  page.setDefaultTimeout(120000);
+  await page.addInitScript(() => {
+    window.pads = [];
+    navigator.getGamepads = () => window.pads;
+  });
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.waitForSelector(".lineup button");
+  const click = s => page.locator(s).evaluate(b => b.click());
+  const run = async (ticks, name) => {
+    await page.evaluate(n => { window.ticks = n; }, ticks);
+    await page.waitForFunction(() => !(window.ticks > 0));
+    await page.waitForTimeout(80);
+    if (shots && name) await page.screenshot({ path: resolve(shots, name + ".png") });
+    return page.evaluate(() => ({ clock: window.clock, karts: window.racers.map(r =>
+      ({ id: r.id, d: r.d, v: r.v, lap: r.lap, reverse: !!r.reverse, backing: !!r.backing })) }));
+  };
+  async function setup(count) {
+    await click("#splitScreen");
+    await click('[data-cc="100"]');
+    await page.waitForSelector("#localRace");
+    await page.selectOption("#localCount", String(count));
+    await page.waitForFunction(() => !document.querySelector("#localRace").disabled);
+    await page.evaluate(() => { window.racers = null; window.ticks = 0; });
+    await click("#localRace");
+    await page.waitForFunction(n => window.racers && document.querySelectorAll(".sv-pane").length === n, count);
+    let now = await run(10);
+    while (now.clock < 0) now = await run(20);
+  }
+  const paint = () => page.evaluate(() => {
+    for (const [i, r] of racers.entries()) r.stains.push({ paint: (r.id + 5) % 12, dose: .7, kart: r.kart.id,
+      at: r.base.position.clone().add({ x: i % 2 ? .8 : -.8, y: 1.4, z: .4 }) });
+  });
+
+  await setup(2);
+  await page.keyboard.down("KeyW");
+  await page.keyboard.down("ArrowUp");
+  await run(100);
+  await page.keyboard.up("ArrowUp");
+  await page.keyboard.down("ArrowDown");
+  let now = await run(30);
+  for (let i = 0; i < 60 && !now.karts[1].backing; i++) now = await run(5);
+  const [ahead, back] = now.karts;
+  assert.ok(back.reverse && back.backing && !ahead.backing, "Only the seat that holds its brake turns round");
+  await paint();
+  now = await run(50, "split-reverse");
+  assert.ok(now.karts[0].d > ahead.d && now.karts[1].d < back.d);
+  const seen = await page.locator(".sv-speed strong").allTextContents();
+  assert.ok(seen.every(v => Number(v) > 20), seen.join());
+  assert.deepEqual(now.karts.slice(0, 2).map(k => k.lap), [1, 1]);
+  await page.keyboard.up("ArrowDown");
+  await page.keyboard.down("ArrowUp");
+  for (let i = 0; i < 60 && now.karts[1].backing; i++) now = await run(5);
+  now = await run(90, "split-forward");
+  assert.ok(!now.karts[1].reverse && now.karts[1].v > 20);
+  await page.keyboard.up("KeyW");
+  await page.keyboard.up("ArrowUp");
+  await page.keyboard.press("p");
+  await page.getByRole("button", { name: "Resume" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Exit race" }).click();
+  await page.waitForSelector("main:not([hidden])");
+  assert.equal(await page.locator(".sv-deck").count(), 0);
+
+  await page.evaluate(() => {
+    window.pads = [0, 1, 2, 3].map(index => ({ id: "Test controller", mapping: "standard", connected: true, index,
+      axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })) }));
+  });
+  for (const count of [3, 4]) {
+    await setup(count);
+    await paint();
+    now = await run(40, "split-" + count);
+    assert.equal(now.karts.length, 12);
+    assert.equal(await page.locator(".sv-board li").count(), count === 3 ? 12 : 0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Exit race" }).click();
+    await page.waitForSelector("main:not([hidden])");
+  }
   assert.deepEqual(errors, []);
-  console.log(
-    "Three-player local map, pause, resume, exit and solo garage passed.",
-  );
+  console.log("Split-screen reverse, paint, pause, standings and exits passed.");
 } finally {
   await browser.close();
+  await server.close();
 }

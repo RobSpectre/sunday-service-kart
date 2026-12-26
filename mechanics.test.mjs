@@ -595,10 +595,10 @@ for (const id of localVenues.keys()) {
   const chasing = { ...missed, v:35 };
   const family = finishClock();
   family.update([{ ...first, cc:50, finished:400 },chasing],400);
-  assert.equal(family.deadline,460);
+  assert.equal(family.deadline,480);
   chasing.v=0;
   assert.ok(!family.update([{ ...first, cc:50, finished:400 },chasing],430));
-  assert.equal(family.deadline,460);
+  assert.equal(family.deadline,480);
   missed.v = field[4].v = 0;
   const timer = finishClock();
   assert.ok(!timer.update(field,stamp+19.9) && first.secondsLeft === 1);

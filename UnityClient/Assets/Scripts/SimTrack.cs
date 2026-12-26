@@ -22,6 +22,8 @@ namespace SundayServiceKart
         // tile in Unity coordinates. Water stores XZ quads (ABC and ACD).
         public int[] GroundTiles;
         public float[] Water;
+        // Where the main road runs over itself. Zero half means no overpass.
+        public float DeckCenter, DeckHalf;
         [NonSerialized] public SimScenery Scenery;
 
         // Scenery and free movement share this grid. The road has its own
@@ -290,11 +292,12 @@ namespace SundayServiceKart
                 if (k.OnRamp) { k.OnRamp = false; k.Height = 0; k.QueuedTrick = 0; }
                 var exit = Sample(old,0,origin);
                 k.Lane = (k.X-exit.X)*exit.DZ - (k.Z-exit.Z)*exit.DX;
-                return TerrainPose(k.X,k.Z,k.Heading);
+                return TerrainPose(k.X,k.Z,k.Heading,Level(k));
             }
             // Use the absolute station, even for a shortcut spanning more
-            // than half a lap. Only the starting grid straddles zero.
-            if (old <= 0 && station >= Length-2*Shoulder) station -= Length;
+            // than half a lap. Only the grid straddles zero, and a kart which
+            // has backed over the line. It rejoins as far behind as it went.
+            if (old <= 0 && station-Length >= Math.Min(-SimGrid.Depth,old-2*Shoulder)) station -= Length;
             k.Distance = station;
             k.Cut = cut;
             k.GuideLane = k.Lane = lane;

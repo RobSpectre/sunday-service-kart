@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { courseCurve } from "./routes.js";
 import { localCups } from "./catalog.js";
-import { spreadBadges } from "./minimap.js";
+import { spreadBadges, localPin, rivalPin } from "./minimap.js";
+import { gridSize } from "./starting-grid.js";
 
 const pin = (r, u, v) => ({ r, u, v });
 function check(pins) {
@@ -20,12 +21,12 @@ function check(pins) {
     }
   }
 }
-// Worst case on the grid: six drivers practically sharing a point. Follow
+// Worst case on the grid: twelve drivers practically sharing a point. Follow
 // a pack alongside the map edges, through turns, and into alternate routes.
 const courses = localCups.flatMap(cup => cup.tracks);
 for (const id of courses) {
   const { length, point, cuts, map } = courseCurve(id);
-  const pins = Array.from({ length: 6 }, (_, i) => pin(i ? 13 : 17, 112, 112));
+  const pins = Array.from({ length: gridSize }, (_, i) => pin(i ? rivalPin : localPin, 112, 112));
   function place(pos) {
     const [x, y] = map(pos);
     for (const p of pins) {

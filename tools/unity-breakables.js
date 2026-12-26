@@ -65,6 +65,7 @@ export function courseFurniture(route, id) {
   for (let i = 0, d = 34; d < route.length - 27; ++i, d += 108 + (i % 3) * 19) {
     const side = i % 2 ? 1 : -1;
     if (route.cuts.some(c => c.side === side && d > c.start-20 && d < c.end+20) ||
+        route.onDeck?.(d-9) || route.onDeck?.(d+9) ||
         (route.bridge && Math.abs(d-route.bridge.center) < route.bridge.half+14)) continue;
     for (let j = -2; j <= 2; j++) {
       const f = route.frame(d+j*4);

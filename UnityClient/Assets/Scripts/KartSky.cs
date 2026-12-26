@@ -6,7 +6,7 @@ using Object = UnityEngine.Object;
 namespace SundayServiceKart
 {
     // One skybox and one GPU-animated particle mesh serve every viewport.
-    public sealed class KartSky : IDisposable
+    public sealed partial class KartSky : IDisposable
     {
         readonly Material oldSky = RenderSettings.skybox;
         readonly Light oldSun = RenderSettings.sun;
@@ -68,7 +68,7 @@ namespace SundayServiceKart
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = RGB(sky);
-            RenderSettings.fogStartDistance = fogNear = carnival ? 140 : course >= 15 ? (night ? 90 : 118) : course == 7 ? 30 : night ? 60 : 68;
+            RenderSettings.fogStartDistance = fogNear = carnival || SimRace.GrandPrix(course) ? 140 : course >= 15 ? (night ? 90 : 118) : course == 7 ? 30 : night ? 60 : 68;
             RenderSettings.fogEndDistance = fogFar = course >= 15 ? (night ? 290 : 344) : course == 7 ? 138 : night ? 208 : 234;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = RGB(course == 7 ? 0xcbd9ff : night ? 0xd1d9ff : 0xfffaff);
@@ -92,11 +92,12 @@ namespace SundayServiceKart
             light.shadowResolution = LightShadowResolution.FromQualitySettings;
             RenderSettings.sun = light;
 
-            bool confetti = carnival || course == 10 || course == 18, spirits = course == 7 || harvest;
+            bool blossom = course == SimRace.Suzuka;
+            bool confetti = carnival || blossom || course == 10 || course == 18, spirits = course == 7 || harvest;
             bool leaves = course == 4 || course == 5 || course == 6 || course == 9 || course == 11 ||
                 course >= 13 && course <= 17;
-            int count = carnival ? 155 : confetti ? 550 : spirits ? 190 : leaves ? 104 : 60;
-            var swatches = confetti ? new[] { 0xff2694, 0x26fcff, 0xffdf47, 0xf2eaff }
+            int count = carnival ? 155 : blossom ? 210 : confetti ? 550 : spirits ? 190 : leaves ? 104 : 60;
+            var swatches = blossom ? new[] { 0xffb3ca, 0xffd9e5, 0xff94b6 } : confetti ? new[] { 0xff2694, 0x26fcff, 0xffdf47, 0xf2eaff }
                 : harvest ? new[] { 0xfff2a4, 0xffd566, 0xffac58 }
                 : spirits ? new[] { 0x7fffe6, 0x8ad4ff, 0xeb8cff }
                 : leaves ? new[] { 0xffc526, 0xee7722, 0xa9e235 }
@@ -134,6 +135,8 @@ namespace SundayServiceKart
         static Texture2D Panorama(System.Random rand, int family, int course)
         {
             if (course >= 15 && course <= 17) return RiverCities(rand, course);
+            var circuit = CircuitHorizon(rand, course);
+            if (circuit) return circuit;
             var pixels = new Color32[Width * Height];
             bool coast = (course >= 9 && course <= 11) || course >= 14;
             bool dusk = course == 6 || course == 11 || course == 16 || course == 17, night = family == 3;
@@ -227,6 +230,7 @@ namespace SundayServiceKart
                     x += w;
                 }
             }
+            KartHorizon.Paint(pixels, course, RGB(colors[0]), RGB(colors[2]), RGB(night ? 0xffd99a : family == 0 ? 0xe3f4d2 : family == 1 ? 0xffcf94 : dusk ? 0xffd2a4 : 0xe9f7ff));
             return Band("Horizon", pixels);
         }
 

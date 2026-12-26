@@ -17,7 +17,7 @@ namespace SundayServiceKart
         static readonly int[] Both={-1,1};
         readonly SimRace sim;
         readonly int id;
-        readonly bool lightCourse;
+        bool lightCourse;
         readonly Transform root;
         readonly Material enamel;
         readonly System.Random rand;
@@ -25,9 +25,9 @@ namespace SundayServiceKart
         readonly List<Action<float>> animators=new List<Action<float>>();
         readonly Dictionary<Vector2Int,List<Vector3>> reserved=new Dictionary<Vector2Int,List<Vector3>>();
         readonly Dictionary<Vector2Int,List<Vector3>> water=new Dictionary<Vector2Int,List<Vector3>>();
-        readonly List<Vector3> vertices=new List<Vector3>(), normals=new List<Vector3>();
-        readonly List<Color32> colors=new List<Color32>();
-        readonly List<int> faces=new List<int>();
+        List<Vector3> vertices=new List<Vector3>(), normals=new List<Vector3>();
+        List<Color32> colors=new List<Color32>();
+        List<int> faces=new List<int>();
         Vector3 origin;
         Quaternion bearing;
         bool Prairie=>id==0||id==1||id==4||id==5||id==12;
@@ -155,7 +155,7 @@ namespace SundayServiceKart
         {
             int i=vertices.Count;
             Color32 tint=Tint(c);
-            var n=Vector3.Cross(b-a,f-a).normalized;
+            var n=Vector3.Cross(b-a,(f==a?e:f)-a).normalized;
             vertices.Add(a);vertices.Add(b);vertices.Add(e);vertices.Add(f);
             for(int j=0;j<4;j++){normals.Add(n);colors.Add(tint);}
             faces.Add(i);faces.Add(i+1);faces.Add(i+2);
@@ -223,6 +223,17 @@ namespace SundayServiceKart
                 v=w;
             }
         }
+        // Corners of an n-sided turn, shared by thousands of small ovals.
+        readonly Vector2[][] turns=new Vector2[64][];
+        Vector2[] Turn(int n)
+        {
+            var turn=n<turns.Length?turns[n]:null;
+            if(turn!=null)return turn;
+            turn=new Vector2[n];
+            for(int i=0;i<n;i++)turn[i]=new Vector2(Mathf.Cos(i*Tau/n),Mathf.Sin(i*Tau/n));
+            if(n<turns.Length)turns[n]=turn;
+            return turn;
+        }
         void Oval(int c,float x,float y,float z,float w,float h,float depth,int n=9,int rows=6)
         {
             // Small rounded details dominate spectator faces, rail lights and
@@ -233,6 +244,8 @@ namespace SundayServiceKart
                 rows=Mathf.Max(4,rows*2/3);
             }
             Vector3 center=origin+bearing*V(x,y,z);
+            Vector3 across=bearing*Vector3.right,up=bearing*Vector3.up,ahead=bearing*Vector3.forward;
+            var turn=Turn(n);
             var tint=Tint(c);
             for(int j=0;j<=rows;j++)
             {
@@ -242,9 +255,9 @@ namespace SundayServiceKart
                 int k=vertices.Count;
                 for(int i=0;i<n;i++)
                 {
-                    float u=Mathf.Cos(i*Tau/n)*r,t=Mathf.Sin(i*Tau/n)*r;
-                    vertices.Add(center+bearing*V(u*w,v*h,t*depth));
-                    colors.Add(shade);normals.Add(bearing*V(u/w,v/h,t/depth).normalized);
+                    float u=turn[i].x*r,t=turn[i].y*r;
+                    vertices.Add(center+across*(u*w)+up*(v*h)+ahead*(t*depth));
+                    colors.Add(shade);normals.Add((across*(u/w)+up*(v/h)+ahead*(t/depth)).normalized);
                     if(j==0)continue;
                     int m=k+i,o=k+(i+1)%n;
                     if(j<rows){faces.Add(m-n);faces.Add(m);faces.Add(o);}
@@ -284,15 +297,7 @@ namespace SundayServiceKart
         }
         void Dynamic(string name,Vector3 pivot,Action shape,Action<Transform,float> move)
         {
-            Bake("Backdrop");
-            var pos=origin;var q=bearing;
-            origin=Vector3.zero;bearing=Quaternion.identity;
-            shape();
-            var handle=Bake(name);
-            handle.localPosition=pos+q*pivot;
-            handle.localRotation=q;
-            animators.Add(time=>move(handle,time));
-            origin=pos;bearing=q;
+            Moving(name,pivot,shape,move);
         }
 
         // The exporter stores a pivot plus a world-space axle (thousandths)
@@ -357,7 +362,7 @@ namespace SundayServiceKart
                 }
             }
             if(wheel)animators.Add(t=>{
-                var rotation=Quaternion.AngleAxis((id==SimRace.CloudCarnival?4.75f:1.5f)*t,axle);
+                var rotation=Quaternion.AngleAxis((id>=SimRace.CloudCarnival?4.75f:1.5f)*t,axle);
                 wheel.localRotation=rotation;
                 // Orbit the spindle while the floors stay level.
                 var center=wheel.localPosition;
@@ -381,8 +386,9 @@ namespace SundayServiceKart
             gardenRandom=new System.Random(id*739+27);
             if(id>=15&&course)AnimateLandmarks(course);
             // These venues already have complete hand-placed scenery. Don't
-            // build a city below the clouds or over the pumpkin festival.
-            if(id==SimRace.CloudCarnival || id==SimRace.PumpkinParade){BuildAudience();return;}
+            // build a city below the clouds, over the pumpkin festival or round
+            // the Grand Prix circuits.
+            if(id==SimRace.CloudCarnival || id==SimRace.PumpkinParade || SimRace.GrandPrix(id)){BuildAudience();return;}
             Reserve();
             // A single island at a fixed station, independent of the length
             // and number of waterfront districts.
@@ -417,6 +423,7 @@ namespace SundayServiceKart
             }
             BuildAudience();
             PlantRoadsides();
+            Dress();
             reserved.Clear();water.Clear();
             vertices.TrimExcess();normals.TrimExcess();colors.TrimExcess();faces.TrimExcess();
         }

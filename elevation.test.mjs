@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { courseCurve } from "./routes.js";
-import { cloudCarnival, pumpkinParade, localCups } from "./catalog.js";
+import { cloudCarnival, pumpkinParade, isGrandPrix, spa, localCups } from "./catalog.js";
 import { bridges } from "./elevation.js";
 import { followRoad } from "./dynamics.js";
 import { hop, takeoff, flight, perform } from "./driving.js";
@@ -28,13 +28,14 @@ function checkFlight(frame, d, short) {
   assert.fail("Jump overstayed its landing");
 }
 
+const climb = { 22: 54, 23: 108, 24: 11.7, 25: 50, 26: 66.5 };
 for (const id of localCups.flatMap(cup => cup.tracks)) {
-  const { frame, point, length, height, cuts, sector } = courseCurve(id);
+  const { frame, point, length, height: ground, cuts, sector, onDeck, roadHeight } = courseCurve(id);
   const bridge = bridges[id];
   const city = id === 3 || (id >= 9 && id <= 11);
   // Terrain lookup is immutable for the lifetime of a course. A rematch
   // can use the cached raster without modifying either set of control points.
-  assert.equal(height, courseCurve(id).height);
+  assert.equal(ground, courseCurve(id).height);
   assert.equal(frame(0).pos.y, 0);
   assert.ok(frame(0).pos.distanceTo(frame(length).pos) < 1e-7);
   for (let d = 0; d < length; d += 48) {
@@ -59,18 +60,23 @@ for (const id of localCups.flatMap(cup => cup.tracks)) {
     }
     const end = cut?.end ?? length;
     for (let d = cut?.start ?? 0; d < end; d += 2) {
+      // On an overpass the ground belongs to the road below.
+      const middle = !cut && onDeck?.(d) && frame(d);
+      const height = middle ? (x, z) => roadHeight(d + (x - middle.pos.x) * middle.f.x +
+        (z - middle.pos.z) * middle.f.z, x, z) : ground;
       assert.equal(point(d).y, 0);
       const width = cut ? 4 : 8.2;
       for (const x of [-width, 0, width]) {
         const { pos, f, side, grade, cross } = frame(d, x, cut);
-        assert.equal(pos.y, height(pos.x, pos.z));
+        assert.ok(Math.abs(pos.y - height(pos.x, pos.z)) < (middle ? 1e-6 : 1e-12));
         assert.equal(f.y, 0);
         assert.equal(side.y, 0);
         assert.ok(
           Math.abs(f.dot(side)) < 1e-8 && Math.abs(f.length() - 1) < 1e-8,
         );
         assert.ok(
-          Math.hypot(grade, cross) < 0.161,
+          // Raidillon climbs harder than anything in Kansas.
+          Math.hypot(grade, cross) < (id === spa ? 0.195 : 0.161),
           `Excessive slope on ${id} at ${d}`,
         );
         maxGrade = Math.max(maxGrade, Math.abs(grade));
@@ -127,6 +133,9 @@ for (const id of localCups.flatMap(cup => cup.tracks)) {
   } else if (id === cloudCarnival || id === pumpkinParade) {
     assert.ok(maxGrade < .08 && high - low > 10);
     assert.ok(totalAscent > 20 && totalAscent < 55);
+  } else if (isGrandPrix(id)) {
+    // Survey heights have their own checks in grand-prix.test.mjs.
+    assert.ok(Math.abs(totalAscent - climb[id]) < climb[id] * .1, `Ascent ${totalAscent} on ${id}`);
   } else if (city) {
     assert.ok(maxGrade > 0.025 && maxGrade < 0.055);
     assert.ok(totalAscent > 10 && totalAscent < 35);

@@ -1,6 +1,8 @@
 import { MathUtils } from "three";
 import { handling } from "./models.js";
 import { drivingFrame } from "./free-drive.js";
+import { coatDose } from "./paint-coat.js";
+import { gridDepth } from "./starting-grid.js";
 
 // Each seat always has exactly one kart, either occupied or parked. Taking
 // another kart passes the spare to its previous driver. The driver's score,
@@ -15,6 +17,7 @@ export function startKart(r) {
   r.shield = 0;
   r.kart = { id: r.id, hp: 100, repairUntil: 0 };
   r.recallAt = Infinity;
+  r.stains = [];
 }
 
 export function stopped(r) {
@@ -29,6 +32,7 @@ function stop(r) {
     driftLanding: false, driftInput: 0, preloadDrift: false, turboEnd: 0,
     catchTime: 0, yaw: 0, arc: null, verticalSpeed: 0, impactSpeed: 0,
     draft: 0, acceleration: 0, sideForce: 0, bump: 0, braking: false, walking: false,
+    reverse: false, backing: false, swing: 0,
   });
 }
 
@@ -37,8 +41,17 @@ function park(r) {
     exploring: r.exploring && { ...r.exploring } });
 }
 
-export function splash(r, marker, time) {
+// Paint from a known racer also leaves a stain for paint-coat.js to draw.
+// It never feeds back into the race.
+export function stain(r, by, at, dose) {
+  r.stains ??= [];
+  if (r.stains.length === 8) r.stains.shift();
+  r.stains.push({ paint: by.id, dose, at, kart: r.onFoot ? null : r.kart.id });
+}
+
+export function splash(r, marker, time, by, at) {
   if (r.finished != null || stopped(r) || r.safeUntil > time || r.shield > time) return false;
+  if (by && at) stain(r, by, at, coatDose(marker.driver + marker.kart));
   r.driverHP = Math.max(0, r.driverHP - marker.driver);
   if (!r.onFoot) r.kart.hp = Math.max(0, r.kart.hp - marker.kart);
   if (!r.driverHP) r.timeoutUntil = time + 1.5;
@@ -47,7 +60,7 @@ export function splash(r, marker, time) {
     const side = r.x === 0 ? (r.id % 2 ? 1 : -1) : -Math.sign(r.x);
     if (!r.onFoot) park(r);
     const speed = MathUtils.clamp(Math.abs(r.v) * .25, 8, 12);
-    const back = r.d - (r.cut?.start ?? -18) > 13 * (r.cut?.ratio || 1);
+    const back = r.d - (r.cut?.start ?? -gridDepth) > 13 * (r.cut?.ratio || 1);
     r.ejection = {
       start: time, flying: false, side, vx: side * 4.5, vd: back ? -speed : speed,
       vy: 15, pitch: 0, spin: back ? -6 : 6, bounced: false,
@@ -189,7 +202,7 @@ function moveRunner(r, route, dx, distance) {
   const edge = r.cut ? 4 : Math.max(13, Math.abs(r.kart.x));
   r.x = MathUtils.clamp(r.x + dx, -edge, edge);
   const end = r.cut?.end ?? (r.returning ? route.length - .01 : Infinity);
-  r.d = MathUtils.clamp(r.d + distance * (r.cut?.ratio || 1), r.cut?.start ?? -18, end);
+  r.d = MathUtils.clamp(r.d + distance * (r.cut?.ratio || 1), r.cut?.start ?? -gridDepth, end);
 }
 
 // Fixed-step flight. The shell spins first, then the rider carries a separate
@@ -243,7 +256,7 @@ export function runBack(r, route, racers, time, dt) {
 export function walk(r, route, dt, side, forward) {
   if (!r.onFoot || stopped(r)) return;
   const norm = Math.max(1, Math.hypot(side, forward));
-  const meters = 9 * dt / norm;
+  const meters = 9 * (r.sprint?.pace ?? 1) * dt / norm;
   moveRunner(r, route, side * meters, forward * meters);
   r.travel += meters * Math.hypot(side, forward);
   r.heading = 0;

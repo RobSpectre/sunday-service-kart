@@ -48,7 +48,7 @@ namespace SundayServiceKart
             x+=562;
             Text(roster.Drivers[id].Name+"'s turn",new Rect(x,216,603,115),81,Sun);
             Text(roster.Courses[course].Name+"    /    "+SimRace.Laps+" laps",new Rect(x,322,603,56),36,Teal,body);
-            Picture(kartIcons[selectedKarts[0]],x+84,412,100);
+            Picture(KartIcon(id,selectedKarts[0]),x+84,412,100);
             Text(vehicleNames[selectedKarts[0]],new Rect(x+145,380,419,60),34,Foam);
             Bar(0,new Rect(x+20,461,563,87),"Race!",null,true);
             Bar(1,new Rect(x+20,566,563,70),"Steering assist    "+AssistLabel(0));

@@ -18,7 +18,9 @@ const strideHz = 2.48,
   reach = 0.614;
 export const dogSpeed = (2 * reach * strideHz) / stance;
 export const zeldaStride = strideHz;
-export const zeldaSize = 1.38;
+// A Labrador stands about hip high beside a driver, and Ada comes to the
+// thigh. Stride length follows the size, so shorter legs step quicker.
+export const zeldaSize = 0.66;
 
 // Each rigid part is a single multicolour draw. Animal skins and
 // feathers are modelled directly so the same rig works offline and in Node.
@@ -128,7 +130,7 @@ function fitBone(bone, x, y, z, endY, endZ) {
 
 // Ada has a compact frame and a shorter muzzle than the Labrador. Her
 // markings, swept ears and curled plume are part of the animated meshes.
-export const adaSize = 1.12;
+export const adaSize = 0.54;
 export function makeAda() {
   const draw = rig("Ada");
   const { root, oval, rod, curve, segment } = draw;
@@ -525,7 +527,7 @@ export function sharonAnimals(
     shadow.position.copy(ground.pos);
     shadow.position.y += 0.069;
     shadow.quaternion.copy(pup.root.quaternion);
-    shadow.scale.set(1.32*size/zeldaSize, 1, 2.36*size/zeldaSize);
+    shadow.scale.set(.96*size, 1, 1.71*size);
   }
   function tick(time) {
     if (viewers.length === 1) zelda(time, viewer);

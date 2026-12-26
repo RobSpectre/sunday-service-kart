@@ -141,7 +141,7 @@ namespace SundayServiceKart
                 if(!prizeByType[type])prizeByType[type]=PartyArt.Prize(type,prizeModels);
                 if(toy.sharedMesh!=prizeByType[type])toy.sharedMesh=prizeByType[type];
                 bool ground=type==1 || type==SimRace.Puddle;
-                var tilt=ground?sim.TerrainPose(o.X,o.Z,o.Yaw):default;
+                var tilt=ground?sim.TerrainPose(o.X,o.Z,o.Yaw,o.Y):default;
                 float spin=type==2 || type==12 || type==0?o.Age*387:0;
                 toy.transform.SetPositionAndRotation(at,Quaternion.Euler(tilt.Pitch*Rad+spin,
                     o.Yaw*Rad+(type==8?o.Age*590:0),tilt.Roll*Rad));

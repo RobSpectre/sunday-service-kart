@@ -17,8 +17,9 @@ import zipfile
 
 PROJECT = Path(__file__).resolve().parents[1] / "UnityClient"
 VEHICLES = 25
-COURSES = 22
-DRIVERS = 10
+COURSES = 27
+DRIVERS = 12
+LIVERIES = ((4, 10), (0, 11))
 ARCHIVES = {
     "linux": "Linux.tar.gz",
     "windows": "Windows.zip",
@@ -80,6 +81,8 @@ def check_streaming(streaming):
     for kind, count in (("course", COURSES), ("vehicle", VEHICLES), ("driver", DRIVERS), ("buddy", 4)):
         for i in range(count):
             require(streaming / "KartArt" / f"{kind}{i}.kart")
+    for vehicle, driver in LIVERIES:
+        require(streaming / "KartArt" / f"vehicle{vehicle}-{driver}.kart")
     # Unity ships all of StreamingAssets. An export from another branch may
     # otherwise pass the required-file checks and still include retired items.
     pickups = {streaming / "KartArt" / f"item{i}.kart" for i in (13, 15)}
@@ -91,7 +94,7 @@ def check_streaming(streaming):
         audience = streaming / "KartArt" / f"audience{i}.json"
         require(audience)
         actors = json.loads(audience.read_bytes()).get("actors")
-        if not isinstance(actors, list) or (i != 8 and not actors):
+        if not isinstance(actors, list) or (i not in (8, 22) and not actors):
             raise ValueError(f"Missing animated crowd: {audience}")
         solids = streaming / "KartArt" / f"solids{i}.json"
         require(solids)
@@ -158,6 +161,8 @@ def check_source(project):
     for i in range(DRIVERS):
         for kind in ("Driver", "Build"):
             require(resources / "UI" / f"{kind}{i}.png")
+    for _, i in LIVERIES:
+        require(resources / "UI" / f"Livery{i}.png")
     for kind in ("Buddy", "Station"):
         for i in range(4):
             require(resources / "UI" / f"{kind}{i}.png")
@@ -166,7 +171,8 @@ def check_source(project):
     require(resources / "VictoryMoves.json")
     toys = resources / "PawPals.json"
     require(toys)
-    if len(json.loads(toys.read_text())["figures"]) != 8:
+    pals = json.loads(toys.read_text())
+    if len(pals["figures"]) != 32 or len(pals["moves"]) != 3:
         raise ValueError("Incomplete Paw Pals artwork")
     require(resources / "UI/CloudCarnival.png")
     require(resources / "UI/PumpkinParade.png")

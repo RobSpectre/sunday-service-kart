@@ -32,6 +32,8 @@ const contours = [
 ];
 
 export function relief(route, id) {
+  // The Grand Prix circuits already have their surveyed heights.
+  if (id >= 22) return route;
   const base = route.height, sample = route.frame;
   const scale = id === 12 ? 1 : id === 3 || (id >= 9 && id <= 11) ? 2.05 : 1.28;
   const shapes = contours[id].map(([d, lift, radius, lane]) => {
@@ -84,6 +86,7 @@ export function roadSections(id, r) {
   const gravel = [ "road", 0xb9a589, .94 ];
   const earth = [ "road", 0xbb7747, .83 ];
   const asphalt = [ "road", 0x4d5361, 1 ];
+  const fresh = [ "road", 0x5c6370, 1 ];
   const slab = [ "runway", 0x95949a, .98 ];
   const glow = [ "neon", 0x613b81, .95 ];
   const { streets: st, cuts } = r;
@@ -132,5 +135,11 @@ export function roadSections(id, r) {
     case 21: return [[st[1].start, st[1].end, "brick", 0xaf6751, .97],
       [st[5].start, st[5].end, "stone", 0x786a83, .98],
       [st[9].start, st[9].end, "brick", 0xaf6751, .97]];
+    // Newer asphalt on parts of each Grand Prix circuit. Grip stays even.
+    case 22: return [[r.lap(3190), r.lap(130), ...fresh], [r.lap(660), r.lap(1050), ...asphalt], [r.lap(1520), r.lap(1960), ...fresh]];
+    case 23: return [[r.lap(780), r.lap(1300), ...asphalt], [r.lap(2700), r.lap(3300), ...fresh], [r.lap(4600), r.lap(5300), ...asphalt]];
+    case 24: return [[r.lap(120), r.lap(700), ...fresh], [r.lap(1900), r.lap(2330), ...asphalt], [r.lap(4250), r.lap(4760), ...fresh]];
+    case 25: return [[r.lap(820), r.lap(1420), ...fresh], [r.lap(2640), r.lap(2860), ...asphalt], [r.lap(4500), r.lap(4980), ...fresh]];
+    case 26: return [[r.lap(230), r.lap(720), ...fresh], [r.lap(1900), r.lap(2520), ...asphalt], [r.lap(3150), r.lap(3650), ...fresh]];
   }
 }

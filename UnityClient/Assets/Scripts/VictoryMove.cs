@@ -31,7 +31,7 @@ namespace SundayServiceKart
         internal static bool TryAt(int driverId, float age, out VictoryMove move)
         {
             move = default;
-            if (driverId < 6 || driverId > 9) return false;
+            if (driverId < 6 || driverId >= SimRace.DriverCount) return false;
             if (sheet == null)
                 sheet = JsonUtility.FromJson<Sheet>(Resources.Load<TextAsset>("VictoryMoves").text);
 

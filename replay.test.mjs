@@ -1,12 +1,15 @@
+import * as T from "three";
 import assert from "node:assert/strict";
 import { lapPace, gapText } from "./lap-pace.js";
 import { read, save } from "./championship.js";
 import { lapKey, hasCrown, recordStars, loadProfile, setClass } from "./party-profile.js";
 import { firstBuild } from "./block-party.js";
+import { buildPlayground } from "./party-scenery.js";
 import { placePals, startPals, meetPal, pawRadius } from "./high-five.js";
 import { steerKart, boost } from "./driving.js";
 import { kartRig } from "./kart-rig.js";
-import { names, vehicle, startingGrid } from "./models.js";
+import { regulars, names, vehicle, startingGrid } from "./models.js";
+import { gridSize } from "./starting-grid.js";
 import { MeshStandardMaterial } from "three";
 import { rememberPose, displayPose } from "./motion.js";
 
@@ -95,6 +98,74 @@ for (const steer of [10,14,16]) {
   for(let tick=0;tick<5;tick++)steerKart(s,1/60,-1,0,steer,false,true);
   assert.ok(s.lateral<0,"A quick correction must reverse within five ticks");
 }
+// The pal's palm meets the driver's raised glove at the slap from any
+// winning lane, on either side. Drawing a seat never changes the race.
+for (const side of [-1,1]) for (const lane of [1.3,4.3,7.2]) for (const friend of [0,1,2]) for (const [stand,ledge] of [[7.6,0],[9.2,1.03]]) {
+  const scene=new T.Group(), flat={length:900,stations:[],
+    frame:(d,x)=>({pos:new T.Vector3(-x,0,d),yaw:0,grade:0,cross:0})};
+  const pal={d:100,index:0,friend,x:4.3*side,stand:stand*side,ledge};
+  const stage=buildPlayground(scene,flat,[pal],false);
+  const base=new T.Group();
+  const arms=[-.47,.47].map(x=>{
+    const arm=new T.Group();
+    arm.position.set(x,1.2,.1);
+    base.add(arm);
+    return arm;
+  });
+  const r={x:lane*side,d:40,v:48,height:0,boost:0,starAt:-100,stars:0,base,arms};
+  startPals(r,[pal]);
+  const other={...r,x:-r.x,d:60};
+  startPals(other,[pal]);
+  const show=(time,rear=false)=>{
+    base.position.set(-r.x,0,r.d);
+    for(const arm of arms){arm.quaternion.identity();arm.scale.z=1;}
+    base.updateMatrixWorld(true);
+    const state=JSON.stringify({...r,base:0,arms:0});
+    stage.greet(r,time);
+    stage.draw(r,time,rear);
+    assert.equal(JSON.stringify({...r,base:0,arms:0}),state);
+    scene.updateMatrixWorld(true);
+    scene.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite)));
+  };
+  // Straight from the shared art: three pieces along, the paw follows the arm.
+  const part=name=>{
+    let found;
+    scene.traverse(o=>{if(!found && o.isMesh && o.userData.toy===name)found=o;});
+    return found;
+  };
+  show(1);
+  const waiting=part(friend*8).getWorldPosition(new T.Vector3());
+  assert.ok(waiting.y>1 && waiting.y<1.3,"Feet on the stand");
+  let time=1;
+  for(;r.palIndex===0;time+=1/60){const old=r.d;r.d+=r.v/60;meetPal(r,old,time);if(!r.palIndex)show(time);}
+  time-=1/60;
+  assert.equal(r.fiveAt,time);
+  show(time);
+  const paw=part(friend*8+3);
+  const palm=paw.localToWorld(new T.Vector3(0,-.7,.1));
+  const arm=arms.find(a=>a.position.x*side<0);
+  const glove=arm.localToWorld(new T.Vector3(0,.05,.84));
+  assert.ok(palm.distanceTo(glove)<.02,`Palm missed by ${palm.distanceTo(glove)}`);
+  assert.ok(part(friend*8).getWorldPosition(new T.Vector3()).y>.4);
+  const before=paw.matrixWorld.toArray();
+  stage.draw(other,time,false);
+  show(time);
+  assert.deepEqual(paw.matrixWorld.toArray(),before,"Split views share a pose");
+  // The lap of honour stays ahead of the chase camera, then drops back.
+  for(let age=.1;age<1;age+=.05){
+    r.d=101+age*r.v;
+    show(time+age);
+    assert.ok(part(friend*8).getWorldPosition(new T.Vector3()).z>r.d-1.5,"Lost the pal at "+age);
+  }
+  show(time+.6,true);
+  assert.ok(arm.scale.x>1.3,"The glove stays big while it pumps");
+  show(time+1);
+  assert.ok(arms.every(a=>a.scale.x===1 && a.scale.y===1),"Arms return to their own size");
+  show(time+3);
+  assert.ok(!part(friend*8).parent.visible);
+  stage.dispose();
+  assert.equal(scene.children.length,0);
+}
 const guests=new Set();
 // A 120 Hz presenter sees two distinct poses per physics tick. Changing
 // cameras or crossing a shortcut must never write to the race coordinates.
@@ -113,12 +184,13 @@ runner.d+=42;
 assert.equal(displayPose(runner,.5).d,163);
 for (let i=0;i<6;i++) {
   const grid=startingGrid([6,8],i);
-  assert.equal(new Set(grid).size,6);
+  assert.equal(new Set(grid).size,gridSize);
   assert.deepEqual(grid.slice(0,2),[6,8]);
   assert.ok([6,7,8,9].every(id=>grid.includes(id)));
-  guests.add(grid[4]);
+  guests.add(grid.at(-1));
 }
-assert.equal(guests.size,6);
+// Regulars rotate through the seats left after the costume crew.
+assert.equal(guests.size,regulars.length);
 const paint=new MeshStandardMaterial({vertexColors:true});
 globalThis.document = {createElement:()=>({getContext:()=>({})})};
 let full=0,light=0;

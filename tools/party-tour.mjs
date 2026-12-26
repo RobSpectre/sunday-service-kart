@@ -33,7 +33,7 @@ try {
   const misses=[];
   for (const [j,id] of ids.entries()) {
     assert.ok(all.includes(id),"Bad course ID "+id);
-    const driver=(j+6)%10;
+    const driver=(j+6)%12;
     const selector=`.lineup button[value="${driver}"]`;
     if(!(await page.locator(selector).count()))await page.click("#more");
     await page.click(selector);

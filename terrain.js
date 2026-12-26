@@ -18,7 +18,15 @@ export function terrainTiles(route, tile) {
   }
 }
 
-export function makeTerrain(world, route, material, river) {
+// Broad drifts of dry and lush turf, so open ground never reads as one flat
+// sheet. World coordinates keep neighbouring tiles seamless.
+function drift(x, z) {
+  const wave = Math.sin(x * .043 + 1.7 * Math.sin(z * .021)) + Math.sin(z * .057 + 1.9 * Math.sin(x * .017)) +
+    .7 * Math.sin(x * .13 + z * .09) + .5 * Math.sin(z * .21 - x * .17);
+  return .5 + wave / 6.4;
+}
+
+export function makeTerrain(world, route, material, river, turf) {
   const grid = 32;
   terrainTiles(route, (tx, tz, size) => {
     const plane = new T.PlaneGeometry(size, size, grid, grid);
@@ -32,6 +40,14 @@ export function makeTerrain(world, route, material, river) {
       const ground = route.height(x, z) - 0.16;
       p.setY(i, river ? river.bed(x, z, ground) : ground);
       uv.setXY(i, x / 5600, -z / 5600);
+    }
+    if (turf) {
+      const rgb = new Float32Array(p.count * 3), [dry, lush] = turf;
+      for (let i = 0; i < p.count; i++) {
+        const k = drift(cx + p.getX(i), cz + p.getZ(i));
+        for (let j = 0; j < 3; j++) rgb[3 * i + j] = dry[j] + (lush[j] - dry[j]) * k;
+      }
+      plane.setAttribute("color", new T.BufferAttribute(rgb, 3));
     }
     plane.computeVertexNormals();
     const ground = new T.Mesh(plane, material);
@@ -74,7 +90,7 @@ export function ribbon(
       const offset = T.MathUtils.lerp(left, right, u);
       const x = pos.x + side.x * offset,
         z = pos.z + side.z * offset;
-      vertices.push(x, route.height(x, z) + lift, z);
+      vertices.push(x, (route.onDeck?.(d) && !cut ? route.roadHeight(d, x, z) : route.height(x, z)) + lift, z);
       if (water) uv.push(x / 23, z / 31);
       else uv.push(u, (reverse ? 1 - t : t) * (repeats ?? span / 15));
       if (tint) colors.push(tint.r, tint.g, tint.b);

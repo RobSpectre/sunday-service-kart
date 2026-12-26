@@ -56,7 +56,7 @@ namespace SundayServiceKart
             foreach (var mesh in kit) Object.Destroy(mesh);
         }
 
-        sealed class Builder
+        sealed partial class Builder
         {
             readonly List<Vector3> points = new List<Vector3>();
             readonly List<Vector3> normals = new List<Vector3>();

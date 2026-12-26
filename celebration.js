@@ -5,9 +5,9 @@ import { paceScale } from "./dynamics.js";
 import { names, colors } from "./models.js";
 import { gapText } from "./lap-pace.js";
 import { raceLaps, raceDistance } from "./race-finish.js";
+import { ordinal } from "./starting-grid.js";
 
 const $ = (s) => document.querySelector(s);
-const ordinal = (n) => n + (["", "st", "nd", "rd"][n] || "th");
 // Keep the racing scene alive. The grid reforms behind the winner after
 // a short camera cut. Positions in the parade never change the results.
 export function parade({
@@ -55,7 +55,7 @@ export function parade({
   const summary = split
     ? `${players.length} players <i>◆</i> ${finishers.reduce((sum, r) => sum + r.tags, 0)} paint tags ${prize}`
     : me.finished == null ? "Time's up"
-    : `${ordinal(rank)} place <i>◆</i> ${formatTime(me.finished)}${newBest} · ${me.tags} paint tags ${prize}`;
+    : `${rank}${ordinal(rank)} place <i>◆</i> ${formatTime(me.finished)}${newBest} · ${me.tags} paint tags ${prize}`;
   card.innerHTML = `<div class="laurels"><small>★ Paintball Party · ${me.cc}cc ★</small><b>${names[winner.id]} wins!</b></div>
   <div class="finishing"><div class="result">${summary}</div>
   <div class="standings">${rows}</div>
@@ -101,6 +101,8 @@ export function parade({
       acceleration: 0,
       sideForce: 0,
       cheer: -10,
+      reverse: false,
+      backing: false,
     });
     r.base.visible = true;
     r.base.traverse((o) => {

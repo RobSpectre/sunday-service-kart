@@ -27,6 +27,7 @@ static partial class SimulationTests
 
         // Test the first and last tick of 2, both adjacent counts, a
         // release on GO, a dropped network seat and a normal CPU rival.
+        // The other six seats stay free to fill with computer drivers.
         var grid = new SimRace(Runway(),new[] {0,1,2,3,4,5});
         for (int tick = 1; tick <= 180; tick++)
         {
@@ -46,6 +47,7 @@ static partial class SimulationTests
             mixed.Karts.Skip(2).All(k => k.CPU && k.Travel > 0), "Idle, broken hold or CPU driving");
 
         ReverseCamera();
+        ReverseTests();
         Console.WriteLine("Manual throttle, split starts, CPU takeover and reverse camera passed.");
     }
 
@@ -141,9 +143,10 @@ static partial class SimulationTests
 
     static void ThreeLapRace()
     {
-        var race = new SimRace(Runway(),new[]{6,7,8,9,0,1},partyLayout:SimRace.DefaultPartyLayout);
+        var race = new SimRace(Runway(),Everyone,partyLayout:SimRace.DefaultPartyLayout);
         var k = race.Karts[0];
-        int[] controls = {1,2,2,2,2,2};
+        int[] controls = Hold(3);
+        controls[0] = 1;
         for (int i=0;i<300;i++) race.Step(controls);
         Check(SimRace.Laps==3 && race.RaceLength==3*race.Length && k.Lap==1 && k.Finished<0,
             "Expected three laps after crossing the grid");
@@ -205,7 +208,7 @@ static partial class SimulationTests
         float mid = (cut.Start+cut.End)*.5f;
         var driver = fork.Karts[0];
         Warp(fork,driver,mid,8,0,0);
-        Step(fork,2);
+        Step(fork,3);
         Check(driver.Exploring && driver.Recoveries == 0,"Shortcut edge snapped the kart");
         Step(fork,recall);
         Check(driver.Cut == 0 && Math.Abs(driver.Distance-mid)<.1f && driver.Lane == 0,
@@ -233,8 +236,8 @@ static partial class SimulationTests
         RejoinAt(launch,starter,launch.Length-.1f);
         Check(starter.Lap==2 && starter.Finished<0,"Physical crossing on the rejoin tick did not count");
 
-        var sim = new SimRace(Runway(),new[]{6,7,8,9,0,1});
-        int[] keys = {2,2,2,2,2,2};
+        var sim = new SimRace(Runway(),Everyone);
+        int[] keys = Hold(3);
         for (int i=0;i<240;i++) sim.Step(keys);
         for (int i=0;i<3;i++) sim.Karts[i].Lap=SimRace.Laps;
         Warp(sim,sim.Karts[0],sim.Length-.32f,-3,50);
@@ -275,15 +278,15 @@ static partial class SimulationTests
         sim.Step(keys);
         Check(sim.Tick == tick,"Results kept simulating");
         var child = new SimRace(Runway(),new[]{6});
-        Step(child,2,200);
+        Step(child,3,200);
         child.Karts[0].Lap=child.Karts[1].Lap=SimRace.Laps;
         Warp(child,child.Karts[1],child.Length-.1f,0,40);
-        Step(child,2,20);
+        Step(child,3,20);
         Check(child.Karts[1].Finished >= 0 && float.IsInfinity(child.Deadline),"CPU timed out a solo driver");
         Warp(child,child.Karts[0],child.Length-.1f,0,40);
         Step(child,1);
         Check(!child.Complete && child.Karts[0].Finished > 0,"Skipped the finish celebration");
-        Step(child,2,155);
+        Step(child,3,155);
         Check(child.Complete && child.Time-child.Karts[0].Finished < 2.53f,"Waited for CPUs");
         Console.WriteLine("Free driving, legal shortcuts, finish sweep, places, rollout and grace period passed.");
     }
@@ -338,7 +341,7 @@ static partial class SimulationTests
                     engineCC:50,partyLayout:SimRace.DefaultPartyLayout);
                 var k=sim.Karts[0];
                 var keys=new[]{style==0?1:Paint|1};
-                int previous=6;
+                int previous=SimRace.GridSize;
                 while(!sim.Complete && sim.Time<RaceBudget(226,50))
                 {
                     // Use a standing start, held action, then timed jump taps.

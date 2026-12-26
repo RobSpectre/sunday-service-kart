@@ -4,12 +4,14 @@ const size = 224;
 const ink = "#061633";
 const gold = "#ffdf12";
 const circle = Math.PI * 2;
+// A dozen rivals still leave the road visible between them.
+export const localPin = 17, rivalPin = 9.5;
 
-// Keep the player on the exact driving line. Separate the other five badges
+// Keep the player on the exact driving line. Separate the other badges
 // with a soft pull back to their pins, so a pass doesn't reshuffle a whole pack.
 export function spreadBadges(pins, dt) {
   const pull = Math.exp(-13 * dt);
-  // Break ties on the starting grid with the golden angle. Otherwise six
+  // Break ties on the starting grid with the golden angle. Otherwise twelve
   // nearly collinear markers could spread into a long string of icons.
   const goldenAngle = 2.4;
   for (let i = 0; i < pins.length; i++) {
@@ -154,7 +156,7 @@ export function minimap(route, racers, me) {
   const pins = [me, ...racers.filter((r) => r !== me)].map((r, i) => {
     const tint = "#" + colors[r.id].toString(16).padStart(6, "0");
     return {
-      r: i ? 13 : 17,
+      r: i ? rivalPin : localPin,
       driver: r,
       art: badge(portraits[r.id], !i, tint),
       tint,

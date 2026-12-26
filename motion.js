@@ -1,4 +1,4 @@
-import { alignKart } from "./dynamics.js";
+import { alignKart, way } from "./dynamics.js";
 import { victoryLap } from "./victory.js";
 import * as T from "three";
 const { clamp, damp } = T.MathUtils;
@@ -57,6 +57,60 @@ export function chaseDirection(heading, f, dt) {
   return heading.lerp(f, 1 - Math.exp(-11 * dt)).normalize();
 }
 
+const up = new T.Vector3(0, 1, 0);
+
+// Follow a kart that is backing up by turning the view half a circle, at a
+// steady rate and always the same way round. Everything the camera reads is
+// then relative to where the kart is going.
+export function travelView(state, r, ground, dt) {
+  const goal = r.backing ? Math.PI : 0;
+  const turn = state.turn ??= goal;
+  const most = 6.4 * dt;
+  state.turn += clamp((goal - turn) * (1 - Math.exp(-9 * dt)), -most, most);
+  if (Math.abs(goal - state.turn) < .002) state.turn = goal;
+  const facing = Math.cos(state.turn);
+  if (!state.turn) return { ...ground, facing };
+  return { ...ground, facing, grade: ground.grade * facing,
+    f: ground.f.clone().applyAxisAngle(up, state.turn),
+    side: ground.side.clone().applyAxisAngle(up, state.turn) };
+}
+
+// The road a little way ahead, as seen in that same view.
+export function lookAhead(state, r, ground, route, shown = r) {
+  if (r.exploring) return ground;
+  const ahead = route.frame(shown.d + (ground.facing < 0 ? -1 : 1) * Math.min(26, r.v * .5), shown.x, r.cut);
+  return { grade: ahead.grade * ground.facing,
+    f: state.turn ? ahead.f.clone().applyAxisAngle(up, state.turn) : ahead.f };
+}
+
+// Whether a rival this far along the course can be in the picture. Off the
+// racing line the view may point anywhere, so keep both ways.
+export function inView(r, gap, facing, rear, behind = -3.3) {
+  if (r.exploring) return Math.abs(gap) < 135;
+  const ahead = gap * (rear ? -1 : 1) * Math.sign(facing);
+  return ahead >= (r.onFoot || Math.abs(facing) < .99 ? -12 : behind) && ahead < 135;
+}
+
+// Trail the kart's speed. The boom stretches as it pulls away and closes up
+// under braking, and the lens widens towards top speed.
+export function trailSpeed(state, r, dt) {
+  const speed = r.onFoot ? 0 : Math.min(1.15, r.v / 78);
+  state.speed = damp(state.speed ?? speed, speed, 4.2, dt);
+  state.stretch = clamp((speed - state.speed) * 5.6, -.95, 1.3) + state.speed * .5;
+  return state.speed;
+}
+
+// A soft, underdamped spring. Short substeps stay stable at any frame rate.
+function spring(r, key, target, stiffness, damping, dt) {
+  const s = (r.springs ??= {})[key] ??= { at: 0, rate: 0 };
+  for (let left = Math.min(dt, .1); left > 0; left -= .008) {
+    const h = Math.min(left, .008);
+    s.rate += ((target - s.at) * stiffness - s.rate * damping) * h;
+    s.at += s.rate * h;
+  }
+  return s.at;
+}
+
 // Keep the rolling centre above the chassis. The shadow and chase camera
 // deliberately stay on the travel axis while the kart rotates around it.
 export function pose(r, time, dt, ground, shown = r) {
@@ -98,22 +152,18 @@ export function pose(r, time, dt, ground, shown = r) {
         Math.exp(-landing * 8) *
         Math.min(1.4, (r.impactSpeed ?? 0) / 15)
       : 0;
+  // Weight moves back under power, forward on the brakes and out of a turn.
   const roll = clamp(
-    0.14 * r.yaw -
-      0.065 * r.turn -
-      0.037 * Math.tanh((r.sideForce || 0) / 45) +
+    0.12 * r.yaw * way(r) -
+      0.04 * r.turn * way(r) * speed -
+      0.06 * Math.tanh((r.sideForce || 0) / 45) +
       (r.bump || 0),
     -0.27,
     0.27,
   );
-  const acceleration = r.acceleration ?? 0;
-  r.pitch = damp(
-    r.pitch || 0,
-    clamp(-acceleration * 0.00165, -0.072, 0.08),
-    10,
-    dt,
-  );
-  r.bank = damp(r.bank || 0, roll, 13, dt);
+  const acceleration = way(r) * (r.acceleration ?? 0);
+  r.pitch = spring(r, "pitch", r.air ? 0 : clamp(-acceleration * 0.0024, -0.085, 0.1), 190, 11.5, dt);
+  r.bank = spring(r, "bank", roll, 190, 12.5, dt);
   const sideKick =
     r.air && r.sideHop ? 0.22 * r.sideHop * pulse(time - r.jump, airtime) : 0;
   const pitch = r.ramp
@@ -149,7 +199,8 @@ export function pose(r, time, dt, ground, shown = r) {
     -pivot.z,
   );
   r.wheels.forEach((w) => {
-    const steering = w.position.z > 0 ? -0.35 * r.turn + 0.61 * r.yaw : 0;
+    // In a slide the front wheels point where the kart is going.
+    const steering = w.position.z > 0 ? -0.35 * r.turn * way(r) + 0.61 * r.yaw : 0;
     w.rotation.set(shown.travel / (w.position.y * m.scale.y), steering, 0, "YXZ");
   });
   const wave =

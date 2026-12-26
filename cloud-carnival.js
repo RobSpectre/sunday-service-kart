@@ -5,6 +5,7 @@ import { group, box, cyl, ball, luminous } from "./scenery-parts.js";
 import { moving } from "./cosmo-parts.js";
 import { beam } from "./landmark-parts.js";
 import { spectators } from "./scenery.js";
+import { dressSky } from "./cloud-park.js";
 
 const navy=0x22255f, plum=0x54259b, lilac=0xa390ff, blue=0x3872ec, sky=0x18c5ff;
 const gold=0xffcf29, peach=0xff833b, lemon=0xffed8d, mint=0x2fedc1;
@@ -455,10 +456,11 @@ function starsAbove(a){
 // look back toward the approaching driver, not directly across the road.
 export function carnivalWorld({world,route,at,sign,clear}){
   carnivalDeck(world,route);
-  const animations=[];
+  const animations=[], plots=[];
   for(const [i,[d,s]] of [[-17,-1],[-17,1],[39,1],[362,1],
     [1360,-1],[1890,1],[2460,-1],[3138,1]].entries()){
-    const row=at(d,12*s), platform=at(d,12*s);
+    const row=at(d,16.4*s), platform=at(d,16.4*s);
+    plots.push({x:row.position.x,z:row.position.z,r:7});
     if(s<0)row.rotation.y+=Math.PI;
     spectators(row,i);
     soft(platform,plum,0,-.64,0,5.9,1.23,14.26);
@@ -473,6 +475,7 @@ export function carnivalWorld({world,route,at,sign,clear}){
   function platform(d,x,r,lead=52) {
     if(!clear(d,x,r))throw Error("No room for Cloud Carnival landmark at "+d);
     const a=at(d,x),eye=route.frame(d-lead).pos;
+    plots.push({x:a.position.x,z:a.position.z,r});
     // Islands are level even above a steeply banked corner.
     delete a.userData.slope;
     a.rotation.y=Math.atan2(a.position.x-eye.x,a.position.z-eye.z);
@@ -591,6 +594,7 @@ export function carnivalWorld({world,route,at,sign,clear}){
     if(i%2===0){
       let side=i%4===0?-1:1;
       let a=at(d,side*36);
+      plots.push({x:a.position.x,z:a.position.z,r:9});
       for(let j=0;j<3;j++){
         const tint=colors[(i+j)%colors.length];
         let block=soft(a,tint,0,-9+j*4.35,10*j,5.3,5.3,5.3);
@@ -598,6 +602,7 @@ export function carnivalWorld({world,route,at,sign,clear}){
       }
     }
   }
+  dressSky({route,at,clear,animate:animations,plots});
   world.userData.animate=(t,eye)=>{
     // The exporter requests the joint bind pose without a player camera.
     if(eye.isVector3)for(const tick of animations)tick(t);

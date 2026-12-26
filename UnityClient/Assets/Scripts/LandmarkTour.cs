@@ -24,13 +24,13 @@ namespace SundayServiceKart
             return false;
         }
 
-        void TourTile(float dx)
+        void TourTile(float dx,float w)
         {
-            var tile=new Rect(dx+4,722,164,62);
+            var tile=new Rect(dx+4,722,w,62);
             Box(tile,Teal,10);
             Color color=Ink;
-            Text("Scenic tour",new Rect(dx+9,723,154,32),25,color);
-            Text("T   /   LB",new Rect(dx+9,754,154,27),17,color,block);
+            Text("Scenic tour",new Rect(dx+9,723,w-10,32),25,color);
+            Text("T   /   LB",new Rect(dx+9,754,w-10,27),17,color,block);
             Hit(86,tile);
         }
 

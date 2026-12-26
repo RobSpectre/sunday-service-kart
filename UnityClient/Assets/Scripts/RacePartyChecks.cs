@@ -222,10 +222,12 @@ namespace SundayServiceKart
                     Step(packet);
                 }
 
+                bool lookBack=false;
                 IEnumerator Capture(string label,float paradeAge=0)
                 {
                     if(paradeAge==0)race.Render(0);
                     yield return null;
+                    input.Rear[0]=lookBack;
                     if(paradeAge>0)race.Parade(paradeAge);
                     else race.Render(.14f);
                     yield return new WaitForEndOfFrame();
@@ -260,8 +262,26 @@ namespace SundayServiceKart
                 {
                     foreach(var pal in sim.Pals)
                     {
+                        // The run-up, the slap and the lap of honour.
+                        while(lead.Distance<pal.D-60)Advance();
+                        yield return Capture("pal-"+pal.Friend+"-spot");
                         while(lead.Distance<pal.D-13)Advance();
                         yield return Capture("pal-"+pal.Friend);
+                        int five=lead.HighFives;
+                        while(lead.HighFives==five)
+                        {
+                            if(lead.Distance>pal.D+4)throw new InvalidOperationException("Missed "+pal.Friend);
+                            Advance();
+                        }
+                        foreach(int tick in new[]{2,7,16,30,48,66})
+                        {
+                            while(sim.Time-lead.FiveAt<tick*SimRace.Dt)Advance();
+                            yield return Capture("pal-"+pal.Friend+"-"+tick.ToString("00"));
+                            if(tick!=30)continue;
+                            lookBack=true;
+                            yield return Capture("pal-"+pal.Friend+"-behind");
+                            lookBack=false;
+                        }
                     }
                     while(lead.Distance<sim.Pals[2].D+43)Advance();
                     if(lead.HighFives!=3)throw new InvalidOperationException("Missed a high five");

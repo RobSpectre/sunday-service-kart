@@ -211,7 +211,7 @@ namespace SundayServiceKart
                         return;
                     }
                 }
-                else return;
+                else if (packet.type != "host") return;
 
                 // Bound the queue if the device sleeps during a race.
                 if (incoming.Count >= 3600)

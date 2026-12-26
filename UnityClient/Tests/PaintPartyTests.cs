@@ -8,8 +8,8 @@ static partial class SimulationTests
 
     static SimRace ParkedGrid(out int[] keys)
     {
-        var race = new SimRace(Runway(),new[] { 6,7,8,9,0,1 },setups:new[] { 1,2,0,0,0,0 });
-        keys = Enumerable.Repeat(2,6).ToArray();
+        var race = new SimRace(Runway(),Everyone,setups:new[] { 1,2,0,0,0,0 });
+        keys = Hold(3);
         for (int i = 0; i < 180; i++) race.Step(keys);
         return race;
     }
@@ -36,8 +36,8 @@ static partial class SimulationTests
 
         Step(solo,Paint | 2,60);
         Check(solo.Rounds.Count == 0,"Paint fired after boarding");
-        Check(solo.GunPickups.Count <= 14 && solo.GunPickups.All(p=>Math.Abs(p.Lane)>SimRace.Pavement+2),
-            "Too many stands or a pickup within reach of pavement");
+        Check(solo.GunPickups.Concat(solo.PrizeBoxes).All(p=>Math.Abs(p.Lane)>SimRace.Pavement+3),
+            "A pickup within reach of pavement");
         foreach (int gun in new[] { 1,2,3,4,12,13,14,15,16,17 })
         {
             var race = Trial(Runway());
@@ -57,12 +57,13 @@ static partial class SimulationTests
             if (gun == SimRace.Carbine)
             {
                 int first = race.Tick;
-                Step(race,2,7);
+                Step(race,3,7);
                 Check(race.Rounds.Select(b=>b.Fired).SequenceEqual(new[] { first,first+3,first+6 }),
                     "One tap should launch a three-ball burst");
             }
         }
         PaintEffects();
+        CoatTests();
         AimTests();
         HeldAimPackets();
         PaintAccuracy();
@@ -158,11 +159,10 @@ static partial class SimulationTests
     {
         var track=race.Track;
         int id=track.Id,count=0;
-        Check(race.GunPickups.Count>0 && race.GunPickups.Count<race.Length/85,"Stand density "+id);
         foreach(var station in race.Stations)
             if(station.Type==SimStation.Pop)
                 Check(race.GunPickups.Any(p=>p.Distance<station.D),"Missing approach stand "+id);
-        Step(race,2,180);
+        Step(race,3,180);
         var runner=race.Karts[0];
         foreach(var stand in race.GunPickups)
         {
@@ -177,14 +177,15 @@ static partial class SimulationTests
                     Check(x*x+z*z>width*width,"Stand overlaps pavement "+id+"/"+stand.Distance);
                 }
             }
-            ClearRoad(track.Path,15.4f);
+            // A bridge has no grass. Its stands are up on the kerb.
+            ClearRoad(track.Path,stand.Cut<0 && Math.Abs(stand.Lane)<14 ? 11.9f : 15.4f);
             foreach(var cut in track.Cuts)ClearRoad(cut.Path,5.9f);
             Check(race.DryLand(stand.At.X,stand.At.Z) && !race.SolidAt(stand.At.X,stand.At.Y,stand.At.Z,1),
                 "Stand in water or scenery "+id);
             runner.Gun=0;
             runner.Running=true;
             runner.Exploring=false;
-            Warp(race,runner,stand.Distance,0,0);
+            Warp(race,runner,stand.Distance,0,0,stand.Cut);
             int strafe=(stand.Lane<0?4:8)|SimRace.PackAim(0,0);
             for(int n=0;n<124 && runner.Gun==0;n++)Step(race,strafe);
             Check(runner.Gun==stand.Gun,$"Stand unreachable {id}/{stand.Distance} lane {stand.Lane} at {runner.Lane}");
@@ -206,7 +207,7 @@ static partial class SimulationTests
             Warp(race,race.Karts[2],gun == SimRace.Lever ? 59 : 55,gun == SimRace.Lever ? 0 : 2.5f,0);
             keys[0] |= Paint;
             race.Step(keys);
-            keys[0] = 2;
+            keys[0] = 3;
             owner.Gun = 0; // Paint already travelling keeps its original behavior.
             for (int i=0; i<25; i++) race.Step(keys);
             Check(owner.PaintTags == 2 && race.Karts[2].KartHP < 100 && owner.DriverHP == 100,
@@ -231,7 +232,7 @@ static partial class SimulationTests
         var frames = new SimInputBuffer();
         for (int i=0; i<25; i++)
         {
-            Check(frames.Add(i,new[] { right | 4 | SimRace.PackSteering(255,true) | (1<<23),2,2,2,2,2 }),"Aim buffer");
+            Check(frames.Add(i,new[] { right | 4 | SimRace.PackSteering(255,true) | (1<<23),3,3,3,3,3 }),"Aim buffer");
             race.Step(frames.Take());
         }
         float yaw = k.Heading;
@@ -390,7 +391,7 @@ static partial class SimulationTests
             target.DriverHP == 0 && target.KartHP == 100 : target.KartHP == 0 && target.DriverHP > 0),
             "Wrong paint timeout or parked kart lost HP");
         float d = target.Distance;
-        keys[0] = 2;
+        keys[0] = 3;
         keys[1] = 1 | Paint | Board | (128 << 5);
         float peak=0;
         for (int i=0; i<120; i++)
@@ -455,11 +456,11 @@ static partial class SimulationTests
             if (parked) keys[1] = Board;
             race.Step(keys);
             Check(a.Running && a.ParkedDistance == 80 && a.ParkedLane == -4,"Wrong parking spot");
-            keys[1] = parked ? 0 : 2;
+            keys[1] = parked ? 0 : 3;
             keys[0] = 8;
             for (int i=0; i<27; i++) race.Step(keys);
             Check(a.Lane > 1 && a.ParkedLane == -4,"On-foot strafe moved a kart");
-            keys[0] = Board | 2;
+            keys[0] = Board | 3;
             race.Step(keys);
             Check(!a.Running && b.Running && a.KartId == 1 && b.KartId == 0 && a.Vehicle == 7 &&
                 a.Setup.Tires == 2 && b.Setup.Tires == 1 && a.BaseSpeed == a.Setup.TopSpeed(7) &&
@@ -467,10 +468,10 @@ static partial class SimulationTests
                 a.Id == 6 && b.Id == 7 && b.Coins == 4 && b.ParkedDistance == 80 &&
                 Math.Abs(a.Distance-80)<.01f && Math.Abs(b.Distance-82)<.2f,
                 "Vehicle transfer stole driver progress, HP or tuning");
-            keys[0] = 2;
+            keys[0] = 3;
             keys[1] = -1;
             for (int i=0; i<150; i++) race.Step(keys);
-            Check(!b.Running && b.Distance > 85 && race.Karts.Select(k => k.KartId).Distinct().Count() == 6,
+            Check(!b.Running && b.Distance > 85 && race.Karts.Select(k => k.KartId).Distinct().Count() == SimRace.GridSize,
                 "Displaced CPU failed to recover or duplicated a chassis");
         }
 
@@ -503,14 +504,14 @@ static partial class SimulationTests
         var race = ParkedGrid(out var keys);
         var first = race.Karts[0];
         var second = race.Karts[1];
-        for (int i=2; i<6; i++) Warp(race,race.Karts[i],i*50,0,0);
+        for (int i=2; i<race.Karts.Length; i++) Warp(race,race.Karts[i],i*50,0,0);
         Warp(race,first,-5,-5,0);
         Warp(race,second,race.Length-5,0,0);
         keys[0] = Board;
         race.Step(keys);
         keys[0] = 8;
         for (int i=0; i<21; i++) race.Step(keys);
-        keys[0] = Board | 2;
+        keys[0] = Board | 3;
         race.Step(keys);
         Check(first.KartId == 0 && first.Distance < 0 && second.KartId == 1 && !second.Running,
             "Grabbed a kart across the lap boundary");

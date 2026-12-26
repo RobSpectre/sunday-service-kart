@@ -16,13 +16,6 @@ namespace SundayServiceKart
         ParticleSystem.Particle[] airborne = new ParticleSystem.Particle[32];
         int paintTick = -1;
         PaintMarkerArt markers;
-        struct PaintStand
-        {
-            public Transform root, marker;
-            public Vector3 at;
-            public Color tint;
-        }
-        PaintStand[] stands;
         readonly MeshFilter[] held=new MeshFilter[SimRace.GridSize];
         readonly int[] equipped=new int[SimRace.GridSize];
         readonly Vector3[] tips=new Vector3[SimRace.GridSize];
@@ -90,38 +83,7 @@ namespace SundayServiceKart
             splashes.name="Paint splashes";
 
             markers=new PaintMarkerArt();
-            stands=new PaintStand[sim.GunPickups.Count];
-            for(int i=0;i<stands.Length;i++)
-            {
-                var pickup=sim.GunPickups[i];
-                var road=pickup.At;
-                ref var stand=ref stands[i];
-                stand.at=Point(road)+Vector3.up*.12f;
-                stand.tint=PaintMarkerArt.Accent(pickup.Gun);
-                stand.root=markers.Stand(props,pickup.Gun,glow,out stand.marker);
-                stand.root.SetPositionAndRotation(stand.at,
-                    Quaternion.Euler(road.Pitch*Rad,road.Yaw*Rad,road.Roll*Rad));
-                stand.root.gameObject.SetActive(false);
-            }
-        }
-
-        void DrawGunPickups(float detail)
-        {
-            // Stands stay available to the next driver in every camera.
-            for(int i=0;i<stands.Length;i++)
-            {
-                ref var stand=ref stands[i];
-                bool close=NearPlayer(stand.at,detail);
-                if(stand.root.gameObject.activeSelf!=close)stand.root.gameObject.SetActive(close);
-                if(!close)continue;
-                float phase=sim.Time*2.7f+i*1.61f;
-                float bob=Mathf.Sin(phase);
-                // Rock from side to side to keep the silhouette visible
-                // from the racing line, even at the far end of the straight.
-                stand.marker.SetLocalPositionAndRotation(Vector3.up*(1.52f+.17f*bob),
-                    Quaternion.Euler(bob*5,37*Mathf.Sin(phase*.63f),9+5*bob));
-                Twinkle(stand.marker.position,stand.tint,1.28f,i);
-            }
+            PreparePickups();
         }
 
         void EquipPaint(SimKart k)
@@ -281,6 +243,7 @@ namespace SundayServiceKart
         void DisposePaint()
         {
             markers?.Dispose();
+            if(beamPaint)Object.Destroy(beamPaint);
             if(ballPaint)Object.Destroy(ballPaint);
             if(splashPaint)Object.Destroy(splashPaint);
             if(Splat)Object.Destroy(Splat);

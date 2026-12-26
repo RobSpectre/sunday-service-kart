@@ -1,4 +1,5 @@
 import { play } from "./race.js";
+import { gridSize } from "./starting-grid.js";
 import { vehicle, names } from "./models.js";
 import { cloudCarnival, pumpkinParade, localCups } from "./catalog.js";
 import { Group } from "three";
@@ -56,7 +57,7 @@ for (const model of models)
         obj.geometry.type,
       );
   });
-assert.deepEqual(names.slice(6), ["Callan", "Gavin", "Brian", "Nolan"]);
+assert.deepEqual(names.slice(6), ["Callan", "Gavin", "Brian", "Nolan", "Ada", "Zelda"]);
 let tags = 0, reference;
 const compareRates = process.argv.includes("--rates");
 const cc = Number(process.argv.find(arg => arg.startsWith("--cc="))?.slice(5) ?? 50);
@@ -119,8 +120,8 @@ for (const { where, paint, hz } of laps) {
   assert.deepEqual([...seenLaps], ["1","2","3"]);
   assert.ok(result?.time > 0 && hud.innerHTML.includes("Lap 3/3"));
   assert.ok(hud.innerHTML.includes(cc + "cc"));
-  assert.equal(new Set(result.ids).size, 6);
-  assert.ok(names.slice(6).every(name => result.order.includes(name)));
+  assert.equal(new Set(result.ids).size, gridSize);
+  assert.ok(names.slice(6, 10).every(name => result.order.includes(name)));
   assert.equal(result.ids[result.place - 1], who);
   if (!paint) assert.equal(result.tags, 0);
   if (paws) {

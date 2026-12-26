@@ -62,7 +62,7 @@ namespace SundayServiceKart
             int p=input.Layout;
             Banner("How to race","Xbox   /   "+Pads[p]);
             Text(SimRace.Laps+" laps   /   "+GasHint,new Rect(left+45,139,1308,58),40,Sun);
-            Text("Collect two items from ? blocks. Tap Item to use one. On foot, find a paint stand and aim with the mouse or right stick.",
+            Text("Collect two items from ? blocks. Tap Item to use one. On foot, grab a blaster and more ? boxes from the roadside. Aim with the mouse or right stick.",
                 new Rect(left+45,191,1308,48),30,Foam,body);
             float x=left+58;
             Text("ACTION",new Rect(x,248,335,50),23,Sun,block,TextAnchor.MiddleLeft);
@@ -79,7 +79,7 @@ namespace SundayServiceKart
             GuideRow(7,"Look back","Q","Slash","D-pad up / X on foot");
             GuideRow(8,"Pause","Esc","Esc","Menu");
             Box(new Rect(left+46,694,1308,127),Panel,21);
-            Text("Drop a kart item with G, Delete or D-pad up + LB. On foot, hold Paint to spray.",
+            Text("Drop a kart item with G, Delete or D-pad up + LB. On foot, G, Delete or LB throws it and Paint sprays.",
                 new Rect(left+70,698,1260,39),29,Teal,body);
             Text("Zero HP? Bounce out, run back to your kart and press Take. Reset points you toward it.",
                 new Rect(left+70,738,1260,39),29,Foam,body);

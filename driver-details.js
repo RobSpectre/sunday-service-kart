@@ -127,6 +127,8 @@ export const frames = [
   { shoulders:.95,  waist:.84,  depth:.89,  sleeve:.86,  leg:.87,  head:.95 }, // Gavin
   { shoulders:.88,  waist:.79,  depth:.84,  sleeve:.80,  leg:.82,  head:.98 }, // Brian
   { shoulders:1.02, waist:.91,  depth:.96,  sleeve:.91,  leg:.93,  head:.93 }, // Nolan
+  { shoulders:.86,  waist:.86,  depth:.88,  sleeve:.84,  leg:.84,  head:.98 }, // Ada
+  { shoulders:.98,  waist:.94,  depth:.96,  sleeve:.92,  leg:.92,  head:1 },   // Zelda
 ];
 
 function jacketWidth(id,y) {

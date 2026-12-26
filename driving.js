@@ -1,5 +1,5 @@
 import * as T from "three";
-import { paceScale, hopDuration, launchArc, integrateArc } from "./dynamics.js";
+import { paceScale, hopDuration, launchArc, integrateArc, way } from "./dynamics.js";
 const thresholds = [0.13, 0.43, 0.78, 1.18];
 // Even a first spark from a slow approach should carry through the exit.
 const duration = [0, 0.84, 1.08, 1.54, 2.12];
@@ -39,7 +39,8 @@ function refreshBoost(r, time) {
   }
 }
 function onGrass(r) {
-  return !!r.exploring || Math.abs(r.x) > (r.cut ? 3.35 : 6.65);
+  if (r.exploring) return !r.exploring.paved;
+  return Math.abs(r.x) > (r.cut ? 3.35 : 6.65);
 }
 export function hop(r, time, side = 0) {
   if (
@@ -148,6 +149,26 @@ export function steerKart(
   assisted = false,
   pressure = 1,
 ) {
+  if (r.reverse) {
+    // Backing up is the same road seen the other way. Steer in that frame,
+    // so left is always the left of where the kart is going.
+    mirror(r);
+    steerTravel(r, dt, dir, bend, steer, braking, assisted, pressure);
+    mirror(r);
+  } else steerTravel(r, dt, dir, bend, steer, braking, assisted, pressure);
+}
+
+function mirror(r) {
+  for (const key of ["x", "lateral", "edgeSide", "cross", "bump", "sideForce"])
+    if (r[key]) r[key] *= -1;
+}
+
+// Velocity trails the nose. The tyres give way as the gap between them
+// grows, and take hold again progressively.
+export const tyreGrip = (v, slip) =>
+  (16 - 3 * Math.min(1, v / 70)) * (1 - 0.3 * Math.min(1, Math.abs(slip) / 12));
+
+function steerTravel(r, dt, dir, bend, steer, braking, assisted, pressure) {
   const clamp = T.MathUtils.clamp;
   const speed = Math.min(1, r.v / 7);
   const sliding = !!r.slide,
@@ -162,11 +183,12 @@ export function steerKart(
     r.edgeSide = 0;
   if (r.edgeSide) dir = 0;
   const opposite = sliding && dir === -r.slide;
-  // A change of lock should bite now. At cruising speed waiting for the
-  // wheel, heading and tyres to unwind in sequence took a quarter second.
+  // The wheel takes a moment to wind on, longer at speed. A change of lock
+  // or letting go still answers sooner than turning in.
   const grounded = !sliding && !airborne && !r.hopping && !r.catchTime;
   const reverse = grounded && dir * (r.lateral || 0) < 0;
-  const response = reverse ? 54 : grounded ? (dir ? 27 : 38) : opposite ? 26 : 19;
+  const pace = Math.min(1, r.v / 70);
+  const response = reverse ? 54 : grounded ? (dir ? 21 - 6 * pace : 27) : opposite ? 26 : 19;
   r.turn = damp(r.turn, dir * pressure, response, dt);
   r.catchTime = Math.max(0, (r.catchTime || 0) - dt);
   const gripSpeed = Math.min(r.v, 42);
@@ -225,7 +247,7 @@ export function steerKart(
     const depth = Math.max(0, r.x * r.edgeSide - (limit - 0.56));
     target = r.edgeSide * Math.min(target * r.edgeSide, -Math.min(gripSpeed * 0.24, depth * 7));
   }
-  const traction = grounded ? (reverse ? 30 : 19) : opposite
+  const traction = grounded ? (reverse ? 30 : tyreGrip(r.v, target - (r.lateral || 0))) : opposite
     ? 22
     : airborne
       ? (r.cc === 200 ? 7 : 3.8)
@@ -260,7 +282,7 @@ export function steerKart(
     if (r.lateral * wall > 0) {
       if (Math.abs(r.lateral) > 4 && r.edgeSide !== wall) {
         r.bump = -wall * 0.22;
-        r.v *= 0.94;
+        r.v *= 0.97;
       }
       r.edgeSide = wall;
       r.lateral = -wall * Math.min(3.5, Math.abs(r.lateral) * 0.42);
@@ -275,7 +297,7 @@ export function progressSpeed(r, bend) {
   const forward = Math.sqrt(
     Math.max(0.36 * r.v * r.v, r.v * r.v - r.lateral * r.lateral),
   );
-  const radiusFactor = T.MathUtils.clamp(1 - (r.x * bend) / 5, 0.78, 1.24);
+  const radiusFactor = T.MathUtils.clamp(1 - (way(r) * r.x * bend) / 5, 0.78, 1.24);
   return (forward * paceScale * (r.run ?? 1)) / radiusFactor;
 }
 

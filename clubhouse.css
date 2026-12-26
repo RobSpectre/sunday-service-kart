@@ -196,6 +196,9 @@ dialog:has(#clubRoom) footer button {
 #starBook { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.3vh 1.1vw }
 #starBook .bonus { grid-column: 2 / -1; display: flex; align-items: center; gap: 1.1vw }
 #starBook .bonus .shot { width: 25%; max-height: 7vh }
+#starBook .tour { grid-column: 1 / -1; display: flex; align-items: center; gap: 1.1vw }
+#starBook .tour .shot { width: 20% }
+#starBook .tour span { min-width: 0; letter-spacing: -.02em }
 #clubRoom #starBook p { margin: auto }
 #starBook h3 { font: 400 clamp(16px,3.5vh,29px) var(--type); margin: 0 0 .2em }
 #clubRoom #starBook button {
@@ -208,6 +211,8 @@ dialog:has(#clubRoom) footer button {
   gap: .5em;
   font: 800 clamp(14px,2vw,21px)/1 "Barlow Condensed",sans-serif;
 }
+#clubRoom #starBook .tour button { gap: .3em; font-size: clamp(12px,1.24vw,17px) }
+#starBook .tour small { padding-right: .1em }
 #starBook .shot { aspect-ratio: 1.5; width: 25%; max-height: 6.5vh; flex-shrink: 0; border-radius: .35em }
 #starBook small { margin-left:auto; color: var(--sun); white-space: nowrap; padding-right: .41em }
 #starBook .crowned .shot { position: relative }
@@ -225,7 +230,8 @@ dialog:has(#clubRoom) footer button {
 }
 #starBook .complete { border-color: #ffcd17 !important }
 @media (orientation: landscape) {
-  #starBook .bonus h3 { display: none }
+  #starBook .bonus h3, #starBook .tour h3 { display: none }
+  #starBook .tour button { min-width:0; flex:1; border-color: #ff7a6e }
   #starBook .bonus button { min-width:0; flex:1 }
   #starBook .bonus button:first-of-type { border-color: #5edfff }
   #starBook .bonus button:last-of-type { border-color: #ffa656 }
@@ -246,7 +252,7 @@ dialog:has(#clubRoom) footer button {
   #buddyPreview .preview-pet { right: 2%; width: 45%; height: 67%; bottom: 12% }
   #petChoices img { height: 10vh }
   #starBook { grid-template-columns: 1fr; gap: 1em }
-  #starBook .bonus { grid-column: auto; display: block }
+  #starBook .bonus, #starBook .tour { grid-column: auto; display: block }
   #starBook .shot { width: 17% }
   #clubRoom #starBook button { font-size: 19px }
 }

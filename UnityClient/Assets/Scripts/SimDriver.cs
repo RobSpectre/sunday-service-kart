@@ -30,9 +30,15 @@ namespace SundayServiceKart
             new SimDriver("Pixel glider", .93f, .93f, .92f, -.5f),
             new SimDriver("Star wizard",  .89f, .91f, .90f, -.5f),
             new SimDriver("Forest scout", .82f, .85f, .85f, -.5f),
-            new SimDriver("Neon pilot",   .98f, 1.02f, .98f, -.5f)
+            new SimDriver("Neon pilot",   .98f, 1.02f, .98f, -.5f),
+            new SimDriver("Fluffy pup",    .86f, .86f, .88f, -.8f),
+            new SimDriver("Chocolate Lab", .97f, .91f, .96f, -.2f)
         };
+        public const int Ada = 10, Zelda = 11;
         public static SimDriver For(int id) => Profiles[id];
+        // Computer drivers bring the kart with their number. The dogs
+        // race the rocket and the combine that carry their own paint.
+        public static int HomeKart(int id) => id == Ada ? 4 : id == Zelda ? 0 : id;
     }
     public sealed partial class SimKart
     {

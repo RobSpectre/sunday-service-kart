@@ -15,8 +15,15 @@
     <Compile Include="BalanceTests.cs" />
     <Compile Include="PartyTests.cs" />
     <Compile Include="PaintPartyTests.cs" />
+    <Compile Include="CoatTests.cs" />
     <Compile Include="PeanutTests.cs" />
+    <Compile Include="PickupTests.cs" />
     <Compile Include="DrivingTests.cs" />
+    <Compile Include="GridTests.cs" />
+    <Compile Include="ReverseTests.cs" />
+    <Compile Include="GrandPrixTests.cs" />
+    <Compile Include="../Assets/Scripts/NativeRoom.cs" />
+    <Compile Include="RoomTests.cs" />
     <Content Include="../Assets/StreamingAssets/KartArt/solids*.json"
              Link="KartArt/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Assets/StreamingAssets/Routes/*.json"

@@ -3,6 +3,7 @@ import { courseCurve, advance } from "../routes.js";
 import { cupRoutes } from "../cup-routes.js";
 import {
   circuits, cups, desktopCircuits, desktopCups, padLength, racePads, cloudCarnival, pumpkinParade,
+  grandPrix, isGrandPrix,
   localVenues, localCircuits, localCups, localDesktopCircuits, localDesktopCups,
 } from "../catalog.js";
 import { channels } from "../east-river.js";
@@ -28,17 +29,20 @@ assert.equal(cloudCarnival, 20);
 assert.equal(localVenues[cloudCarnival], "Cloud Carnival");
 assert.equal(pumpkinParade, 21);
 assert.equal(localVenues[pumpkinParade], "Pumpkin Parade");
-assert.deepEqual(localCups.at(-1).tracks, [cloudCarnival, pumpkinParade]);
+assert.deepEqual(localCups.at(-2).tracks, [cloudCarnival, pumpkinParade]);
+assert.deepEqual(grandPrix.tracks, [22, 23, 24, 25, 26]);
+assert.equal(localCups.at(-1), grandPrix);
+assert.equal(localDesktopCups.at(-1), grandPrix);
 assert.deepEqual(localDesktopCups[0].tracks, [...desktopCups[0].tracks, pumpkinParade]);
 assert.deepEqual(localDesktopCups[1].tracks, [...desktopCups[1].tracks, cloudCarnival]);
-assert.deepEqual(localDesktopCups.slice(2), desktopCups.slice(2));
+assert.deepEqual(localDesktopCups.slice(2, -1), desktopCups.slice(2));
 assert.deepEqual(localDesktopCircuits.slice(0, 20), desktopCircuits);
 for (const [groups, lookup, existing] of [
   [localCups, localCircuits, circuits], [localDesktopCups, localDesktopCircuits, desktopCircuits],
 ]) {
   const ids = groups.flatMap(g => g.tracks);
   assert.equal(new Set(ids).size, ids.length);
-  assert.deepEqual(ids.slice().sort((a,b) => a - b), [...existing.map(c => c.id), cloudCarnival, pumpkinParade]);
+  assert.deepEqual(ids.slice().sort((a,b) => a - b), [...existing.map(c => c.id), cloudCarnival, pumpkinParade, ...grandPrix.tracks]);
   for (const id of ids) {
     const { cup, round, name } = lookup[id];
     assert.equal(groups[cup].tracks[round], id);
@@ -73,8 +77,7 @@ function checkRiver(id, r) {
     for (const p of c.path.getSpacedPoints(128)) assert.ok(Math.abs(p.z) > bank + 4.9);
 }
 
-for (const key of Object.keys(cupRoutes)) {
-  const id = Number(key);
+for (const id of [...Object.keys(cupRoutes).map(Number), ...grandPrix.tracks]) {
   const route = courseCurve(id);
   if (channels[id] || id >= 15) relief(route, id);
   if (channels[id]) checkRiver(id, route);
@@ -115,6 +118,10 @@ for (const key of Object.keys(cupRoutes)) {
       for (let d = c?.start ?? 0; d < (c?.end ?? length); d += 3)
         assert.ok(Math.abs(frame(d, 0, c).grade) < .08, "Steep parade route at " + d);
   }
+  if (isGrandPrix(id)) {
+    assert.equal(landmarks.length, 14);
+    assert.ok(roadSections(id, route).length >= 3);
+  }
   assert.ok(point(0).distanceTo(point(length)) < 1e-6);
   assert.equal(cuts.length, 2);
   assert.equal(route.walls, undefined);
@@ -130,6 +137,7 @@ for (const key of Object.keys(cupRoutes)) {
     for (const q of road) {
       // Ignore neighbours along the same strip, including across the lap seam.
       const gap = d - q.d;
+      if (route.onDeck?.(d) || route.onDeck?.(q.d)) continue;
       if (gap > 75 && length - gap > 75)
         assert.ok(
           pos.distanceToSquared(q.pos) > 24 ** 2,

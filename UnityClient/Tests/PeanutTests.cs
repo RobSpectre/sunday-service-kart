@@ -10,7 +10,7 @@ static partial class SimulationTests
         {
             bool enabled = id == 0 || id == 10 || id == 21;
             var track = Track(id);
-            var race = new SimRace(track,new[] { 6,7,8,9,0,1 },partyLayout:SimRace.DefaultPartyLayout);
+            var race = new SimRace(track,Everyone,partyLayout:SimRace.DefaultPartyLayout);
             Check(race.HasPeanuts == enabled && race.Peanuts.Length == (enabled ? 3 : 0),
                 "Unexpected Toasty placement on course " + id);
             if (!enabled) continue;
@@ -50,7 +50,7 @@ static partial class SimulationTests
 
     static void PeanutVolley(SimRace race)
     {
-        var keys = Enumerable.Repeat(2,6).ToArray();
+        var keys = Hold(3);
         var a = race.Karts[0];
         var b = race.Karts[1];
         float d = race.PeanutDistance;
@@ -107,7 +107,7 @@ static partial class SimulationTests
         keys[2] |= 1 << 5;
         race.Step(keys);
         Check(jumper.Air > 0 && jumper.PeanutSpinUntil <= race.Time,"Hit in midair");
-        keys[2] = 2;
+        keys[2] = 3;
         Warp(race,jumper,d+30,0,0);
         keys[1] = SimRace.BoardBit;
         race.Step(keys);
@@ -115,7 +115,7 @@ static partial class SimulationTests
         Warp(race,b,center.Distance,0,0);
         race.Step(keys);
         Check(b.Running && b.PeanutSpinUntil <= race.Time,"Hit on foot");
-        var last = race.Karts[5];
+        var last = race.Karts[race.Karts.Length-1];
         Warp(race,last,center.Distance,0,0);
         race.Step(keys);
         Check(last.PeanutSpinUntil > race.Time && race.PeanutCall == 1 &&

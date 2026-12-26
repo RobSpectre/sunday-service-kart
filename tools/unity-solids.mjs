@@ -192,10 +192,27 @@ function clearRoads(route, [x, z, rx, rz, theta, bottom, top]) {
   return true;
 }
 
+// An overpass needs a floor between its two roads and a wall along each
+// edge. Short, level pieces follow the crest and the bend of the deck.
+function overpass({ Path, Length, DeckCenter, DeckHalf }) {
+  const boxes = [], step = Length / (Path.length - 1);
+  if (!DeckHalf) return boxes;
+  const first = Math.floor((DeckCenter - DeckHalf - 6) / step), last = Math.ceil((DeckCenter + DeckHalf + 6) / step);
+  for (let i = first; i < last; i++) {
+    const a = Path[i], b = Path[i + 1], x = (a.X + b.X) / 2, z = (a.Z + b.Z) / 2;
+    const yaw = Math.atan2(b.X - a.X, b.Z - a.Z), low = Math.min(a.Y, b.Y), high = Math.max(a.Y, b.Y);
+    const inside = Math.abs((i + .5) * step - DeckCenter) < DeckHalf - 8;
+    if (inside) boxes.push([x, z, 15.1, step / 2 + .1, yaw, low - 1.2, low - .06, 3]);
+    for (const s of [-1, 1])
+      boxes.push([x + Math.cos(yaw) * s * 14.95, z - Math.sin(yaw) * s * 14.95, .3, step / 2 + .45, yaw, low - 1.2, high + 1.35, 3]);
+  }
+  return boxes;
+}
+
 export function writeSolids(id, archive, check = false) {
   const route = JSON.parse(readFileSync(file("../Routes/" + id + ".json"), "utf8"));
   const joints = new Map(), bluffs = [];
-  const data = collect(id, archive, joints, bluffs).filter((box) => {
+  const data = [...collect(id, archive, joints, bluffs), ...overpass(route)].filter((box) => {
     if (clearRoads(route, box)) return true;
     // Allow the widest kart to skim a corner. Inset at most half a metre
     // to keep every building, freight car, and structural wall represented.

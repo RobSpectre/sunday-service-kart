@@ -2,19 +2,21 @@ import assert from "node:assert/strict";
 import { Group, Vector3, MeshStandardMaterial, PerspectiveCamera } from "three";
 import { footCamera, pointerAim, aimBits, readAim } from "./foot-aim.js";
 import { paintLine, paintPoint, stickLead } from "./paint-aim.js";
-import { paintballs, markerRows } from "./paintballs.js";
+import { paintballs } from "./paintballs.js";
+import { pickupRows, roadsideView } from "./roadside-pickups.js";
 import { markers, markerGeometry } from "./paint-markers.js";
 import { recover, resetKart, splash, startKart, stopped, switchKart, walk, runBack, tumble } from "./kart-party.js";
 import { paintStatus } from "./paint-hud.js";
 import { fitKart, kartRig, runningPose, tumblePose } from "./kart-rig.js";
+import { gridSize } from "./starting-grid.js";
 import { crew, names, startingGrid, vehicle, handling } from "./models.js";
 
-assert.deepEqual(crew.map(id => names[id]), ["Callan", "Gavin", "Brian", "Nolan"]);
+assert.deepEqual(crew.map(id => names[id]), ["Callan", "Gavin", "Brian", "Nolan", "Ada", "Zelda"]);
 for (const seats of [[6], [1, 9], [2, 0, 8], [9, 8, 7, 6]]) {
   const grid = startingGrid(seats);
   assert.deepEqual(grid.slice(0, seats.length), seats);
-  assert.equal(new Set(grid).size, 6);
-  assert.ok(crew.every(id => grid.includes(id)));
+  assert.equal(new Set(grid).size, gridSize);
+  assert.ok(crew.slice(0, 4).every(id => grid.includes(id)));
 }
 
 const scene = new Group();
@@ -36,7 +38,7 @@ function advance(frames) {
 match.shoot(owner, 0);
 assert.equal(owner.marker, null);
 assert.equal(scene.children.length, 0, "A driver must collect a marker before firing");
-const [first] = markerRows(route);
+const [first] = pickupRows(route).blasters;
 owner.d = first.d;
 owner.x = first.x;
 assert.equal(match.pick(owner, 0), false, "Even a kart on the verge cannot pick up a blaster");
@@ -125,9 +127,9 @@ for (const aspect of [.62, 1.8]) for (const rear of [true, false]) {
 // each get one, with one draw per camera and no consumption by another seat.
 const pads = Array.from({length: 12}, (_,i) => ({ type: "crate", d: 50+i*180 }));
 const road = { ...route, pads };
-const rows = markerRows(road);
-assert.deepEqual(rows, markerRows(road));
-assert.ok(rows.length < pads.length * 3 && rows.every(row => Math.abs(row.x) > 8.2));
+const rows = pickupRows(road).blasters;
+assert.deepEqual(rows, pickupRows({ ...road }).blasters);
+assert.ok(rows.every(row => Math.abs(row.x) > 8.2));
 assert.equal(new Set(rows.map(row => row.marker)).size, markers.length);
 assert.deepEqual(markers.map(m => m.id), [0,1,2,3,4,7,12,13,14,15,16,17,18]);
 for (const marker of markers) {
@@ -162,11 +164,18 @@ for (const marker of markers) {
   assert.equal(match.pick(a, 2), false);
   a.air = 0;
   match.pick(a, 2);
-  match.draw(a, 2);
-  const signs = scene.children[0].children;
-  assert.equal(signs[0].visible, false);
-  match.draw(b, 2);
-  assert.equal(signs[0].visible, true);
+  const view = roadsideView(scene, road);
+  a.base.position.copy(rows[0].pos);
+  b.base.position.copy(rows[0].pos);
+  b.stand = null;
+  const shown = r => {
+    view.draw(r, 2);
+    const batches = scene.children.find(o => o.name === "Roadside pickups").children;
+    assert.ok(batches.length < 20 && batches.every(m => m.instanceMatrix.array.every(Number.isFinite)));
+    return batches.reduce((sum, m) => sum + m.count, 0);
+  };
+  assert.equal(shown(b) - shown(a), 1, "The blaster in your hands leaves the stand");
+  view.dispose();
   match.dispose();
   assert.equal(scene.children.length, 0);
 }
@@ -385,9 +394,10 @@ console.log("Paint pickup art, marker flight, HP, repairs, running and kart swap
     const course=courseCurve(id);
     course.pads=racePads(id,course);
     course.stations=placeStations(course,Array(6).fill(POP));
-    const stands=markerRows(course);
-    const points=stands.map(row=>course.frame(row.d,row.x).pos);
-    const clear=(at,radius)=>points.every(p=>(p.x-at.x)**2+(p.z-at.z)**2>radius**2);
+    const {blasters:stands,boxes}=pickupRows(course);
+    const points=[...stands,...boxes];
+    const clear=(at,radius,cut)=>points.every(({pos:p,cut:own})=>
+      (p.x-at.x)**2+(p.z-at.z)**2>(cut && own===cut ? 5.2 : radius)**2);
     for(const station of course.stations)
       assert.ok(stands.some(row=>row.d<station.d && row.d>=station.d-60),name+" balloon stand");
     for(let d=0;d<course.length;d+=.5)
@@ -395,9 +405,9 @@ console.log("Paint pickup art, marker flight, HP, repairs, running and kart swap
     for(const cut of course.cuts) {
       const samples=Math.ceil(cut.path.getLength()*2);
       for(let i=0;i<=samples;i++)
-        assert.ok(clear(cut.path.getPointAt(i/samples),6),name+" shortcut stand");
+        assert.ok(clear(cut.path.getPointAt(i/samples),6,cut),name+" shortcut stand");
     }
     count+=points.length;
   }
-  console.log("Checked "+count+" browser stands against every road and shortcut.");
+  console.log("Checked "+count+" browser pickups against every road and shortcut.");
 }

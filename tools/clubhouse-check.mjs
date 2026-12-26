@@ -58,7 +58,7 @@ try {
   await btn("Star book").click();
   await snap("book");
   await page.locator("#starBook button").first().click();
-  assert.equal(await page.locator(".lineup button .mini-pet").count(), 3);
+  assert.equal(await page.locator(".lineup button .mini-pet").count(), 5);
   await page.reload();
   await page.waitForSelector(".lineup button");
   await pressed("#assist", false);

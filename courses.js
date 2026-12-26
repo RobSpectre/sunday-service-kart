@@ -13,8 +13,11 @@ export { courseCurve };
 import { group, box, cyl, ball, batch, luminous } from "./scenery-parts.js";
 import { palettes } from "./lighting-presets.js";
 import { landscapeTrack } from "./track-worlds.js";
-import { venues, localVenues, cloudCarnival, pumpkinParade, racePads } from "./catalog.js";
+import { venues, localVenues, cloudCarnival, pumpkinParade, isGrandPrix, racePads } from "./catalog.js";
 import { placeStations, RAMP } from "./block-party.js";
+import { clearStands } from "./roadside-pickups.js";
+import { placePals } from "./high-five.js";
+import { dressStreets } from "./street-kits.js";
 const V = T.Vector3,
   white = 0xfff6dd,
   ink = 0x17223a;
@@ -58,6 +61,8 @@ export function circuit(scene, id, trial = false, plan = null) {
   // so both the geometry and the simulation see exactly the same course.
   const pads = allPads.filter(p => p.type === "crate" || !stations.some(s =>
     s.type === RAMP && s.d > p.d - 85 && s.d < p.d + p.size + 85));
+  // A warning board must not hide a pal in the run-up or the celebration.
+  const pals = placePals({ ...route, pads, stations }, id);
   const furniture = group();
   const bridge = bridges[id];
   const river = channels[id] ?? (bridge && riverChannel(route, bridge));
@@ -78,9 +83,10 @@ export function circuit(scene, id, trial = false, plan = null) {
   const city = id >= 2;
   const carnival = id === cloudCarnival;
   const autumn = id === pumpkinParade;
+  const circuitDay = isGrandPrix(id);
   const { sky, sun: keylight, ground, night, road, curb } = palettes[id];
   scene.background = new T.Color(sky);
-  scene.fog = new T.Fog(sky, carnival ? 140 : autumn ? 96 : id === 7 ? 30 : 75, carnival ? 280 : id === 7 ? 138 : 202);
+  scene.fog = new T.Fog(sky, carnival ? 140 : circuitDay ? 120 : autumn ? 96 : id === 7 ? 30 : 75, carnival || circuitDay ? 280 : id === 7 ? 138 : 202);
   scene.add(
     new T.HemisphereLight(
       id === 7 ? 0xcbd9ff : night ? 0xd1d9ff : 0xfffaff,
@@ -94,8 +100,10 @@ export function circuit(scene, id, trial = false, plan = null) {
   if (!carnival) makeTerrain(
     world,
     route,
-    new T.MeshLambertMaterial({ color: ground, map: surface("grass") }),
+    new T.MeshLambertMaterial({ color: ground, map: surface("grass"), vertexColors: autumn || !route.native }),
     river,
+    autumn ? [[1.26, 1, .72], [.74, .95, .86]] :
+      route.native ? null : [[1.16, 1.04, .84], [.84, .98, .92]],
   );
   if (channels[id]) riverSurface(world, river);
   const signs = new Map();
@@ -484,8 +492,19 @@ export function circuit(scene, id, trial = false, plan = null) {
       continue;
     const dir = st.next.sign === "RIGHT" ? 1 : -1;
     for (const distance of [55, 39, 26]) {
-      const a = at(st.end - distance, dir * -9.5);
-      box(a, ink, 0, 1.5, 0, 0.14, 3, 0.14);
+      const d = st.end - distance, a = at(d, dir * -9.5);
+      // The stripes lie on the slope. The board stands upright.
+      const paint = circuitDay ? at(d, dir * -9.5) : a;
+      if (circuitDay) delete a.userData.slope;
+      for (const s of [-1, 1])
+        box(paint, 0xff6145, s * 5.6 - dir * 9.5, 0.019, 0, 2.52, 0.024, 0.7);
+      if (pals.some(p => p.x * dir < 0 && d > p.d - 48 && d < p.d + 40)) continue;
+      // A cliff this close would swallow the board. The desktop's verge is wider.
+      const wide = frame(0).pos.distanceTo(frame(0, 8.24).pos) > 10 ? 15 : 11;
+      if (circuitDay && frame(d, dir * -wide).pos.y - frame(d).pos.y >= 2) continue;
+      // Stop the post under the board, clear of its lettering.
+      const post = route.native ? 3 : 2.1;
+      box(a, ink, 0, post / 2, 0, 0.14, post, 0.14);
       sign(
         a,
         distance === 55 ? (carnival || autumn ? "TURN" : "BRAKE") : dir > 0 ? ">>>" : "<<<",
@@ -496,8 +515,6 @@ export function circuit(scene, id, trial = false, plan = null) {
         1.9,
         carnival ? "#6525b1" : autumn ? "#622762" : "#d22a2a",
       );
-      for (const s of [-1, 1])
-        box(a, 0xff6145, s * 5.6 - dir * 9.5, 0.019, 0, 2.52, 0.024, 0.7);
     }
   }
   // The fork has a separate racing surface, sharing tangents at both joins.
@@ -787,16 +804,20 @@ export function circuit(scene, id, trial = false, plan = null) {
     0,
     7.3,
     -0.25,
-    id === 11 || carnival || autumn ? 14 : 11.5,
+    id === 11 || carnival || autumn || circuitDay ? 14 : 11.5,
     2.3,
     carnival ? "#6826ad" : autumn ? "#763087" : id === 7 ? "#3c1455" : id === 10 ? "#9b0f68" : "#173278",
   );
   if (id < 4) dress(route, id, at, sign, id === 0 ? sharonParcel : undefined);
-  else landscapeTrack({ route, id, at, world, sign, block, tree });
+  else landscapeTrack({ route: { ...route, stations }, id, at, world, sign, block, tree });
 
   dressing = false;
   if (bridge) riverCrossing({ id, route, at, world, sign, bridge }, river);
   if ([2, 6, 7, 8].includes(id)) airWorks({ id, route, at, sign });
+
+  if (!route.native && !carnival && !autumn)
+    dressStreets({ route, id, at, world, stations, onBridge,
+      reserved: id === 0 ? sharonParcel : undefined });
 
   parent = furniture;
   for (const { d, x, type, size } of pads) {
@@ -828,6 +849,7 @@ export function circuit(scene, id, trial = false, plan = null) {
   }
   alignAnchors(furniture);
   alignAnchors(world);
+  if (plan) clearStands(world, { ...route, stations });
   batch(furniture, surface);
   batch(world, surface);
   world.add(furniture);

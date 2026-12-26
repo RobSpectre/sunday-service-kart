@@ -1,8 +1,9 @@
 import { MathUtils, Vector3 } from "three";
 import { terrainTiles } from "./terrain.js";
-import { drive, followRoad, paceScale } from "./dynamics.js";
+import { drive, followRoad, paceScale, way } from "./dynamics.js";
 import { flight, speedLimit } from "./driving.js";
 import { crossFlag } from "./race-finish.js";
+import { gridDepth } from "./starting-grid.js";
 
 const shoulder = 8.2;
 
@@ -10,11 +11,51 @@ const shoulder = 8.2;
 // in world coordinates instead of extruding the road through a hairpin.
 export function leaveRoad(route, r) {
   if (r.assisted !== false || r.rail || r.ramp || Math.abs(r.x) <= (r.cut ? 4 : shoulder)) return false;
+  // Parapets line both sides of an overpass.
+  if (!r.cut && route.onDeck?.(r.d)) {
+    r.x = MathUtils.clamp(r.x, -shoulder, shoulder);
+    return false;
+  }
   const { pos, yaw } = route.frame(r.d, r.x, r.cut);
-  r.exploring = { x: pos.x, z: pos.z, yaw: yaw - r.heading };
+  r.exploring = { x: pos.x, z: pos.z, yaw: yaw - r.heading, owed: r.d < 0 ? 1 : 0 };
   r.turn = r.lateral = r.heading = r.sideForce = r.edgeSide = r.slide = r.level = r.charge = 0;
   r.yaw = 0;
   return true;
+}
+
+// Steering help keeps a kart pointing along the road, but at a crawl the
+// wheel is all the driver's. Keep it held and the kart comes right round.
+// A normal start, a spin or backing out of trouble is never that slow for
+// that long. As in the desktop game, the help then follows the new way.
+const crawl = 9, halfTurn = 2.75;
+const turnBetween = (a, b) => MathUtils.euclideanModulo(b - a + Math.PI, 2 * Math.PI) - Math.PI;
+export function turnRound(route, r, input, time, dt) {
+  const slow = input && r.assisted !== false && !r.reverse && !r.cut && !r.rail && !r.ramp && !r.air &&
+    r.hit <= time && r.v > .5 && r.v < crawl && !r.exploring?.turning;
+  r.wheelHeld = slow && r.wheelSide === Math.sign(input) ? (r.wheelHeld || 0) + dt : 0;
+  r.wheelSide = Math.sign(input);
+  if (r.wheelHeld < .8) return;
+  r.wheelHeld = 0;
+  if (!r.exploring) {
+    const { pos, yaw } = route.frame(r.d, r.x);
+    r.exploring = { x: pos.x, z: pos.z, yaw: yaw - r.heading, paved: true, owed: r.d < 0 ? 1 : 0 };
+    r.lateral = r.heading = r.sideForce = r.edgeSide = r.slide = r.level = r.charge = r.yaw = 0;
+  }
+  Object.assign(r.exploring, { turning: r.wheelSide, turned: 0 });
+}
+
+// Hold the lane of the way it is going, whichever that is. A held wheel
+// still changes lanes, and has the last word at a crawl.
+function guide(route, r, input, lock) {
+  const { lane, slant, at, cut } = r.exploring;
+  const back = Math.cos(slant) < 0 ? -1 : 1;
+  const x = back * lane, angle = Math.atan2(back * Math.sin(slant), back * Math.cos(slant));
+  const goal = input
+    ? .38 * input * MathUtils.clamp((5 - Math.sign(input) * x) / 3, -1, 1)
+    : MathUtils.clamp((MathUtils.clamp(x, -4.6, 4.6) - x) * .16, -.4, .4);
+  const next = turnBetween(route.frame(at, 0, cut).yaw, route.frame(at + 6 * back * (cut?.ratio ?? 1), 0, cut).yaw);
+  const help = MathUtils.clamp((goal - angle) * 5 - next / 6 * r.v * paceScale / lock, -2, 2);
+  return input ? MathUtils.lerp(input, help, MathUtils.smoothstep(r.v, crawl, 20)) : help;
 }
 
 export function drivingFrame(route, r, shown = r) {
@@ -28,6 +69,7 @@ export function drivingFrame(route, r, shown = r) {
 
 export function returnToRoad(r) {
   r.exploring = r.previousPose = null;
+  r.reverse = r.backing = false;
   r.x = 0;
 }
 
@@ -52,6 +94,8 @@ function paths(route) {
       const points = [];
       for (let i = 0; i <= steps; i++) {
         const d = (cut?.start ?? 0) + span * i / steps;
+        // Off-road karts are on the ground, never level with a bridge.
+        if (!cut && route.onDeck?.(d)) continue;
         const { x, z } = cut ? cut.path.getPointAt(i / steps) : route.point(d);
         points.push({ x, z, d });
       }
@@ -61,11 +105,16 @@ function paths(route) {
   return centrelines.get(route);
 }
 
+// Pavement is pavement whichever way the kart is pointing. Only a kart
+// roughly in line with the road goes back to driving along it.
 function rejoin(route, r) {
   const p = r.exploring;
+  const from = p.lane == null ? null : p.at;
+  p.paved = false;
+  p.lane = null;
   let best;
   for (const { cut, points } of paths(route)) {
-    let closest = 8 ** 2, station;
+    let closest = (p.turning ? 10 : 8) ** 2, station;
     for (const point of points) {
       const distance = (point.x - p.x) ** 2 + (point.z - p.z) ** 2;
       if (distance < closest) { closest = distance; station = point.d; }
@@ -78,16 +127,30 @@ function rejoin(route, r) {
     if (!cut) d = route.wrap(d);
     const road = route.frame(d, 0, cut);
     const lane = (p.x - road.pos.x) * road.side.x + (p.z - road.pos.z) * road.side.z;
-    const heading = MathUtils.euclideanModulo(road.yaw - p.yaw + Math.PI, 2 * Math.PI) - Math.PI;
-    if (Math.abs(lane) > (cut ? 3.35 : 6.65) || Math.abs(heading) > .95) continue;
+    const heading = turnBetween(p.yaw, road.yaw);
+    if (!cut || p.lane == null) Object.assign(p, { lane, slant: heading, at: d, cut });
+    if (p.turning && !cut) {
+      // Coming round from the edge, slide back in instead of off the road.
+      const over = (lane - MathUtils.clamp(lane, -6.2, 6.2)) * .2;
+      p.x -= over * road.side.x;
+      p.z -= over * road.side.z;
+    }
+    if (Math.abs(lane) > (cut ? 3.35 : 6.65)) continue;
+    p.paved = true;
+    if (p.turning || Math.abs(heading) > .95) continue;
     if (!best || Math.abs(lane) < Math.abs(best.x)) best = { d, x: lane, cut, heading };
   }
+  // Driving back over the line owes a lap until it is crossed again.
+  if (from != null && p.lane != null && Math.abs(p.at - from) > route.length / 2)
+    p.owed = MathUtils.clamp((p.owed || 0) + Math.sign(p.at - from), 0, 1);
   if (!best) return;
-  // Only the starting grid straddles zero. After launch, even a long
-  // shortcut keeps the absolute station on the finish approach.
-  if (r.d <= 0 && best.d >= route.length - 2 * shoulder) best.d -= route.length;
+  // Only the grid straddles zero, and a kart which has backed over the
+  // line. After launch, even a long shortcut keeps the absolute station
+  // on the finish approach.
+  if (p.owed && best.d > route.length / 2) best.d -= route.length;
+  else if (r.d <= 0 && best.d - route.length >= Math.min(-gridDepth, r.d - 2 * shoulder)) best.d -= route.length;
   Object.assign(r, best);
-  r.lateral = r.v * Math.sin(r.heading);
+  r.lateral = way(r) * r.v * Math.sin(r.heading);
   r.exploring = r.previousPose = null;
 }
 
@@ -95,11 +158,16 @@ export function explore(route, r, time, dt, input, brake, stats, deadline, gas =
   const [top, accel, steer, brakes, grass] = stats;
   const p = r.exploring;
   followRoad(r, drivingFrame(route, r));
-  drive(r, time, dt, gas, brake, speedLimit(r, time, top, grass), accel, brakes);
-  r.turn = MathUtils.damp(r.turn, input, 14, dt);
-  p.yaw -= dt * r.turn * steer * .125 * (p.blocked ? 1 : Math.min(1, r.v / 5)) * (brake ? 1.2 : 1);
-  const step = r.v * dt * paceScale * r.run;
-  const old = r.d, oldX = p.x, oldZ = p.z;
+  const limit = speedLimit(r, time, top, grass);
+  drive(r, time, dt, gas, brake, p.turning ? Math.min(limit, crawl) : limit, accel, brakes);
+  if (p.turning && Math.sign(input) !== p.turning) p.turning = 0;
+  const lock = steer * .125, helped = r.assisted !== false && !p.turning && !r.reverse && p.lane != null;
+  r.turn = MathUtils.damp(r.turn, helped ? guide(route, r, input, lock) : input, 14, dt);
+  const turn = dt * r.turn * lock * (p.blocked ? 1 : Math.min(1, r.v / 5)) * (r.braking ? 1.2 : 1) * (p.turning ? 1.35 : 1);
+  p.yaw -= turn;
+  if (p.turning && (p.turned += Math.abs(turn)) > halfTurn) p.turning = 0;
+  const step = way(r) * r.v * dt * paceScale * r.run;
+  const old = r.d, oldX = p.x, oldZ = p.z, owed = p.owed;
   const x = oldX + Math.sin(p.yaw) * step, z = oldZ + Math.cos(p.yaw) * step;
   p.blocked = !onMap(route, x, z);
   if (!p.blocked) {
@@ -114,7 +182,7 @@ export function explore(route, r, time, dt, input, brake, stats, deadline, gas =
   }
   // A rejoin can straddle the flag. Only the actual world-space step
   // counts, never the jump from the last road station to the new one.
-  if (!r.exploring && !r.cut && old > 0 && r.d <= step * 1.5) {
+  if (!r.exploring && !r.cut && !owed && old > 0 && r.d <= Math.abs(step) * 1.5) {
     const { pos, f, side } = route.frame(0);
     const before = (oldX - pos.x) * f.x + (oldZ - pos.z) * f.z;
     if (before < 0 && (x - pos.x) * f.x + (z - pos.z) * f.z >= 0) {

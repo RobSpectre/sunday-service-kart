@@ -1,16 +1,17 @@
+import { fiveKick } from "./pal-moves.js";
 import { MathUtils, PerspectiveCamera, Vector2, Vector3, Vector4 } from "three";
 import { colors, names, MPS_PER_MPH } from "./models.js";
 import { driftMeter } from "./driving.js";
-import { turboPulse } from "./dynamics.js";
+import { turboPulse, way } from "./dynamics.js";
 import { actionHUD, paintHUD, paintStatus } from "./paint-hud.js";
 import { footCamera } from "./foot-aim.js";
 import { pedalHint } from "./controls.js";
-import { chaseDirection } from "./motion.js";
+import { chaseDirection, inView, lookAhead, trailSpeed, travelView } from "./motion.js";
 import { starStrip } from "./party-hud.js";
 import { drivingNotice, raceLaps } from "./race-finish.js";
+import { ordinal } from "./starting-grid.js";
 
 const { clamp, damp } = MathUtils;
-const suffix = ["", "st", "nd", "rd", "th", "th", "th"];
 const paint = (r) => "#" + colors[r.id].toString(16).padStart(6, "0");
 function text(element, value) {
   if (element.textContent !== value) element.textContent = value;
@@ -22,16 +23,17 @@ function chaseCamera(far) {
   const heading = new Vector3(),
     forward = new Vector3(),
     target = new Vector3();
-  let speed = 0,
-    surge = 0,
+  const trail = {};
+  let surge = 0,
     rise = 0,
     offset = 0,
     pitch = 0,
     look = 0;
   return function aim(r, route, ground, aspect, dt, time) {
-    const { pos, f, side, grade } = ground;
     const shown = r.shown ?? r;
-    const ahead = r.exploring ? ground : route.frame(shown.d + Math.min(22, r.v * 0.46), shown.x, r.cut);
+    const view = travelView(trail, r, ground, dt);
+    const { pos, f, side, grade, facing } = view;
+    const ahead = lookAhead(trail, r, view, route, shown);
     const age = time - (r.landed ?? -10);
     const landing =
       age < 0.24 && r.boost - time <= 0.23 && !(r.turboEnd > time);
@@ -39,20 +41,20 @@ function chaseCamera(far) {
       time >= 0 && r.boost > time && !r.braking && !landing
         ? 1 + 0.31 * turboPulse(r, time)
         : 0;
-    speed = damp(speed, Math.min(1, r.v / 38), 5, dt);
+    const speed = trailSpeed(trail, r, dt);
     surge = damp(surge, boost, boost > surge ? 16 : 6, dt);
     rise = damp(rise, shown.height, 10, dt);
     offset = damp(
       offset,
-      r.lateral * 0.082 + r.yaw * 0.84,
+      way(r) * r.lateral * 0.06 + r.yaw * 0.84,
       8,
       dt,
     );
     pitch = damp(pitch, grade * 0.52 + ahead.grade * 0.23, 7, dt);
     look = damp(
       look,
-      clamp(ahead.f.dot(side) * 2.4 + r.heading * 2, -1.9, 1.9),
-      7,
+      clamp(ahead.f.dot(side) * 3 + r.heading * 2.4, -2.3, 2.3),
+      6,
       dt,
     );
     chaseDirection(heading, f, dt);
@@ -63,7 +65,7 @@ function chaseCamera(far) {
     // Narrow panes need more road on both sides during a drift.
     const narrow = clamp((1.2 - aspect) / 0.5, 0, 1);
     const sway = 1 - 0.47 * narrow;
-    const back = 7.45 + 1.55 * narrow + zoom + surge * 0.45;
+    const back = 7.45 + 1.55 * narrow + zoom + surge * 0.45 + trail.stretch;
     const kick =
       age > 0 && age < 0.38 ? Math.sin(age * 19) * Math.exp(-age * 9) : 0;
     camera.position
@@ -83,17 +85,18 @@ function chaseCamera(far) {
       .addScaledVector(f, sign * 6.7)
       .addScaledVector(
         side,
-        (r.exploring ? 0 : -r.x * (0.24 - narrow * 0.18)) + sign * (look + r.yaw * 0.74) * sway,
+        (r.exploring ? 0 : -r.x * facing * (0.24 - narrow * 0.18)) + sign * (look + r.yaw * 0.74) * sway,
       );
     target.y += 0.81 + rise * 0.72 + sign * pitch * 6.7;
     camera.lookAt(target);
-    camera.rotateZ(-r.yaw * 0.031 - r.turn * 0.009);
+    camera.rotateZ(-r.yaw * 0.031 - look * 0.012);
     camera.aspect = aspect;
     camera.fov =
-      59 + speed * 5 + surge * 8.4 + Math.abs(r.yaw) * 1.6 + 3 * narrow;
+      57 + speed ** 2 * 10 + surge * 8.4 + Math.abs(r.yaw) * 1.6 + 3 * narrow;
     camera.updateProjectionMatrix();
     if (r.onFoot) footCamera(camera, r, r.rear);
-    return camera;
+    fiveKick(camera, r, time);
+    return { camera, view };
   };
 }
 
@@ -163,7 +166,7 @@ function playerHUD(root, r, index, route, racers) {
   root.append(pane);
   const find = (s) => pane.querySelector(s);
   const rank = find(".sv-rank strong"),
-    ordinal = find("sup"),
+    suffix = find("sup"),
     lap = find(".sv-rank span");
   const coins = find(".sv-coins"),
     speed = find(".sv-speed strong");
@@ -176,7 +179,7 @@ function playerHUD(root, r, index, route, racers) {
   const stars = starStrip(find(".star-strip"), r);
   return (ground, time, place) => {
     text(rank, String(place));
-    text(ordinal, suffix[place]);
+    text(suffix, ordinal(place));
     text(lap, `Lap ${r.lap}/${raceLaps} · ${r.cc}cc`);
     text(coins, String(r.coins).padStart(2, "0"));
     text(speed, String(Math.round(r.v / MPS_PER_MPH)));
@@ -184,10 +187,10 @@ function playerHUD(root, r, index, route, racers) {
     pane.classList.toggle("boosting", time > 0 && r.boost > time && !r.braking);
     pane.classList.toggle(
       "offroad",
-      !r.air && Math.abs(r.x) > (r.cut ? 3.35 : 6.65),
+      !r.air && (r.exploring ? !r.exploring.paved : Math.abs(r.x) > (r.cut ? 3.35 : 6.65)),
     );
     action(r, time, r.itemKey, r.dropKey);
-    panel.update(time, r.swapKey);
+    panel.update(time, r.swapKey, r.dropKey);
     stars(time, r.itemKey, r.rear);
     updateGuide(guide, r, route, time, ground);
     if (r.finished != null) text(charge, "");
@@ -288,10 +291,11 @@ export function splitView({
         for (const [i, view] of views.entries()) {
           const r = view.racer;
           const ground = r.shown?.ground ?? route.frame(r.d, r.x, r.cut);
-          const cam = view.camera = view.aim(r, route, ground, width / height, dt, time);
+          const { camera: cam, view: seen } = view.aim(r, route, ground, width / height, dt, time);
+          view.camera = cam;
           r.buddy?.update(time, r.stars, cam);
           view.hud(ground, time, order.indexOf(r) + 1);
-          if (!i && board) radar?.draw(dt, ground.f);
+          if (!i && board) radar?.draw(dt, seen.f);
           const x = (i % cols) * width;
           const y = (rows - 1 - Math.floor(i / cols)) * height;
           renderer.setViewport(x, y, width, height);
@@ -299,16 +303,15 @@ export function splitView({
           for (const other of racers) {
             const gap =
               route.wrap(other.d - r.d + route.length / 2) - route.length / 2;
-            const ahead = r.rear ? -gap : gap;
             // Keep a tall rival directly behind from filling the chase camera.
-            const behind = r.onFoot ? -12 : Math.abs(other.x - r.x) < 2.5 ? -0.9 : -3.3;
-            other.base.visible = ahead >= behind && ahead < 135;
+            const behind = Math.abs(other.x - r.x) < 2.5 ? -0.9 : -3.3;
+            other.base.visible = other === r || inView(r, gap, seen.facing, r.rear, behind);
           }
           playground?.draw(r, time, r.rear);
-          drawCrates(time, racers, r, ground.f);
+          drawCrates(time, racers, r, seen.f);
           drawPaint(r, time, cam);
           drawZelda(time,r);
-          lighting(ground.pos, ground.f);
+          lighting(ground.pos, seen.f);
           renderer.render(scene, cam);
         }
       } finally {

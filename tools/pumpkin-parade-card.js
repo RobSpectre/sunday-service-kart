@@ -3,6 +3,8 @@
 import * as T from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { candyCottage, pumpkinKing, pumpkinBalloon, pumpkin } from "../pumpkin-parade.js";
+import { sunflower, tractor, wagon, cart, farBarn } from "../pumpkin-park.js";
+import { put } from "../trackside.js";
 import { group, box, ball, cyl, luminous, batch } from "../scenery-parts.js";
 import { spectators } from "../scenery.js";
 import { beam } from "../landmark-parts.js";
@@ -273,6 +275,12 @@ function props(world) {
       add(pumpkin(radius,true,d>8), middle(d)+side*8.68, .191,-d,1,-side*.42);
     }
   }
+  // Farm kits from the verges of the parade route.
+  for (const [kit, x, z, size, yaw] of [
+    [sunflower(), -13.6, -24, 1.3, .5], [sunflower(), 22.5, -30, 1.35, -.6],
+    [cart(), -14.2, -47, 1.15, 1.1], [wagon(), 5.5, -76, 1.15, 1.2], [tractor(), 12.4, -71, 1.2, .5],
+    [farBarn(), 2, -112, 1, 0],
+  ]) put(group(world, x, .16, z), kit, 0, 0, 0, size, Math.PI + yaw);
   bouquet(world, 13.14,2.1,-16.2,1.29);
   bouquet(world, -9.16,2.42,-13.4,.86);
   flowers(world, -5.3,.16,-7.6,1.22);

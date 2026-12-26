@@ -198,7 +198,7 @@ try {
   const { profile, loadProfile, setBuild, setPet, setAssist, lapKey, buildCode, recordStars, bestStars } =
     await import("./party-profile.js");
   assert.ok(profile.enabled && profile.assist.every(Boolean));
-  assert.deepEqual(profile.buddies.slice(6), [0, 1, 2, 3]);
+  assert.deepEqual(profile.buddies.slice(6), [0, 1, 2, 3, 0, 1]);
   saved.set("ssk.v2.party.build", "[0,1,2,3,0,1]");
   saved.set("ssk.v2.party.assist", "[false,1,null]");
   saved.set("ssk.v2.party.buddies", "{");
@@ -245,7 +245,7 @@ try {
   assert.deepEqual(JSON.parse(saved.get("ssk.v2.party.assist")), profile.assist);
   // The weaker assist lets P1 steer past the old line. Re-enable P2
   // before the unassisted kart is already committed to hitting the wall.
-  turn(8);
+  turn(9);
   assert.ok(seats[0].x > 6 && seats[0].x < 6.5 && seats[1].x > 7);
   const before = seats[1].x;
   button.onclick();

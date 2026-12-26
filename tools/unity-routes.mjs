@@ -29,6 +29,22 @@ function round(n) {assert(Number.isFinite(n));return +n.toFixed(4)}
 // waterfront mesh edges, including strips that wrap across the start line.
 function waterQuads(route,id) {
   const quads=[];
+  if (route.waters) {
+    // Row by row, the wet ground below a level sheet. A shallow edge is a
+    // beach where walkers can stand.
+    const size=8;
+    for(const {x,z,w,h,level} of route.waters()) for(let v=z-h;v<z+h;v+=size) {
+      let from=null;
+      for(let u=x-w;u<=x+w+size;u+=size) {
+        const wet=u<=x+w && route.height(u+size/2,v+size/2)<level-.6;
+        if(wet && from===null) from=u;
+        if(wet || from===null) continue;
+        quads.push(from,-v,u,-v,u,-v-size,from,-v-size);
+        from=null;
+      }
+    }
+    return quads.map(round);
+  }
   if (channels[id]) {
     const {bank, end} = channels[id];
     // SimExploration.RoadEdge keeps the bridge decks dry above this quad.
@@ -83,11 +99,14 @@ for(const [id,name] of venues.entries()){
   function path(start,end,cut=null) {
     const steps=Math.ceil((end-start)/(3*(cut?.ratio??1)));
     return Array.from({length:steps+1},(_,j)=>{
-      const {pos,side}=r.frame(start+(end-start)*j/steps,0,cut);
+      const d=start+(end-start)*j/steps,{pos,side}=r.frame(d,0,cut);
       // Sample both edges of the native road. Banking is not symmetric at
       // the crown of a hill, so one cross-slope alone would bury the wheels.
       const width=cut?4.25:9;
-      const edge=x=>round(r.height(pos.x+side.x*x,pos.z+side.z*x));
+      const edge=lane=>{
+        const x=pos.x+side.x*lane,z=pos.z+side.z*lane;
+        return round(r.onDeck?.(d)&&!cut?r.roadHeight(d,x,z):r.height(x,z));
+      };
       return {X:round(pos.x),Y:round(pos.y),Z:round(-pos.z),LeftY:edge(-width),RightY:edge(width)};
     });
   }
@@ -121,9 +140,10 @@ for(const [id,name] of venues.entries()){
     GroundTiles.push(x,-z-1);
   });
   assert(GroundTiles.length>0);
-  assert.equal(Water.length>0,!!channels[id]||!!bridges[id]||r.streets.some(st=>st.water));
+  assert.equal(Water.length>0,!!channels[id]||!!bridges[id]||r.streets.some(st=>st.water)||!!r.waters?.().length);
   const result={Id:id,Length:round(r.length),CrossSlope:true,Path,Cuts,Pads,Surfaces,
     GroundX,GroundZ,GroundStep,GroundColumns,GroundRows,Terrain,GroundTiles,Water};
+  if (r.deck) Object.assign(result, { DeckCenter: round(r.deck.center), DeckHalf: round(r.deck.half+r.deck.blend/2) });
   if (id >= 15) {
     // Reserve sightlines for the artwork on either side of the racing lane.
     result.Landmarks = r.landmarks.map(({ d, name, side }) => ({

@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { alignKart } from "./dynamics.js";
 
 const tau = 2 * Math.PI;
-function texture(draw) {
+export function texture(draw) {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 512;
@@ -18,7 +18,7 @@ function texture(draw) {
 
 // Enamel face, brass lip and hand-drawn punctuation. Each side stays readable
 // under the varying track lighting, even on the night courses.
-function enamel(ctx) {
+export function enamel(ctx) {
   const grad = (...colors) => {
     const g = ctx.createLinearGradient(0, 0, 0, 512);
     colors.forEach((c, i) => g.addColorStop(i / (colors.length - 1), c));

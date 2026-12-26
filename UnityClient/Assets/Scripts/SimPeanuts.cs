@@ -37,7 +37,8 @@ namespace SundayServiceKart
 
         const int WindupTicks = 36, FlightTicks = 38;
         const float PeanutSpinDuration = .6f;
-        int launchTick, volleyLap, spunKarts, spunDrivers;
+        int launchTick, volleyLap;
+        long spunKarts, spunDrivers;
 
         int ApproachingToasty()
         {
@@ -92,7 +93,7 @@ namespace SundayServiceKart
                 // One hit per kart and driver per lap, even with swaps or
                 // a slower racer still approaching the previous volley.
                 int offset = (k.Lap-1)*GridSize;
-                int kartBit = 1 << (offset+k.KartId), driverBit = 1 << (offset+k.Seat);
+                long kartBit = 1L << (offset+k.KartId), driverBit = 1L << (offset+k.Seat);
                 if (k.Finished >= 0 || k.Lap > volleyLap || k.Running || k.Exploring || k.Cut >= 0 ||
                     k.Air > 0 || k.OnRamp || k.Rail || k.Hit > Time ||
                     (spunKarts & kartBit) != 0 || (spunDrivers & driverBit) != 0) continue;

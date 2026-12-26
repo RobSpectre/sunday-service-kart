@@ -246,7 +246,7 @@ namespace SundayServiceKart
                 if (impact>.04f && impact<.97f && dx*dx+dz*dz>.000001f)
                 {
                     float tangent=Bearing(dx,dz);
-                    float turn=Angle(tangent-k.Heading);
+                    float turn=Angle(tangent-k.Course);
                     // When wedged in a corner, don't steer back into the
                     // first wall each time the second wall is contacted.
                     if (k.Speed<7 && turn*k.Turn<-.02f) continue;

@@ -490,6 +490,11 @@ dialog button:first-child {
 #hud sup {
   font-size: 0.55em;
 }
+#hud sub {
+  font-size: 0.42em;
+  color: #fff;
+  vertical-align: baseline;
+}
 #hud span {
   display: block;
   font-size: 4vmin;

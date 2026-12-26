@@ -14,16 +14,35 @@ export function followRoad(r, ground) {
   r.run = 1 / Math.hypot(1, ground.grade);
 }
 
+// Speed is always positive. This is the way it carries the kart along the
+// course, or past its own nose when it is out in a field.
+export const way = r => r.reverse ? -1 : 1;
+
+// Hard off the line, then a long pull to the same top speed. The average
+// over the whole range matches a constant push.
+export const punch = fraction => 1.6 - 0.98 * clamp(fraction, 0, 1);
+
+export function shift(r, reverse) {
+  r.reverse = reverse;
+  r.slide = r.charge = r.level = 0;
+}
+
+// One pedal always slows the kart, the other drives it. Which is which
+// depends on the way it is rolling. Both together hold it still.
 export function drive(r, time, dt, gas, brake, limiter, accel, brakes) {
-  r.braking = !!brake;
+  if (!r.v && !gas !== !brake && !brake === !!r.reverse && !r.air && !r.rail) shift(r, !!brake);
+  const power = r.reverse ? brake && !gas : gas && !brake;
+  brake = !!(r.reverse ? gas : brake);
+  gas = !!power;
+  r.braking = brake;
   if (r.air && !r.hopping) return;
-  const slope = (r.grade || 0) * (r.run ?? 1);
+  const slope = way(r) * (r.grade || 0) * (r.run ?? 1);
   const pull = r.slide ? 2.5 + 1.5 * r.level : 0;
-  const power = accel * (1 + 0.005 * (r.coins || 0)) + pull;
+  const push = accel * punch(r.v / (r.topSpeed || limiter)) * (1 + 0.005 * (r.coins || 0)) + pull;
   const turbo = r.boost > time && !brake;
   const thrust = turbo
-    ? Math.max(power, 30 + 1.35 * (r.boostSpeed - r.topSpeed))
-    : power;
+    ? Math.max(push, 30 + 1.35 * (r.boostSpeed - r.topSpeed))
+    : push;
   const coasting = 4 + r.v * 0.091;
   const input = brake ? -brakes : gas || turbo ? thrust : -coasting;
   // Gravity changes the pull uphill and the braking distance downhill. The
@@ -33,6 +52,17 @@ export function drive(r, time, dt, gas, brake, limiter, accel, brakes) {
   const cap = Math.max(limiter, before - dt * (brake ? brakes : 29));
   r.v = clamp(before + force * dt, 0, cap);
   r.acceleration = (r.v - before) / dt;
+}
+
+// The camera waits for a committed change of direction. A dab of the brake,
+// or rocking against a wall, never turns the view around.
+export function watchDirection(r) {
+  if (r.onFoot) r.backing = false;
+  if (r.onFoot || !!r.reverse === !!r.backing || r.braking) r.swing = 0;
+  else if (r.v > 2 && (r.swing = (r.swing || 0) + 1) >= (r.backing ? 12 : 24)) {
+    r.backing = !!r.reverse;
+    r.swing = 0;
+  }
 }
 
 // One shared envelope for the lens, exhaust and engine on a drift release.
@@ -49,7 +79,7 @@ export function turboPulse(r, time) {
 
 function roadVelocity(r) {
   return (
-    paceScale * ((r.grade || 0) * r.v * (r.run ?? 1) + (r.cross || 0) * (r.lateral || 0))
+    paceScale * ((r.grade || 0) * way(r) * r.v * (r.run ?? 1) + (r.cross || 0) * (r.lateral || 0))
   );
 }
 
@@ -130,12 +160,12 @@ export function contact(a, b, dt) {
   const bump = clamp(impulse * 0.032, -0.14, 0.14);
   if (Math.abs(a.bump || 0) < Math.abs(bump)) a.bump = bump;
   if (Math.abs(b.bump || 0) < Math.abs(bump)) b.bump = -bump;
-  const closingSpeed = (b.v - a.v) * Math.sign(gap);
+  const closingSpeed = (way(b) * b.v - way(a) * a.v) * Math.sign(gap);
   if (closingSpeed > 0 && Math.abs(gap) > 1.6) {
     const transfer =
       Math.min(3.5, closingSpeed * 0.2) * amount * Math.sign(gap);
-    a.v = clamp(a.v + transfer, 0, Math.max(a.v, a.topSpeed));
-    b.v = clamp(b.v - transfer, 0, Math.max(b.v, b.topSpeed));
+    a.v = clamp(a.v + way(a) * transfer, 0, Math.max(a.v, a.topSpeed));
+    b.v = clamp(b.v - way(b) * transfer, 0, Math.max(b.v, b.topSpeed));
   }
 }
 

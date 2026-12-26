@@ -1,6 +1,7 @@
 import { elevation } from "./elevation.js";
 import * as T from "three";
 import { cupRoutes } from "./cup-routes.js";
+import { grandPrixCurve, isGrandPrix } from "./grand-prix-routes.js";
 import roads from "./roads.json" with { type: "json" };
 const V = T.Vector3;
 // Map-inspired control points in metres, with fictional field loops.
@@ -114,6 +115,7 @@ const splits = [
   ],
 ];
 export function courseCurve(id) {
+  if (isGrandPrix(id)) return grandPrixCurve(id);
   const spec = cupRoutes[id];
   const streets = spec
     ? spec.sectors.map(([x, z, name, water]) => ({
@@ -274,8 +276,30 @@ export function courseCurve(id) {
 
 // d is main-line progress for lap counting. Scale progress only for the
 // distance actually spent inside a cut, keeping physical speed unchanged.
+// Back along the same road, including out through the entrance of a cut.
+function retreat(route, r, meters) {
+  const local = route.wrap(r.d);
+  if (!r.cut) {
+    const cut = route.cuts.find(c => local >= c.end && local - meters < c.end &&
+      r.x * c.side >= 2.5 && Math.abs(r.x - c.lane) <= 4);
+    if (!cut) { r.d -= meters; return; }
+    const approach = local - cut.end;
+    r.d -= approach;
+    r.x -= cut.lane;
+    r.cut = cut;
+    r.d -= (meters - approach) * cut.ratio;
+    return;
+  }
+  const remaining = (local - r.cut.start) / r.cut.ratio;
+  if (meters < remaining) { r.d -= meters * r.cut.ratio; return; }
+  r.d -= local - r.cut.start + meters - remaining;
+  r.x += r.cut.lane;
+  r.cut = null;
+}
+
 export function advance(route, r, meters, allowCut = true) {
   if (!meters) return;
+  if (meters < 0) return retreat(route, r, -meters);
   const local = route.wrap(r.d);
   if (r.cut) {
     const remaining = (r.cut.end - local) / r.cut.ratio;

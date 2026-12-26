@@ -19,7 +19,7 @@ namespace SundayServiceKart
         Texture2D plume;
 
         // Bake density and highlights once. The shader needs a single texture
-        // fetch even with six cars laying down drifting clouds simultaneously.
+        // fetch even with a full grid laying down drifting clouds simultaneously.
         static Texture2D SmokeMap()
         {
             const int size=128;

@@ -1,7 +1,7 @@
 import * as T from "three";
 import { group, box, ball, cyl, batch } from "./scenery-parts.js";
 import { kartRig } from "./kart-rig.js";
-import { makeZelda } from "./sharon-animals.js";
+import { makeZelda, zeldaSize } from "./sharon-animals.js";
 const tau = 2 * Math.PI,
   { sin, cos } = Math;
 const { lerp, clamp, smoothstep } = T.MathUtils;
@@ -264,7 +264,8 @@ export function openingWorld(renderer, models, shade) {
   const dog = makeZelda(),
     foot = shade.clone();
   scene.add(dog.root, foot);
-  foot.scale.set(0.38, 0.57, 1);
+  dog.root.scale.setScalar(zeldaSize);
+  foot.scale.set(0.38 * zeldaSize, 0.57 * zeldaSize, 1);
   const dust = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 1),
     new T.MeshBasicMaterial({
@@ -309,7 +310,7 @@ export function openingWorld(renderer, models, shade) {
       renderer.setPixelRatio(
         Math.min(devicePixelRatio, 1.6, Math.sqrt(1750000 / (w * h))),
       );
-      renderer.setSize(w, h);
+      renderer.setSize(w, h, false);
       cam.aspect = w / h;
     }
     const narrow = cam.aspect < 1;
@@ -327,7 +328,8 @@ export function openingWorld(renderer, models, shade) {
     dog.root.visible = foot.visible = first;
     if (first) {
       dog.root.position.set(8.08, 0, dz);
-      dog.animate(t);
+      // Shorter legs, quicker steps, so her feet still grip the road.
+      dog.animate(t / zeldaSize);
       foot.position.set(8.08, 0.058, dz);
     }
     const jump = clamp((now - 4.22) / 1.59, 0, 1);

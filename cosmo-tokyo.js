@@ -19,6 +19,13 @@ export function cityBlock(a, seed, far) {
     lit(a, i === 6 ? tint : i % 3 ? 0x4b6796 : 0x8e7690, 0, y, 0, w+.17, .68, d+.15);
   }
   if (far) {
+    // Rooms still lit between the floor bands, right through to both faces.
+    for (let i = 0; i < 14; i++) {
+      const y = 6 + ((i >> 1) + .5) * (h - 6)/7, n = seed * 5 + i * 11, s = i % 2 ? 1 : -1;
+      const glow = n % 5 ? [lemon, 0xffb869, 0x8fc6e8][n % 3] : tint;
+      lit(a, glow, s*(2.6 + n % 9), y, 0, 2.4 + n % 4 * 1.3, 1.9, d + .1);
+      lit(a, glow, 0, y, s*(2.4 + n % 6), w + .1, 1.9, 2.2 + n % 3 * 1.4);
+    }
     box(a, slate, 0, h + 6, 0, .25, 11, .25);
     lit(a, rose, 0, h + 11.4, 0, .68, .8, .68);
     return;

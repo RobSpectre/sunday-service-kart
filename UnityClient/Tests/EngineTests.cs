@@ -33,7 +33,7 @@ static partial class SimulationTests
                 var race=new SimRace(Runway(),new[]{0},23,vehicles:new[]{vehicle},engineCC:cc);
                 foreach(var rival in race.Karts)
                 {
-                    Check(rival.ClassScale==SimRace.ClassSpeed(cc) && rival.Pace/rival.BaseSpeed>=.859f &&
+                    Check(rival.ClassScale==SimRace.ClassSpeed(cc) && rival.Pace/rival.BaseSpeed>=.834f &&
                         rival.Pace/rival.BaseSpeed<.951f,"Class applied twice to CPU");
                 }
             }

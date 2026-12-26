@@ -49,9 +49,10 @@ namespace SundayServiceKart
         public string Message = "", Trick = "";
 
         internal int Seat, Strategy, SideHop, QueuedTrick, JumpTicks;
-        internal int BagLeft, DrawCount, Last = -1;
-        internal int[] Bag = new int[SimRace.Deck.Length];
-        internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace;
+        internal int DrawCount;
+        internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace, Tread;
+        // Held after a hop to start a slide, and a slide the driver began.
+        internal bool SlideReady, OwnSlide;
         internal readonly List<(float Speed, float Until)> Boosts = new List<(float, float)>(4);
         internal float NextJumpReward;
         internal bool JumpReward, JumpFromDirt;
@@ -82,10 +83,10 @@ namespace SundayServiceKart
 
         // Grid order is stable from countdown to podium. Ranking is a separate
         // list of seat indices. Driver IDs also index the full roster.
-        public const int DriverCount = 10, GridSize = 6, Laps = 3;
+        public const int DriverCount = 12, GridSize = 12, Laps = 3;
         public float RaceLength => Laps*Length;
         const int FirstCostume = 6;
-        public const int CourseCount = 22, Tokyo = 19, CloudCarnival = 20, PumpkinParade = 21;
+        public const int CourseCount = 27, Tokyo = 19, CloudCarnival = 20, PumpkinParade = 21;
         public const int NewGlenn = 6, FunkWagon = 22, Granada = 23, Delta88 = 24, VehicleCount = 25;
         public readonly int EngineCC;
         public static int NormalizeClass(int cc) => cc == 50 || cc == 200 ? cc : 100;
@@ -117,7 +118,7 @@ namespace SundayServiceKart
         {
             if (track == null) throw new ArgumentNullException("track");
             if (humanDriverIds == null || humanDriverIds.Length > GridSize || (trial && humanDriverIds.Length != 1))
-                throw new ArgumentException("Provide one driver for a trial, or up to six distinct drivers for a race.");
+                throw new ArgumentException("Provide one driver for a trial, or up to twelve distinct drivers for a race.");
             Track = track;
             Trial = trial;
             EngineCC = NormalizeClass(engineCC);
@@ -137,9 +138,9 @@ namespace SundayServiceKart
             }
             Karts = new SimKart[trial ? 1 : GridSize];
             Order = new int[Karts.Length];
-            // Keep the four costume friends together. Rotate the visiting
-            // racers and their preferred lines with the race seed, shared by
-            // everyone in a Take turns round.
+            // Keep the costume friends together near the back row. Rotate the
+            // visiting racers and their preferred lines with the race seed,
+            // shared by everyone in a Take turns round.
             int used = 0;
             int guest = (int)(this.seed % FirstCostume);
             uint rng = this.seed;
@@ -159,24 +160,25 @@ namespace SundayServiceKart
                 if (id < 0 || id >= DriverCount || (used & (1 << id)) != 0)
                     throw new ArgumentException("Invalid or duplicate driver ID.");
                 used |= 1 << id;
-                int vehicle = i < Humans && vehicles != null ? vehicles[i] : id;
+                int vehicle = i >= Humans ? SimDriver.HomeKart(id) : vehicles != null ? vehicles[i] : id;
                 // Rotate two guest chassis through actual grids without consuming
                 // the race RNG or changing the driver and seat assignments.
                 if (!trial && i >= Humans && i >= 4 && track.CrossSlope)
                     vehicle = 6 + (int)((this.seed % (VehicleCount-6) + (uint)(track.Id*3 + (i-4)*5)) % (VehicleCount-6));
                 if (vehicle < 0 || vehicle >= Mph.Length) throw new ArgumentException("Invalid vehicle ID.");
                 var setup = new SimSetup(i < Humans && setups != null && i < setups.Length ? setups[i] : 0);
-                float lane = trial ? 0 : i % 2 == 0 ? -2.6f : 2.6f;
+                SimGrid.Slot(i,Karts.Length,out float start,out float lane);
+                if (trial) { start = -15; lane = 0; }
                 var r = new SimKart {
                     Id = id, Vehicle = vehicle, Seat = i, KartId = i, ClassScale = ClassSpeed(EngineCC),
                     Setup = setup, BaseSpeed = setup.TopSpeed(vehicle),
                     Item = trial ? 3 : -1, Peppers = trial ? 3 : 0,
-                    CircuitLength = Length, Distance = -15 + 6 * (i / 2), Lane = lane, GuideLane = lane
+                    CircuitLength = Length, Distance = start, Lane = lane, GuideLane = lane
                 };
                 rng = Next(rng);
-                r.Strategy=(i+(int)((this.seed>>4)%6))%6;
+                r.Strategy=(i+(int)((this.seed>>4)%GridSize))%GridSize;
                 float tempo = rng / 4294967296f;
-                r.Pace = r.BaseSpeed * (i==Humans ? .933f+.017f*tempo : .86f+.09f*tempo);
+                r.Pace = r.BaseSpeed * SimGrid.Pace(i,Humans,Karts.Length,tempo);
                 SimPose road = Sample(r.Distance,r.Lane);
                 r.X = road.X; r.Z = road.Z;
                 r.Motion = r.Heading = r.RoadYaw = r.Yaw = road.Yaw;
@@ -287,7 +289,7 @@ namespace SundayServiceKart
                 if (r.Running)
                 {
                     Walk(r,bits);
-                    FindGun(r);
+                    Forage(r);
                     if (r.MustReturn) continue;
                 }
                 else Drive(r,bits);
@@ -302,7 +304,8 @@ namespace SundayServiceKart
                     UpdateStation(r, from);
                     if (!r.Running) MeetPal(r, from);
                 }
-                if (r.Distance <= old || r.Finished >= 0) continue;
+                // Backing up collects too, but a recall never sweeps the road.
+                if (r.Distance == old || r.Distance < old-4 || r.Finished >= 0) continue;
                 if (sameRoad && !r.Running) Collect(r,old);
             }
             UpdateItems();
@@ -336,8 +339,8 @@ namespace SundayServiceKart
             foreach (SimKart lead in Karts)
             {
                 if (lead == r || lead.Exploring || lead.Running || lead.Cut != r.Cut || lead.Speed < 15 || lead.Air > 0 || lead.Finished >= 0) continue;
-                if (Cos(lead.Motion - r.Motion) < .8f || Cos(lead.Motion - lead.RoadYaw) < .5f) continue;
-                float gap = Gap(lead.Distance - r.Distance) / Ratio(r.Cut);
+                if (Cos(lead.Motion - r.Motion) < .8f || Math.Abs(Cos(lead.Motion - lead.RoadYaw)) < .5f) continue;
+                float gap = Way(r) * Gap(lead.Distance - r.Distance) / Ratio(r.Cut);
                 if (gap > 3.1f && gap < 30 && Math.Abs(lead.Lane - r.Lane) < 1.65f + gap * 0.032f)
                 {
                     wake = true;
@@ -365,9 +368,9 @@ namespace SundayServiceKart
             a.Shove += impulse / a.Driver.Inertia;
             b.Shove -= impulse / b.Driver.Inertia;
             if (Math.Abs(gap) < 1.2f) return;
-            float exchange = Math.Sign(gap) * Math.Min(1.6f, Math.Max(0, (b.Speed - a.Speed) * Math.Sign(gap)) * 0.15f);
-            a.Speed += exchange;
-            b.Speed -= exchange;
+            float exchange = Math.Sign(gap) * Math.Min(1.6f, Math.Max(0, (Along(b) - Along(a)) * Math.Sign(gap)) * 0.15f);
+            a.Speed = Math.Max(0, a.Speed + Way(a) * exchange);
+            b.Speed = Math.Max(0, b.Speed - Way(b) * exchange);
         }
     }
 }

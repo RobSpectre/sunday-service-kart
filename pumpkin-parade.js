@@ -5,6 +5,7 @@ import { group, box, cyl, ball, luminous, foliage } from "./scenery-parts.js";
 import { moving, lit } from "./cosmo-parts.js";
 import { beam } from "./landmark-parts.js";
 import { spectators } from "./scenery.js";
+import { dressParade } from "./pumpkin-park.js";
 
 const tau = Math.PI * 2, both = [-1, 1];
 const ink = 0x2d194b, grape = 0x583089, plum = 0x783a8b, lilac = 0xb986ff;
@@ -443,12 +444,14 @@ function maple(a, index, kind) {
 }
 
 function hayFence(a, index) {
+  // One group for each panel, so a roadside pickup can open the fence.
   for (const z of [-5.86, 0]) {
-    box(a, cocoa, 0, .86, z, .191, 1.99, .191);
-    bulb(a, index % 2 ? honey : orange, 0, 1.87, z, .267);
-    for (const y of [.46, 1.31]) box(a, cedar, 0, y, z + 2.93, .17, .19, 5.93);
+    const panel = group(a, 0, 0, z);
+    box(panel, cocoa, 0, .86, 0, .191, 1.99, .191);
+    bulb(panel, index % 2 ? honey : orange, 0, 1.87, 0, .267);
+    for (const y of [.46, 1.31]) box(panel, cedar, 0, y, 2.93, .17, .19, 5.93);
     for (let j = 1; j < 5; j++)
-      bulb(a, lanterns[(j + index) % 6], 0, 1.35, z + j * 1.17, .127);
+      bulb(panel, lanterns[(j + index) % 6], 0, 1.35, j * 1.17, .127);
   }
 }
 
@@ -669,20 +672,22 @@ export function pumpkinWorld({ world, route, at, sign, clear }) {
     const d = [18, 55, 129, 208, 313, 395, 478, 699, 1071, 1354,
       1504, 1630, 1797, 2253, 2496, 2660, 2795][i];
     for (const s of i % 4 === 0 ? both : [i % 2 ? 1 : -1]) {
-      const row = at(d, s * 12.79);
+      const row = at(d, s * 16.3);
       if (s < 0) row.rotation.y += Math.PI;
       spectators(row, i, pebble);
     }
   }
+
+  const fill = dressParade({ route, at, plot, clear, animate, nearBypass });
 
   for (let i = 0, d = 12; d < route.length; d += 23, i++) {
     for (const s of both) {
       const j = s === 1 ? i + 2 : i;
       if (nearBypass(d, s)) continue;
       const block = d < 313 || d > 2680 || (d > 1279 && d < 1720);
-      const inView = route.landmarks.some(m => s === m.side && m.d > d && m.d - d < 76);
+      const inView = route.landmarks.some(m => s === m.side && m.d > d - 12 && m.d - d < 92);
       if (block && j % 4 !== 2 && (!inView || d < 300)) {
-        const home = plot(d, s * 24, 11, 5);
+        const home = plot(d, s * 26.4, 11, 5);
         if (home) home.add(candyCottage(walls[j % 6]));
       } else if (j % 2 === 0 && !inView) {
         const tree = plot(d, s * 19.34, 6.24, 4);
@@ -691,12 +696,12 @@ export function pumpkinWorld({ world, route, at, sign, clear }) {
           maple(tree, j, kind);
         }
       }
-      const fence = at(d, 9.68 * s);
+      const fence = at(d, 14.9 * s);
       hayFence(fence, j);
-      hayFence(at(d + 11.48, 9.68 * s), j);
-      if (j % 3 === 1) lanternPost(at(d + 5.9, s * 10.68), j % 2 ? honey : blush);
+      hayFence(at(d + 11.48, 14.9 * s), j);
+      if (j % 3 === 1) lanternPost(at(d + 5.9, s * 14.9), j % 2 ? honey : blush);
       else if (j % 3 === 2) {
-        const a = at(d + 5.38, 11.63 * s);
+        const a = at(d + 5.38, 16.6 * s);
         a.rotation.y += s * .55;
         place(a, pumpkin(1.29, true, j % 2 === 0), 0, -.04, 0);
         place(a, pumpkin(.73, false), 1.66 * s, -.03, -.51);
@@ -717,6 +722,8 @@ export function pumpkinWorld({ world, route, at, sign, clear }) {
       }
     }
   }
+
+  fill();
 
   // Break the horizon with taller amber trees and banks of smaller shrubs.
   // A gap behind each landmark keeps a clear silhouette against the sky.

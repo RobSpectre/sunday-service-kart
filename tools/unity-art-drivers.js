@@ -2,8 +2,9 @@ import * as T from "three";
 import { vehicle, driver, group, ball, cyl, box, suitColor, racingGlove } from "../models.js";
 import { newGlenn } from "../new-glenn.js";
 import { stuntCar } from "../stunt-cars.js";
-import { costume } from "../costumes.js";
+import { costume, chassisOf } from "../costumes.js";
 import { frames } from "../driver-details.js";
+import { hindPaw } from "../dog-drivers.js";
 
 // models.js places a character, two arms and a wheel in the car. Keep the
 // steering wheel, but replace the entire occupant with a single socket.
@@ -20,7 +21,13 @@ export function chassis(id) {
     trimChassis(kart, id);
     return kart;
   }
-  const root = vehicle(id);
+  return emptySeat(vehicle(id), id);
+}
+
+// The same chassis in one driver's own colours, as in the browser edition.
+export const livery = driver => emptySeat(vehicle(driver), chassisOf(driver), costume(driver).color);
+
+function emptySeat(root, id, trimColor) {
   const occupant = root.getObjectByName("head")?.parent;
   const arms = root.children.filter(o => o.name === "arm");
   if (occupant?.parent !== root || arms.length !== 2)
@@ -29,7 +36,7 @@ export function chassis(id) {
   const seat = group(root);
   seat.name = "seat";
   seat.position.copy(occupant.position);
-  cockpit(root, seat.position, id);
+  cockpit(root, seat.position, id, trimColor);
   trimChassis(root, id);
   if (root.getObjectByName("arm") || root.getObjectByName("head"))
     throw Error("Duplicate occupant for vehicle " + id);
@@ -181,18 +188,28 @@ export function character(id, standing=false) {
     const knee = joint("shin", stance, -1.386);
     knee.scale.set(leg,1,leg);
     ball(knee, pants, 0, -0.037, 0, 0.167, 0.208, 0.169);
-    box(knee, ink, 0,-.038,.144,.223,.16,.062,.03);
-    box(knee, top, 0,-.038,.177,.176,.104,.026,.012);
+    if (!outfit?.dog) {
+      box(knee, ink, 0,-.038,.144,.223,.16,.062,.03);
+      box(knee, top, 0,-.038,.177,.176,.104,.026,.012);
+    }
     if (outfit?.boots) {
       cyl(knee, sneaker, 0, -.215, 0, .164, .345, "y", .203);
       cyl(knee, sneaker, 0, -.083, 0, .215, .102, "y", .224);
       box(knee, trim, 0, -.085, .216, .092, .065, .026, .01);
+    } else if (outfit?.dog) {
+      cyl(knee, sneaker, 0, -.215, 0, .128, .3, "y", .158);
+      cyl(knee, stripe, 0, -.13, 0, .176, .07);
     } else {
       cyl(knee, glove, 0, -0.23, 0, 0.119, 0.243, "y", 0.149);
       for (const y of [-0.16, -0.212]) cyl(knee, top, 0, y, 0, 0.149, 0.027);
     }
     const ankle = joint("shoe", stance, -1.776);
     ankle.scale.set(leg,1,.5+.5*leg);
+    if (outfit?.dog) {
+      hindPaw(ankle, sneaker);
+      if (standing) pose(arm, elbow, ankle, s, sleeve);
+      continue;
+    }
     box(ankle, ink, 0, -0.134, 0.082, 0.388, 0.094, 0.625, 0.046);
     box(ankle, glove, 0, -0.091, 0.082, 0.398, 0.108, 0.636, 0.052);
     ball(ankle, sneaker, 0, -0.017, 0.079, 0.195, 0.14, 0.298);
@@ -211,14 +228,17 @@ export function character(id, standing=false) {
           side*.079, -.179, -.137 + j*.105,.151,.016,.055,.006).rotation.y = side*.23;
       }
     }
-    if(standing) {
-      arm.attach(elbow);
-      arm.rotation.set(1.49,s*(.22+.23*(sleeve-1)),0);
-      elbow.rotation.x=-.31;
-      ankle.rotation.y=s*.153;
-    }
+    if(standing)pose(arm, elbow, ankle, s, sleeve);
   }
   return root;
+}
+
+// Hang the arms and turn the toes out for the picker's standing picture.
+function pose(arm, elbow, ankle, s, sleeve) {
+  arm.attach(elbow);
+  arm.rotation.set(1.49,s*(.22+.23*(sleeve-1)),0);
+  elbow.rotation.x=-.31;
+  ankle.rotation.y=s*.153;
 }
 
 let renderer;

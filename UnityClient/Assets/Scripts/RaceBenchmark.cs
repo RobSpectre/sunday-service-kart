@@ -83,6 +83,7 @@ namespace SundayServiceKart
                 Application.targetFrameRate=-1;
             }
             for(int i=0;i<count;i++)selectedKarts[i]=i;
+            benchmarkPaint=Array.IndexOf(args,"--benchmark-paint")>=0;
             benchmark=new Benchmark { intervals=new double[frames] };
             Load(raceSeed:42);
             return true;
@@ -114,12 +115,15 @@ namespace SundayServiceKart
             if(b.frame==b.intervals.Length)
             {
                 b.Report(sim,count);
+                if(benchmarkPaint)Debug.Log("Paint: "+race.Painted);
                 benchmark=null;
                 Application.Quit(0);
                 return;
             }
             Step(null);
+            CoatField();
             race.Render(Time.unscaledDeltaTime);
+            if(b.frame==60 && benchmarkPaint)StartCoroutine(PhotographPaint());
             if(b.frame>=0)b.update+=Time.realtimeSinceStartupAsDouble-now;
             b.frame++;
         }

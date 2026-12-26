@@ -4,6 +4,7 @@ import { box, ball, group, cyl } from "./scenery-parts.js";
 // Wrap a hand-drawn band around the sky so the horizon survives distance fog.
 import { palettes } from "./lighting-presets.js";
 import { cloudCarnival, pumpkinParade } from "./catalog.js";
+import { horizons } from "./gp-horizon.js";
 export function panorama(venue) {
   const id = palettes[venue].background;
   const canvas = document.createElement("canvas"),
@@ -94,6 +95,8 @@ export function panorama(venue) {
         }
       }
     }
+  } else if (horizons[venue]) {
+    horizons[venue](c, { rect, disc, rand, w, h });
   } else for (let layer = 0; layer < 3; layer++) {
     const color = [
       ["#98cfc6", "#68b799", "#488c64"],

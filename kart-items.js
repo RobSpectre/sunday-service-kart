@@ -1,11 +1,13 @@
 import { MathUtils } from "three";
-import { drawItem, items, takeItem, MALLET, BALLOON, BARREL, PAD, STORM } from "./pickups.js";
+import { drawItem, items, prizeKey, takeItem, MALLET, BALLOON, BARREL, PAD, STORM } from "./pickups.js";
+import { boxFull, pickupRows, touching } from "./roadside-pickups.js";
+import { drivingFrame } from "./free-drive.js";
 import { itemEffects, moveProp } from "./item-effects.js";
 import { moveRearItem } from "./rear-items.js";
 import { boost } from "./driving.js";
 import { advance } from "./routes.js";
 import { names } from "./models.js";
-import { stopped } from "./kart-party.js";
+import { stain, stopped } from "./kart-party.js";
 import { RAMP } from "./block-party.js";
 import { ranking } from "./race-finish.js";
 
@@ -33,31 +35,70 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
   const me = players[0], objects = [];
   const loot = itemEffects(scene, route, me, false, players);
   let issued = 0, nextStorm = 20;
-  function drawStorm(r, time) {
-    if (issued >= 2 || time < nextStorm || r.lastItem === STORM ||
-        racers.filter(other => ranking(other, r) < 0).length < 3 ||
+  const { boxes } = pickupRows(route);
+  const crates = (route.pads ?? []).filter(p => p.type === "crate").flatMap(({ d }) =>
+    [-4, 0, 4].map(x => ({ d, x, cut: null, pos: frame(d, x).pos })));
+  const placing = r => 1 + racers.filter(other => ranking(other, r) < 0).length;
+  // Only for the last 40% of the field.
+  function drawStorm(r, place, time) {
+    if (issued >= 2 || time < nextStorm || r.recent?.includes(STORM) ||
+        5 * (place - 1) < 3 * (racers.length - 1) ||
         racers.some(k => k.finished == null && (k.item === STORM || k.reserve?.item === STORM)) ||
         objects.some(o => o.type === STORM)) return false;
     // The desktop catch-up draw has a different phase for every driver.
-    let key = seed ^ Math.imul(r.id + 1, 0x9e3779b9) ^ Math.imul(-1, 0xb5297a4d);
-    key = Math.imul(key ^ key >>> 16, 0x85ebca6b);
-    key = Math.imul(key ^ key >>> 13, 0xc2b2ae35);
-    return (r.drawCount ?? 0) % 3 === ((key ^ key >>> 16) >>> 0) % 3;
+    return (r.drawCount ?? 0) % 3 === prizeKey(seed, r.id, -1) % 3;
+  }
+  function deal(r, time, seat) {
+    const place = placing(r), storm = drawStorm(r, place, time);
+    if (!drawItem(r, seed, time, { place, racers: racers.length, storm })) return false;
+    if (storm) issued++;
+    if (!r.reserve) r.useAt = time + 1.8 + seat * .54;
+    return true;
   }
 
   function pick(r, d, time, seat) {
     if (r.onFoot || stopped(r) || r.cut || r.air || r.rail || r.finished != null ||
         r.reserve || Math.abs(r.x) >= 5.8) return false;
-    const storm = drawStorm(r, time);
-    if (!drawItem(r, seed, time, storm)) return false;
-    if (storm) issued++;
+    if (!deal(r, time, seat)) return false;
     r.crate = { d, x: Math.round(r.x / 4) * 4 };
-    if (!r.reserve) r.useAt = time + 1.8 + seat * .54;
+    return true;
+  }
+
+  // On foot, touch a roadside box or any road crate. Each refills in three
+  // seconds, separately for every driver.
+  function forage(r, time, seat) {
+    if (!r.onFoot || r.air || r.finished != null || r.reserve || stopped(r)) return false;
+    const taken = (r.boxes ??= new Map());
+    const box = [...boxes, ...crates].find(row => touching(r, row) && boxFull(r, row, time));
+    if (!box || !deal(r, time, seat)) return false;
+    taken.set(box, time);
+    if (crates.includes(box)) r.crate = { d: box.d, x: box.x };
+    return true;
+  }
+
+  // A walker can throw any way they look, from anywhere off the road.
+  function launchFrom(r) {
+    if (!r.onFoot) return { d: r.d, x: r.x };
+    const aim = r.cpu ? 0 : r.aim ?? 0;
+    if (!r.exploring) return { d: r.d, x: r.x, aim };
+    const { pos, f, side } = frame(r.d, 0, r.cut), here = drivingFrame(route, r);
+    const dx = r.exploring.x - pos.x, dz = r.exploring.z - pos.z;
+    const heading = Math.atan2(f.dot(here.side), f.dot(here.f));
+    return { d: r.d + (dx * f.x + dz * f.z) * (r.cut?.ratio ?? 1), x: dx * side.x + dz * side.z, aim: aim - heading };
+  }
+
+  // Boosts turn into quick feet, and a shield still stops paint.
+  function speedShoes(r, type, time) {
+    const seconds = type === 3 ? 5 : type === 5 ? 4 : type === 9 ? 1.8 : type === 10 ? 8 : 0;
+    if (!seconds) return false;
+    r.sprint = { until: time + seconds, pace: type === 9 ? 2.2 : type === 10 ? 1.4 : 1.9 };
+    if (type === 5) r.shield = time + 5;
+    if (type === 10) r.magnet = time + 7;
     return true;
   }
 
   function use(r, time, discard = false) {
-    if (r.onFoot || r.exploring || stopped(r) || r.finished != null) return;
+    if ((r.exploring && !r.onFoot) || stopped(r) || r.finished != null) return;
     const type = takeItem(r, time, discard);
     if (type == null) return;
     if (discard) {
@@ -67,8 +108,10 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
     if (r.item != null) r.useAt = time + 1.13;
     loot.activate(r, type, time);
     if (players.includes(r)) beep(560 + type * 24, .12);
+    if (r.onFoot && speedShoes(r, type, time)) return;
+    const from = launchFrom(r);
     if (type === MALLET) {
-      burst({ type, owner: r, d: r.d, x: r.x, cut: r.cut }, time, 7.6, .79, .43);
+      burst({ type, owner: r, d: from.d, x: from.x, cut: r.cut }, time, 7.6, .79, .43);
       return;
     }
     if (type === 9) {
@@ -81,7 +124,7 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
     }
     if (type === 6) {
       r.bellTime = time;
-      r.bellCenter = frame(r.d, r.x, r.cut).pos;
+      r.bellCenter = drivingFrame(route, r).pos;
       const nearby = (o) =>
         r.cut === o.cut &&
         Math.abs(wrap(o.d - r.d + length / 2) - length / 2) <
@@ -118,8 +161,8 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
         type,
         owner: r,
         cut: r.cut,
-        d: r.d,
-        x: r.x,
+        d: from.d,
+        x: from.x,
         lane,
         start: time,
         struck: new Set(),
@@ -133,30 +176,50 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
         obj.expiry = time + 2.85;
         obj.origin = frame(r.d, r.x, r.cut).pos;
       }
+      if (r.onFoot && type !== 1 && type !== PAD && type !== STORM) {
+        // Homing toys only need to know which way along the road to go.
+        const straight = type === 0 || type === BALLOON || type === BARREL;
+        obj.along = straight ? Math.cos(from.aim) : Math.cos(from.aim) < 0 ? -1 : 1;
+        obj.across = straight ? Math.sin(from.aim) : 0;
+      }
       if (type === 1 || type === PAD) {
         if (type === PAD) obj.expiry = time + 38;
         const offset = r.cut
           ? Math.min(route.wrap(r.d) - r.cut.start, 3 * r.cut.ratio)
           : 3;
-        obj.d -= offset;
+        if (r.onFoot) {
+          obj.d -= Math.cos(from.aim) * offset;
+          obj.x -= Math.sin(from.aim) * 3;
+        } else obj.d -= offset;
       }
       moveProp(obj, time, route);
       objects.push(obj);
     }
   }
+  // A backward throw stops at the mouth of a shortcut.
+  function travel(o, meters) {
+    const along = meters * (o.along ?? 1);
+    o.x += meters * (o.across ?? 0);
+    if (along >= 0) advance(route, o, along, false);
+    else o.d = Math.max(o.cut?.start ?? -Infinity, o.d + along * (o.cut?.ratio ?? 1));
+  }
   function clearObject(index) {
     const { model } = objects.splice(index, 1)[0];
     model.removeFromParent();
   }
+  const gap = (o, r) => Math.hypot((r.d - o.d) / (o.cut?.ratio || 1), r.x - o.x);
   function near(o, r, time, radius) {
     return r !== o.owner && r.cut === o.cut && !protectedKart(r, time) &&
       !r.air && !r.rail && !r.ramp && !(r.hit > time) &&
-      Math.hypot((r.d - o.d) / (o.cut?.ratio || 1), r.x - o.x) <= radius;
+      gap(o, r) <= radius;
   }
   function burst(o, time, radius, duration, keep) {
     loot.wave(o, radius, time);
     for (const r of racers) if (near(o, r, time, radius)) {
       spin(r, o.type, time, duration, keep);
+      // Mallets and storms are dry. Paint is thickest near the middle.
+      if (o.type === BALLOON || o.type === BARREL || o.type === PAD)
+        stain(r, o.owner, o.model.position.clone(), gap(o, r) <= radius * .45 ? .62 : .38);
       if (r === me) say(items[o.type] + "!", 213);
     }
   }
@@ -169,7 +232,7 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
       o.d = lead.d;
       o.x = lead.x;
       o.cut = lead.cut;
-    } else if (!pad) advance(route, o, o.speed * dt, false);
+    } else if (!pad) travel(o, o.speed * dt);
     moveProp(o, time, route);
     if (pad && time >= o.expiry) return true;
     if (pad && time - o.start < .6) return false;
@@ -179,6 +242,7 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
     return true;
   }
   function step(time, dt) {
+    for (const r of racers) if (r.sprint?.until <= time) r.sprint = null;
     for (let j = objects.length - 1; j >= 0; j--) {
       const o = objects[j],
         mud = o.type === 1;
@@ -200,7 +264,7 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
             goal = o.x;
           for (const r of racers)
             if (r !== o.owner && r.cut === o.cut && !protectedKart(r, time)) {
-              const gap = wrap(r.d - o.d);
+              const gap = wrap((r.d - o.d) * Math.sign(o.along ?? 1));
               if (gap < nearest) {
                 nearest = gap;
                 goal = r.x;
@@ -209,8 +273,7 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
           const reach = dt * (o.type === 4 ? 27 : 12);
           o.x += clamp(goal - o.x, -reach, reach);
         }
-        advance(
-          route,
+        travel(
           o,
           dt *
             (o.type === 4
@@ -222,7 +285,6 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
                   : o.type === 0
                     ? 101
                     : 94),
-          false,
         );
       }
       for (const r of racers) {
@@ -262,7 +324,7 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
   }
 
   return {
-    pick, use, step,
+    pick, forage, use, step,
     draw: time => loot.draw(time, racers, objects),
     drawCrates: loot.drawCrates,
     dispose() {

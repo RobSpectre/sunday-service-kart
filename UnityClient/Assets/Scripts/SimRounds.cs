@@ -237,7 +237,7 @@ namespace SundayServiceKart
             float x = k.X+vx*seconds, z = k.Z+vz*seconds, y = k.Y;
             if (k.Air > 0)
                 y += Math.Max(-k.Height,seconds*(k.VerticalSpeed-.5f*Gravity(k)*seconds));
-            else if (Track.Terrain != null)
+            else if (Track.Terrain != null && !OnDeck(k.Distance))
                 y += Track.Ground(x,z)-Track.Ground(k.X,k.Z);
             return new SimPose { X=x, Y=y, Z=z };
         }
@@ -342,7 +342,7 @@ namespace SundayServiceKart
             };
             ball.VY -= 2*drop;
             float limit = ClearFraction(a,b,PaintRadius);
-            float floor = TerrainPose(b.X,b.Z,0).Y + PaintRadius;
+            float floor = TerrainPose(b.X,b.Z,0,a.Y).Y + PaintRadius;
             if (b.Y < floor && a.Y > b.Y) limit = Math.Min(limit,Clamp((a.Y-floor)/(a.Y-b.Y),0,1));
             return limit;
         }
@@ -476,6 +476,7 @@ namespace SundayServiceKart
             ball.Target = target.Seat;
             target.TaggedAt = owner.ConfirmedAt = Time;
             owner.PaintTags++;
+            Stain(target,owner,ball.At,marks);
             target.DriverHP = Math.Max(0,target.DriverHP - marks*(target.Running ? 16 : 6));
             if (!target.Running) target.KartHP = Math.Max(0,target.KartHP - marks*7);
             if (target.DriverHP == 0 || target.KartHP == 0) Eject(target);
@@ -530,10 +531,10 @@ namespace SundayServiceKart
             {
                 float yaw = k.RoadYaw + inward*(1.07f + i*Pi/4);
                 float x = Sin(yaw), z = Cos(yaw);
-                var prev = FootGround(k.X,k.Z,k.RoadYaw);
+                var prev = FootGround(k.X,k.Z,k.RoadYaw,Level(k));
                 for (int j = 1; j <= 12; j++)
                 {
-                    var next = FootGround(k.X+x*j,k.Z+z*j,k.RoadYaw);
+                    var next = FootGround(k.X+x*j,k.Z+z*j,k.RoadYaw,prev.Y);
                     if (!ClearStep(prev,next)) break;
                     prev = next;
                     if (j <= best) continue;
@@ -550,8 +551,8 @@ namespace SundayServiceKart
         // come from the same impulses on every machine, even off camera.
         void TumbleDriver(SimKart k)
         {
-            var under = FootGround(k.X,k.Z,k.RoadYaw);
-            var p = FootGround(k.X+k.ThrowX*Dt,k.Z+k.ThrowZ*Dt,k.RoadYaw);
+            var under = FootGround(k.X,k.Z,k.RoadYaw,Level(k));
+            var p = FootGround(k.X+k.ThrowX*Dt,k.Z+k.ThrowZ*Dt,k.RoadYaw,under.Y);
             float fall = k.VerticalSpeed - 31*Dt;
             float height = k.Y + (fall+k.VerticalSpeed)*.5f*Dt;
             var head = new SimPose { X=p.X, Y=height+1, Z=p.Z };
@@ -589,6 +590,7 @@ namespace SundayServiceKart
             // Even a short bounce under cover needs a real step before
             // boarding. The flight itself never adds walking distance.
             k.ReturnStartTravel = k.Travel;
+            k.AbandonTick = Tick + 600;
             k.Flying = false;
             k.Air = k.Height = k.VerticalSpeed = k.Hit = 0;
             if (k.DriverHP <= 0) k.DriverHP = 100;

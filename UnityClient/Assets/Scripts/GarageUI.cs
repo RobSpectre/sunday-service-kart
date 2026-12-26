@@ -158,6 +158,8 @@ namespace SundayServiceKart
             }
         }
         Texture2D skyPicture,logo,atlas,finales,cosmo,tokyo,cloudCard,pumpkinCard;
+        readonly Texture2D[] grandPrixCards=new Texture2D[5];
+        static readonly string[] GrandPrixArt={"Monaco","Spa","Shanghai","Suzuka","Interlagos"};
         readonly Texture2D[] portraits=new Texture2D[SimRace.DriverCount];
         GUIStyle display,body,block;
         readonly GUIContent content=new GUIContent();
@@ -174,6 +176,7 @@ namespace SundayServiceKart
             logo=Resources.Load<Texture2D>("UI/Logo");
             cloudCard=Resources.Load<Texture2D>("UI/CloudCarnival");
             pumpkinCard=Resources.Load<Texture2D>("UI/PumpkinParade");
+            for(int i=0;i<grandPrixCards.Length;i++)grandPrixCards[i]=Resources.Load<Texture2D>("UI/"+GrandPrixArt[i]);
             for(int i=0;i<turnPrizes.Length;i++)turnPrizes[i]=Resources.Load<Texture2D>("UI/Prize"+i);
             atlas=Resources.Load<Texture2D>("UI/Atlas");
             tokyo=Resources.Load<Texture2D>("UI/Tokyo");
@@ -271,6 +274,7 @@ namespace SundayServiceKart
         void CourseArt(Rect r,int id)
         {
             if(!Drawing)return;
+            if(SimRace.GrandPrix(id)){GUI.DrawTexture(r,grandPrixCards[id-SimRace.Monaco],ScaleMode.ScaleAndCrop);return;}
             if(id==SimRace.PumpkinParade){GUI.DrawTexture(r,pumpkinCard,ScaleMode.ScaleAndCrop);return;}
             if(id==SimRace.CloudCarnival){GUI.DrawTexture(r,cloudCard,ScaleMode.ScaleAndCrop);return;}
             if(id==SimRace.Tokyo){GUI.DrawTexture(r,tokyo,ScaleMode.ScaleAndCrop);return;}
@@ -339,42 +343,43 @@ namespace SundayServiceKart
         void Results()
         {
             if(TakingTurns && LastTurn){DrawTurnResults();return;}
-            float x=width-550+550*(1-Mathf.SmoothStep(0,1,Age*1.6f));
-            Box(new Rect(x-15,54,540,785),Panel,24);
+            float x=width-600+600*(1-Mathf.SmoothStep(0,1,Age*1.6f));
+            Box(new Rect(x-15,40,590,808),Panel,24);
             bool hasStars=sim.Stations.Length>0;
             bool crown=false;
             foreach(var player in locals)if(player.Finished>=0 && player.WonCrown)crown=true;
-            Text(crown?"Crown earned!":"Great race!",new Rect(x,77,505,92),crown?55:63,Sun);
+            Text(crown?"Crown earned!":"Great race!",new Rect(x,46,560,72),crown?50:54,Sun);
+            float step=Mathf.Min(62,518f/sim.Order.Length), high=step-4;
             for(int i=0;i<sim.Order.Length;i++)
             {
                 var k=sim.Karts[sim.Order[i]];
                 bool mine=Array.IndexOf(picks,k.Id,0,count)>=0;
-                float y=179+i*69;
-                if(mine)Box(new Rect(x+6,y,495,62),Tile,11);
-                Text((i+1).ToString(),new Rect(x,y,64,62),32,Sun,block);
-                Picture(portraits[k.Id],x+91,y+31,63);
-                Text(roster.Drivers[k.Id].Name,new Rect(x+132,y,181,mine?36:62),32,mine?Teal:Foam,display,TextAnchor.MiddleLeft);
+                float y=121+i*step;
+                if(mine)Box(new Rect(x+6,y,548,high),Tile,11);
+                Text((i+1).ToString(),new Rect(x+8,y,52,high),29,i==0?Sun:mine?Teal:Frost,block);
+                Picture(portraits[k.Id],x+84,y+high/2,high);
+                Text(roster.Drivers[k.Id].Name,new Rect(x+112,y,132,high),31,mine?Teal:Foam,display,TextAnchor.MiddleLeft);
                 if(mine && k.Finished>=0)
                 {
-                    Text("Tags "+k.PaintTags+(hasStars?"   Paws "+k.HighFives+"/3":""),
-                        new Rect(x+132,y+34,245,26),21,Sun,body,TextAnchor.MiddleLeft);
+                    Text(k.PaintTags+(k.PaintTags==1?" tag":" tags"),new Rect(x+246,y,64,high),23,Sun,body);
                     if(hasStars)
                     {
-                        Picture(blockIcons[3],x+392,y+46,31);
-                        Text(k.Stars+" / 6", new Rect(x+410,y+31,67,29),21,Sun,body);
+                        Picture(blockIcons[3],x+328,y+high/2,31);
+                        Text(k.Stars+"/6",new Rect(x+343,y,36,high),23,Sun,body);
+                        Text(k.HighFives+"/3 fives",new Rect(x+383,y,66,high),23,Sun,body);
                     }
                 }
                 string mark=k.Finished>=0?Clock(k.Finished):
                     Mathf.Clamp(Mathf.FloorToInt(100*k.RaceDistance/sim.RaceLength),0,99)+"% of race";
-                Text(mark,new Rect(x+313,y,165,mine?36:62),30,k.Finished>=0?Foam:Frost,body,TextAnchor.MiddleRight);
+                Text(mark,new Rect(x+(mine?452:396),y,mine?92:148,high),29,k.Finished>=0?Foam:Frost,body,TextAnchor.MiddleRight);
             }
-            Text(engineCC+"cc   "+pb+(newStars>0?"   +"+newStars+" club star"+(newStars==1?"":"s"):""),new Rect(x,588,504,41),21,Sun,block);
-            Bar(0,new Rect(x+24,635,457,76),room!=null?"Back to room":TakingTurns?"Next player":"Race again",null,true);
-            if(TakingTurns||room!=null)Bar(1,new Rect(x+24,733,457,68),"Main menu");
+            Text(engineCC+"cc   "+pb+(newStars>0?"   +"+newStars+" club star"+(newStars==1?"":"s"):""),new Rect(x,642,560,38),21,Sun,block);
+            Bar(0,new Rect(x+24,684,512,70),room!=null?"Back to room":TakingTurns?"Next player":"Race again",null,true);
+            if(TakingTurns||room!=null)Bar(1,new Rect(x+24,768,512,62),"Main menu");
             else
             {
-                Bar(1,new Rect(x+24,733,269,68),"Next course");
-                Bar(2,new Rect(x+306,733,175,68),"Menu");
+                Bar(1,new Rect(x+24,768,302,62),"Next course");
+                Bar(2,new Rect(x+340,768,196,62),"Menu");
             }
         }
         void Overlay()

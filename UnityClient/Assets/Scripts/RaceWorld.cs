@@ -28,7 +28,11 @@ namespace SundayServiceKart
         BreakawayScenery breakables;
         Camera[] cameras;
         internal Camera View(int seat)=>cameras[seat];
+        internal Transform Racer(int seat)=>vehicles[seat].transform;
         float[] direction,surge,rise,prevBoost;
+        // Each view trails its own kart's speed and leans with its corners.
+        struct Lens { public float Speed, Lean; }
+        Lens[] lenses;
         int[] prevLevel,prevCoins,prevJump,prevChain;
         bool[] launched;
         Material glow,guidePaint;
@@ -145,7 +149,7 @@ namespace SundayServiceKart
                 var seat=sim.Karts[i];
                 localSlot[i]=Array.IndexOf(local,seat);
                 var kart=vehicles[i]=new GameObject("Racer "+seat.Id);Parent(kart,world.transform);
-                var car=KartArt.BuildVehicle(-1,seat.Vehicle,lightModels);
+                var car=KartArt.BuildVehicle(-1,seat.Vehicle,lightModels,seat.Id);
                 Parent(car,kart.transform);
                 var body=bodies[seat.KartId]=car.GetComponent<KartArtInstance>();
                 body.Fit(seat.Vehicle,seat.Setup);
@@ -169,7 +173,8 @@ namespace SundayServiceKart
                 sparks[i]=Particles(kart.transform,false);
                 AssignRide(seat);
             }
-            cameras=new Camera[n];direction=new float[n];surge=new float[n];rise=new float[n];
+            PrepareCoats();
+            cameras=new Camera[n];direction=new float[n];surge=new float[n];rise=new float[n];lenses=new Lens[n];
             prevBoost=new float[n];prevLevel=new int[n];prevCoins=new int[n];
             prevJump=new int[n];prevChain=new int[n];launched=new bool[n];
             companions=new BuddyView[n];
@@ -252,7 +257,7 @@ namespace SundayServiceKart
             if(rough&&dt>0)
             {
                 var spray=sparks[i];
-                var turn=Rotation(k.Heading);
+                var turn=Rotation(k.Motion);
                 for(int j=0;j<Mathf.Min(6,1+dt*k.Speed*2);j++)
                 {
                     float q=sim.Time*39+j*2.72f;
@@ -264,8 +269,7 @@ namespace SundayServiceKart
                     },1);
                 }
             }
-            body.Pose(Mathf.Clamp(k.Turn,-1,1),
-                k.Travel*118,k.Finished>=0?1:k.Chain>0?.72f:0,1);
+            body.Roll(k,k.Finished>=0?1:k.Chain>0?.72f:0,dt);
         }
 
         // Both pipes share one state. Avoid repeatedly submitting unchanged
@@ -342,7 +346,7 @@ namespace SundayServiceKart
                 }
                 vehicle.transform.SetPositionAndRotation(pos,attitude);
                 pos=shown[i];
-                float grade=k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
+                float grade=k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading,k.Y-k.Height).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
                 var ground=Quaternion.Euler(-Mathf.Atan(grade)*Rad,
                     k.RoadYaw*Rad,k.RoadRoll*Rad);
                 shadow[i].transform.SetPositionAndRotation(pos+Vector3.up*(.094f-k.Height),ground);
@@ -353,7 +357,8 @@ namespace SundayServiceKart
                     var axle=body.RearAxle;
                     var footprints=ground*Rotation(k.Yaw-k.RoadYaw);
                     // A prize spin clears the previous tire wake.
-                    if(k.Hit>t)wakes[i]=default;
+                    // Smoke from the far side of the course is never seen.
+                    if(k.Hit>t || !NearPlayer(pos,130))wakes[i]=default;
                     else SmokeTires(k,pos,footprints,axle,dt);
                     prints.Trace(k,pos,footprints,axle,t,wakes[i].pressure);
                     if(k.ChristPose>0)body.ChristAir(k.ChristPose);
@@ -367,13 +372,14 @@ namespace SundayServiceKart
                     foreach(var trail in trails[i]){trail.emitting=false;trail.Clear();}
                 }
                 else if(!k.Running)DrawExhaust(i,k,t,dt);
+                RestShadows(i,k,pos);
                 ShowPrizes(k,i,pos);
             }
             // Only animate pickups within the union of the local views.
             // Availability and collection still advance on the race clock.
             float detail=RaceGraphics.Fast?170:242;
             toasty?.Draw(this);
-            DrawGunPickups(detail);
+            DrawPickups(RaceGraphics.Fast?130:190);
             for(int i=0;i<coins.Length;i++)
             {
                 var coin=sim.Coins[i];
@@ -403,12 +409,14 @@ namespace SundayServiceKart
             DrawStations();
             prints.Draw(t);
             DrawPaint(fraction);
+            DrawCoats(sim.Time-(1-fraction)*SimRace.Dt);
+            ShedPaint(sim.Time);
             DrawPrizes();
             breakables.Draw();
             scenery.Draw(local,t);
             for(int i=0;i<local.Length;i++)
             {
-                var k=local[i];Follow(i,k,dt);
+                var k=local[i];Follow(i,k,dt);KickFive(i,k);
                 zelda.Draw(sim,k,i,cameras[i]);
                 ada?.Draw(sim,k,i,cameras[i]);
                 companions[i]?.Update(vehicles[k.Seat].transform,k,t,k.Stars,false,cameras[i]);
@@ -480,6 +488,14 @@ namespace SundayServiceKart
             direction[i]=sim.ChaseYaw(k,direction[i],controls.Rear[i],dt);
             surge[i]=Mathf.Lerp(surge[i],!k.Running && sim.Time>=0 && k.Boost>sim.Time?1:0,1-Mathf.Exp(-dt*10));
             rise[i]=Mathf.Lerp(rise[i],k.Height,1-Mathf.Exp(-dt*14));
+            ref var lens=ref lenses[i];
+            float lag=dt==0?1:1-Mathf.Exp(-dt*4.2f);
+            lens.Speed=Mathf.Lerp(lens.Speed,speed,lag);
+            // Fall back as the kart pulls away and close up under braking.
+            float stretch=Mathf.Clamp((speed-lens.Speed)*6.5f,-1.1f,1.5f);
+            float corner=k.Running||k.Air>0?0:Mathf.Clamp(k.SteerRate*k.GroundSpeed/52,-1,1);
+            lens.Lean=Mathf.Lerp(lens.Lean,corner,dt==0?1:1-Mathf.Exp(-dt*5.5f));
+            speed=lens.Speed;
             float sign=controls.Rear[i]?-1:1;
             var rotation=Quaternion.Euler(0,direction[i]*Rad,0);
             var f=rotation*Vector3.forward;var right=rotation*Vector3.right;
@@ -488,26 +504,28 @@ namespace SundayServiceKart
             // even when a wall shortens the boom or a jump rises quickly.
             float tall=k.Running?.52f:Mathf.Max(0,bodies[k.KartId].Seat.localPosition.y+
                 riders[k.Seat].transform.localPosition.y-1.72f);
-            float back=(k.Running?10.6f:8.45f+tall)+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f;
+            float back=(k.Running?10.6f:8.45f+tall)+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f+speed*.55f+stretch;
             float alignment=Mathf.Cos(direction[i]-k.RoadYaw);
-            float slope=k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade*alignment;
+            float slope=k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading,k.Y-k.Height).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade*alignment;
             float kick=sim.Time-k.Landed;
             float bob=kick>0&&kick<.38f?.21f*Mathf.Sin(kick*19)*Mathf.Exp(-kick*8):0;
             Vector3 pos=shown[k.Seat]+Vector3.up*Mathf.Max(-.45f,rise[i]*.8f-k.Height);
-            camera.transform.position=pos-f*(back*sign)+Vector3.up*((5.35f+tall*1.55f)-speed*.37f+.35f*zoom-slope*sign*back-bob)
-                -right*(k.Turn*.55f);
+            camera.transform.position=pos-f*(back*sign)+Vector3.up*((5.35f+tall*1.55f)-speed*.62f+.35f*zoom-slope*sign*back-bob)
+                -right*(lens.Lean*.5f*sign);
             var anchor=shown[k.Seat]+Vector3.up*(3.45f+tall+1.85f*k.ChristPose);
             const float look=6;
             float skyline=sim.Track.Id>=15 && sign>0 ? .84f : 0;
-            camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Running||k.Exploring?0:k.Lane*.13f*alignment));
-            if(!k.Running)camera.transform.Rotate(0,0,-k.Turn*.95f-k.DriftYaw*3.4f);
-            camera.fieldOfView=(camera.aspect<1?74:67)+speed*5+surge[i]*6;
+            camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Running||k.Exploring?0:k.Lane*.13f*alignment)
+                +right*(lens.Lean*1.35f*sign));
+            if(!k.Running)camera.transform.Rotate(0,0,-lens.Lean*sign*1.7f);
+            camera.fieldOfView=(camera.aspect<1?73:64)+speed*speed*10+surge[i]*7;
             // A fully obstructed view must end above the driver, never inside the head.
             camera.transform.position=CameraEye(i,anchor,camera.transform.position,dt);
         }
 
         public void Finish()
         {
+            coatsAt=coatClock;
             // A final tick can change who crossed the line in which kart.
             foreach(var k in sim.Karts)if(RideChanged(k))AssignRide(k);
             props.gameObject.SetActive(false);
@@ -518,6 +536,19 @@ namespace SundayServiceKart
             victory=Particles(world.transform,true);
             Parade(0);
         }
+        // The podium three lead a widening arrow. Everybody else follows in
+        // rows of four that fit between the kerbs without hiding a face.
+        internal static Vector2 ParadeSlot(int place)
+        {
+            if(place<5)
+            {
+                int wing=(place+1)/2;
+                return new Vector2(wing*(place%2==1?-3.05f:3.05f),wing*3.9f);
+            }
+            int back=place-5, column=back%4;
+            float offset=back/4%2==0?0:.8f;
+            return new Vector2(((column%2==0?-1:1)*(column<2?1.6f:4.8f)+offset)*1.05f,11.8f+back/4*4.4f);
+        }
         public void Parade(float age)
         {
             ArrangeViews(1);
@@ -527,9 +558,10 @@ namespace SundayServiceKart
             for(int j=0;j<sim.Order.Length;j++)
             {
                 int i=sim.Order[j];var v=vehicles[i];
-                int row=j==0?0:j<=2?1:2;
-                float x=j==5?0:row*(j%2==1?-3.21f:3.21f);
-                var p=sim.Sample(d-row*4.64f,x+.24f*Mathf.Sin(age*2+j));
+                var slot=ParadeSlot(j);
+                CastShadows(i,true);
+                Simplify(i,0);
+                var p=sim.Sample(d-slot.y,slot.x+.24f*Mathf.Sin(age*2+j));
                 var rot=Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,0);
                 v.transform.SetPositionAndRotation(Point(p),rot);
                 shadow[i].transform.SetPositionAndRotation(Point(p)+Vector3.up*.1f,rot);
@@ -549,13 +581,15 @@ namespace SundayServiceKart
                 companions[i]?.Update(vehicles[k.Seat].transform,k,sim.Time+age,k.Stars,true,paradeAge:age);
             }
             ParadePals(age);
+            // The podium drips on where the race left off.
+            DrawCoats(coatsAt+age);
             var lead=sim.Sample(d);var here=Point(lead);
             var camera=cameras[0];
             // Centre the formation in the space left by the results board,
             // without swinging the lens away from the racers.
             var frame=Matrix4x4.Perspective(camera.fieldOfView,camera.aspect,
                 camera.nearClipPlane,camera.farClipPlane);
-            frame.m02=Mathf.Min(.39f,550/(900*camera.aspect));
+            frame.m02=Mathf.Min(.42f,600/(900*camera.aspect));
             camera.projectionMatrix=frame;
             float back=9.1f+Mathf.Clamp((1.56f-camera.aspect)*12,0,8);
             camera.transform.position=here+Rotation(lead.Yaw)*new Vector3(Mathf.Sin(age)*1.62f,5.22f,back);

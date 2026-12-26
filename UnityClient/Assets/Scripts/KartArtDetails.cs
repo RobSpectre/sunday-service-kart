@@ -64,8 +64,24 @@ namespace SundayServiceKart
                     }
                     return;
                 }
-                for (int i = 0; i < n; i++) remap[start+i] = start+i;
+                // Caps, hair and sculpted trim. Join corners closer together
+                // than a pixel, but never across an edge, a seam or a paint.
+                var cells = n >= 600 ? new Dictionary<(Vector3Int, Vector3Int, int),int>() : null;
+                for (int i = 0; i < n; i++)
+                {
+                    int target = start+i;
+                    if (cells != null)
+                    {
+                        var v = vertices[i];
+                        var key = (Cell(matrix.MultiplyPoint3x4(v.position), .038f),
+                            Cell(new Vector3(v.uv.x, v.uv.y, 0), .04f) * 7 + Cell(v.normal, .8f), v.rgb);
+                        if (!cells.TryGetValue(key, out target)) cells.Add(key, target = start+i);
+                    }
+                    remap[start+i] = target;
+                }
             }
+
+            internal static Vector3Int Cell(Vector3 p, float size) => Vector3Int.RoundToInt(p/size);
 
             static int Step(int count) => count >= 48 && count%4 == 0 ? 4 :
                 count >= 12 && count%2 == 0 ? 2 : 1;
@@ -89,8 +105,8 @@ namespace SundayServiceKart
                 return true;
             }
 
-            // Only used for Performance race models. The showroom and the
-            // two higher tiers always retain the archive's original geometry.
+            // Performance race models, and the higher tiers from a distance.
+            // The showroom always gets close enough for the original.
             public Shape ForDriver(Matrix4x4 matrix, bool plain)
             {
                 if (!plain)
@@ -226,13 +242,13 @@ namespace SundayServiceKart
 
             // Append a second index range only for expensive parts with a
             // substantial reduction. No extra renderer, vertex buffer or pose.
-            int DistantIndices(int count)
+            int DistantIndices(int start, int count)
             {
                 if (count < DetailThreshold) return 0;
-                if (triangles.Length < count*2)
-                    Array.Resize(ref triangles, Mathf.NextPowerOfTwo(count*2));
-                int write = count;
-                for (int i = 0; i < count; i += 3)
+                int end = start+count, write = end;
+                if (triangles.Length < end+count)
+                    Array.Resize(ref triangles, Mathf.NextPowerOfTwo(end+count));
+                for (int i = start; i < end; i += 3)
                 {
                     int a = remap[triangles[i]], b = remap[triangles[i+1]], c = remap[triangles[i+2]];
                     if (a == b || b == c || c == a) continue;
@@ -240,22 +256,25 @@ namespace SundayServiceKart
                     triangles[write++] = b;
                     triangles[write++] = c;
                 }
-                int distant = write-count;
+                int distant = write-end;
                 return distant*4 <= count*3 ? distant : 0;
             }
 
-            static void SetDistance(Mesh mesh, int near, int far)
+            static void SetDistance(Mesh mesh, float pixels, params int[] counts)
             {
-                mesh.lodCount = 2;
-                mesh.SetLods(new[] {
-                    new MeshLodRange { indexStart=0, indexCount=(uint)near },
-                    new MeshLodRange { indexStart=(uint)near, indexCount=(uint)far }
-                }, 0);
+                int levels = counts.Length;
+                while (counts[levels-1] == 0) levels--;
+                var ranges = new MeshLodRange[levels];
+                for (int i = 0, at = 0; i < levels; at += counts[i++])
+                    ranges[i] = new MeshLodRange { indexStart=(uint)at, indexCount=(uint)counts[i] };
+                mesh.lodCount = levels;
+                mesh.SetLods(ranges, 0);
                 // Unity compares log2 of the inverse projected diameter.
                 // Normalize for part size so wheels and body panels switch
-                // together at about 28 px/m, including across split views.
+                // together at about 28 px/m, including across split views. A
+                // full model first drops to its race geometry at 56 px/m.
                 mesh.lodSelectionCurve = new Mesh.LodSelectionCurve {
-                    lodSlope = 1, lodBias = 1 + Mathf.Log(mesh.bounds.size.magnitude * 28, 2)
+                    lodSlope = 1, lodBias = 1 + Mathf.Log(mesh.bounds.size.magnitude * pixels, 2)
                 };
             }
         }

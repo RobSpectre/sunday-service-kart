@@ -47,6 +47,7 @@ namespace SundayServiceKart
             origin=Vector3.zero;
             bearing=Quaternion.identity;
             enamel.enableInstancing=SystemInfo.supportsInstancing;
+            bool circuit=SimRace.GrandPrix(id);
             foreach(var spot in map.actors)
             {
                 int guitar=spot.role=="band"?spot.style:0;
@@ -55,6 +56,13 @@ namespace SundayServiceKart
                 if(!costumes.TryGetValue(style,out var outfit))
                 {
                     outfit=ghost?Spectre(style):ConcertOutfit(style,guitar);
+                    if(circuit && guitar==0 && !lightCourse)
+                    {
+                        // Far fans share the lighter tier's single mesh.
+                        lightCourse=true;
+                        outfit.distant=ConcertOutfit(style,0).distant;
+                        lightCourse=false;
+                    }
                     costumes.Add(style,outfit);
                 }
                 var home=new SimPose{X=spot.x,Y=spot.y,Z=spot.z};
@@ -236,6 +244,7 @@ namespace SundayServiceKart
             return new Costume{body=form,hand=FinishMesh("Spectral hand")};
         }
 
+        float swapNear=36;
         // Advance a single pose per character for all cameras.
         readonly Vector3[] viewpoints=new Vector3[SimRace.GridSize];
         void AnimateAudience(SimKart[] local,float time)
@@ -248,6 +257,8 @@ namespace SundayServiceKart
             }
             float radius=RaceGraphics.Fast?93:RaceGraphics.Tier==2?162:225;
             float reach=radius+RowRadius+1;
+            // Full detail reaches further where the picture is sharper.
+            swapNear=lightCourse?36:56;
             foreach(var row in rows)
             {
                 var centre=cast[row.first].centre;
@@ -280,7 +291,7 @@ namespace SundayServiceKart
                 // Use the nearest seat, with a gap between the two thresholds
                 // so cars hovering near a crowd don't keep swapping the rig.
                 bool far=visible && actor.distant &&
-                    best>(actor.far?36*36:42*42);
+                    best>(actor.far?swapNear*swapNear:(swapNear+6)*(swapNear+6));
                 if(actor.visible!=visible || actor.far!=far)
                 {
                     actor.visible=visible;

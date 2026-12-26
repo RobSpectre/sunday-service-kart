@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { attachRooms } from "../rooms.mjs";
+import { gridSize } from "../starting-grid.js";
 const file=resolve("Sunday Service Kart.html");
 const page=readFileSync(file);
 const server=createServer((req,res)=>{
@@ -88,8 +89,8 @@ try {
     }
     await Promise.all(games.map(tab=>tab.locator(".again button").first().waitFor({timeout:240000})));
     const order=await Promise.all(games.map(async tab=>
-      (await tab.locator("#podium").innerText()).split("\n").filter(row=>/^[1-6] /.test(row))));
-    assert.equal(order[0].length,6);
+      (await tab.locator("#podium").innerText()).split("\n").filter(row=>/^\d+ /.test(row))));
+    assert.equal(order[0].length,gridSize);
     assert.deepEqual(order[0],order[1],"The two clients must agree on the finishing order");
     if(peanuts){
       assert.deepEqual(await Promise.all(games.map(tab=>tab.evaluate(()=>window.shouts))),[1,1]);

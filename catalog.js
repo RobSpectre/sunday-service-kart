@@ -48,10 +48,14 @@ export const desktopCups = [
 ];
 export const cloudCarnival = 20;
 export const pumpkinParade = 21;
+export const monaco = 22, spa = 23, shanghai = 24, suzuka = 25, interlagos = 26;
+export const isGrandPrix = id => id >= monaco && id <= interlagos;
 const places = {
   13: "Hutchinson, KS", 15: "England", 16: "Russia", 17: "Czechia", 18: "China", 19: "Japan",
   [cloudCarnival]: "In the clouds",
   [pumpkinParade]: "Maple Hollow, KS",
+  22: "Monte Carlo, Monaco", 23: "Stavelot, Belgium", 24: "Shanghai, China",
+  25: "Suzuka, Japan", 26: "São Paulo, Brazil",
 };
 function listCircuits(names, groups) {
   return names.map((name, id) => {
@@ -71,18 +75,20 @@ export const desktopCircuits = listCircuits(desktopVenues, desktopCups);
 // Local bonus courses don't change the IDs or cup sizes sent to older rooms.
 // Browser menus iterate localCups. The eight desktop-only IDs between 11
 // and Cloud Carnival retain their original slots in the name lookup.
-const playground = { name: "Playground", state: "Bonus courses", color: "#76d9ff", tracks: [cloudCarnival, pumpkinParade] };
-export const localVenues = [...desktopVenues, "Cloud Carnival", "Pumpkin Parade"];
-export const localCups = [...cups, playground];
+export const playground = { name: "Playground", state: "Bonus courses", color: "#76d9ff", tracks: [cloudCarnival, pumpkinParade] };
+export const grandPrix = { name: "Grand Prix", state: "World tour", color: "#ff5a4e", tracks: [22, 23, 24, 25, 26] };
+export const localVenues = [...desktopVenues, "Cloud Carnival", "Pumpkin Parade",
+  "Monaco", "Spa-Francorchamps", "Shanghai", "Suzuka", "Interlagos"];
+export const localCups = [...cups, playground, grandPrix];
 export const localCircuits = [
   ...desktopCircuits,
-  ...playground.tracks.map((id, round) =>
-    ({ id, name: localVenues[id], cup: cups.length, place: places[id], round })),
+  ...[playground, grandPrix].flatMap((group, i) => group.tracks.map((id, round) =>
+    ({ id, name: localVenues[id], cup: cups.length + i, place: places[id], round }))),
 ];
 // The new rounds are in Barber County and Air Capitol respectively.
 const extraRounds = [pumpkinParade, cloudCarnival];
-export const localDesktopCups = desktopCups.map((cup, i) =>
-  i < extraRounds.length ? { ...cup, tracks: [...cup.tracks, extraRounds[i]] } : cup);
+export const localDesktopCups = [...desktopCups.map((cup, i) =>
+  i < extraRounds.length ? { ...cup, tracks: [...cup.tracks, extraRounds[i]] } : cup), grandPrix];
 export const localDesktopCircuits = listCircuits(localVenues, localDesktopCups);
 
 // Leave 15 metres clear for a shortcut entrance. Keep the shorter grind
@@ -121,9 +127,48 @@ export function padLane(course, street, index, rail) {
   return -2;
 }
 
+// Boxes sit about every 170 m. Launches need a long straight on both sides
+// and leave room for a Block Party station in every sixth of the lap.
+export function grandPrixPads(route, trial = false) {
+  const { length, frame, cuts, wrap, deck } = route, pads = [];
+  const bend = (from, to) => {
+    let left = 0, right = 0;
+    const f = frame(from).f;
+    for (let d = from + 8; d <= to; d += 8) {
+      const g = frame(d).f, turn = Math.atan2(f.x * g.z - f.z * g.x, f.dot(g));
+      left = Math.min(left, turn);
+      right = Math.max(right, turn);
+    }
+    return right - left;
+  };
+  const forked = (from, to) => cuts.some(c => to > c.start - 20 && from < c.end + 20);
+  const bridged = (from, to) => deck && [deck.center, deck.under].some(d => to > d - 90 && from < d + 90);
+  const station = d => Math.abs((d / length * 6) % 1 - .5) * length / 6;
+  if (!trial) for (let d = 60, last = -200; d < length - 60; d += 6) {
+    if (d - last < 168 || forked(d, d) || bend(d - 18, d + 18) > .42) continue;
+    pads.push({ d, type: "crate" });
+    last = d;
+  }
+  const launches = [];
+  for (let d = 150, last = -400; d < length - 220; d += 6) {
+    const rail = launches.length % 2 === 0, size = rail ? 69 : 7;
+    const end = d + size;
+    if (d - last < 300 || forked(d - 20, end + 60) || bridged(d, end) ||
+        station(d) < 118 || station(end) < 118 || Math.floor(station(d)) > length / 12 ||
+        pads.some(p => p.d > d - 26 && p.d < end + 44) ||
+        bend(d - 24, end + 84) > (rail ? .13 : .16)) continue;
+    // Nobody jumps into a braking zone or off the lip of a hill.
+    if (Math.abs(frame(d - 10).grade - frame(end + 30).grade) > .06) continue;
+    launches.push({ d, x: rail ? 4 : -2, type: rail ? "rail" : "jump", size });
+    last = d;
+  }
+  return [...pads, ...launches].sort((a, b) => a.d - b.d).map(p => ({ ...p, d: wrap(p.d) }));
+}
+
 // Shared by the interactive browser route and the desktop export. Distances
 // are measured from the gate, 45 m into the first sector of later courses.
 export function racePads(id, route, trial = false) {
+  if (isGrandPrix(id)) return grandPrixPads(route, trial);
   const pads = [];
   for (const [j, st] of route.streets.entries()) {
     const front = !j && id >= 4 ? -st.start - 45 : 0;

@@ -57,9 +57,11 @@ try {
     r.d = window.course.pads.find(p => p.type === "crate").d - .01;
     r.x = 0;
     r.v = 22;
-    r.pool = [9];
   });
   await run(1200, "reel");
+  assert.equal(await page.getAttribute("#item", "data-state"), "ready");
+  await page.evaluate(() => Object.assign(window.racers[0], { item: 9, peppers: 3 }));
+  await run(20);
   assert.match(await page.textContent("#item"), /Fire peppers ×3/);
   await page.keyboard.down("f");
   await run(450);
@@ -67,8 +69,8 @@ try {
   await page.keyboard.up("w");
   assert.match(await page.textContent("#item"), /×2/);
   const stand = await page.evaluate(async () => {
-    const {markerRows} = await import("/paintballs.js");
-    const {d, x} = markerRows(window.course)[0];
+    const {pickupRows} = await import("/roadside-pickups.js");
+    const {d, x} = pickupRows(window.course).blasters[0];
     Object.assign(window.racers[0], {
       d, x: 7 * Math.sign(x), air: 0, ramp: null, rail: null, v: 0, height: 0, boost: 0,
     });
@@ -110,7 +112,11 @@ try {
   await run(800, "tumble");
   assert.ok(await page.evaluate(() => window.racers[0].height > 2));
   await run(1400, "return");
-  assert.ok(await page.evaluate(() => window.racers[1].returning && window.racers[1].walking));
+  // A driver who lands beside the kart is already back in it.
+  assert.ok(await page.evaluate(() => {
+    const r = window.racers[1];
+    return r.returning ? r.walking : r.kartNote === "Hop in!";
+  }));
   await page.keyboard.press("r");
   await run(100);
   assert.match(await page.textContent("#item"), /Run back/);

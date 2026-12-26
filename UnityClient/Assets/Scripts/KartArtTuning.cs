@@ -87,6 +87,7 @@ namespace SundayServiceKart
                 renderer.sharedMaterial = wheels[0].GetComponentInChildren<MeshRenderer>(true).sharedMaterial;
                 renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
                 renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                AddCoat(renderer);
             }
             if (wingMesh) Destroy(wingMesh);
             wingMesh = style == 0 ? null : new Kit().Wing(vehicle, style == 2);

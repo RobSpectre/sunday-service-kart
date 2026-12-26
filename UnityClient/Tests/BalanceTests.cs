@@ -23,7 +23,9 @@ static partial class SimulationTests
                 var k = Trial(Runway(),driver,model);
                 var car = k.Karts[0];
                 Step(k,1,30);
-                Check(Math.Abs(car.Speed-SimRace.Accel[model]*pilot.Launch*.5f)<.01f,"Incorrect launch for "+driver+"/"+model);
+                float speed = 0;
+                for(int i=0;i<30;i++) speed += SimRace.Accel[model]*pilot.Launch*SimRace.Punch(speed/car.TopSpeed)*SimRace.Dt;
+                Check(Math.Abs(car.Speed-speed)<.01f,"Incorrect launch for "+driver+"/"+model);
             }
         }
         Check(SimRace.Mph.Max() <= 1.04f*SimRace.Mph.Min(),"Stock speed spread exceeded 4%");

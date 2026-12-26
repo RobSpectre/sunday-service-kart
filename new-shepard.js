@@ -4,7 +4,7 @@ import * as T from "three";
 // use +Z for the nose and share the same centerline as the exhaust effect.
 const center = 0.88;
 const white = 0xf6fbff,
-  blue = 0x0955c6,
+  booster = 0x0955c6,
   navy = 0x112544,
   silver = 0xa3b5ce;
 
@@ -68,6 +68,49 @@ export function livery(c) {
   }
 }
 
+// Ada flies her own colours: a comet and stars down each flank.
+export function comet(c) {
+  const star = (x, y, r, color) => {
+    c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5, k = i % 2 ? r * .46 : r;
+      c.lineTo(x + k * Math.sin(a), y - k * Math.cos(a));
+    }
+    c.fillStyle = color;
+    c.fill();
+  };
+  c.fillStyle = "#ff7a1f";
+  c.fillRect(0, 1190, 2048, 90);
+  c.fillStyle = "#ffd23b";
+  c.fillRect(0, 1168, 2048, 22);
+  for (const side of [-1, 1]) {
+    c.save();
+    c.translate(side === 1 ? 512 : 1536, 601);
+    c.rotate((side * Math.PI) / 2);
+    c.textAlign = "center";
+    c.font = "400 176px Bungee, sans-serif";
+    c.lineJoin = "round";
+    c.lineWidth = 26;
+    c.strokeStyle = "#2b1c5c";
+    c.strokeText("ADA", 0, 178, 760);
+    c.fillStyle = "#ff4fcf";
+    c.fillText("ADA", 0, 178, 760);
+    c.scale(-side, 1);
+    c.translate(-20, -76);
+    const tail = c.createLinearGradient(-540, 0, 420, 0);
+    tail.addColorStop(0, "#7b3df0");
+    tail.addColorStop(.5, "#e0309f");
+    tail.addColorStop(1, "#ff7ade");
+    c.fillStyle = tail;
+    c.fill(new Path2D("M-560 -72 Q-60 -120 420 -92 Q520 -70 420 34 Q-20 62 -520 26 Q-300 6 -430 -8 Q-260 -26 -560 -72Z"));
+    star(424, -30, 132, "#2b1c5c");
+    star(424, -30, 106, "#ffd23b");
+    for (const [x, y, r] of [[-330, -170, 30], [-90, -196, 40], [150, -186, 27], [-470, 92, 26], [560, 116, 32]])
+      star(x, y, r, "#ff4fcf");
+    c.restore();
+  }
+}
+
 function windows(c) {
   const sky = c.createLinearGradient(0, 72, 62, 340);
   sky.addColorStop(0, "#080f29");
@@ -102,7 +145,7 @@ function windows(c) {
 
 // Horizontal, open-seat racer with a squat crew capsule, a single engine
 // bell and swept stabilizers. Wheels and rider pivot in the vehicle root.
-export function newShepard(g) {
+export function newShepard(g, blue = booster, art = livery, glow = 0x80faff) {
   const materials = new Map();
   function mesh(geometry, color, x = 0, y = center, z = 0) {
     if (!materials.has(color))
@@ -135,7 +178,7 @@ export function newShepard(g) {
   function band(color, z, r, t) {
     mesh(new T.TorusGeometry(r, t, 10, 80), color, 0, center, z);
   }
-  skin(-1.54, 0.98, 0.68, 0.68, wrap(2048, 1280, livery));
+  skin(-1.54, 0.98, 0.68, 0.68, wrap(2048, 1280, art));
   hull(blue, [0.955, 0.678], [0.98, 0.702], [1.02, 0.704], [1.075, 0.732]);
   hull(navy, [1.05, 0.724], [1.084, 0.758], [1.139, 0.771], [1.17, 0.745]);
   hull(
@@ -205,7 +248,7 @@ export function newShepard(g) {
   );
   band(navy, -2.325, 0.38, 0.022);
   band(silver, -2.358, 0.365, 0.018);
-  const hot = new T.MeshBasicMaterial({ color: 0x80faff });
+  const hot = new T.MeshBasicMaterial({ color: glow });
   const core = mesh(new T.CircleGeometry(0.218, 48), blue, 0, center, -2.17);
   core.rotation.y = Math.PI;
   core.material = hot;

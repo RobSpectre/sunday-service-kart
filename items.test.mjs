@@ -3,36 +3,78 @@ import { Group, Vector3 } from "three";
 import { collect } from "./rewards.js";
 import { itemEffects, moveProp } from "./item-effects.js";
 import { crateEffects } from "./crate-effects.js";
-import { drawItem, takeItem, items, itemIcons, itemReel, spinTime, MALLET, BALLOON, BARREL, PAD, STORM } from "./pickups.js";
+import { drawItem, takeItem, items, itemIcons, itemReel, power, prizeWeight, spinTime, MALLET, BALLOON, BARREL, PAD, STORM } from "./pickups.js";
 import { kartItems } from "./kart-items.js";
 import { startKart } from "./kart-party.js";
 
-function roll(seed) {
-  const r = { count: 0, id: 2 };
-  const sequence = [];
-  for (let b = 0; b < 5; b++) {
-    const entries = new Set();
-    for (let i = 0; i < STORM; i++) {
-      drawItem(r, seed, b * items.length + i);
-      assert.notEqual(r.item, sequence.at(-1));
-      sequence.push(r.item);
-      entries.add(r.item);
-      assert.equal(r.ready, r.rolled + spinTime);
-      if (r.item === 9) assert.equal(r.peppers, 3);
-      takeItem(r, r.ready, true);
-    }
-    assert.equal(entries.size, items.length - 1);
-    assert.ok(!entries.has(STORM), "Storms are separate from the shuffled bag");
-  }
-  return sequence;
+const strength = item => item === STORM ? 4 : power[item];
+function roll(seed, place, racers = 12, count = 20) {
+  const r = { count: 0, id: seed % 12 };
+  return Array.from({length: count}, (_, i) => {
+    drawItem(r, seed, i * 2, { place, racers });
+    assert.equal(r.ready, r.rolled + spinTime);
+    if (r.item === 9) assert.equal(r.peppers, 3);
+    const { item } = r;
+    takeItem(r, r.ready, true);
+    return item;
+  });
 }
-assert.deepEqual(roll(87), roll(87));
-assert.notDeepEqual(roll(87), roll(88));
+assert.deepEqual(roll(87, 5), roll(87, 5));
+assert.notDeepEqual(roll(87, 5), roll(88, 5));
+
+// The front gets peels and small boosts, the back gets the big prizes, with
+// a steady climb in between on any size of grid.
+const mean = values => values.reduce((a, b) => a + b) / values.length;
+for (let racers = 2; racers <= 12; racers++) {
+  let previous = -1;
+  for (let place = 1; place <= racers; place++) {
+    const weights = power.map((_, i) => prizeWeight(i, place, racers));
+    const total = weights.reduce((a, b) => a + b);
+    const share = match => weights.reduce((sum, w, i) => sum + (match(power[i]) ? w : 0), 0) / total;
+    const average = weights.reduce((sum, w, i) => sum + w * power[i], 0) / total;
+    assert.ok(average > previous + .02, "Prize power fell in place " + place + "/" + racers);
+    previous = average;
+    if (place === 1) assert.equal(share(p => p > 1), 0, "Strong prize for the leader");
+    if (place === racers) assert.ok(share(p => p === 0) < .06 && share(p => p > 2) > .7);
+  }
+}
+let weakest = -1;
+for (let place = 1; place <= 12; place++) {
+  const all = [];
+  for (let seed = 0; seed < 60; seed++) {
+    const hand = roll(seed, place);
+    hand.forEach((item, i) => assert.ok(!hand.slice(Math.max(0, i - 3), i).includes(item), "Repeated prize"));
+    all.push(...hand);
+  }
+  const average = mean(all.map(strength));
+  assert.ok(average > weakest, "Average prize got weaker in place " + place);
+  weakest = average;
+  assert.ok(new Set(all).size >= 7);
+  if (place === 1) assert.ok(all.every(item => strength(item) < 2));
+  if (place === 12) assert.ok(all.filter(item => strength(item) === 0).length < all.length * .08);
+}
+// PickupTests.cs has the same hands, from the desktop game's table.
+{
+  const hand = place => {
+    const r = { id: 6 };
+    return Array.from({length: 12}, (_, i) => {
+      drawItem(r, 42, i, { place, racers: 12 });
+      const { item } = r;
+      r.item = null;
+      return item;
+    });
+  };
+  assert.deepEqual(hand(1), [3,12,1,6,10,12,1,3,0,12,6,11]);
+  assert.deepEqual(hand(12), [6,16,4,5,9,14,4,5,3,15,8,9]);
+}
 
 // Double crates preserve both spin clocks and consume a single RNG draw each.
-const slots = { id: 0, count: 0, pool: [2, 0, 9] };
+const slots = { id: 0, count: 0 };
 assert.ok(drawItem(slots, 3, 1) && drawItem(slots, 3, 1.5));
-assert.deepEqual([slots.item, slots.reserve.item], [9, 0]);
+assert.notEqual(slots.item, slots.reserve.item);
+slots.item = 9;
+slots.peppers = 3;
+Object.assign(slots.reserve, { item: 0, peppers: 0 });
 assert.equal(drawItem(slots, 3, 2), false);
 assert.equal(slots.drawCount, 2);
 assert.equal(slots.count, 0, "Drawing never changes the grid seat");
@@ -44,6 +86,7 @@ assert.equal(slots.item, 0);
 assert.equal(slots.ready, 1.5 + spinTime);
 assert.equal(takeItem(slots, 2.4), null);
 assert.ok(drawItem(slots, 3, 2.5));
+slots.reserve.item = 2;
 assert.equal(takeItem(slots, 4), 0);
 assert.equal(takeItem(slots, 4), 2);
 assert.equal(slots.item, null);
@@ -215,6 +258,8 @@ for (const type of [MALLET, BALLOON, BARREL, PAD, STORM]) {
   assert.equal(lead.impactItem, type, items[type]);
   assert.deepEqual([lead.coins, lead.kart.hp, lead.driverHP], [3,100,100]);
   assert.deepEqual([owner.hit, shield.hit, runner.hit], [0,0,0]);
+  assert.deepEqual(lead.stains.map(s => s.paint), type === MALLET || type === STORM ? [] : [owner.id], "Paint from " + items[type]);
+  assert.deepEqual([owner, shield, runner].flatMap(r => r.stains), []);
   game.dispose();
   assert.equal(scene.children.length, 0);
 }
@@ -233,5 +278,5 @@ for (const type of [MALLET, BALLOON, BARREL, PAD, STORM]) {
   game.dispose();
 }
 console.log(
-  "Shuffled items, reel timing, trial stock, pickup models and coin magnet passed.",
+  "Prizes by place, on-foot prizes, reel timing, trial stock, pickup models and coin magnet passed.",
 );

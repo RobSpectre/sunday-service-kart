@@ -67,3 +67,12 @@ export function line(g, color, r, points) {
     0,
   );
 }
+
+// A bevel catches the key light on small patches, lapels and helmet trim.
+export function patch(g, color, x, y, z, points, depth = .024) {
+  const shape = new T.Shape(points.map(([u,v]) => new T.Vector2(u,v)));
+  const geo = new T.ExtrudeGeometry(shape, {
+    depth, bevelEnabled: true, bevelSize: .008, bevelThickness: .007, bevelSegments: 2,
+  });
+  return part(g, color, geo, x, y, z);
+}

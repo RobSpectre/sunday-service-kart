@@ -114,6 +114,8 @@ namespace SundayServiceKart
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Tokyo.png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "CloudCarnival.png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "PumpkinParade.png"));
+            foreach(var card in new[]{"Monaco","Spa","Shanghai","Suzuka","Interlagos"})
+                RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", card + ".png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "VictoryMoves.json"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "PawPals.json"));
             var portedMusic = Path.Combine(Application.dataPath, "Resources", "Ported");
@@ -131,6 +133,10 @@ namespace SundayServiceKart
                 RequireFile(Path.Combine(art, "driver" + i + ".kart"));
                 foreach(string panel in new [] { "Build", "Driver" })
                     RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", panel + i + ".png"));
+                int home = SimDriver.HomeKart(i);
+                if (!KartArt.OwnLivery(i, home)) continue;
+                RequireFile(Path.Combine(art, "vehicle" + home + "-" + i + ".kart"));
+                RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Livery" + i + ".png"));
             }
             for (int i = 0; i < SimRace.VehicleCount; ++i)
             {

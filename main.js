@@ -19,7 +19,7 @@ import * as T from "three";
 import { names, colors, vehicle, startingGrid, crew, regulars, cars, classHandling, MPS_PER_MPH } from "./models.js";
 import { engineClasses, engineClass } from "./engine-class.js";
 import { localCircuits as circuits, localCups as cups, localVenues as venues,
-  cloudCarnival, pumpkinParade } from "./catalog.js";
+  cloudCarnival, pumpkinParade, grandPrix } from "./catalog.js";
 import { read, save, clock } from "./championship.js";
 import { getLayout, installGamepad, isControllerEvent } from "./gamepad.js";
 import { pedalHelp } from "./controls.js";
@@ -48,13 +48,15 @@ modal.addEventListener("close", () => {
   $("dialog footer").replaceChildren();
 });
 const tracks = cups.flatMap(cup => cup.tracks);
-const images = import.meta.glob("./UnityClient/Assets/Resources/UI/{Build,Car,Driver,Buddy,Station,CloudCarnival,PumpkinParade,Prize}*.png", {
+const images = import.meta.glob("./UnityClient/Assets/Resources/UI/{Build,Car,Driver,Buddy,Station,CloudCarnival,PumpkinParade,Monaco,Spa,Shanghai,Suzuka,Interlagos,Prize}*.png", {
   eager: true, query: "?inline", import: "default",
 });
 const image = (kind, id) => images[`./UnityClient/Assets/Resources/UI/${kind}${id}.png`];
 const bonusArt = {
   [cloudCarnival]: image("CloudCarnival", ""),
   [pumpkinParade]: image("PumpkinParade", ""),
+  ...Object.fromEntries(["Monaco", "Spa", "Shanghai", "Suzuka", "Interlagos"].map((name, i) =>
+    [grandPrix.tracks[i], image(name, "")])),
 };
 document.documentElement.style.setProperty("--sheet", "url(" + sheet + ")");
 const models = [];
@@ -390,7 +392,7 @@ async function start(split, round, network) {
     if (network && !network.active()) return;
     $("#race").dataset.course = venues[where];
     getRenderer(split?.drivers.length ?? 1);
-    // Construct only the six karts that make this starting grid.
+    // Construct only the karts that make this starting grid.
     const turn = round?.seat;
     const seats = network?.localIds ?? split?.drivers ?? [round ? round.drivers[turn] : who];
     const random = network?.random ?? round?.pace() ?? Math.random;

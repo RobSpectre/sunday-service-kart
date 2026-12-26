@@ -1,4 +1,5 @@
 import { names, colors } from "./models.js";
+import { gridSize } from "./starting-grid.js";
 import { localVenues } from "./catalog.js";
 import { clock } from "./championship.js";
 import { assistToggle } from "./assist-toggle.js";
@@ -11,7 +12,7 @@ export function familyRound({ drivers, where }, random = Math.random) {
       new Set(drivers).size !== drivers.length ||
       drivers.some(id => !Number.isInteger(id) || !names[id]))
     throw new RangeError("Choose two to four different drivers.");
-  const results = [], pace = Array.from({ length: 6 }, () => random());
+  const results = [], pace = Array.from({ length: gridSize * 2 }, () => random());
   const order = drivers.slice();
   return {
     drivers: order, where, results,

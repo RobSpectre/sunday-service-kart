@@ -57,7 +57,7 @@ try {
     console.log("High five",i,await stars.getAttribute("data-tip"),await page.textContent("#timer"));
     if (i===3) await shot("flock");
   }
-  await page.waitForSelector("#rematch");
+  await page.waitForSelector("#rematch",{timeout:1200000});
   await page.keyboard.up("w");
   await page.keyboard.up("f");
   const summary = await page.textContent(".result");

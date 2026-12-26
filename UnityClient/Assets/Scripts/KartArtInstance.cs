@@ -15,7 +15,24 @@ namespace SundayServiceKart
         MaterialPropertyBlock stop;
         static readonly int Glow=Shader.PropertyToID("_Glow");
         bool glowSet;
-        float load, previousSpeed, lateral, lift, brakeGlow;
+        float previousSpeed, falling, touched, brakeGlow, aim;
+        Spring dive, sway, heave;
+
+        // A soft, underdamped spring. Short substeps stay stable at any
+        // display rate.
+        struct Spring
+        {
+            public float At, Rate;
+            public void Pull(float target,float stiffness,float damping,float dt)
+            {
+                for(float left=Mathf.Min(dt,.1f);left>0;left-=.008f)
+                {
+                    float h=Mathf.Min(left,.008f);
+                    Rate+=((target-At)*stiffness-Rate*damping)*h;
+                    At+=Rate*h;
+                }
+            }
+        }
 
         // Rear contact patches in the vehicle frame, including fitted wheels.
         internal Vector2 RearAxle
@@ -39,24 +56,32 @@ namespace SundayServiceKart
         // Body moves on the springs while contact patches stay planted.
         internal void Suspend(SimKart k,float time,float dt,bool rough)
         {
-            float v=k.GroundSpeed;
-            float decel=dt>0&&dt<.2f?Mathf.Clamp((previousSpeed-v)/dt,-19,35):0;
-            previousSpeed=v;
-            float phase=time-k.Landed;
-            float hit=phase>=0&&phase<.47f?Mathf.Sin(phase*22)*Mathf.Exp(-phase*8):0;
+            // Weight moves back under power, forward on the brakes and out of
+            // a turn. Signed along the chassis, so backing up squats forward.
+            float v=k.GroundSpeed, along=v*k.Gait;
+            float push=dt>0&&dt<.2f?Mathf.Clamp((along-previousSpeed)/dt,-34,27):0;
+            previousSpeed=along;
+            if(k.Air>0)falling=Mathf.Min(0,k.VerticalSpeed);
+            else if(k.Landed!=touched)
+            {
+                touched=k.Landed;
+                heave.Rate-=Mathf.Clamp(-falling*.19f,.35f,2.7f);
+                dive.Rate+=Mathf.Clamp(-falling*.05f,0,.7f);
+                falling=0;
+            }
             float bump=rough?Mathf.Min(1,v*.071f):0;
-            // A short spring damps more quickly, a raised one allows extra
+            // A short spring settles sooner, a raised one allows extra
             // travel. The tyre contact patch is independent of body roll.
-            float ease=1-Mathf.Exp(-dt*12/springTravel);
-            float turn=k.Turn*.034f+k.DriftYaw*.075f;
-            lateral=Mathf.Lerp(lateral,turn*Mathf.Clamp01(v/17),ease);
-            load=Mathf.Lerp(load,decel*.0017f,ease);
-            lift=Mathf.Lerp(lift,k.Air>0?.055f:0,ease);
-            var tilt=Quaternion.Euler((load+(rough?bump*.016f*Mathf.Cos(k.Travel*2):0))*Mathf.Rad2Deg*springTravel,
-                0,(lateral+(rough?bump*.028f*Mathf.Sin(k.Travel*1.7f):0))*Mathf.Rad2Deg*springTravel);
+            float stiffness=190/springTravel, damping=11.5f/Mathf.Sqrt(springTravel);
+            float force=k.Gait*Mathf.Clamp(k.SteerRate*v/58,-1,1)*.085f+k.DriftYaw*.13f;
+            dive.Pull(k.Air>0?0:-push*.0031f,stiffness,damping,dt);
+            sway.Pull(k.Air>0?0:force,stiffness,damping,dt);
+            heave.Pull(k.Air>0?.055f:-.02f*Mathf.Clamp01(v/50),stiffness*1.3f,damping*1.05f,dt);
+            var tilt=Quaternion.Euler((dive.At+(rough?bump*.016f*Mathf.Cos(k.Travel*2):0))*Mathf.Rad2Deg*springTravel,
+                0,(sway.At+(rough?bump*.028f*Mathf.Sin(k.Travel*1.7f):0))*Mathf.Rad2Deg*springTravel);
             float compression=k.ChargingJump?k.JumpCharge*(.167f+.016f*Mathf.Sin(time*53)):0;
             float bounce=rough?.054f*bump*Mathf.Abs(Mathf.Sin(k.Travel*2.4f)):0;
-            var offset=new Vector3(0,springTravel*(lift-compression-.144f*hit+bounce),0);
+            var offset=new Vector3(0,springTravel*(Mathf.Clamp(heave.At,-.17f,.12f)-compression+bounce),0);
             transform.SetLocalPositionAndRotation(offset,tilt);
             var untilt=Quaternion.Inverse(tilt);
             for(int i=0;i<count;i++)
@@ -183,7 +208,8 @@ namespace SundayServiceKart
             runner.transform.localScale = Vector3.one * scale;
 
             // A parked kart should sit level even after a jump or hard turn.
-            load = lift = lateral = previousSpeed = 0;
+            previousSpeed = falling = aim = 0;
+            dive = sway = heave = default;
             transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             for (int i = 0; i < count; i++) wheels[i].localPosition = WheelRest(i);
         }
@@ -235,6 +261,16 @@ namespace SundayServiceKart
                 hand.rotation * Quaternion.Euler(0,-90,0));
             // Restore the wheel grip on the first frame without a marker.
             driver.previousCheer = -1;
+        }
+
+        // The front wheels point where the kart is going in a slide, and
+        // steer the tail when it is backing up.
+        internal void Roll(SimKart k,float cheer,float dt)
+        {
+            float slip=k.GroundSpeed>5&&k.Air<=0?Mathf.DeltaAngle(k.Yaw*Mathf.Rad2Deg,k.Motion*Mathf.Rad2Deg+(k.Reverse?180:0)):0;
+            float turn=k.Gait*Mathf.Clamp(k.Turn,-1,1)*(k.Slide!=0?.35f:1)+Mathf.Clamp(slip/26,-1.2f,1.2f);
+            aim=dt>0?Mathf.Lerp(aim,turn,1-Mathf.Exp(-dt*22)):turn;
+            Pose(Mathf.Clamp(aim,-1.25f,1.25f),k.Travel*118,cheer,1);
         }
 
         internal void Pose(float steer, float spin, float cheer, float pace)

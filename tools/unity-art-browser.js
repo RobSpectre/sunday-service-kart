@@ -1,9 +1,10 @@
 import * as T from "three";
-import { character, chassis, portrait, driverPortraits } from "./unity-art-drivers.js";
+import { chassisOf } from "../costumes.js";
+import { character, chassis, livery, portrait, driverPortraits } from "./unity-art-drivers.js";
 import { buddyModel } from "../buddy-art.js";
 import { stationModel } from "../station-art.js";
 import { circuit } from "../courses.js";
-import { cloudCarnival, pumpkinParade } from "../catalog.js";
+import { cloudCarnival, pumpkinParade, isGrandPrix } from "../catalog.js";
 import { crateEffects } from "../crate-effects.js";
 import { rewards } from "../rewards.js";
 import { surface } from "../detail.js";
@@ -108,7 +109,8 @@ const joints = new Set(["seat", "head", "arm", "elbow", "thigh", "shin", "shoe",
 export async function convert(kind, id) {
   if (kind === "station") return portrait(stationModel(id), id, "Station");
   const world = kind === "course";
-  const car = kind === "vehicle";
+  const painted = kind === "livery";
+  const car = kind === "vehicle" || painted;
   const driver = kind === "driver";
   const buddy = kind === "buddy";
   const posed = car || driver || buddy;
@@ -117,14 +119,14 @@ export async function convert(kind, id) {
   if (world && id !== cloudCarnival && id !== pumpkinParade) courseFurniture(route, id);
   const root = world
     ? route.world
-    : car ? chassis(id) : driver ? character(id) : buddy ? buddyModel(id) : item(id);
+    : painted ? livery(id) : car ? chassis(id) : driver ? character(id) : buddy ? buddyModel(id) : item(id);
   // Position flyover planes, ghosts and the stage equalizer in a valid pose.
   if (world) root.userData.animate?.(3.75, { distanceToSquared: () => 0 });
   root.updateMatrixWorld(true);
 
   // Unity world space flips Z. The car's local +Z must remain forward, so
   // also rotate the car 180 degrees about Y, equivalent to reflecting X.
-  const scale = car && id === 0 ? 0.84 : 1;
+  const scale = car && (painted ? chassisOf(id) : id) === 0 ? 0.84 : 1;
   const basis = new T.Matrix4().makeScale(
     posed ? -scale : 1,
     scale,
@@ -143,6 +145,10 @@ export async function convert(kind, id) {
     matrix = new T.Matrix4(),
     color = new T.Color();
   const water = world ? surface("water") : null;
+  // The Grand Prix circuits hang many signs and lay fine terrain tiles. Larger
+  // cells for those, and 32-bit tiles for their props, keep the draws down.
+  const grandPrix = world && isGrandPrix(id);
+  const limit = grandPrix ? 160000 : 65000;
   function style(m) {
     const tex = m.map;
     const emission = m.emissive?.getHex() ? m.emissiveIntensity : 0;
@@ -216,6 +222,7 @@ export async function convert(kind, id) {
       }
       const geometry = shapes.get(g),
         p = origins[joint].p;
+      const size = grandPrix && (m.map || m.side === T.DoubleSide) ? 192 : 96;
       const verts = g.attributes.position.count,
         indices = g.index?.count ?? verts;
       for (let i = 0; i < (o.isInstancedMesh ? o.count : 1); i++) {
@@ -239,11 +246,11 @@ export async function convert(kind, id) {
         else color.setHex(0xffffff);
         color.multiply(m.color);
         const cell = world && joint === 0
-          ? [Math.floor(a[12] / 96), Math.floor(a[14] / 96)].join("/")
+          ? [Math.floor(a[12] / size), Math.floor(a[14] / size)].join("/")
           : "";
         const key = [cell, material, joint].join(":");
         let batch = cells.get(key);
-        if (!batch || batch.verts + verts > 65000) {
+        if (!batch || batch.verts + verts > limit) {
           batch = { material, joint, verts: 0, indices: 0, instances: [] };
           batches.push(batch);
           cells.set(key, batch);
@@ -310,7 +317,7 @@ export async function convert(kind, id) {
   const raw = new Uint8Array(await new Blob(parts).arrayBuffer());
   for (let i = 0; i < raw.length; i += 1048576)
     await window.sendArtBytes(base64(raw.subarray(i, i + 1048576)));
-  if (car) await portrait(root, id);
+  if (car) await portrait(root, id, painted ? "Livery" : "Kart");
   if (driver) await driverPortraits(id);
   if (buddy) {
     root.getObjectByName("happy").removeFromParent();

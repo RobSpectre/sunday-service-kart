@@ -5,10 +5,15 @@ import { randomBytes, randomInt } from "node:crypto";
 // Lockstep clients can only share a grid if they simulate the same rules.
 // v2 added manual aim. v3 added engine classes and free shortcut re-entry.
 // v4 races last three laps and require manual throttle from the grid.
-export const partyRoutes = new Set([1,2,3,4].flatMap(v => [`/paintball-v${v}`, `/paintball-web-v${v}`]));
+// v5 races a field of twelve. Ada and Zelda take the last two seats.
+export const partyRoutes = new Set([1,2,3,4,5].flatMap(v => [`/paintball-v${v}`, `/paintball-web-v${v}`]));
 const validClass = cc => cc === 50 || cc === 100 || cc === 200;
+// v5 adds the Grand Prix, courses 22 to 26.
+const venues = route => Number(route.split("-v").pop()) >= 5 ? 27 : 22;
 const valid = (n, limit) => Number.isInteger(n) && n >= 0 && n < limit;
 const drivers = [6,7,8,9,0,1,2,3,4,5];
+const roster = version => version >= 5 ? [...drivers,10,11] : drivers;
+const capacity = version => version >= 5 ? 12 : 6;
 const field = room => room.people.flatMap(p => p.seats);
 const ids = seats => seats.map(s => s.id);
 const edges = 1023 << 5;
@@ -36,7 +41,8 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
     if (room.people.every(p => p.back)) return lobby(room);
   }
   function connect(p, route) {
-    let room, reset = 0, requests = 0;
+    const version = Number(route.split("-v").pop());
+    let room, reset = 0, requests = 0, racing = false;
     const joinTimer = setTimeout(() => p.close(1008, "Join timed out"), joinTimeout);
     p.alive = true;
     p.on("pong", () => p.alive = true);
@@ -48,24 +54,25 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
     p.on("message", data => {
       if (p.readyState !== 1) return;
       const now = Date.now();
-      if (now >= reset) { reset = now + 1000; requests = 0; }
-      if (++requests > (room?.phase === "race" ? 360 : 40)) return reject("Please reconnect.");
+      const live = room?.phase === "race";
+      // A busy last second of racing must not count against the lobby.
+      if (now >= reset || live !== racing) { reset = now + 1000; requests = 0; racing = live; }
+      if (++requests > (live ? 360 : 40)) return reject("Please reconnect.");
       let m;
       try { m = JSON.parse(data); } catch { return; }
       if (!m || typeof m !== "object") return;
       if (!room) {
         if (!["create","join"].includes(m.type)) return;
         if (!Array.isArray(m.drivers) || !m.drivers.length || m.drivers.length > 4 ||
-            !m.drivers.every(id => valid(id,10)) || !Array.isArray(m.vehicles) ||
+            !m.drivers.every(id => valid(id,roster(version).length)) || !Array.isArray(m.vehicles) ||
             m.vehicles.length !== m.drivers.length || !m.vehicles.every(id => valid(id,25)))
           return reject("Choose a driver and kart for each seat.");
         if (m.type === "create") {
           if (rooms.size >= maxRooms) return reject("Rooms are busy. Try again soon.");
-          if (!valid(m.where,22) || !Array.isArray(m.layout) || ![0,6].includes(m.layout.length) ||
+          if (!valid(m.where,venues(route)) || !Array.isArray(m.layout) || ![0,6].includes(m.layout.length) ||
               !m.layout.every(n => valid(n,3))) return reject("Check your course and blocks.");
           let code;
           do { code = String(randomInt(1000000)).padStart(6,"0"); } while (rooms.has(code));
-          const version = Number(route.split("-v").pop());
           room = {code, route, version, people:[], where:m.where, layout:m.layout};
           if (version >= 3) room.cc = validClass(m.cc) ? m.cc : 50;
           rooms.set(code,room);
@@ -73,11 +80,11 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
           const match = rooms.get(m.code);
           if (!match || match.route !== route) return reject("Check the code and use the same edition.");
           if (match.phase !== "lobby") return reject("Race underway. Join after this lap.");
-          if (field(match).length + m.drivers.length > 6) return reject("There are not enough open seats.");
+          if (field(match).length + m.drivers.length > capacity(version)) return reject("There are not enough open seats.");
           room = match;
         }
         clearTimeout(joinTimer);
-        const free = new Set(drivers);
+        const free = new Set(roster(version));
         for (const seat of field(room)) free.delete(seat.id);
         const selected = m.drivers.map(id => free.delete(id) ? id : null);
         const fallback = free.values();
@@ -87,7 +94,7 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
       }
       if (room.phase === "lobby") {
         if (p !== room.people[0]) return;
-        if (m.type === "course" && valid(m.where,22)) {
+        if (m.type === "course" && valid(m.where,venues(route))) {
           room.where = m.where;
           if (room.version >= 3 && validClass(m.cc)) room.cc = m.cc;
           return lobby(room);

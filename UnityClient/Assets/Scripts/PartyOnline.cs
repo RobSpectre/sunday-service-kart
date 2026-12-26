@@ -6,7 +6,7 @@ namespace SundayServiceKart
 {
     public sealed partial class ServiceKart
     {
-        internal const string RoomPath="/paintball-v4";
+        internal const string RoomPath="/paintball-v5";
         const int ManualSteering=1<<23;
         // Bit 14 is a reserved one-tick action ignored by older players.
         const int ReadySignal=1<<14;
@@ -197,7 +197,7 @@ namespace SundayServiceKart
                 Bar(2,new Rect(x,423,716,60),"Here",count+(count==1?" driver":" drivers"));
                 for(int i=0;i<count;i++)Bar(3+i,new Rect(x,493+i*56,716,49),"Player "+(i+1),Controls.Label(input.Devices[i]));
                 Bar(3+count,new Rect(x+149,724,418,59),"Back");
-                Footer("Up to six drivers   /   No chat");return;
+                Footer("Up to twelve drivers   /   No chat");return;
             }
             if(page==Page.Join)
             {
@@ -217,14 +217,16 @@ namespace SundayServiceKart
             }
             Text("ROOM CODE   /   SHARE WITH FRIENDS",new Rect(x,158,716,46),26,Teal,block);
             Text(lobby.code,new Rect(x,195,716,101),82,Sun,block);
-            float cell=716f/lobby.drivers.Length;
-            for(int i=0;i<lobby.drivers.Length;i++)
+            // One generous row for a small group, then two rows of six.
+            int seats=lobby.drivers.Length, rows=seats>6?2:1, across=(seats+rows-1)/rows;
+            float cell=716f/across, tall=rows==1?152:76;
+            for(int i=0;i<seats;i++)
             {
                 int id=lobby.drivers[i];
                 bool mine=Array.IndexOf(lobby.localIds,id)>=0;
-                float center=x+cell*(i+.5f);
-                Picture(portraits[id],center,350,104);
-                Text(roster.Drivers[id].Name,new Rect(center-cell/2+3,399,cell-6,45),30,mine?Teal:Foam);
+                float center=x+cell*(i%across+.5f), y=296+i/across*tall;
+                Picture(portraits[id],center,y+(rows==1?54:25),rows==1?104:58);
+                Text(roster.Drivers[id].Name,new Rect(center-cell/2+3,y+(rows==1?103:50),cell-6,rows==1?45:26),rows==1?30:23,mine?Teal:Foam);
             }
             Text(HostStatus()+(lobby.host?" Start when everyone is here.":" Your drivers are in teal."),
                 new Rect(x,451,716,56),30,Frost,body);
@@ -240,7 +242,7 @@ namespace SundayServiceKart
                 Text(engineCC+"cc   /   "+ClassName(engineCC),new Rect(x,609,716,65),37,Teal);
             }
             Bar(lobby.host?3:0,new Rect(x+140,726,436,60),"Leave room");
-            Footer(lobby.drivers.Length+" / 6 drivers   •   "+lobby.devices+(lobby.devices==1?" device":" devices"));
+            Footer(lobby.drivers.Length+" / "+SimRace.GridSize+" drivers   •   "+lobby.devices+(lobby.devices==1?" device":" devices"));
         }
         string HostStatus()=>lobby.host?"You're the host.":roster.Drivers[lobby.hostId].Name+" is hosting.";
     }

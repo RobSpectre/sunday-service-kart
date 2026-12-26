@@ -210,9 +210,9 @@ namespace SundayServiceKart
         }
         public void QueueRace(int course)
         {
-            // Match the original courses. The two Clubhouse tracks borrow
-            // Air Capitol arrangements, with the alternate take first.
-            int[] track={0,1,2,3,4,5,6,7,8,9,10,11,5,2,9,8,7,6,10,3,2,8};
+            // Match the original courses. The two Clubhouse tracks and the
+            // Grand Prix borrow arrangements, with the alternate take first.
+            int[] track={0,1,2,3,4,5,6,7,8,9,10,11,5,2,9,8,7,6,10,3,2,8,9,5,6,10,11};
             int id=track[course];
             song.Stop();
             queued=true;

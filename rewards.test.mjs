@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Group } from "three";
 import { launch, preload, draft, collect, coinsAlong } from "./rewards.js";
-import { steerKart } from "./driving.js";
+import { steerKart, tyreGrip } from "./driving.js";
 import { crossing } from "./crossings.js";
 import { courseCurve } from "./routes.js";
 
@@ -69,7 +69,8 @@ for (const side of [-1, 1]) {
   for (const cut of [null, {}]) {
     const verge = { ...start(), v: 40, cut, x: side * ((cut ? 3.15 : 5.88) + .2) };
     steerKart(verge, dt, 0, 0, 12, false, true);
-    const oldPush = -side * .35 * (2.1 + .2 * 2.4) * (1 - Math.exp(-19 * dt));
+    const full = -side * .35 * (2.1 + .2 * 2.4);
+    const oldPush = full * (1 - Math.exp(-tyreGrip(40, .30 * full) * dt));
     assert.ok(Math.abs(verge.lateral / oldPush - .30) < 1e-10);
   }
 }

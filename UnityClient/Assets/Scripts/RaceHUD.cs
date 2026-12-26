@@ -11,7 +11,10 @@ namespace SundayServiceKart
         static readonly Color Ink = RGB(0x07152f), Navy = RGB(0x102b59), Gold = RGB(0xffda19);
         static readonly Color White = Color.white, Mint = RGB(0x24ffbc);
         static readonly Color[] Spark = { White, RGB(0x49eaff), RGB(0xff9c1a), RGB(0xff60cc), Gold };
-        static readonly string[] Ordinal = { "", "st", "nd", "rd", "th", "th", "th" };
+        static readonly string FieldOf = "/"+SimRace.GridSize;
+        static string Ordinal(int n) => n%100 > 10 && n%100 < 14 ? "th" : n%10 == 1 ? "st" : n%10 == 2 ? "nd" : n%10 == 3 ? "rd" : "th";
+        // Radii in map pixels. A dozen rivals still leave the road visible.
+        const float LocalPin = 38, RivalPin = 23;
         readonly Roster roster;
         readonly Texture2D[] drivers = new Texture2D[SimRace.DriverCount];
         readonly Color[] paint = new Color[SimRace.DriverCount];
@@ -273,7 +276,7 @@ namespace SundayServiceKart
                     for (int j = i + 1; j < count; j++)
                     {
                         bool a = i == seat, b = j == seat;
-                        float width = a || b ? 70 : 62;
+                        float width = (a || b ? LocalPin+RivalPin : 2*RivalPin) + 2;
                         float dx = dots[i].x-dots[j].x, dy = dots[i].y-dots[j].y;
                         float d2 = dx*dx+dy*dy;
                         if (d2 >= (width-.2f)*(width-.2f)) continue;
@@ -290,8 +293,8 @@ namespace SundayServiceKart
                 {
                     if (i == seat) continue;
                     Vector2 p = dots[i];
-                    dots[i].x = Mathf.Clamp(p.x,32,MapSize-32);
-                    dots[i].y = Mathf.Clamp(p.y,32,MapSize-32);
+                    dots[i].x = Mathf.Clamp(p.x,RivalPin+2,MapSize-RivalPin-2);
+                    dots[i].y = Mathf.Clamp(p.y,RivalPin+2,MapSize-RivalPin-2);
                     if (p != dots[i]) settled = false;
                 }
                 if (settled) break;
@@ -312,11 +315,11 @@ namespace SundayServiceKart
                 GUI.matrix = old;
             }
             for (int i = 0; i < count; i++)
-                if (sim.Karts[i] != player) Badge(sim.Karts[i].Id, origin + dots[i]*scale, scale*30, false);
+                if (sim.Karts[i] != player) Badge(sim.Karts[i].Id, origin + dots[i]*scale, scale*RivalPin, false);
             if (player != null)
             {
                 Vector2 p = origin + dots[player.Seat]*scale;
-                Badge(player.Id, p, scale*39, true);
+                Badge(player.Id, p, scale*LocalPin, true);
                 var old = Rotate(Mathf.Cos(player.Heading),Mathf.Sin(player.Heading),p);
                 Box(p.x-6*scale,p.y-47*scale,12*scale,12*scale,Ink);
                 Box(p.x-4*scale,p.y-45*scale,8*scale,8*scale,Gold);
@@ -340,17 +343,18 @@ namespace SundayServiceKart
             Map(sim,null,3,pane.x+pane.width*.26f-size/2,pane.center.y-size/2,size);
             float width = pane.width*.43f;
             float left = pane.x + .54f*pane.width;
+            float step = Mathf.Min(60*s,(pane.height-16*s)/sim.Order.Length), half = step*.45f;
             for (int i = 0; i < sim.Order.Length; i++)
             {
                 SimKart k = sim.Karts[sim.Order[i]];
-                float y = pane.center.y + (i - 2.5f) * 60*s;
-                Tag(left,y-27*s,width,54*s,Navy);
-                Tag(left,y-27*s,67*s,54*s,paint[k.Id]);
-                Label(race,Number(i+1),left+33*s,y,39*s,White,2*s);
-                Badge(k.Id,new Vector2(left+95*s,y),26*s,false);
-                Label(condensed,roster.Drivers[k.Id].Name,left+width*.59f,y,31*s,White);
+                float y = pane.center.y + (i - (sim.Order.Length-1)*.5f) * step;
                 int p = Array.IndexOf(local,k);
-                if (p >= 0) Label(block,Players[p],left+width-42*s,y,22*s,Gold);
+                Tag(left,y-half,width,2*half,p >= 0 ? RGB(0x24508f) : Navy);
+                Tag(left,y-half,62*s,2*half,paint[k.Id]);
+                Label(race,Number(i+1),left+30*s,y,Mathf.Min(39*s,1.6f*half),White,2*s);
+                Badge(k.Id,new Vector2(left+88*s,y),half*.96f,false);
+                Label(condensed,roster.Drivers[k.Id].Name,left+width*.59f,y,Mathf.Min(31*s,1.7f*half),White);
+                if (p >= 0) Label(block,Players[p],left+width-42*s,y,Mathf.Min(22*s,1.3f*half),Gold);
             }
         }
 
@@ -494,6 +498,38 @@ namespace SundayServiceKart
             Box(x-3*s,y-3*s,6*s,6*s,Mint,3*s);
         }
 
+        // The prize a driver on foot is carrying, above the paint button.
+        void FootPrize(SimRace sim,SimKart k,int index,float right,float bottom,float s)
+        {
+            if(k.Item<0)return;
+            bool rolling=k.Ready>sim.Time;
+            int device=Device(index);
+            string key=k.Gun==0?PaintKey(index):device>0?"LB":device==Controls.Arrows?"DEL":"G";
+            float x=right-334*s, y=bottom-196*s;
+            Box(x,y,334*s,56*s,Ink,19*s);
+            Box(x+6*s,y+6*s,72*s,44*s,rolling?Navy:Gold,13*s);
+            Label(block,rolling?"?":key,x+42*s,y+27*s,(key.Length>3?15:24)*s,rolling?Gold:Ink);
+            string title=SimRace.ItemNames[rolling?SimRace.Deck[(sim.Tick/5)%SimRace.Deck.Length]:k.Item];
+            Label(race,title,x+206*s,y+(k.ReserveItem<0?28:20)*s,28*s,rolling?Mint:White,0,236*s);
+            if(k.ReserveItem>=0)
+                Label(condensed,"Next  "+(k.ReserveReady>sim.Time?"?":SimRace.ItemNames[k.ReserveItem]),
+                    x+206*s,y+43*s,20*s,Mint,0,236*s);
+        }
+
+        static string NearestBlaster(SimRace sim,SimKart k)
+        {
+            float best=float.MaxValue, turn=0;
+            foreach(var stand in sim.GunPickups)
+            {
+                float x=stand.At.X-k.X, z=stand.At.Z-k.Z, d=x*x+z*z;
+                if(d>=best)continue;
+                best=d;
+                turn=Mathf.DeltaAngle(k.Heading*Mathf.Rad2Deg,Mathf.Atan2(x,z)*Mathf.Rad2Deg);
+            }
+            return Mathf.CeilToInt(Mathf.Sqrt(best))+" m "+(Mathf.Abs(turn)<40?"ahead":Mathf.Abs(turn)>140?"behind you":
+                turn<0?"to your left":"to your right");
+        }
+
         void PaintButton(SimRace sim,SimKart k,int index,float right,float bottom,float s)
         {
             float age=sim.Time-k.ConfirmedAt;
@@ -510,7 +546,7 @@ namespace SundayServiceKart
             if(k.Gun==0)
             {
                 Label(race,"Find a blaster!",x+160*s,y-15*s,31*s,Gold);
-                Label(condensed,"Run to a stand off-road",x+160*s,y+16*s,25*s,White);
+                Label(condensed,NearestBlaster(sim,k),x+160*s,y+16*s,25*s,White);
                 return;
             }
             Label(condensed,SimRace.GunName(k.Gun),x+126*s,y-8*s,29*s,White,0,151*s);
@@ -536,11 +572,11 @@ namespace SundayServiceKart
             }
             if(k.Air>0 || k.Rail || k.OnRamp)return;
             string action="Exit kart";
-            if(!k.Running && k.Cut<0 && k.Gun==0)
+            if(!k.Running && k.Cut<0 && k.Gun==0 && k.Speed<30)
                 foreach(var stand in sim.GunPickups)
                 {
                     if(stand.Distance<k.Distance-3)continue;
-                    if(stand.Distance-k.Distance<=44)action=stand.Lane<0?"< Blaster":"Blaster >";
+                    if(stand.Distance-k.Distance<=16)action=stand.Lane<0?"< Blaster":"Blaster >";
                     break;
                 }
             float w=(k.Running?334:234)*s, start=right-w;
@@ -639,8 +675,10 @@ namespace SundayServiceKart
 
             if(seats!=3)Map(sim,k,index,right-260*s,top-8*s,260*s);
             Color place=k.Place==1?Gold:White;
-            Label(race,Number(k.Place),x+49*s,bottom-68*s,153*s,place,7*s);
-            Label(race,Ordinal[k.Place],x+141*s,bottom-103*s,48*s,place,4*s);
+            Label(race,Number(k.Place),x+(k.Place>9?75:49)*s,bottom-68*s,153*s,place,7*s);
+            float beside=x+(k.Place>9?194:141)*s;
+            Label(race,Ordinal(k.Place),beside,bottom-103*s,48*s,place,4*s);
+            Label(condensed,FieldOf,beside,bottom-48*s,34*s,White,3*s);
             LapProgress(sim,k,pane.center.x,bottom,s);
             if(!waiting && !rear && !k.Running && k.Finished<0 && sim.Time>0)DriveMeter(sim,k,pane.center.x,bottom,s);
             bool shout=sim.Time>0 && sim.Time<PeanutCaptionUntil && k.Finished<0 && !waiting;
@@ -665,7 +703,11 @@ namespace SundayServiceKart
                 if(!k.Running)PrizeButton(sim,k,index,right,bottom,s);
                 else
                 {
-                    if(!k.Flying)PaintButton(sim,k,index,right,bottom,s);
+                    if(!k.Flying)
+                    {
+                        PaintButton(sim,k,index,right,bottom,s);
+                        FootPrize(sim,k,index,right,bottom,s);
+                    }
                     if(!rear)PaintSight(k,index,pane,s);
                 }
                 if(sim.Time>=0)RideHint(sim,k,index,right,bottom,pane.center.x,s);

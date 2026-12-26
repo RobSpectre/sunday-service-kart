@@ -1,7 +1,8 @@
 import * as T from "three";
-import { group, part, box, ball, cyl, ring, line } from "./model-parts.js";
+import { group, part, box, ball, cyl, ring, line, patch } from "./model-parts.js";
 import { coiffure, lock, band, frames } from "./driver-details.js";
 import { face, faceGeometry } from "./faces.js";
+import { ada, zelda } from "./dog-drivers.js";
 
 const dark = 0x121528, slate = 0x343953, silver = 0xbfd7e7, ivory = 0xfff6d7;
 const ice = 0x51efff, red = 0xff163a, gold = 0xffbd30, wine = 0xaf1634;
@@ -12,15 +13,24 @@ const green = 0x5aba2f, leather = 0x743b24;
 export const costumes = [
   { name: "Callan", kart: 5, color: 0x24dfff, paint: 0x008aa9, make: glider,
     top: dark, pants: dark, glove: slate, trim: ice, shoe: 0x536583 },
-  { name: "Gavin", kart: 1, color: 0xffbe31, paint: wine, make: wizard,
+  { name: "Gavin", kart: 1, color: 0xffe92e, paint: wine, make: wizard,
     top: 0x231c34, pants: 0x241b26, glove: wine, trim: gold, shoe: 0x29283c },
-  { name: "Brian", kart: 3, color: 0x96de34, paint: green, make: explorer,
+  { name: "Brian", kart: 3, color: 0x84dd1f, paint: green, make: explorer,
     top: green, pants: 0x202a4c, glove: 0x334880, trim: ivory, shoe: leather,
     sleeve: ivory, boots: true },
-  { name: "Nolan", kart: 2, color: 0xff3d68, paint: 0x2a3041, make: pilot,
+  { name: "Nolan", kart: 2, color: 0xb8125f, paint: 0x2a3041, make: pilot,
     top: 0x242536, pants: dark, glove: dark, trim: red, shoe: slate },
+  // The family's two dogs. Fur for a suit, paws for gloves and shoes.
+  { name: "Ada", kart: 4, color: 0xff5fe0, paint: 0xd92fb8, make: ada, dog: true, sign: "ADA",
+    top: 0xe9e2d8, pants: 0x4a4753, glove: 0xfffaf1, trim: 0xff5fa8, shoe: 0xfffaf1 },
+  { name: "Zelda", kart: 0, color: 0x08808c, paint: 0x0c9384, make: zelda, dog: true, sign: "GOOD DOG",
+    top: 0x854125, pants: 0x854125, glove: 0x632817, trim: 0x08d1c0, shoe: 0x632817 },
 ];
 export const costume = id => costumes[id - 6];
+// The browser gives each driver one kart. Costumes share six chassis.
+// The desktop garage also ships these paint jobs for their own drivers.
+export const liveries = [10, 11];
+export const chassisOf = id => costume(id)?.kart ?? id;
 
 export function dress(body, head, id, outfit) {
   const { shoulders, waist, sleeve } = frames[id];
@@ -33,15 +43,6 @@ export function dress(body, head, id, outfit) {
   for (const side of [-1,1])
     ball(body, top, side*.468*shoulders, -.63, .012, .22*sleeve, .237, .215);
   outfit.make(body, head, id);
-}
-
-// A bevel catches the key light on small patches, lapels and helmet trim.
-function patch(g, color, x, y, z, points, depth = .024) {
-  const shape = new T.Shape(points.map(([u,v]) => new T.Vector2(u,v)));
-  const geo = new T.ExtrudeGeometry(shape, {
-    depth, bevelEnabled: true, bevelSize: .008, bevelThickness: .007, bevelSegments: 2,
-  });
-  return part(g, color, geo, x, y, z);
 }
 
 function child(head, id, hair) {
