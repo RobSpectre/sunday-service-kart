@@ -15,8 +15,6 @@ const valid = (n, limit) => Number.isInteger(n) && n >= 0 && n < limit;
 const drivers = [6,7,8,9,0,1,2,3,4,5];
 const roster = version => version >= 5 ? [...drivers,10,11] : drivers;
 const capacity = version => version >= 5 ? 12 : 6;
-// Split screen grew from four to ten seats in v6.
-const seatsEach = version => version >= 6 ? 10 : 4;
 const field = room => room.people.flatMap(p => p.seats);
 const ids = seats => seats.map(s => s.id);
 const edges = 1023 << 5;
@@ -25,7 +23,7 @@ const paint = 64 << 5;
 export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, maxRooms, log }) {
   const rooms = new Map();
   // Join order is stable across rematches. Elect a device, never a seat
-  // (a device may own ten seats and the race grid keeps disconnected CPUs).
+  // (a device may own four seats and the race grid keeps disconnected CPUs).
   function role(room, p) {
     return {host:p === room.people[0],hostId:room.people[0].seats[0].id};
   }
@@ -66,7 +64,7 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
       if (!m || typeof m !== "object") return;
       if (!room) {
         if (!["create","join"].includes(m.type)) return;
-        if (!Array.isArray(m.drivers) || !m.drivers.length || m.drivers.length > seatsEach(version) ||
+        if (!Array.isArray(m.drivers) || !m.drivers.length || m.drivers.length > 4 ||
             !m.drivers.every(id => valid(id,roster(version).length)) || !Array.isArray(m.vehicles) ||
             m.vehicles.length !== m.drivers.length || !m.vehicles.every(id => valid(id,25)))
           return reject("Choose a driver and kart for each seat.");
@@ -83,8 +81,7 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
           const match = rooms.get(m.code);
           if (!match || match.route !== route) return reject("Check the code and use the same edition.");
           if (match.phase !== "lobby") return reject("Race underway. Join after this lap.");
-          const open = capacity(version) - field(match).length;
-          if (m.drivers.length > open) return reject(`This room has ${open} open ${open === 1 ? "seat" : "seats"}.`);
+          if (field(match).length + m.drivers.length > capacity(version)) return reject("There are not enough open seats.");
           room = match;
         }
         clearTimeout(joinTimer);

@@ -214,38 +214,6 @@ try {
     for (const p of party) p.close();
   }
   console.log("PASS full rooms of six on v4 and twelve on v5 and v6, unique drivers and rematch");
-  // One v6 device can bring ten seats. Older rooms still take four.
-  const everyone=[6,7,8,9,10,11,0,1,2,3];
-  for (const path of ["/paintball-v6","/paintball-web-v6"]) {
-    const sofa=await open(path), late=await open(path), pair=await open(path), last=await open(path);
-    sofa.send("create",{...spec,drivers:everyone,vehicles:everyone,cc:200});
-    const {code,localIds}=await sofa.read("lobby");
-    assert.deepEqual(localIds,everyone);
-    late.send("join",{code,drivers:[6],vehicles:[3]});
-    assert.deepEqual((await late.read("lobby")).localIds,[4]);
-    pair.send("join",{code,drivers:[4,5],vehicles:[0,0]});
-    assert.equal((await pair.read("error")).message,"This room has 1 open seat.");
-    last.send("join",{code,drivers:[5],vehicles:[0]});
-    await last.read("lobby");
-    sofa.send("start");
-    for (const p of [sofa,late,last]) assert.deepEqual((await p.read("start")).grid,[...everyone,4,5]);
-    for (const p of [sofa,late,last]) p.send("loaded");
-    // The longest possible message: ten seats with every bit in use.
-    const full=everyone.map((_,i)=>2**31-1-i);
-    await sofa.read("tick");
-    sofa.send("input",{inputs:full});
-    let m;
-    do { m=await late.read("tick"); } while (!m.inputs[9] && m.frame<60);
-    assert.deepEqual(m.inputs,[...full,0,0]);
-    for (const p of [sofa,late,last]) p.close();
-    const crowd=await open(path);
-    crowd.send("create",{...spec,drivers:[...everyone,4],vehicles:Array(11).fill(0)});
-    await crowd.read("error");
-  }
-  const old=await open("/paintball-v5");
-  old.send("create",{...spec,drivers:everyone.slice(0,5),vehicles:Array(5).fill(0)});
-  await old.read("error");
-  console.log("PASS ten seats on one v6 device beside others, four on older rooms");
   // Older editions don't have the Grand Prix circuits to load.
   for (const path of [...partyRoutes].filter(p => /-v[45]$/.test(p))) {
     const latest = path.endsWith("5"), host = await open(path);
