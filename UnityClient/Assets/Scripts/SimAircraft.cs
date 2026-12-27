@@ -27,6 +27,9 @@ namespace SundayServiceKart
         public float LeftSpeed { get; internal set; }
         public int ShotTick { get; internal set; } = -1000;
         public int ShotSide { get; internal set; }
+        // How hot the gyrocopter's beam is, and whether it has to cool first.
+        public float Heat { get; internal set; }
+        public bool TooHot { get; internal set; }
         public int DropTick { get; internal set; } = -1000;
         public int HitTick { get; internal set; } = -1000;
         public int BumpTick { get; internal set; } = -1000;
@@ -167,6 +170,9 @@ namespace SundayServiceKart
         };
 
         public const float FlightLow = 2.5f, FlightHigh = 40;
+        // The held foot-jump bit is free in flight. A small stick tilt uses
+        // it for fine altitude control without taking bits from turret aim.
+        public const int FineLiftBit = 1 << 16;
         // Progress only counts this close to the road.
         public const float FlightCorridor = 45;
         const float FlightLeash = 105, FinishRun = 350, WingRadius = 2.3f, BoardAircraftRange = 7.5f;
@@ -174,7 +180,7 @@ namespace SundayServiceKart
         // Height over the wheels, nose to nose with the models.
         static readonly float[] Tall = { 4.2f, 4.7f };
         // Right, up and forward of the wheels: two guns, or one under the chin.
-        static readonly float[] MuzzleX = { .36f, 0 }, MuzzleY = { 2.83f, .58f }, MuzzleZ = { 2.6f, 2.9f };
+        static readonly float[] MuzzleX = { 2.45f, 0 }, MuzzleY = { 1.06f, .58f }, MuzzleZ = { 2.5f, 2.9f };
         // Share of a middling kart's average pace.
         static readonly float[] FlightPace = { .95f, .85f };
 
@@ -346,6 +352,8 @@ namespace SundayServiceKart
             a.Scratch = 0;
             a.Fuel = SimAircraft.MaxFuel;
             a.TakenTick = Tick;
+            a.Heat = 0;
+            a.TooHot = false;
             a.ShotTick = a.DropTick = Tick;
             a.StainCount = 0;
             k.Aircraft = a.Index;
@@ -475,8 +483,9 @@ namespace SundayServiceKart
             float v = k.AirSpeed*(loop > 0 ? .62f+.38f*Cos(loop) : 1);
 
             // Climb and descend by moving the height it holds.
-            if (up) k.AirHold += 11*Dt;
-            if (down) k.AirHold -= 11*Dt;
+            float lift = (bits & FineLiftBit) != 0 ? 5.5f : 11f;
+            if (up) k.AirHold += lift*Dt;
+            if (down) k.AirHold -= lift*Dt;
             k.AirHold = Clamp(k.AirHold,FlightLow,FlightHigh);
             var road = Sample(k.AirStation);
             float slant = Angle(k.Heading-road.Yaw);
@@ -888,14 +897,24 @@ namespace SundayServiceKart
         void AirFire(SimKart k)
         {
             var a = Aircraft[k.Aircraft];
-            int bits = k.AirBits, gun = a.Kind == SimAircraft.Biplane ? Gatling : Cannon;
-            bool biplane = gun == Gatling;
+            int bits = k.AirBits, gun = a.Kind == SimAircraft.Biplane ? Laser : Beam;
+            bool biplane = gun == Laser;
             if (biplane) k.ManualAim = false;
             else AimTurret(k,bits);
             if ((bits & DiscardBit) != 0) DropBalloon(k,a);
-            bool fire = (bits & (64 << 5)) != 0 && Tick-a.TakenTick > 30 && Tick-a.ShotTick >= (biplane ? 5 : 54);
-            if (k.CPU && !fire) return;
             var spec = Markers[gun];
+            bool trigger = (bits & (64 << 5)) != 0 && Tick-a.TakenTick > 30;
+            // The biplane fires pairs of pulses. The gyrocopter sweeps one
+            // steady beam until its lamp runs hot, then has to let it cool.
+            if (!biplane)
+            {
+                if (trigger && !a.TooHot) a.Heat += Dt/BeamSeconds;
+                else a.Heat = Math.Max(0,a.Heat-Dt/BeamRest);
+                if (a.Heat >= 1) a.TooHot = true;
+                else if (a.Heat <= .3f) a.TooHot = false;
+            }
+            bool fire = trigger && !(a.TooHot && !biplane) && Tick-a.ShotTick >= spec.Delay;
+            if (k.CPU && !fire) return;
             // The stream meets the road well ahead of a machine in level flight.
             float yaw = k.Heading+k.Turret;
             float pitch = biplane ? .5f*(float)Math.Atan(k.VerticalSpeed/Math.Max(12,k.AirSpeed))-.085f : k.AimPitch;
@@ -916,9 +935,8 @@ namespace SundayServiceKart
             }
             if (!fire) return;
             a.ShotTick = k.LastPulseTick = Tick;
-            a.ShotSide ^= 1;
             // A little scatter for everyone, a lot for a rival in the gentle class.
-            float spread = biplane ? .011f : .004f;
+            float spread = biplane ? .006f : .002f;
             if (k.CPU) spread += EngineCC == 50 ? .055f : EngineCC == 200 ? .018f : .032f;
             uint state = Next(seed ^ unchecked((uint)Tick*0x9e3779b9u) ^ (uint)(k.Seat+31));
             float angle = Tau*((state >> 8)/16777216f);
@@ -927,7 +945,30 @@ namespace SundayServiceKart
             ball.VX += Cos(yaw)*Cos(angle)*size;
             ball.VZ -= Sin(yaw)*Cos(angle)*size;
             ball.VY += Sin(angle)*size;
+            var end = Shine(ball);
+            if (!biplane) return;
+            // The other wing meets the first beam where it ended.
+            from = Muzzle(k,a.ShotSide^1);
+            float dx = end.X-from.X, dy = end.Y-from.Y, dz = end.Z-from.Z;
+            float scale = spec.Speed/Math.Max(1,(float)Math.Sqrt(dx*dx+dy*dy+dz*dz));
+            ball.From = ball.At = from;
+            ball.VX = dx*scale; ball.VY = dy*scale; ball.VZ = dz*scale;
+            Shine(ball);
+        }
+
+        // How long the gyrocopter's beam lasts and how long it needs to cool.
+        const float BeamSeconds = 1.9f, BeamRest = 1.5f;
+
+        // Fly a laser to its end in the tick it was fired, with the same
+        // cover, dodges and balloons as paint. The round then only stays to
+        // be drawn while it fades.
+        SimPose Shine(SimRound ball)
+        {
+            var from = ball.From;
+            while (ball.Ended == 0) AdvancePaint(ref ball);
+            ball.From = from;
             Rounds.Add(ball);
+            return ball.At;
         }
 
         // The same stick, mouse and automatic aim as on foot, but on a swivel.
@@ -1010,7 +1051,7 @@ namespace SundayServiceKart
 
         // What a blaster does to a kart would bring an aircraft down in two
         // splats. This share keeps a pilot up long enough to learn to dodge.
-        const float Armour = .42f;
+        const float Armour = .28f;
 
         bool TagAircraft(ref SimRound ball, SimKart target, float share)
         {
@@ -1021,7 +1062,8 @@ namespace SundayServiceKart
             target.TaggedAt = owner.ConfirmedAt = Time;
             owner.PaintTags++;
             var spec = Markers[ball.Gun];
-            HurtAircraft(target,owner,ball.At,(int)Math.Ceiling(spec.Marks*share),spec.Bite*share*Armour);
+            LoseCoins(target,CoinCost(ball.Gun)*.5f,ball.VX,ball.VZ);
+            HurtAircraft(target,owner,ball.At,(int)Math.Ceiling(spec.Marks*share),Bite(ball.Gun)*share*Armour);
             return true;
         }
 

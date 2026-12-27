@@ -183,6 +183,35 @@ static partial class SimulationTests
         Console.WriteLine($"A lap in the air at {least[0]:P0} to {worst[0]:P0} (biplane) and {least[1]:P0} to {worst[1]:P0} (gyrocopter) of a middling kart.");
     }
 
+    static void AltitudeControl()
+    {
+        foreach (int id in new[] { 0, 3 })
+        foreach (bool help in new[] { true, false })
+        {
+            var race = Airshow(id,help:help);
+            var k = Pilot(race);
+            string at = race.Aircraft[0].Name+" with assist "+help;
+            // Get above scenery first. Obstacle avoidance can raise a low
+            // flight above the requested height even with steering help off.
+            Step(race,Climb,75);
+            Step(race,0,90);
+            float start = k.Height, initial = k.AirHold;
+            Step(race,Climb | SimRace.FineLiftBit,60);
+            Check(Math.Abs(k.AirHold-initial-5.5f) < .01f && k.Height > start+1,"Fine climb failed for "+at);
+            Step(race,Climb,60);
+            Step(race,0,60);
+            float high = k.Height;
+            Check(Math.Abs(k.AirHold-initial-16.5f) < .01f && high > start+10,"Climb or hold failed for "+at);
+            Step(race,2 | SimRace.FineLiftBit,60);
+            Check(Math.Abs(k.AirHold-initial-11) < .01f && k.Height < high-1,"Fine descent failed for "+at);
+            Step(race,2,60);
+            Step(race,0,60);
+            Check(k.Piloting && Math.Abs(k.AirHold-initial) < .01f && k.Height < high-10,"Dive or hold failed for "+at);
+            if (k.AircraftKind == SimAircraft.Gyrocopter) Check(k.GroundSpeed < .5f,"Vertical input broke hover");
+        }
+        Console.WriteLine("Both aircraft climb, dive and hold height at two lift rates with assist on and off.");
+    }
+
     static void TakingAndLeaving()
     {
         var race = Airshow(0,2);
@@ -295,7 +324,7 @@ static partial class SimulationTests
             int hits = kart.StainCount;
             for (int i = 0; i < 80; i++) race.Step(new[] { GasOn | Fire,0,0 });
             Check(kart.StainCount > hits && kart.TaggedAt > 0 && k.PaintTags > 0,"Missed a sitting duck on "+id);
-            Check(race.Rounds.All(r=>r.Seat != 0 || r.Gun == (a.Kind == 0 ? SimRace.Gatling : SimRace.Cannon)),"Wrong paint");
+            Check(race.Rounds.All(r=>r.Seat != 0 || r.Gun == (a.Kind == 0 ? SimRace.Laser : SimRace.Beam)),"Wrong paint");
 
             // A balloon straight down onto someone who drives below.
             race = Airshow(id,3);
@@ -566,6 +595,7 @@ static partial class SimulationTests
     {
         ParkingSpots();
         TakingAndLeaving();
+        AltitudeControl();
         LapsAndTheFlag();
         DogFights();
         HoopsBalloonsAndWater();

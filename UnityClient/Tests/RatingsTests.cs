@@ -206,7 +206,8 @@ static partial class SimulationTests
                 Check(t.pace.All(p => Math.Abs(p) < .03), "A kart is more than 3% off the average pace");
                 Check(t.wins.Max() <= 7, "One kart is best on too many courses");
                 Check(t.wins.Count(w => w > 0) >= (r % 2 == 0 ? 10 : 8), "Too few karts are best anywhere");
-                Check(t.widest < .1, "The worst kart falls too far behind on one course");
+                // Coins are worth twice what they were, so a line that misses them costs more.
+                Check(t.widest < .12, "The worst kart falls too far behind on one course");
             }
         }
 

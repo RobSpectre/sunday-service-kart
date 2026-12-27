@@ -258,7 +258,7 @@ namespace SundayServiceKart
             bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,board=false;
             // Moves for the feet. In a kart their buttons drive.
             bool slide=false,roll=false;
-            float steer=0;
+            float steer=0, lift=0;
             Rear[i]=false;
             if(device>0 && Pad(device) is Gamepad pad)
             {
@@ -299,14 +299,19 @@ namespace SundayServiceKart
                     bool Held(ulong buttons)=>(down&~taken&buttons)!=0;
                     bool Tapped(ulong buttons)=>(fresh&~taken&buttons)!=0;
                     steer=pad.dpad.left.isPressed?-1:pad.dpad.right.isPressed?1:move.x;
-                    gas=go!=0 || move.y>.2f || pad.dpad.up.isPressed;
+                    gas=go!=0 || pad.dpad.up.isPressed;
                     if(fly)
                     {
-                        // A stick pushed anywhere but back flies the biplane on.
-                        brake|=move.y<-.35f;
-                        gas|=players[i].AircraftKind==SimAircraft.Biplane && !brake && move.sqrMagnitude>.16f;
+                        // Vertical stick travel sets height, even in a hover.
+                        // A biplane still powers through a turn on the stick alone.
+                        lift=move.y;
+                        gas|=players[i].AircraftKind==SimAircraft.Biplane && !brake && Mathf.Abs(move.x)>.4f;
                     }
-                    else brake=move.y<-.2f || pad.dpad.down.isPressed;
+                    else
+                    {
+                        gas|=move.y>.2f;
+                        brake=move.y<-.2f || pad.dpad.down.isPressed;
+                    }
                     hold=Held(South|Bumper);
                     jump=Tapped(South|Bumper);
                     slide=Tapped(West);
@@ -379,10 +384,21 @@ namespace SundayServiceKart
             // in one network packet must not add up to a slide.
             if(feet)actions|=jump?1:slide?SimRace.SlideInput>>5:roll?SimRace.DodgeInput>>5:0;
             else if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
-            // Climbing has the bit for half a step of pitch.
-            if(fly)aim&=~16;
+            // Apply stick lift after the trick buttons. A diagonal climb
+            // must not roll, and stick-down plus Jump must not loop.
+            int fineLift=0;
+            if(fly)
+            {
+                aim&=~16; // This half-step of aim pitch belongs to climb.
+                if(!hold && !brake && Mathf.Abs(lift)>.22f)
+                {
+                    hold=lift>0;
+                    brake=lift<0;
+                    if(Mathf.Abs(lift)<.72f)fineLift=SimRace.FineLiftBit;
+                }
+            }
             int pressure=side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255);
-            return aim|(discard?SimRace.DiscardBit:0)|(gas?SimRace.GasBit:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold&&!feet?16:0)|
+            return aim|fineLift|(discard?SimRace.DiscardBit:0)|(gas?SimRace.GasBit:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold&&!feet?16:0)|
                 (actions<<5)|SimRace.PackSteering(pressure,walk,hold&&feet);
         }
         void StopMotors(int seat)

@@ -140,7 +140,7 @@ static partial class SimulationTests
             other.StorePrize(SimRace.Mallet,1,0,0,false);
             keys[1] = 1 | Paint;
             for (int i = 0; i < 50 && !k.Crashing; i++) { race.Step(keys); keys[1] = 1; }
-            Check(k.Crashing && k.CrashKind == SimRace.Mallet && k.Coins == 3,"The mallet missed the "+Busy[state]);
+            Check(k.Crashing && k.CrashKind == SimRace.Mallet && k.Coins == 2,"The mallet missed the "+Busy[state]);
             Check(!k.ComboLive && k.BailedAt == race.Time && Untangled(k),"The mallet spared the combo of the "+Busy[state]);
         }
     }
@@ -192,8 +192,8 @@ static partial class SimulationTests
         Check(saved > 10,"Only "+saved+" of the late presses saved it");
     }
 
-    // Thrown out, a press just before the ground turns the landing into a
-    // roll or a slide, and both get home sooner than lying there.
+    // Thrown out, no press before the ground or after it gets anyone back on
+    // their feet. They all crawl, and they all get home.
     static void RollOutOfAThrow()
     {
         foreach (int move in new[] { SimRace.DodgeInput,SimRace.SlideInput,HopTap })
@@ -210,9 +210,8 @@ static partial class SimulationTests
             keys[0] = 1;
             for (int i = 0; i < 12 && k.Flying; i++) race.Step(keys);
             race.Step(keys);
-            Check(!k.Flying && (move == SimRace.DodgeInput ? k.Rolling && k.Dodging : move == SimRace.SlideInput ? k.Sliding : k.Air > 0),
-                "The landing forgot move "+move);
-            for (int i = 0; i < 400 && k.Running; i++) { keys[0] = 1 | (race.AtKart(k) ? Board : 0); race.Step(keys); }
+            Check(k.Crawling && !k.Rolling && !k.Dodging && !k.Sliding && k.Air <= 0,"Landed on two feet after move "+move);
+            for (int i = 0; i < 600 && k.Running; i++) { keys[0] = 1 | (race.AtKart(k) ? Board : 0); race.Step(keys); }
             Check(!k.Running && k.DriverHP == 100,"Never got home after move "+move);
         }
         // A press long before is not remembered, and nobody rolls in the air.

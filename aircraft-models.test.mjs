@@ -134,7 +134,10 @@ const numbers = name => {
   return line.match(/-?[\d.]+(?=f?\b)/g).map(Number);
 };
 const unity = p => p.flatMap(([x, y, z]) => [x ? -x : 0, y, z]);
-assert.deepEqual(numbers("MuzzlesAt"), unity(aircraftPoints.flatMap(p => [...p.muzzles].reverse())));
+// The desktop biplane has its lasers in pods under the wings. The browser
+// edition keeps its paintball guns behind the propeller.
+const pods = [[-2.45, 1.06, 2.3], [2.45, 1.06, 2.3]];
+assert.deepEqual(numbers("MuzzlesAt"), unity(aircraftPoints.flatMap((p, kind) => [...(kind === BIPLANE ? pods : p.muzzles)].reverse())));
 assert.deepEqual(numbers("DropAt"), unity(aircraftPoints.map(p => p.drop)));
 assert.deepEqual(numbers("SmokeAt"), unity(aircraftPoints.map(p => p.smoke[0])));
 const [, pivots, scarves] = source.match(/PivotAt = \{([^}]*)\}, ScarfLength = \{([^}]*)\}/);

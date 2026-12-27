@@ -24,7 +24,7 @@ namespace SundayServiceKart
 
         // The same rounded lobes and scattered dots identify paint on the
         // track and next to the action button. Tint at draw time per driver.
-        static Texture2D SplatMask()
+        internal static Texture2D SplatMask()
         {
             const int size = 128;
             var pixels = new Color32[size*size];
@@ -214,6 +214,11 @@ namespace SundayServiceKart
                 var tint=paintColors[sim.Karts[ball.Seat].Id];
                 if(ball.Ended!=0)
                 {
+                    if(SimRace.IsLaser(ball.Gun))
+                    {
+                        if(effects && ball.Ended>paintTick)LaserHit(ball,tint);
+                        continue;
+                    }
                     if(effects && !pop && ball.Ended>paintTick &&
                         (ball.Contact || ball.Gun==SimRace.RPG || ball.Gun==SimRace.Plasma))Splash(ball,tint);
                     continue;

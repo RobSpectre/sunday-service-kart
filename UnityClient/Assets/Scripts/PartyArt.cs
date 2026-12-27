@@ -99,7 +99,8 @@ namespace SundayServiceKart
             // resulting normal by the bevel radius for a soft silhouette.
             public void Block(Vector3 center,Vector3 size,float radius,Color32 c,float tilt=0)
             {
-                Quaternion q=Quaternion.AngleAxis(tilt,Z);
+                Quaternion q=Spin*Quaternion.AngleAxis(tilt,Z);
+                center=Spin*center;
                 Vector3 half=size*.5f, inset=half-radius*Vector3.one;
                 for (int dim=0;dim<3;dim++)
                 for (int sign=-1;sign<=1;sign+=2)

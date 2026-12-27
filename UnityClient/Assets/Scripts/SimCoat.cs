@@ -5,7 +5,8 @@ namespace SundayServiceKart
 {
     // One landing of washable paint, in the frame of whoever caught it:
     // right, up and forward from the middle of the body. The race writes
-    // stains and never reads them, so only the view depends on them.
+    // stains and never reads them, so only the view depends on them. What
+    // slows a kart down is the plain count in SimKart.PaintOn.
     public struct SimStain
     {
         public int Paint, KartId;

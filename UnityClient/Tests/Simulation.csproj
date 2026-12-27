@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
-    <LangVersion>7.0</LangVersion>
+    <LangVersion>7.3</LangVersion>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
@@ -12,10 +12,13 @@
     <Compile Include="SetupTests.cs" />
     <Compile Include="EngineTests.cs" />
     <Compile Include="HandlingBenchmark.cs" />
+    <Compile Include="HandlingPeople.cs" />
     <Compile Include="BalanceTests.cs" />
     <Compile Include="PartyTests.cs" />
     <Compile Include="PaintPartyTests.cs" />
     <Compile Include="CoatTests.cs" />
+    <Compile Include="PaintLoadTests.cs" />
+    <Compile Include="DareTests.cs" />
     <Compile Include="PeanutTests.cs" />
     <Compile Include="PickupTests.cs" />
     <Compile Include="DrivingTests.cs" />

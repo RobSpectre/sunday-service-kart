@@ -95,7 +95,7 @@ namespace SundayServiceKart
     public sealed partial class SimKart
     {
         public SimSetup Setup;
-        internal float RoadFraction => Speed / (SimRace.Mph[Vehicle] * SimRace.MpsPerMph * SpeedFactor);
+        internal float RoadFraction => Speed / (SimRace.Mph[Vehicle] * SimRace.MpsPerMph * SpeedFactor * Tune[Knob.TopSpeed]);
         public int Gear => Setup.Gear(RoadFraction);
         public float Revs => Math.Min(1, RoadFraction / Setup.LimitFraction(Gear));
     }

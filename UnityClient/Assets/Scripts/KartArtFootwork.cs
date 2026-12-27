@@ -89,6 +89,28 @@ namespace SundayServiceKart
             d.right.Reach(amount, new Vector3(-22 + shake,0,7), 3, -38, new Vector3(-29,66,0), -14);
         }
 
+        // Flat out behind both elbows, dragging one knee and then the other
+        // towards the kart. The head stays up to see how far it still is.
+        internal void CrawlPose(float amount, float phase, float pace, float scramble, float time)
+        {
+            if (amount <= 0) return;
+            amount = Mathf.SmoothStep(0, 1, amount);
+            float s = Mathf.Sin(phase) * pace, c = Mathf.Cos(phase) * pace, breath = Mathf.Sin(time * 5) * (1-pace);
+            var d = driver;
+            var t = d.transform;
+            t.localPosition = Vector3.Lerp(t.localPosition, new Vector3(.05f*s, .98f + .05f*Mathf.Abs(c) + .02f*breath, .12f), amount);
+            t.localRotation = Quaternion.Slerp(t.localRotation, Quaternion.Euler(67 - 5*scramble, 9*s, -7*s), amount);
+            d.head.localRotation = Quaternion.Slerp(d.head.localRotation, Quaternion.Euler(-49 + 4*breath, -7*s, 9*Mathf.Sin(time*2.3f)), amount);
+            Paw(d.left, -1, s, c);
+            Paw(d.right, 1, -s, -c);
+            void Paw(Limb limb, float side, float swing, float lift)
+            {
+                float reach = Mathf.Max(0, lift);
+                limb.Reach(amount, new Vector3(-66 - 31*swing, 0, side*(9 + 7*reach)), 92 + 14*reach, 32,
+                    new Vector3(-9 + 34*swing - 24*reach, side*(9 + 15*reach), 0), -13 - 32*reach);
+            }
+        }
+
         // Chin in, knees up and once round over the shoulder.
         internal void RollPose(float u, float yaw)
         {

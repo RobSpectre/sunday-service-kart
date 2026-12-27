@@ -12,7 +12,7 @@ namespace SundayServiceKart
 
     public sealed partial class ServiceKart : MonoBehaviour
     {
-        enum Page { Title, Clubhouse, Garage, Drivers, Karts, Engine, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour, Opening, Online, Join, Connecting, Lobby }
+        enum Page { Title, Clubhouse, Garage, Drivers, Karts, Engine, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour, Opening, Online, Join, Connecting, Lobby, Tune }
         Page page, optionsFrom;
         int focus, count=1, course=SimRace.CloudCarnival, holdFrames;
         const string EngineKey="paintball-engine-cc";
@@ -84,6 +84,10 @@ namespace SundayServiceKart
             input.Reset();
             LoadUI();
             LoadPartyProfile();
+            LoadDares();
+#if SSK_TUNING
+            LoadTuning();
+#endif
             var data=Resources.Load<TextAsset>("Ported/Catalog");
             if(!data){Fail("Missing assets. Run npm run unity:prepare from the repository.");return;}
             roster=JsonUtility.FromJson<Roster>(data.text);
@@ -200,6 +204,16 @@ namespace SundayServiceKart
                 StartCoroutine(TestDogViews(args[dogs+1]));
                 return;
             }
+            int shine=Array.IndexOf(args,"--test-glow");
+            if(shine>=0 && shine+1<args.Length)
+            {
+                int end=shine+2;
+                while(end<args.Length && !args[end].StartsWith("-"))end++;
+                var parts=new string[end-shine-2];
+                Array.Copy(args,shine+2,parts,0,parts.Length);
+                StartCoroutine(TestGlow(args[shine+1],parts));
+                return;
+            }
             if(BeginBenchmark(args) || BeginCourseViews(args) || BeginKartViews(args))return;
             if(Array.IndexOf(args,"--test-course-loads")>=0)
             {
@@ -217,7 +231,8 @@ namespace SundayServiceKart
             if(next==Page.Title || next==Page.TurnReady || (next==Page.Garage && race==null))
                 sound.MenuMusic();
             if(page==Page.Karts&&next!=Page.Karts)CloseGarage();
-            if(next!=Page.Pause && next!=Page.Settings && next!=Page.Credits)input.OwnMenu(false);
+            if(next!=Page.Pause && next!=Page.Settings && next!=Page.Credits && next!=Page.Tune)input.OwnMenu(false);
+            if(page!=next)cameFrom=page;
             page=next;focus=next==Page.Engine?Array.IndexOf(Classes,engineCC):select;
             pendingChoice=-1;opened=Time.unscaledTime;holdFrames=1;
             if(!AllowsHelp)helpOpen=false;
@@ -225,7 +240,7 @@ namespace SundayServiceKart
         void DisposeWorld()
         {
             raceHUD?.Dispose();raceHUD=null;
-            race?.Dispose();race=null; sim=null;
+            race?.Dispose();race=null; sim=null; dares=null; awards=null;
             input.Quiet();sound.Stop();backdrop.enabled=true;
             launchPending=false;
         }
@@ -251,10 +266,16 @@ namespace SundayServiceKart
             Array.Clear(packet,0,packet.Length);
             if(room==null)sound.Pause(true);else SendControls(false);
             input.OwnMenu(room!=null && count>1,input.Pause);
+#if SSK_TUNING
+            if(Tunable && input.MissingSeat==0){OpenTuning();return;}
+#endif
             Go(Page.Pause);
         }
         void Resume()
         {
+#if SSK_TUNING
+            KeepTuning();
+#endif
             if(room==null)sound.Pause(false);
             Go(Page.Race);
         }
@@ -309,11 +330,17 @@ namespace SundayServiceKart
                 Array.Clear(input.Rear,0,input.Rear.Length);
                 input.BeginRace();
                 rest=0;pb="";
+#if SSK_TUNING
+                ApplyTuning();
+#endif
                 race=new RaceWorld();
                 race.Open(sim,locals,roster,input,sound,Array.ConvertAll(locals,k=>pets[k.Id]),courseCrowns[course]);
                 sound.QueueRace(course);
                 MapBuild(track);
                 if(count==1 && !testingTurns && room==null)raceHUD.Pace=new LapPace(RecordKey(course));
+                dares=new SimDares(sim,locals);
+                awards=null;newDares=0;
+                raceHUD.Dares=dares;raceHUD.DaresWon=courseDares[course];raceHUD.Engine=engineCC;
                 race.Render(0);
                 backdrop.enabled=false;
                 room?.Loaded(onlineRace.seed);
@@ -330,6 +357,10 @@ namespace SundayServiceKart
             race.CapturePose();
             int lastCall=sim.PeanutCall;
             sim.Step(packed);
+            dares?.Watch();
+#if SSK_TUNING
+            if(tuning!=null)RecordSpots();
+#endif
             stepped?.Invoke();
             if(sim.PeanutCall!=lastCall)
             {
@@ -364,6 +395,7 @@ namespace SundayServiceKart
             if(TakingTurns)RecordTurn();
             if(raceHUD.Pace!=null)pb=raceHUD.Pace.Finish(locals[0].Finished);
             if(!testingTurns)RememberStars();
+            KeepDares();
             race.Finish();Go(Page.Finish);
         }
         void Update()
@@ -390,12 +422,15 @@ namespace SundayServiceKart
                 if(testingCourseLoads)return;
                 if(input.LostPad(count) || input.Pause&&Age>.18f){Pause();return;}
                 if(room!=null){input.ReadMouse(locals);SendControls(true);return;}
+#if SSK_TUNING
+                if(Tunable)TuningKeys();
+#endif
                 Drive();
                 race.Render(Time.unscaledDeltaTime,rest/SimRace.Dt);
                 if(sim.Complete)Finish();
                 return;
             }
-            if(page==Page.Pause && room==null)input.LostPad(count);
+            if((page==Page.Pause||page==Page.Tune) && room==null)input.LostPad(count);
             if(page==Page.Finish)race.Parade(Age);
             if(holdFrames>0){holdFrames--;return;}
             if(page==Page.Loading)return;
@@ -404,6 +439,16 @@ namespace SundayServiceKart
             // Escape is the way back there as well.
             if(input.Pause && (page==Page.Pause || room!=null && !input.Back && (page==Page.Settings || page==Page.Credits)))
             {Resume();return;}
+#if SSK_TUNING
+            if(page==Page.Tune)
+            {
+                if(input.Back || input.Pause){Resume();return;}
+                TuningInput();
+                // The camera sliders show at once on the waiting race.
+                if(page==Page.Tune)race.Render(0);
+                return;
+            }
+#endif
             if(page==Page.Clubhouse){ClubInput();return;}
             if(Selecting){SelectionInput();return;}
             if(input.Back){Back();return;}

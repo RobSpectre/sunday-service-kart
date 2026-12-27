@@ -273,7 +273,7 @@ namespace SundayServiceKart
             bool slow;
             float steer;
             if (r.CPU) Guide(r,road,out slow,out steer);
-            else Steer(r,road,direction,out slow,out steer);
+            else Steer(r,road,pressure == 0 ? KeySteer(r,direction) : direction,out slow,out steer);
             int way = Way(r,road);
 
             // Ramps give everyone a trick. Players can also hop or hold
@@ -310,10 +310,13 @@ namespace SundayServiceKart
                 // A hop or item shove can outlast the steering preview.
                 // With help enabled, ease out of outward motion at the
                 // painted edge. Manual steering is free to cross it.
-                if (r.Help > 0 && !r.CPU && !r.Exploring)
+                // Leave rivals' racing lines alone until a boost or a
+                // landing actually carries them beyond the pavement.
+                float help = r.CPU ? Smooth(Math.Abs(r.Lane)-(r.Cut < 0 ? Pavement : CutPavement)) : r.Help;
+                if (help > 0 && !r.Exploring)
                 {
                     float width = Verge(r,way);
-                    float edge = r.Help*Smooth((Math.Abs(r.Lane)/width-.71f)/.28f);
+                    float edge = help*Smooth((Math.Abs(r.Lane)/width-.71f)/.28f);
                     if (edge > 0)
                     {
                         if (shift*r.Lane > 0) shift *= 1-edge;
@@ -324,7 +327,7 @@ namespace SundayServiceKart
                             // Tyres on full lock can still run wide in a fast
                             // bend. The help never lets that become a drive
                             // through the fields: it turns in at the verge.
-                            float far = r.Help*Smooth((Math.Abs(r.Lane)-width-.4f)/(r.Cut < 0 ? 2.6f : .85f));
+                            float far = help*Smooth((Math.Abs(r.Lane)-width-.4f)/(r.Cut < 0 ? 2.6f : .85f));
                             r.Motion = Angle(r.Motion-angle*edge*.24f);
                             r.Motion = Angle(r.Motion-(Angle(r.Motion-yaw)+way*Math.Sign(r.Lane)*.07f)*far);
                             r.Heading = Angle(r.Heading-Angle(r.Course-yaw)*edge*.13f);
@@ -376,6 +379,19 @@ namespace SundayServiceKart
             r.Pitch = road.Pitch;
         }
 
+        // A key is all or nothing, so a tap would be a jerk of the wheel.
+        // Wind it on over a moment instead, longer at speed. A tap is then a
+        // nudge and a held key still reaches full lock. A stick, which says
+        // how far it is over, skips this, and so does the steering help.
+        float KeySteer(SimKart r, float direction)
+        {
+            float wind = Tune[Knob.KeyWind]*(.45f+.55f*Smooth((r.Speed-15)/60));
+            if (r.SteeringAssist || wind <= Dt || direction == 0) return r.KeyWheel = direction;
+            // The other key starts again from the middle.
+            float from = r.KeyWheel*direction > 0 ? Math.Abs(r.KeyWheel) : .25f;
+            return r.KeyWheel = direction*Math.Min(1,from+Dt/wind);
+        }
+
         void DriveWheels(SimKart r, SimPose road, float steer, bool gas, bool brake, bool slow)
         {
             // The wheel takes a moment to wind on, longer at speed, and comes
@@ -383,7 +399,10 @@ namespace SundayServiceKart
             bool steering = !r.CPU && r.Air <= 0;
             bool unwind = steering && (steer == 0 || r.Turn * steer < -.02f);
             float pace = Smooth((r.Speed - 22) / 53);
-            r.Turn = Ease(r.Turn, steer, !steering ? 28 : (unwind ? 26 : 19 - 6*pace) * r.Setup.Response);
+            var tune = Tune;
+            // How quickly the hands and then the nose follow the wheel.
+            float hands = unwind ? tune[Knob.Centre] : tune[Knob.Response];
+            r.Turn = Ease(r.Turn, steer, !steering ? 28 : (unwind ? 26 : 19 - 6*pace) * hands * r.Setup.Response);
             bool protectedKart = r.Shield > Time;
             bool boosting = r.Boost > Time;
             float cap = r.TopSpeed + 1.4f * r.Level;
@@ -398,7 +417,7 @@ namespace SundayServiceKart
             // barely costs speed, even on the least forgiving chassis.
             if (rough)
             {
-                float loss = DirtPenalty[r.Vehicle] * r.Setup.DirtLoss;
+                float loss = Math.Min(.8f, DirtPenalty[r.Vehicle] * r.Setup.DirtLoss * tune[Knob.Dirt]);
                 cap = Math.Min(cap, r.TopSpeed * (1 - loss * severity) +
                     (boosting ? Math.Max(0,r.BoostSpeed-r.TopSpeed) : 0));
             }
@@ -416,9 +435,9 @@ namespace SundayServiceKart
                 // the shape of the road or an anticipated corner.
                 float rolling = boosting ? 0 : (1-surface) * (DirtPenalty[r.Vehicle]-.02f) * 4.5f
                     * (r.Setup.Tires == 2 ? .73f : r.Setup.Tires == 1 ? 1.19f : 1);
-                float scrub = Load(r) * Scrub(r.Vehicle,EngineCC);
+                float scrub = Load(r) * Scrub(r.Vehicle,EngineCC) * tune[Knob.CornerLoss];
                 // A slide the driver started keeps the most speed.
-                if (r.Slide!=0) scrub *= r.OwnSlide ? .28f : .6f;
+                if (r.Slide!=0) scrub *= r.OwnSlide ? .28f * tune[Knob.SlideLoss] : .6f;
                 // A small child leans on the wheel all the way round. In the
                 // gentlest class the help forgives most of that.
                 else scrub *= !r.CPU && r.SteeringAssist && EngineCC == 50 ? .27f : .43f;
@@ -431,11 +450,11 @@ namespace SundayServiceKart
             }
             if (r.Rail) cap = Math.Max(cap, r.TopSpeed + 3 + 10*r.Grind);
             float pull = Accel[r.Vehicle] * Punch(r.RoadFraction) * r.Driver.Launch * (1 + .0015f * r.Coins) + (r.Slide == 0 ? 0 : 2.5f + 1.5f * r.Level);
-            pull *= ClassLaunch(EngineCC) * (r.Setup.Gears == 0 ? 1 : r.Setup.Pull(r.Gear));
+            pull *= ClassLaunch(EngineCC) * tune[Knob.Launch] * (r.Setup.Gears == 0 ? 1 : r.Setup.Pull(r.Gear));
             if (boosting) pull = Math.Max(pull, 30 + 1.35f * (r.BoostSpeed - r.TopSpeed));
             // Help eases off for a bend, well short of standing on the pedal.
-            float acceleration = brake || slow ? -Brakes[r.Vehicle] * r.Driver.Brake * (EngineCC == 200 ? 1.16f : 1) * (brake || r.CPU ? 1 : .8f)
-                : gas || boosting ? pull : -4 - r.Speed * .091f;
+            float acceleration = brake || slow ? -Braking(r) * (brake || r.CPU ? 1 : .8f)
+                : gas || boosting ? pull : (-4 - r.Speed * .091f) * tune[Knob.Coast];
             if (r.Rail && !brake && !slow) acceleration = Math.Max(35, acceleration);
             // Keep a parked kart still even on a steep downhill grid.
             if (gas || boosting || r.Speed > 0) acceleration -= 9.81f * road.Grade * Cos(r.Motion-road.Yaw);
@@ -453,12 +472,15 @@ namespace SundayServiceKart
             if (steering)
             {
                 float slip = Math.Abs(Angle(r.Course-r.Motion));
-                float bite = r.OwnSlide ? 6.4f : (19-5*pace)*(1-.36f*Smooth((slip-.09f)/.30f))*(1-.22f*severity);
+                float bite = r.OwnSlide ? 6.4f*tune[Knob.SlideGrip] : (19-5*pace)*tune[Knob.Grip]*
+                    (1-Math.Min(.9f,.36f*tune[Knob.Loosen])*Smooth((slip-.09f)/.30f))*(1-.22f*severity);
+                if (r.SudsUntil > Time) bite *= .45f;
                 r.Tread = r.Tread <= 0 ? bite : Ease(r.Tread,bite,r.OwnSlide ? 16 : 7);
                 grip = r.Tread;
             }
+            float loaded = brake || slow ? r.CPU ? 1 : tune[Knob.BrakeTurn] : 0;
             float rate = TurnRate(r) *
-                Math.Min(1, r.Speed / 7) * (brake || slow ? 1.24f : 1);
+                Math.Min(1, r.Speed / 7) * (1 + .24f*loaded);
             rate *= r.Driver.Turn;
             grip *= r.Driver.Grip;
             // Rivals at 200cc use the same extra steering lock on pavement.
@@ -468,30 +490,59 @@ namespace SundayServiceKart
                 // Extra lock out of slow corners. At speed keep the full
                 // turn available but soften small corrections and taps.
                 float corner = r.Setup.Corner(pace, severity);
-                rate *= (1.34f - .16f * pace) * corner;
+                rate *= (1.34f - .16f * pace) * corner * tune[Knob.Turn] * Alike(r,tune[Knob.Alike]) * (1 + (tune[Knob.FastTurn]-1) * pace);
                 if (EngineCC == 200) rate *= 1 + .18f * pace;
                 grip *= corner;
             }
             // A deliberate brake-and-turn loads the front tires, even on
             // landing. Extra lock scales with the input, never with the road.
-            if (!r.CPU && (brake || slow)) rate *= 1 + .17f * pace;
-            // A slide keeps turning by itself. Leaning in tightens it and
-            // steering the other way opens it out, without ending it.
-            float wheel = r.OwnSlide ? .64f*r.Slide + .52f*r.Turn : r.Turn;
+            if (!r.CPU) rate *= 1 + .17f * pace * loaded;
+            float wheel = r.Turn;
+            if (r.OwnSlide)
+            {
+                // Opposite lock progressively cancels the turn from the slide.
+                // At full lock the wheel can turn us back across the bend.
+                // Keep the original drift side and its charge until release.
+                float counter = Math.Max(0, -r.Turn*r.Slide);
+                wheel = .64f*tune[Knob.SlideTurn]*r.Slide*(1-counter) + .52f*tune[Knob.SlideSteer]*r.Turn;
+            }
             if (r.Air <= 0)
-                wheel *= 1.12f * (steering ? .84f + .16f * Math.Abs(wheel) : 1);
+                wheel *= 1.12f * (steering ? 1 - tune[Knob.Gentle] * (1 - Math.Abs(wheel)) : 1);
             grip *= surface;
             if (r.Air > 0 && !r.Hopping)
             {
-                wheel *= !inFlight ? .42f : r.CPU ? .98f : EngineCC == 200 ? 1.30f : 1.06f;
+                wheel *= !inFlight ? .42f : r.CPU ? .98f : (EngineCC == 200 ? 1.30f : 1.06f) * tune[Knob.AirTurn];
             }
             // Throttle against a solid face can leave the speedometer at
             // zero every tick. Keep steering authority briefly under power.
             if (r.Air<=0 && r.Speed<7 && steer!=0 && gas && !brake && Tick-r.ContactTick<=8)
                 rate=Math.Max(rate,2.45f);
-            r.SteerRate = Ease(r.SteerRate, rate * wheel, unwind ? 27 : steering ? 21 - 5*pace : 24);
+            r.SteerRate = Ease(r.SteerRate, rate * wheel + Lead(r,road,steer), !steering ? 24 : (unwind ? 27 : 21 - 5*pace) * hands);
             r.Heading = Angle(r.Heading + r.SteerRate * Dt);
             r.Motion = Angle(r.Motion + Angle(r.Course - r.Motion) * (1 - (float)Math.Exp(-grip * Dt)));
+        }
+
+        internal float Braking(SimKart r) =>
+            Brakes[r.Vehicle] * r.Driver.Brake * (EngineCC == 200 ? 1.16f : 1) * Tune[Knob.Brakes];
+
+        // What the road does for a player who has the steering help off. The
+        // kart takes part of each bend by itself, so the wheel only has to do
+        // the rest, and with the wheel let go the nose comes back in line. It
+        // reads the way the kart is going, so it never turns anyone round.
+        float Lead(SimKart r, SimPose road, float steer)
+        {
+            if (r.CPU || r.SteeringAssist || r.Exploring || r.Air > 0 || r.Slide != 0) return 0;
+            float follow = Tune[Knob.Follow], straighten = Tune[Knob.Straighten];
+            if (follow <= 0 && straighten <= 0) return 0;
+            int way = Way(r,road);
+            float slant = Angle(r.Heading-road.Yaw-(way < 0 ? Pi : 0));
+            float along = Smooth((Cos(slant)-.6f)/.3f) * Clamp((r.Speed-12)/14,0,1);
+            if (along <= 0) return 0;
+            float ahead = 3 + r.GroundSpeed*.12f;
+            float bend = Angle(CourseYaw(r.Distance+way*ahead*Ratio(r.Cut),r.Cut)-road.Yaw)/ahead*r.GroundSpeed;
+            // Steering against the bend is a choice. Leave that alone.
+            if (steer*bend < 0) follow *= 1-Math.Abs(steer);
+            return along*(follow*Clamp(bend,-1.6f,1.6f)-3.2f*straighten*(1-Math.Min(1,Math.Abs(steer)*1.5f))*slant);
         }
 
         // Keep the camera on the kart's side of the angle wrap. Blending
@@ -512,15 +563,15 @@ namespace SundayServiceKart
                 if (forward > 0 && k.OnRoad && k.Cut < 0 && !rear)
                 {
                     float ahead = CourseYaw(k.Distance + way*(8 + .38f * k.GroundSpeed),-1);
-                    const float limit = 13 * Pi / 180;
-                    target += Clamp(.36f * Angle(ahead - k.RoadYaw), -limit, limit)
+                    float look = Tune[Knob.CameraBend], limit = 13 * Pi / 180 * Math.Max(1,look);
+                    target += Clamp(.36f * look * Angle(ahead - k.RoadYaw), -limit, limit)
                         * forward * Clamp(k.Speed / 60, 0, 1);
                 }
             }
             if (dt == 0) return target;
             // Trail a turn slightly. A change of gear is a steady half circle.
             float gap = Angle(target - current);
-            float step = gap * (1 - (float)Math.Exp(-9 * dt)), most = 6.4f * dt;
+            float step = gap * (1 - (float)Math.Exp(-9 * Tune[Knob.CameraSwing] * dt)), most = 6.4f * dt;
             return current + Clamp(step,-most,most);
         }
 
@@ -557,9 +608,9 @@ namespace SundayServiceKart
                 bool release = !r.OwnSlide || (!held && grounded);
                 if (r.Level > 0 && r.Turbo <= Time && release)
                 {
-                    Boost(r,39 + TurboGain[r.Level],TurboTime[r.Level],(r.OwnSlide ? 1.8f : .75f)*r.Level);
                     r.TurboLevel = r.Level;
-                    r.TurboDuration = TurboTime[r.Level];
+                    r.TurboDuration = TurboTime[r.Level]*Tune[Knob.TurboTime];
+                    Boost(r,39 + TurboGain[r.Level]*Tune[Knob.Turbo],r.TurboDuration,(r.OwnSlide ? 1.8f : .75f)*r.Level*Tune[Knob.Turbo]);
                     r.Turbo = Time + r.TurboDuration;
                     Say(r,r.Level == 4 ? "Gold turbo!" : "Mini turbo!");
                 }
@@ -570,7 +621,7 @@ namespace SundayServiceKart
             }
             if (side != 0)
             {
-                r.Charge += own ? Dt*(.78f + .3f*steer*side) : Dt;
+                r.Charge += own ? Dt*(.78f + .3f*steer*side)*Tune[Knob.SlideCharge] : Dt;
                 while (r.Level < 4 && r.Charge >= SparkThreshold(r.Level + 1)) r.Level++;
             }
             r.DriftYaw = Ease(r.DriftYaw, side * (own ? .30f + .1f*steer*side : r.CPU ? .24f : .12f), own ? 9 : 7);

@@ -585,9 +585,17 @@ namespace SundayServiceKart
             for (int i = 0; i < 4; i++)
             {
                 float air = full + (least-full)*i/4;
-                if (ClearFlight(r,air)) return air;
+                if (!OverStarRamp(r,air) && ClearFlight(r,air)) return air;
             }
             return least;
+        }
+
+        // A fast kart off a trick ramp must come down before the next star
+        // ramp, or it would sail over the ramp and under the hoop.
+        static bool OverStarRamp(SimKart r, float air)
+        {
+            if (r.UpcomingStation < 0 || r.StationGap <= 0 || !r.RampAhead) return false;
+            return r.GroundSpeed*air > r.StationGap-3 && r.StationGap < 90;
         }
 
         bool ClearFlight(SimKart r, float air)

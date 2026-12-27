@@ -474,7 +474,7 @@ static partial class SimulationTests
         Console.WriteLine($"Holding only the gas, {hits.Average():F1} crashes a race, every hoop and every flag.");
     }
 
-    // Two coins for a toy, none for paint. Nobody is hit twice in a row.
+    // Three coins for a toy. Nobody is hit twice in a row.
     static void CrashManners()
     {
         var race = ParkedGrid(out var keys);
@@ -488,7 +488,7 @@ static partial class SimulationTests
             Warp(race,rival,type == SimRace.Mallet ? 95 : 107,0,0);
             rival.Shield = rival.Hit = 0;
             rival.UpAgainAt = -100;
-            rival.Coins = 5;
+            rival.Coins = 7;
             int hits = 0;
             float last = rival.CrashedAt, back = -100;
             for (int i = 0; i < 420; i++)
@@ -509,7 +509,7 @@ static partial class SimulationTests
                     Check(rival.CrashedAt >= back+1.49f,$"Item {type} hit again after {rival.CrashedAt-back}");
                     last = rival.CrashedAt;
                     hits++;
-                    Check(rival.Coins == Math.Max(0,coins-2),$"Item {type} left {rival.Coins} of {coins} coins");
+                    Check(rival.Coins == Math.Max(0,coins-3),$"Item {type} left {rival.Coins} of {coins} coins");
                 }
                 if (crashing && !rival.Crashing) back = race.Time;
                 Check(rival.DriverHP == 100 && rival.KartHP == 100 && !rival.Running,"A toy did damage");
@@ -620,12 +620,21 @@ static partial class SimulationTests
         var table = new Dictionary<int,int> { { SimRace.RPG,1 },{ SimRace.Sniper,2 },{ SimRace.Cannon,2 },{ SimRace.Lever,2 },
             { SimRace.Plasma,3 },{ SimRace.Shotgun,3 },{ SimRace.Carbine,5 },{ SimRace.Rifle,7 },{ SimRace.SMG,9 },{ SimRace.Gatling,11 } };
         string line = "";
+        // The table is for the blasters themselves. How hard they all hit is
+        // one number in the tuning, which moves every row together.
+        var plain = new SimTuning();
+        plain[Knob.PaintBite] = plain[Knob.PaintPush] = 1;
+        var armoury = new SimRace(Runway(),new[] { 0 });
         foreach (var gun in table)
         {
-            Check(SimRace.KnockoutHits(gun.Key) == gun.Value,$"{SimRace.GunName(gun.Key)} needs {SimRace.KnockoutHits(gun.Key)}");
+            armoury.Retune(null);
+            Check(armoury.KnockoutHits(gun.Key) <= gun.Value,"Paint got weaker");
+            armoury.Retune(plain);
+            Check(armoury.KnockoutHits(gun.Key) == gun.Value,$"{SimRace.GunName(gun.Key)} needs {armoury.KnockoutHits(gun.Key)}");
             foreach (bool walking in new[] { false,true })
             {
                 var race = ParkedGrid(out var keys);
+                race.Retune(plain);
                 var owner = race.Karts[0]; var target = race.Karts[1];
                 for (int i = 2; i < 12; i++) Warp(race,race.Karts[i],700+i*9,0,0);
                 Warp(race,target,57,0,0);
@@ -635,7 +644,7 @@ static partial class SimulationTests
                 for (int i = 0; i < 30; i++) race.Step(keys);
                 Warp(race,owner,50,0,0);
                 Warp(race,target,57,0,0);
-                target.Coins = 5;
+                target.Coins = 9;
                 owner.Gun = gun.Key;
                 int shots = 0, tags = owner.PaintTags, before = 100;
                 var bites = new List<int>();
@@ -654,7 +663,7 @@ static partial class SimulationTests
                 Check(target.Flying,$"{SimRace.GunName(gun.Key)} never knocked anyone out, {owner.PaintTags} hits");
                 int least = walking ? (int)Math.Ceiling(gun.Value/1.5f-.35f) : gun.Value, most = walking ? (int)Math.Ceiling(gun.Value/1.5f) : gun.Value;
                 Check(shots >= least && shots <= most,$"{SimRace.GunName(gun.Key)} took {shots} shots{(walking ? " on foot" : "")}, not {most}");
-                Check(target.Coins == 5,"Paint cost coins");
+                Check(target.Coins < 9 && target.PaintOn > 0 && race.Spills.Count > 0,"Paint cost no coins");
                 if (!walking) line += $" {SimRace.GunName(gun.Key)} {shots}/";
                 else line += shots;
             }
@@ -775,7 +784,9 @@ static partial class SimulationTests
     // sort of help, and some of them gone for a snack. Twice, to compare.
     static void MashingRooms()
     {
-        var rooms = new[] { (3,50),(SimRace.Tokyo,100),(SimRace.Suzuka,200),(SimRace.Monaco,100),(10,200),(21,200) };
+        // Include a fast landing into a bend and a narrow party ramp approach.
+        var rooms = new[] { (3,50),(SimRace.Tokyo,100),(SimRace.Suzuka,200),(SimRace.Monaco,100),
+            (10,200),(21,200),(2,200),(18,50) };
         int crashes = 0, saves = 0, knockouts = 0;
         Parallel.For(0,rooms.Length,new ParallelOptions { MaxDegreeOfParallelism = 6 },n =>
         {
@@ -836,6 +847,6 @@ static partial class SimulationTests
             }
         });
         Check(crashes > 200 && knockouts > 10,$"Too quiet: {crashes} crashes, {knockouts} knockouts");
-        Console.WriteLine($"Six mashing rooms had {crashes} crashes, {saves} saves and {knockouts} knockouts, the same on both machines.");
+        Console.WriteLine($"{rooms.Length} mashing rooms had {crashes} crashes, {saves} saves and {knockouts} knockouts, the same on both machines.");
     }
 }

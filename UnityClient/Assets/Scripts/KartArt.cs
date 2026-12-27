@@ -80,7 +80,34 @@ namespace SundayServiceKart
         static readonly Dictionary<(string, bool), Model> Models = new Dictionary<(string, bool), Model>();
         static string Folder => Path.Combine(Application.streamingAssetsPath, "KartArt");
 
-        static GameObject Load(string key, bool light = false) => Asset(key, light).Create();
+        static GameObject Load(string key, bool light = false)
+        {
+            Keep(key, light);
+            return Asset(key, light).Create();
+        }
+
+        // Reading a racer takes far longer than drawing one, and people race
+        // again and again. Everybody who has been on the grid stays loaded,
+        // and so does the last course until another one replaces it.
+        static readonly HashSet<(string, bool)> kept = new HashSet<(string, bool)>();
+        static (string, bool) lastCourse;
+        static Action releaseCourse;
+
+        static void Keep(string key, bool light)
+        {
+            if (Racer(key))
+            {
+                if (kept.Add((key, light))) Asset(key, light).Retain();
+                return;
+            }
+            if (!key.StartsWith("course", StringComparison.Ordinal) || releaseCourse != null && lastCourse == (key, light)) return;
+            // Never two cities in memory at once.
+            releaseCourse?.Invoke();
+            releaseCourse = null;
+            var model = Asset(key, light);
+            releaseCourse = model.Retain();
+            lastCourse = (key, light);
+        }
 
         static Model Asset(string key, bool light = false)
         {

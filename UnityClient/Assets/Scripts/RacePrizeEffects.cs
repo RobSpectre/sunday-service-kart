@@ -94,7 +94,7 @@ namespace SundayServiceKart
                     var center=pos+Spoke(a)*2.18f+Vector3.up*(1.4f+Mathf.Sin(a*2)*.37f);
                     Star(center,Spoke(a+1.571f),.31f+.18f*Mathf.Sin(a*5),Lime);
                 }
-            if(k.Boost<=time || k.UsedItem!=3 || time-k.UsedAt>2.45f)return;
+            if(k.Boost<=time || k.UsedItem!=3 && k.UsedItem!=9 || time-k.UsedAt>2.45f)return;
             var mount=Rotation(k.Heading);
             for(int j=0;j<12;j++)
             {
@@ -104,7 +104,20 @@ namespace SundayServiceKart
             }
         }
 
-        void DrawPrizeEffects()
+        // Round the head of somebody who has just been knocked out of a kart.
+        void SeeStars(SimKart k,float time)
+        {
+            if(!k.Crawling || k.Finished>=0)return;
+            var pos=shown[k.Seat]+Rotation(k.Heading)*Vector3.forward*.75f+Vector3.up*1.75f;
+            if(!VisibleEffect(pos,2))return;
+            for(int j=0;j<4;j++)
+            {
+                float a=time*4.4f+j*1.5708f;
+                Star(pos+Spoke(a)*.72f+Vector3.up*(.1f*Mathf.Sin(a*2)),Spoke(a+1.571f),.2f,j%2==0?charges[4]:Aqua);
+            }
+        }
+
+        void DrawPrizeEffects(float fraction)
         {
             if(!prizeMesh)
             {
@@ -120,7 +133,13 @@ namespace SundayServiceKart
             fxVertices.Clear();
             fxColors.Clear();
             planesReady=false;
-            if(sim.Time>=0)foreach(var k in sim.Karts)PowerMarks(k,sim.Time);
+            if(sim.Time>=0)
+            {
+                foreach(var k in sim.Karts){PowerMarks(k,sim.Time);SeeStars(k,sim.Time);}
+                DrawLasers(fraction);
+                DrawRipples(fraction);
+                DrawStorms();
+            }
             if(fxVertices.Count==0 && prizeMesh.vertexCount==0)return;
             prizeMesh.Clear();
             if(fxVertices.Count==0)return;

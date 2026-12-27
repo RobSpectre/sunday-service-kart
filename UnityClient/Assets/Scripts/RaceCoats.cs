@@ -93,6 +93,18 @@ namespace SundayServiceKart
             }
         }
 
+        // Soap and water, or a lucky shoe.
+        void WashCoats(SimKart k)
+        {
+            int i=k.Seat;
+            stainsSeen[i]=k.StainCount;
+            suitCoats[i].Wet.Clear();
+            riders[i].PaintDriver(suitCoats[i],paintColors);
+            if(k.Running)return;
+            shellCoats[k.KartId].Wet.Clear();
+            bodies[k.KartId].PaintBody(shellCoats[k.KartId],paintColors);
+        }
+
         // Drops leave the sills and bumpers of a painted kart, or the coat
         // of a runner, and dot the road behind.
         void ShedPaint(float time)

@@ -223,17 +223,23 @@ namespace SundayServiceKart
         void Puff(Hangar h,SimKart k,Color tint,int seat,bool near)
         {
             bool cannon=h.Craft.Kind==SimAircraft.Gyrocopter;
-            if(seat>=0)
+            float loud=seat>=0?.62f:.42f*Earshot(tips[k.Seat],70);
+            if(loud>0)
             {
-                audio.JumpTone(cannon?1:0);
-                controls.Rumble(seat,cannon?.3f:.12f,.06f);
+                if(cannon)audio.Play(Cue.Beam,loud*.8f,.075f);
+                else audio.Play(Cue.Laser,loud,.05f);
             }
+            if(seat>=0)controls.Rumble(seat,cannon?.09f:.14f,.05f);
             if(!near)return;
             var forward=h.Plane.Root.forward;
             var speed=forward*(k.GroundSpeed);
-            Fleck(glints,tips[k.Seat],speed+forward*3,tint,cannon?2.3f:1.25f,.13f,h.Shot);
-            for(int n=-1;n<=1;n++)
-                Fleck(drops,tips[k.Seat],speed+forward*4+h.Plane.Root.right*(n*2.4f)+Vector3.up*(n+1),tint,.26f,.22f,n+2);
+            // A star of light on every muzzle, and nothing dripping from it.
+            for(int n=0;n<(cannon?1:2);n++)
+            {
+                var tip=cannon?tips[k.Seat]:h.Plane.Root.TransformPoint(h.Plane.Muzzle(n));
+                Fleck(glints,tip,speed,Color.white,cannon?1.5f:1.4f,.07f,h.Shot+n);
+                Fleck(glints,tip,speed+forward*2,Laserish(tint),cannon?2.9f:2.7f,.1f,h.Shot+n+1);
+            }
         }
 
         void FallPose(int i,SimKart k)

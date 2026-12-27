@@ -51,6 +51,11 @@ namespace SundayServiceKart
                 r.GuideLane = Clamp(coast/scale,-extent,extent);
             }
             float lane = r.GuideLane;
+            // The hoop is narrower than the road. With the wheel released,
+            // guide the approach inside its opening without changing the
+            // driver's chosen line after the jump.
+            if (input == 0 && way > 0 && r.RampAhead && r.StationGap < 72)
+                lane += (Clamp(lane,-3,3)-lane)*Smooth((72-r.StationGap)/42);
             if (way > 0 && r.Distance > Length-60)
                 lane *= .5f+.5f*Smooth((Length-r.Distance)/60);
             lane *= scale;
@@ -154,7 +159,7 @@ namespace SundayServiceKart
         // Read the next bend while there is still room to shed speed.
         float BendSpeed(SimKart r, int way, float speed)
         {
-            float braking = Brakes[r.Vehicle]*r.Driver.Brake*(EngineCC == 200 ? 1.16f : 1);
+            float braking = Braking(r);
             float far = 20+r.Speed*r.Speed*PaceScale/(2*braking), ratio = Ratio(r.Cut);
             for (int j = 0; j < 4; j++)
             {

@@ -83,11 +83,11 @@ namespace SundayServiceKart
             GuideRow(9,"Look back","Q","Slash","D-pad up / Y on foot");
             GuideRow(10,"Pause","Esc","Esc","Menu");
             Box(new Rect(left+46,634,1308,196),Panel,21);
-            GuideTip(0,"In the air, tap Jump to flip or hold it to grab. Steer or brake to pick the trick. Let go before you land!",Sun);
+            GuideTip(0,"Hold Jump in a turn to drift. Steer back to widen it. Release to boost! In the air, tap Jump to flip or hold to grab.",Sun);
             GuideTip(1,"On foot, keep going to run faster. Hold Jump to leap higher. Slide under paint or into a kart. Roll to dodge.",Sun);
             // Aloft the kart's gas and brake come first, so some of the pad's
             // other buttons are not the ones above.
-            GuideTip(2,"Walk to a parked biplane or gyrocopter and press Take. Gas flies, hold Jump ("+(p==2?"A / RB":"RB")+") to climb, brake to dive.",Sun);
+            GuideTip(2,"Walk to an aircraft and press Take. Tilt the left stick up or down to change height. Jump (RB) climbs, brake dives.",Sun);
             GuideTip(3,"Flying, Paint ("+(p==2?"B":"LT / RT")+") shoots and G, Delete or LB drops a balloon. Steer + Jump rolls, brake + Jump loops a biplane. Take floats you down.",Sun);
             GuideTip(4,"Hit by an item? Tap Jump once as you land to save it. Zero HP? Run back to your kart and press Take.",Foam);
             GuideTip(5,"Drop a kart item with G, Delete or D-pad up + LB. On foot, X, Delete or LB throws it and Paint sprays.",Teal);

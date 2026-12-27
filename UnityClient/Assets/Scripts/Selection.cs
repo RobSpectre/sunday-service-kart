@@ -549,6 +549,9 @@ namespace SundayServiceKart
             Box(new Rect(x,149,596,649),Panel,17);
             CourseArt(new Rect(x+12,161,572,296),course);
             Box(new Rect(x+12,391,572,66),Paint(0x051532,204));
+            Box(new Rect(x+20,169,318,112),Paint(0x051532,204),13);
+            for(int n=0;n<SimDares.PerCourse;n++)
+                DareLine(course,n,new Rect(x+26,174+n*34,306,33),(courseDares[course]&(1<<n))!=0,false,Foam);
             Text(track.Name,new Rect(x+25,391,546,66),48,Foam);
             float best=LapPace.Read(RecordKey(course));
             Text(courseDetails[course],new Rect(x+25,469,546,45),29,Frost,body);
@@ -579,6 +582,7 @@ namespace SundayServiceKart
                     Rect r=new Rect(dx+4,y,tile-8,step-6);
                     Box(r,selected?Sun:Tile,9);
                     CourseArt(new Rect(dx+9,y+5,tile-18,step-44),id);
+                    DarePips(id,dx+tile-55,y+17,13);
                     Text(roster.Courses[id].Name,new Rect(dx+7,y+step-40,tile-14,33),25,selected?Ink:Foam,body);
                     Hit(10+id,r);
                 }

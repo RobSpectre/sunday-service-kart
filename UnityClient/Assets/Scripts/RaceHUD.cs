@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SundayServiceKart
@@ -63,10 +64,31 @@ namespace SundayServiceKart
             }
             center = (min + max) / 2;
             mapScale = MapSize * .79f / Mathf.Max(max.x - min.x, max.y - min.y, 1);
-            map = BakeMap(track);
-            badges = BakeBadges();
-            checks = Checkerboard();
-            // Slanted, glossed number plates, shared by every driver and callout.
+            map = Once("map " + track.Id, () => BakeMap(track));
+            badges = Once("badges", BakeBadges);
+            checks = Once("checks", Checkerboard);
+            PrizeIcons.Bake();
+            burst = Once("burst", BakeBurst);
+            foam = Once("foam", BakeFoam);
+            plate = Once("plate", BakePlate);
+            guides[0] = Once("right", () => Arrow(Mint, new Vector2(21,10), new Vector2(21,83),
+                new Vector2(21,35), new Vector2(69,78), new Vector2(44,78),
+                new Vector2(69,78), new Vector2(69,53)));
+            guides[1] = Once("back", () => Arrow(Spark[2], new Vector2(16,14), new Vector2(16,46), new Vector2(23,54),
+                new Vector2(75,54), new Vector2(53,76), new Vector2(75,54), new Vector2(53,32)));
+        }
+
+        // Painted once and kept for every race after it.
+        static readonly Dictionary<string,Texture2D> painted = new Dictionary<string,Texture2D>();
+        static Texture2D Once(string name, Func<Texture2D> paint)
+        {
+            if (!painted.TryGetValue(name, out var picture) || !picture) painted[name] = picture = paint();
+            return picture;
+        }
+
+        // Slanted, glossed number plates, shared by every driver and callout.
+        static Texture2D BakePlate()
+        {
             var pixels = new Color32[PlateWidth * PlateHeight];
             for (int y = 0; y < PlateHeight; y++)
                 for (int x = 0; x < PlateWidth; x++)
@@ -76,12 +98,7 @@ namespace SundayServiceKart
                     byte tone = (byte)(y < 5 ? 195 : y < 25 ? 230 : 255);
                     pixels[PlateWidth * y + x] = new Color32(tone,tone,tone,255);
                 }
-            plate = Bake(pixels, PlateWidth, PlateHeight);
-            guides[0] = Arrow(Mint, new Vector2(21,10), new Vector2(21,83),
-                new Vector2(21,35), new Vector2(69,78), new Vector2(44,78),
-                new Vector2(69,78), new Vector2(69,53));
-            guides[1] = Arrow(Spark[2], new Vector2(16,14), new Vector2(16,46), new Vector2(23,54),
-                new Vector2(75,54), new Vector2(53,76), new Vector2(75,54), new Vector2(53,32));
+            return Bake(pixels, PlateWidth, PlateHeight);
         }
 
         // Rasterise only once. Stroke the underlying centreline before the
@@ -169,13 +186,9 @@ namespace SundayServiceKart
         {
             if(quads!=null)Font.textureRebuilt-=ClearLayouts;
             ((IDisposable)glyphs).Dispose();
-            UnityEngine.Object.Destroy(map);
-            UnityEngine.Object.Destroy(badges);
-            UnityEngine.Object.Destroy(checks);
-            UnityEngine.Object.Destroy(plate);
             if(stars)UnityEngine.Object.Destroy(stars);
-            foreach (var texture in guides) UnityEngine.Object.Destroy(texture);
             foreach (var texture in wings) UnityEngine.Object.Destroy(texture);
+            DisposeShow();
         }
 
         static void Box(float x, float y, float w, float h, Color color, float radius = 0)
@@ -426,9 +439,10 @@ namespace SundayServiceKart
             Label(block,Number(hp),x+306*s,y,24*s,tint);
         }
 
-        void Health(SimRace sim,SimKart k,float x,float y,float s)
+        void Health(SimRace sim,SimKart k,float x,float y,float s,float room)
         {
-            Box(x,y,346*s,82*s,Ink,20*s);
+            Box(x,y,346*s,(82+room)*s,Ink,20*s);
+            PaintLoad(sim,k,x,y+94*s,s,room);
             HealthBar("Driver HP",k.DriverHP,x,y+23*s,s,Mint);
             HealthBar("Kart HP",k.KartHP,x,y+59*s,s,Spark[1]);
             float age=sim.Time-k.TaggedAt;
@@ -464,21 +478,23 @@ namespace SundayServiceKart
         {
             float x=right-334*s, y=bottom-84*s;
             Box(x,y,334*s,82*s,Ink,22*s);
-            string key=PaintKey(index);
-            bool empty=k.Item<0, rolling=!empty && k.Ready>sim.Time;
-            int face=rolling?SimRace.Deck[(sim.Tick/5)%SimRace.Deck.Length]:k.Item;
-            string title=empty?"Find a ? block":SimRace.ItemNames[face];
-            Box(x+9*s,y+9*s,62*s,64*s,empty||rolling?Navy:Gold,15*s);
-            Label(block,empty||rolling?"?":key,x+40*s,y+41*s,key=="ENTER"?16*s:30*s,empty||rolling?Gold:Ink);
-            Label(race,title,x+200*s,y+25*s,32*s,rolling?Mint:White,0,225*s);
-            string sub=empty?"Drive through a block":rolling?"Mixing…":k.Item==9 || sim.Trial?
-                (k.Peppers==3?"3 boosts":k.Peppers==2?"2 boosts":"1 boost"):"Tap to use";
-            Label(condensed,sub,x+200*s,y+58*s,25*s,Gold,0,215*s);
+            if(k.Item<0)
+            {
+                seenItem[index]=-1;
+                Box(x+9*s,y+9*s,62*s,64*s,Navy,15*s);
+                Label(block,"?",x+40*s,y+41*s,30*s,Gold);
+                Label(race,"Find a ? block",x+200*s,y+25*s,32*s,White,0,225*s);
+                Label(condensed,"Drive through a block",x+200*s,y+58*s,25*s,Gold,0,215*s);
+            }
+            else PrizeFace(sim,k,index,x,y,s,PaintKey(index),k.Item==9 || sim.Trial?
+                (k.Peppers==3?"3 boosts":k.Peppers==2?"2 boosts":"1 boost"):"Tap to use");
             if(k.ReserveItem<0)return;
-            Box(right-320*s,y-98*s,320*s,42*s,Ink,14*s);
-            Label(block,"NEXT",right-277*s,y-77*s,17*s,Mint);
-            Label(condensed,k.ReserveReady>sim.Time?"?":SimRace.ItemNames[k.ReserveItem],
-                right-119*s,y-77*s,26*s,White,0,209*s);
+            Box(right-320*s,y-102*s,320*s,46*s,Ink,16*s);
+            bool rolling=k.ReserveReady>sim.Time;
+            int next=rolling?SimRace.Deck[(sim.Tick/5+5)%SimRace.Deck.Length]:k.ReserveItem;
+            Label(block,"NEXT",right-281*s,y-79*s,16*s,Mint);
+            Picture(next,right-208*s,y-82*s,68*s);
+            Label(condensed,rolling?"?":SimRace.ItemNames[k.ReserveItem],right-90*s,y-79*s,26*s,White,0,160*s);
         }
 
         void PaintSight(SimKart k,int index,Rect pane,float s)
@@ -511,13 +527,16 @@ namespace SundayServiceKart
             string key=k.Gun==0?PaintKey(index):device>0?"LB":device==Controls.Arrows?"DEL":"X";
             float x=right-334*s, y=bottom-256*s;
             Box(x,y,334*s,56*s,Ink,19*s);
-            Box(x+6*s,y+6*s,72*s,44*s,rolling?Navy:Gold,13*s);
-            Label(block,rolling?"?":key,x+42*s,y+27*s,(key.Length>3?15:24)*s,rolling?Gold:Ink);
-            string title=SimRace.ItemNames[rolling?SimRace.Deck[(sim.Tick/5)%SimRace.Deck.Length]:k.Item];
-            Label(race,title,x+206*s,y+(k.ReserveItem<0?28:20)*s,28*s,rolling?Mint:White,0,236*s);
+            int face=rolling?SimRace.Deck[(sim.Tick/5)%SimRace.Deck.Length]:k.Item;
+            Picture(face,x+41*s,y+24*s,76*s,rolling?0:.05f*Mathf.Sin(sim.Time*2.7f));
+            float cap=(key.Length>2?58:44)*s;
+            Box(x+82*s,y+9*s,cap,38*s,rolling?Navy:Gold,12*s);
+            Label(block,rolling?"?":key,x+82*s+cap*.5f,y+27*s,(key.Length>2?14:22)*s,rolling?Gold:Ink);
+            float left=x+90*s+cap,room=x+326*s-left;
+            Label(race,SimRace.ItemNames[face],left+room*.5f,y+(k.ReserveItem<0?28:20)*s,27*s,rolling?Mint:White,0,room);
             if(k.ReserveItem>=0)
                 Label(condensed,"Next  "+(k.ReserveReady>sim.Time?"?":SimRace.ItemNames[k.ReserveItem]),
-                    x+206*s,y+43*s,20*s,Mint,0,236*s);
+                    left+room*.5f,y+43*s,20*s,Mint,0,room);
         }
 
         static string NearestBlaster(SimRace sim,SimKart k)
@@ -664,6 +683,10 @@ namespace SundayServiceKart
         {
             float s=Mathf.Min(pane.height/900,pane.width/1120);
             if(!waiting && k.Finished<0 && sim.Time>.8f)TaggedRacers(sim,k,index,pane,s);
+            if(!rear)Suds(sim,k,pane,s);
+            if(!waiting && !rear)ComicWords(sim,index,pane,s);
+            // The panels cover the names and words out on the road.
+            Flush();
             float x=pane.x+30*s, top=pane.y+30*s, right=pane.xMax-30*s, bottom=pane.yMax-30*s;
             Tag(x,top,226*s,59*s,Ink);
             if(seats>1)
@@ -674,17 +697,10 @@ namespace SundayServiceKart
             }
             else DrawClock(k.Finished>=0?k.Finished:sim.Time,x+113*s,top+28*s,42*s);
             float coin=x+236*s;
-            Tag(coin-11*s,top,133*s,59*s,Ink);
-            Box(coin+7*s,top+9*s,35*s,41*s,Gold,19*s);
-            Box(coin+21*s,top+17*s,7*s,24*s,RGB(0xe07b09),4*s);
-            Label(block,Number(k.CollectedCoins),coin+80*s,top+28*s,30*s,Gold);
+            Purse(sim,k,index,coin,top,s);
 
             if(seats!=3)Map(sim,k,index,right-260*s,top-8*s,260*s);
-            Color place=k.Place==1?Gold:White;
-            Label(race,Number(k.Place),x+(k.Place>9?75:49)*s,bottom-68*s,153*s,place,7*s);
-            float beside=x+(k.Place>9?194:141)*s;
-            Label(race,Ordinal(k.Place),beside,bottom-103*s,48*s,place,4*s);
-            Label(condensed,FieldOf,beside,bottom-48*s,34*s,White,3*s);
+            Position(sim,k,index,x,bottom,s);
             // Side by side the panes are narrow. Keep the flag at the end of
             // the strip clear of the item panel and the blaster.
             LapProgress(sim,k,pane.center.x-(pane.width<1300*s?44*s:0),bottom,s);
@@ -700,7 +716,8 @@ namespace SundayServiceKart
             }
             float healthY=top+(sim.Stations.Length>0?134:69)*s;
             if(k.Piloting)FlightHealth(sim,k,x,healthY,s);
-            else Health(sim,k,x,healthY,s);
+            else Health(sim,k,x,healthY,s,PaintRow(sim,k,index));
+            healthY+=smeared[index]*35*s;
             if(k.Finished<0 && !k.Aloft)StarMeter(sim,k,x,healthY+88*s,s);
             if(!waiting && !k.Running && sim.Time>0)Combo(sim,k,index,pane.center.x,right,bottom,s);
             if(!prompt && !waiting)prompt=AboveCue(sim,k,pane.center.x,coin+122*s,top,s);
@@ -720,19 +737,24 @@ namespace SundayServiceKart
                         FlightButtons(sim,k,index,right,bottom,s);
                         FlightHint(sim,k,index,pane.center.x,right,bottom,s);
                     }
+                    else if(k.Crawling)CrawlHint(sim,k,index,pane.center.x,right,bottom,s);
                     else if(!k.Flying && !k.Falling)
                     {
                         PaintButton(sim,k,index,right,bottom,s);
                         FootPrize(sim,k,index,right,bottom,s);
                         FootMoves(sim,k,index,right,bottom,s);
                     }
-                    if(!rear)PaintSight(k,index,pane,s);
+                    if(!rear && !k.Crawling)PaintSight(k,index,pane,s);
                 }
-                if(sim.Time>=0 && !k.Aloft)RideHint(sim,k,index,right,bottom,pane.center.x,s);
+                if(sim.Time>=0 && !k.Aloft && !k.Crawling)RideHint(sim,k,index,right,bottom,pane.center.x,s);
                 if(!prompt && sim.Time>=.8f && k.Hit<=sim.Time && k.MessageUntil<=sim.Time)
                     prompt=Guide(sim,k,rear,pane.center.x,top,s);
             }
-            if(!prompt)Call(sim,k,waiting,pane,s);
+            if(!waiting && sim.Time<0)CourseCard(sim,pane,s);
+            if(!waiting && k.Finished<0)DareList(sim,pane,x,healthY+(Pace?.Cue(sim.Time)!=null?196:144)*s,s);
+            Flush();
+            bool ribbon=!waiting && !rear && sim.Time>1 && LapBanner(sim,k,index,pane,s);
+            if(!prompt && !ribbon)Call(sim,k,waiting,pane,s);
             // The others may have driven on without it.
             if(!waiting && controls.Offline(index))
             {
@@ -773,11 +795,13 @@ namespace SundayServiceKart
                 Rect bounds = new Rect(i % columns * w, i / columns * h, w, h);
                 BeginCaptions(i);
                 Panel(sim,local[i],i,seats,rear[i],waiting,bounds);
+                Flush();
             }
             if (seats == 3)
             {
                 BeginCaptions(3);
                 Standings(sim,local,new Rect(w,h,w,h));
+                Flush();
             }
             if (columns == 2) Box(w-2,0,4,900,Ink);
             if (rows == 2) Box(0,h-2,screenWidth,4,Ink);

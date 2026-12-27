@@ -31,7 +31,7 @@ namespace SundayServiceKart
         internal Transform Racer(int seat)=>vehicles[seat].transform;
         float[] direction,surge,rise,prevBoost;
         // Each view trails its own kart's speed and leans with its corners.
-        struct Lens { public float Speed, Lean; }
+        struct Lens { public float Speed, Lean, Low; }
         Lens[] lenses;
         int[] prevLevel,prevCoins,prevJump,prevChain;
         bool[] launched;
@@ -125,7 +125,7 @@ namespace SundayServiceKart
 #endif
             props=Parent(new GameObject("Pickups"),world.transform);
             sky=new KartSky(world.transform,id,info.Sky,info.Zenith,info.Sun,info.Night);
-            scenery=new CourseScenery(world.transform,sim,scene);
+            scenery=CourseScenery.ForRace(world.transform,sim,scene);
             glow=new Material(Resources.Load<Shader>("RaceGlow"));
             // Show each player's exit markers through their own tire smoke.
             guidePaint=new Material(glow){renderQueue=3003};
@@ -138,6 +138,8 @@ namespace SundayServiceKart
             PrepareSmoke();
             PrepareItemParticles();
             PreparePaint(roster);
+            PrepareRoadLife();
+            PrepareItemShow();
             PrepareStations();
             if(sim.HasPeanuts)toasty=new Toasty(sim,props,ellipse,glow);
             vehicles=new GameObject[k];shadow=new GameObject[k];
@@ -375,7 +377,7 @@ namespace SundayServiceKart
                 }
                 else if(!k.Running)DrawExhaust(i,k,t,dt);
                 RestShadows(i,k,pos);
-                ShowPrizes(k,i,pos);
+                ShowPrizes(k,i,pos,dt);
             }
             // Only animate pickups within the union of the local views.
             // Availability and collection still advance on the race clock.
@@ -414,7 +416,9 @@ namespace SundayServiceKart
             DrawPaint(fraction);
             DrawCoats(sim.Time-(1-fraction)*SimRace.Dt);
             ShedPaint(sim.Time);
-            DrawPrizes();
+            DrawPrizes(dt);
+            DrawRoadLife(dt,fraction);
+            DrawSpills(fraction);
             breakables.Draw();
             scenery.Draw(local,t);
             for(int i=0;i<local.Length;i++)
@@ -451,7 +455,7 @@ namespace SundayServiceKart
                 prevJump[i]=k.JumpLevel;prevChain[i]=k.Chain;launched[i]=k.Air>0;
             }
             AimSmoke();
-            DrawPrizeEffects();
+            DrawPrizeEffects(fraction);
             float scrub=0;
             foreach(var driver in local)
                 if(!driver.Offroad) scrub=Mathf.Max(scrub,wakes[driver.Seat].pressure);
@@ -470,11 +474,27 @@ namespace SundayServiceKart
             return Vector3.Lerp(focus,eye,cameraReach[i]);
         }
 
+        // While the lights count down: from the front of the kart, round its
+        // side and into place behind it in time for the last one.
+        void SwoopIn(Camera camera,Vector3 at,Vector3 forward,Vector3 right)
+        {
+            float t=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-3,-1.05f,sim.Time));
+            if(t>=1)return;
+            // Over the heads of the row in front, which is only a few metres off.
+            float turn=Mathf.PI*.8f*(1-t),reach=Mathf.Lerp(7.2f,9.6f,t);
+            var eye=at-forward*(Mathf.Cos(turn)*reach)+right*(Mathf.Sin(turn)*reach)+Vector3.up*(5.1f+1.1f*Mathf.Sin(t*Mathf.PI));
+            var look=Quaternion.LookRotation(at+Vector3.up*1.7f-eye);
+            // The last part belongs to the usual view.
+            float settle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.62f,1,t));
+            camera.transform.SetPositionAndRotation(Vector3.Lerp(eye,camera.transform.position,settle),Quaternion.Slerp(look,camera.transform.rotation,settle));
+            camera.fieldOfView=Mathf.Lerp(52,camera.fieldOfView,settle);
+        }
+
         void Follow(int i,SimKart k,float dt)
         {
             var camera=cameras[i];
             if(k.Aloft){FollowFlight(i,k,dt);return;}
-            if(k.Running && (k.ManualAim || k.Gun>0) && !k.Flying && !controls.Rear[i])
+            if(k.Running && !k.Crawling && (k.ManualAim || k.Gun>0) && !k.Flying && !controls.Rear[i])
             {
                 direction[i]=k.Heading;
                 var view=Quaternion.Euler(-k.AimPitch*Rad,direction[i]*Rad,0);
@@ -510,21 +530,27 @@ namespace SundayServiceKart
             // even when a wall shortens the boom or a jump rises quickly.
             float tall=k.Running?.52f:Mathf.Max(0,bodies[k.KartId].Seat.localPosition.y+
                 riders[k.Seat].transform.localPosition.y-1.72f);
-            float back=(k.Running?10.6f:8.45f+tall)+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f+speed*.55f+stretch+CrashRoom(i,k,dt);
+            // Low and close behind somebody on hands and knees.
+            lens.Low=Mathf.MoveTowards(lens.Low,k.Crawling?1:0,dt==0?1:dt*1.8f);
+            float down=Mathf.SmoothStep(0,1,lens.Low);
+            var tune=k.Tune;
+            float back=((k.Running?10.6f-2.3f*down:8.45f)*tune[Knob.CameraBack]+(k.Running?0:tall))+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f+speed*.55f+stretch+CrashRoom(i,k,dt);
             float alignment=Mathf.Cos(direction[i]-k.RoadYaw);
             float slope=k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading,k.Y-k.Height).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade*alignment;
             float kick=sim.Time-k.Landed;
             float bob=kick>0&&kick<.38f?.21f*Mathf.Sin(kick*19)*Mathf.Exp(-kick*8):0;
             Vector3 pos=shown[k.Seat]+Vector3.up*Mathf.Max(-.45f,rise[i]*CrashFollow(i)-k.Height);
-            camera.transform.position=pos-f*(back*sign)+Vector3.up*((5.35f+tall*1.55f)-speed*.62f+.35f*zoom-slope*sign*back-bob)
+            camera.transform.position=pos-f*(back*sign)+Vector3.up*((5.35f*tune[Knob.CameraHigh]-1.75f*down+tall*1.55f)-speed*.62f+.35f*zoom-slope*sign*back-bob)
                 -right*(lens.Lean*.5f*sign);
             var anchor=shown[k.Seat]+Vector3.up*(3.45f+tall+k.Rise);
             const float look=6;
             float skyline=sim.Track.Id>=15 && sign>0 ? .84f : 0;
             camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Running||k.Exploring?0:k.Lane*.13f*alignment)
                 +right*(lens.Lean*1.35f*sign));
-            if(!k.Running)camera.transform.Rotate(0,0,-lens.Lean*sign*1.7f);
-            camera.fieldOfView=(camera.aspect<1?73:64)+speed*speed*10+surge[i]*7;
+            if(!k.Running)camera.transform.Rotate(0,0,-lens.Lean*sign*1.7f*tune[Knob.CameraLean]);
+            Shake(i,camera.transform);
+            camera.fieldOfView=Mathf.Min(110,tune[Knob.CameraWide]+(camera.aspect<1?9:0)+(speed*speed*10+surge[i]*7)*tune[Knob.CameraRush]);
+            if(sim.Time<-1.05f && !controls.Rear[i])SwoopIn(camera,pos,f,right);
             // A fully obstructed view must end above the driver, never inside the head.
             camera.transform.position=CameraEye(i,anchor,camera.transform.position,dt);
         }
@@ -615,7 +641,7 @@ namespace SundayServiceKart
             toasty?.Dispose();
             ReleasePanels();
             RaceGraphics.SetViews(1);
-            scenery?.Dispose();sky?.Dispose();
+            scenery?.PutAway();sky?.Dispose();
             // Unity can destroy the world before the game controller on application exit.
             if(world){world.SetActive(false);Object.Destroy(world);}
             foreach(var line in guides)line?.Dispose();
@@ -623,6 +649,8 @@ namespace SundayServiceKart
             DisposeAircraft();
             DisposeStations();
             DisposePaint();
+            DisposeRoadLife();
+            DisposeItemShow();
             if(glintPaint)Object.Destroy(glintPaint);
             if(chipPaint)Object.Destroy(chipPaint);
             if(prizeMesh)Object.Destroy(prizeMesh);

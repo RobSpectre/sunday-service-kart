@@ -59,19 +59,17 @@ static partial class SimulationTests
                     Check(k.Running,"Could not get out again");
                 }
             }
-        // Feet first counts as well.
+        // The kart takes in whoever only holds the gas. A press for getting
+        // in that comes a moment later doesn't throw them out again.
         foreach (int late in new[] { 1,6,30 })
         {
             var race = Trial(Runway());
             var k = Thrown(race,110,1);
-            for (int i = 0; i < 300 && k.Running; i++)
-            {
-                float x = k.ParkedPose.X-k.X, z = k.ParkedPose.Z-k.Z;
-                Step(race,1 | (x*x+z*z < 25 ? SimRace.SlideInput : 0));
-            }
+            for (int i = 0; i < 600 && k.Running; i++) Step(race,1);
+            Check(!k.Running,"Never got in");
             Step(race,1,late-1);
             Step(race,1 | Leave);
-            Check(!k.Running,$"Slid in and hopped out {late} ticks later");
+            Check(!k.Running,$"Crawled in and hopped out {late} ticks later");
         }
     }
 
@@ -209,12 +207,10 @@ static partial class SimulationTests
             Check(k.Flying,"Missed the landing");
             Step(race,move);
             while (k.Flying) Step(race,0);
-            float x = k.X, z = k.Z, toX = k.ParkedPose.X-x, toZ = k.ParkedPose.Z-z;
-            Step(race,0,3);
-            Check(move == HopTap ? k.Air > 0 : k.Sliding || !k.Running,"No move on landing");
-            Step(race,0,40);
-            float along = (k.X-x)*toX+(k.Z-z)*toZ, gone = (float)Math.Sqrt((k.X-x)*(k.X-x)+(k.Z-z)*(k.Z-z));
-            Check(move == HopTap ? gone < .1f : along > 0 && gone > 1,$"An old run carried over: {gone:F1} m, {(along < 0 ? "away from" : "towards")} the kart");
+            float x = k.X, z = k.Z;
+            Step(race,0,43);
+            float gone = (float)Math.Sqrt((k.X-x)*(k.X-x)+(k.Z-z)*(k.Z-z));
+            Check(k.Crawling && gone < .1f,$"An old run carried over: {gone:F1} m");
         }
     }
 
@@ -236,20 +232,18 @@ static partial class SimulationTests
                 Step(race,0,30);
                 Check(k.Running == after < 20 && k.Distance > 85 && k.Distance < 95,"The call changed the race");
             }
-        // On the way back from a knockout it turns to the kart, just once.
-        var solo = Trial(Runway());
-        var thrown = Thrown(solo,110);
-        Step(solo,HopTap | HoldJump1);
-        thrown.Heading += 2;
-        Step(solo,HoldJump1,30);
-        Step(solo,HoldJump1 | Call);
-        for (int i = 0; i < 60 && thrown.Air > 0; i++) Step(solo,HoldJump1);
-        Step(solo,0,2);
-        float home = (float)Math.Atan2(thrown.ParkedPose.X-thrown.X,thrown.ParkedPose.Z-thrown.Z);
-        Check(thrown.MustReturn && Math.Cos(thrown.Heading-home) > .99f,"Did not turn to the kart");
-        thrown.Heading += 2;
-        Step(solo,0,5);
-        Check(Math.Cos(thrown.Heading-home) < .9f,"Kept turning to the kart");
+        // On hands and knees everyone comes round to face the kart, at once
+        // with the call button and by themselves within a second.
+        foreach (int call in new[] { Call,0 })
+        {
+            var solo = Trial(Runway());
+            var thrown = Thrown(solo,110);
+            thrown.Heading += 2;
+            Step(solo,call);
+            Step(solo,0,call == 0 ? 45 : 1);
+            float home = (float)Math.Atan2(thrown.ParkedPose.X-thrown.X,thrown.ParkedPose.Z-thrown.Z);
+            Check(thrown.MustReturn && Math.Cos(thrown.Heading-home) > .99f,"Did not turn to the kart");
+        }
     }
 
     static void BoardAndThrow()

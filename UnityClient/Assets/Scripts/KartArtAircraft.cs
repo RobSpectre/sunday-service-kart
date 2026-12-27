@@ -105,7 +105,7 @@ namespace SundayServiceKart
         internal const float Far = 60, Near = 52;
         internal static readonly Color Unmanned = new Color32(0xfe, 0xf7, 0xe6, 255);
         static readonly Vector3[][] MuzzlesAt = {
-            new[] { new Vector3(-.36f, 2.83f, 2.4f), new Vector3(.36f, 2.83f, 2.4f) },
+            new[] { new Vector3(-2.45f, 1.06f, 2.3f), new Vector3(2.45f, 1.06f, 2.3f) },
             new[] { new Vector3(0, .58f, 2.7f) } };
         static readonly Vector3[] DropAt = { new Vector3(0, .5f, .1f), new Vector3(0, .36f, -1) };
         static readonly Vector3[] SmokeAt = { new Vector3(.8f, .92f, .95f), new Vector3(.5f, 1.3f, -1.8f) };
@@ -187,7 +187,28 @@ namespace SundayServiceKart
                 blurs[i].transform.localPosition = discs[i].localPosition + (flat ? Vector3.up * .02f : Vector3.zero);
                 blurs[i].enabled = false;
             }
+            FitLasers();
             Paint(Unmanned);
+        }
+
+        static Material podPaint;
+        static readonly Mesh[] pods = new Mesh[2];
+
+        // A pod under each lower wing, or one big lamp where the
+        // gyrocopter's gun swivels.
+        void FitLasers()
+        {
+            if (!podPaint)
+            {
+                podPaint = new Material(Resources.Load<Shader>("PartyPlastic")) { name = "Laser pods" };
+                podPaint.SetFloat("_Dissolve", 1);
+            }
+            if (!pods[Kind]) pods[Kind] = PartyArt.LaserPod(Kind == 0);
+            foreach (var at in MuzzlesAt[Kind])
+            {
+                var pod = AircraftParts.Draw(gun ? gun : Root, "Laser", pods[Kind], podPaint, false).transform;
+                pod.localPosition = gun ? at - gun.localPosition : at;
+            }
         }
 
         // Clear in the middle with a bright edge.

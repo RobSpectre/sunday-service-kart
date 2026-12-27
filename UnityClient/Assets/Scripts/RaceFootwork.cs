@@ -8,7 +8,7 @@ namespace SundayServiceKart
     {
         struct Feet
         {
-            public float sprint, low, top, landed, thump, dust;
+            public float sprint, low, top, landed, thump, dust, crawl;
             public int fall, move, evaded;
             public bool aloft;
         }
@@ -36,6 +36,12 @@ namespace SundayServiceKart
                 body.TumblePose(k,CrashDrift(k),dt);
                 f.aloft=false;
                 return;
+            }
+            f.crawl=Mathf.MoveTowards(f.crawl,k.Crawling?1:0,dt>0?dt*5:1);
+            if(f.crawl>0)
+            {
+                CrawlAlong(i,k,ref f,dt);
+                if(k.Crawling){f.aloft=false;return;}
             }
             float yaw=Mathf.DeltaAngle(k.Heading*Rad,k.MoveYaw*Rad), age=sim.Tick-k.MoveTick+between;
             int seat=localSlot[i];
@@ -106,6 +112,19 @@ namespace SundayServiceKart
             if(!first && (f.sprint>.3f || k.Offroad && speed>5))
                 Puff(foot-Rotation(k.Heading)*Vector3.forward*.3f,Vector3.up*.7f,k,.8f+.6f*f.sprint,.5f,.58f);
         }
+        // Hands and knees, one at a time, in a small cloud of dust.
+        void CrawlAlong(int i,SimKart k,ref Feet f,float dt)
+        {
+            float phase=stride[i]*4.1f;
+            riders[i].CrawlPose(f.crawl,phase,Mathf.Clamp01(k.GroundSpeed/3),k.Scramble,sim.Time);
+            int step=Mathf.FloorToInt(phase/Mathf.PI);
+            if(dt<=0 || step==f.fall || !NearPlayer(shown[i],RaceGraphics.Fast?48:75))return;
+            f.fall=step;
+            var side=Rotation(k.Heading)*new Vector3(step%2==0?-.34f:.34f,.1f-k.Height,-.35f);
+            Puff(shown[i]+side,Vector3.up*.6f,k,.85f+.4f*k.Scramble,.5f,.6f);
+            if(localSlot[i]>=0){audio.Foot(1,.16f+.12f*k.Scramble);controls.Rumble(localSlot[i],.07f,.04f);}
+        }
+
         static readonly Color Soil=new Color(.82f,.58f,.33f);
 
         void Puffs(Vector3 at,SimKart k,int count,float size)

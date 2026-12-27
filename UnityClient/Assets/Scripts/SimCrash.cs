@@ -119,6 +119,7 @@ namespace SundayServiceKart
                 case PeanutLoop: return new Toss(12f,Backwards,1,1,.3f,.04f);
                 case Knockout: return new Toss(16.8f,Away,2,3,3.2f,.3f);
                 case Burst: return new Toss(10.8f,Away,1,2,3.6f,.3f);
+                case DeerBump: return new Toss(8.4f,Sideways,1,1,3f,.3f);
                 default: return new Toss(7.4f,Away,1,1,2f,.4f);
             }
         }
@@ -842,7 +843,10 @@ namespace SundayServiceKart
             float x = to.X-from.X, z = to.Z-from.Z;
             if (x*x+z*z > 2.5f*2.5f || Math.Abs(to.Y-from.Y) > 1.5f) return;
             from.Crash.PassedOn = true;
-            if (Topple(to,Bowled,x,z,.7f)) { to.Crash.PassedOn = true; Say(to,"Bonk!"); }
+            if (!Topple(to,Bowled,x,z,.7f)) return;
+            to.Crash.PassedOn = true;
+            LoseCoins(to,3,x,z);
+            Say(to,"Bonk!");
         }
 
         internal bool CanTopple(SimKart k) => !k.Running && !k.Crashing && k.Finished < 0 && k.Shield <= Time && k.Hit <= Time &&
@@ -862,6 +866,7 @@ namespace SundayServiceKart
             a.Speed *= .94f;
             if (!Topple(b,Rammed,x,z,Clamp(closing/16,.4f,1))) return false;
             b.Crash.PassedOn = true;
+            LoseCoins(b,3,x,z);
             Say(b,"Bonk!");
             return true;
         }

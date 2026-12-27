@@ -11,7 +11,8 @@ static partial class SimulationTests
         var small = SimDriver.For(5);
         Check(big.Launch < small.Launch && big.Inertia > small.Inertia && big.Brake > small.Brake &&
             small.Turn > big.Turn && small.Grip < big.Grip, "The builds lost their tradeoffs");
-        Check(SimKart.CoinBonus(20) < .055f && SimKart.CoinBonus(10)*2 > SimKart.CoinBonus(20),
+        var purse = new SimKart();
+        Check(purse.CoinBonus(20) < .125f && purse.CoinBonus(10)*2 > purse.CoinBonus(20),
             "Leaders get too much additional pace from coins");
         for(int driver=0; driver<SimRace.DriverCount; driver++)
         {
@@ -24,7 +25,8 @@ static partial class SimulationTests
                 var car = k.Karts[0];
                 Step(k,1,30);
                 float speed = 0;
-                for(int i=0;i<30;i++) speed += SimRace.Accel[model]*pilot.Launch*SimRace.Punch(speed/car.TopSpeed)*SimRace.Dt;
+                float launch = SimRace.Accel[model]*pilot.Launch*SimTuning.Shipped[Knob.Launch];
+                for(int i=0;i<30;i++) speed += launch*SimRace.Punch(speed/car.TopSpeed)*SimRace.Dt;
                 Check(Math.Abs(car.Speed-speed)<.01f,"Incorrect launch for "+driver+"/"+model);
             }
         }

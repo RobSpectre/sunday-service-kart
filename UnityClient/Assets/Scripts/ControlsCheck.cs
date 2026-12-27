@@ -356,9 +356,23 @@ namespace SundayServiceKart
                             throw new InvalidOperationException($"Turning, climbing or firing aircraft {kind} failed in layout {layout}");
                         if((bits&SimRace.GasBit)==0 && !turret)
                             throw new InvalidOperationException("A pushed stick did not fly the biplane on");
-                        yield return Send(new GamepadState { leftStick=Vector2.down });
-                        if((controls.Read(1,false)&(SimRace.GasBit|2))!=2)
-                            throw new InvalidOperationException($"Diving aircraft {kind} failed in layout {layout}");
+                        // Vertical travel alone must not start a trick or move a hovering gyro forward.
+                        const int flightMask=SimRace.GasBit|2|16|SimRace.FineLiftBit|Controls.Edges;
+                        foreach(float tilt in new[] {1f,.5f,.1f,0f,-.5f,-1f})
+                        {
+                            yield return Send(new GamepadState { leftStick=new Vector2(0,tilt) });
+                            int lift=tilt>.2f?16:tilt<-.2f?2:0;
+                            if(Mathf.Abs(tilt)==.5f)lift|=SimRace.FineLiftBit;
+                            if((controls.Read(1,false)&flightMask)!=lift)
+                                throw new InvalidOperationException($"Lift {tilt} failed for aircraft {kind} in layout {layout}");
+                        }
+                        var climbing=gas;
+                        climbing.leftStick=new Vector2(.6f,.8f);
+                        climbing.rightStick=Vector2.left;
+                        yield return Send(climbing);
+                        bits=controls.Read(1,false);
+                        if((bits&(flightMask|12))!=(SimRace.GasBit|8|16) || (bits>>24!=0)!=turret)
+                            throw new InvalidOperationException($"Climbing turn with gas failed for aircraft {kind} in layout {layout}");
                         yield return Send(new GamepadState { leftStick=Vector2.right });
                         controls.Read(1,false);
                         yield return Send(new GamepadState { leftStick=Vector2.right },RB);

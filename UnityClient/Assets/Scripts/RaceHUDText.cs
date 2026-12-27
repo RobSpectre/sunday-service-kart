@@ -6,23 +6,11 @@ namespace SundayServiceKart
 {
     sealed partial class RaceHUD
     {
-        // Changing GUIContent.text also creates a whitespace-padded copy in
-        // Unity. Reuse one object per visible line, with independent cursors
-        // so one player's item or callout never shifts another player's labels.
+        // Strings one view keeps from frame to frame.
         sealed class Captions
         {
-            readonly List<GUIContent> lines = new List<GUIContent>(32);
-            public int Cursor;
             public string Finish;
             public Counter Shortcut;
-
-            public GUIContent Next(string text)
-            {
-                if (Cursor == lines.Count) lines.Add(new GUIContent());
-                var line = lines[Cursor++];
-                line.text = text;
-                return line;
-            }
         }
 
         // Cache the last rounded distance until the shortcut gets nearer.
@@ -50,7 +38,6 @@ namespace SundayServiceKart
         {
             if (panes[index] == null) panes[index] = new Captions();
             captions = panes[index];
-            captions.Cursor = 0;
         }
 
         static string[] Series(int length, Func<int, string> format)
@@ -87,7 +74,10 @@ namespace SundayServiceKart
         void ClearLayouts(Font font)
         {
             layouts.Clear();
+            // Or it would hand back its last label with the old positions.
+            glyphs.Invalidate();
             used=0;
+            if(font)rebuilds++;
         }
 
         bool LayoutGlyphs(Font font,int pixels,string text,out (int start,int end,float width) run)
@@ -142,8 +132,7 @@ namespace SundayServiceKart
         void DrawClock(float seconds,float x,float y,float size)
         {
             int n=Mathf.Max(0,Mathf.RoundToInt(seconds*100));
-            if(RaceGraphics.Fast && DrawGlyphs(race,ClockCharacters,x,y,size,White,0,clock:n))return;
-            Label(race,Clock(seconds),x,y,size,White);
+            Write(race,ClockCharacters,x,y,size,White,0,clock:n);
         }
 
         int ClockLayout(int n,int start,out float width)
@@ -174,74 +163,137 @@ namespace SundayServiceKart
             return cursor;
         }
 
-        bool DrawGlyphs(GUIStyle style, string text, float x, float y, float size, Color color, float outline, float width=0, int clock=-1)
+        // Text at rest is drawn close to its real size, so it stays sharp.
+        // Anything growing or turning makes do with a handful of sizes.
+        static int Raster(float height,bool coarse)
         {
-            // Keep a small set of raster sizes even while a callout
-            // pulses. Scale to the exact HUD size when drawing each quad.
-            var transform = GUI.matrix;
-            float height = size * new Vector2(transform.m01,transform.m11).magnitude;
-            int pixels = height <= 16 ? 16 : height <= 24 ? 24 : height <= 36 ? 36 :
+            if(coarse)return height <= 16 ? 16 : height <= 24 ? 24 : height <= 36 ? 36 :
                 height <= 52 ? 52 : height <= 80 ? 80 : height <= 112 ? 112 : 160;
-            var font = style.font;
-            if (!LayoutGlyphs(font,pixels,text,out var run)) return false;
-            Material ink = font.material;
-            if (!ink || !ink.SetPass(0)) return false;
-            float scale = size / pixels;
-            if (width>0 && run.width*scale>width) scale=width/run.width;
-            var vertices=quads;
-            if(clock>=0)
+            int step=height<=40?2:height<=80?4:height<=160?8:16;
+            return Mathf.Clamp(Mathf.CeilToInt(height/step)*step,10,256);
+        }
+
+        // Preparing a font's material costs more than drawing its letters.
+        // Labels wait here until something has to cover them, then each
+        // font goes out in one draw.
+        struct Line
+        {
+            public GUIStyle Style;
+            public string Text;
+            public float X, Y, Size, Outline, Width;
+            public Color Color;
+            public Matrix4x4 Matrix;
+            public int Clock;
+        }
+        struct Corner
+        {
+            public Vector2 At, Cut;
+        }
+        // Runs of corners in one colour, so the colour is only sent once.
+        struct Run
+        {
+            public Color Color;
+            public int End;
+        }
+        Corner[] corners=new Corner[4096];
+        Run[] runs=new Run[256];
+        Line[] lines=new Line[96];
+        int waiting,cornerCount,runCount,rebuilds;
+
+        void Write(GUIStyle style,string text,float x,float y,float size,Color color,float outline,float width=0,int clock=-1)
+        {
+            if(waiting==lines.Length)Array.Resize(ref lines,waiting*2);
+            lines[waiting++]=new Line { Style=style,Text=text,X=x,Y=y,Size=size,Color=color,
+                Outline=outline,Width=width,Matrix=GUI.matrix,Clock=clock };
+        }
+
+        void Flush()
+        {
+            if(waiting==0)return;
+            int count=waiting;
+            waiting=0;
+            for(int f=0;f<3;f++)
             {
-                vertices=clockQuads;
-                run.start=ClockLayout(clock,run.start,out var advance);
-                run.end=vertices.Length;
-                x+=advance*scale*.5f;
+                var style=f==0?race:f==1?condensed:block;
+                // A letter the font hasn't drawn yet can move all the others.
+                // Start over, or the earlier labels show the wrong ones.
+                for(int attempt=0;attempt<3;attempt++)
+                {
+                    int before=rebuilds;
+                    cornerCount=runCount=0;
+                    for(int i=0;i<count;i++)
+                        if(lines[i].Style==style)Emit(ref lines[i]);
+                    if(before==rebuilds)break;
+                }
+                Print(style);
             }
+            for(int i=0;i<count;i++)lines[i].Text=null;
+        }
+
+        void Print(GUIStyle style)
+        {
+            if(cornerCount==0)return;
+            var ink=style.font.material;
+            if(!ink)return;
+            if(!ink.SetPass(0))return;
             GL.PushMatrix();
             GL.LoadPixelMatrix(0,Screen.width,Screen.height,0);
-            GL.MultMatrix(transform);
             GL.Begin(GL.QUADS);
-            for (int pass=outline>0 ? 0 : 4; pass<=4; pass++)
+            for(int i=0,n=0;n<runCount;n++)
             {
-                float left = pass==4 ? x : x + (pass%2==0 ? -outline : outline);
-                float top = pass==4 ? y : y + (pass<2 ? -.72f : 1.24f)*outline;
-                GL.Color(pass==4 ? color : Ink);
-                for (int i=run.start;i<run.end;i++)
+                GL.Color(runs[n].Color);
+                for(;i<runs[n].End;i++)
                 {
-                    var vertex=vertices[i];
-                    GL.TexCoord2(vertex.z,vertex.w);
-                    GL.Vertex3(left+vertex.x*scale,top-vertex.y*scale,0);
+                    ref var corner=ref corners[i];
+                    GL.TexCoord2(corner.Cut.x,corner.Cut.y);
+                    GL.Vertex3(corner.At.x,corner.At.y,0);
                 }
             }
             GL.End();
             GL.PopMatrix();
-            return true;
+        }
+
+        void Emit(ref Line line)
+        {
+            var transform=line.Matrix;
+            float height=line.Size*new Vector2(transform.m01,transform.m11).magnitude;
+            int pixels=Raster(height,RaceGraphics.Fast || transform.m01!=0 || transform.m11!=Screen.height/900f);
+            if(!LayoutGlyphs(line.Style.font,pixels,line.Text,out var run))return;
+            float scale=line.Size/pixels,x=line.X;
+            if(line.Width>0 && run.width*scale>line.Width)scale=line.Width/run.width;
+            var vertices=quads;
+            if(line.Clock>=0)
+            {
+                vertices=clockQuads;
+                run.start=ClockLayout(line.Clock,run.start,out var advance);
+                run.end=vertices.Length;
+                x+=advance*scale*.5f;
+            }
+            float outline=line.Outline;
+            int first=outline>0?0:4;
+            if(cornerCount+(run.end-run.start)*(5-first)>corners.Length)Array.Resize(ref corners,corners.Length*2);
+            if(runCount+2>runs.Length)Array.Resize(ref runs,runs.Length*2);
+            var rim=Ink;
+            rim.a=line.Color.a;
+            for(int pass=first;pass<=4;pass++)
+            {
+                float left=pass==4?x:x+(pass%2==0?-outline:outline);
+                float top=pass==4?line.Y:line.Y+(pass<2?-.72f:1.24f)*outline;
+                for(int i=run.start;i<run.end;i++)
+                {
+                    var v=vertices[i];
+                    float px=left+v.x*scale,py=top-v.y*scale;
+                    ref var corner=ref corners[cornerCount++];
+                    corner.At=new Vector2(transform.m00*px+transform.m01*py+transform.m03,transform.m10*px+transform.m11*py+transform.m13);
+                    corner.Cut=new Vector2(v.z,v.w);
+                }
+                if(pass>=3)runs[runCount++]=new Run{Color=pass==4?line.Color:rim,End=cornerCount};
+            }
         }
 
         void Label(GUIStyle style, string text, float x, float y, float size, Color color, float outline = 0, float width = 0)
         {
-            if (string.IsNullOrEmpty(text)) return;
-            if (RaceGraphics.Fast && DrawGlyphs(style,text,x,y,size,color,outline,width)) return;
-            style.fontSize = Mathf.Max(7, Mathf.RoundToInt(size));
-            var content = captions.Next(text);
-            if (width>0)
-            {
-                float measured=style.CalcSize(content).x;
-                if (measured>width) style.fontSize=Mathf.Max(7,Mathf.FloorToInt(style.fontSize*width/measured));
-            }
-            Rect area = new Rect(x - 300, y - size, 600, size * 2);
-            if (outline > 0)
-            {
-                style.normal.textColor = Ink;
-                for (int i = 0; i < 4; i++)
-                {
-                    Rect edge = area;
-                    edge.x += (i % 2 == 0 ? -1 : 1) * outline;
-                    edge.y += (i < 2 ? -.72f : 1.24f) * outline;
-                    style.Draw(edge,content,false,false,false,false);
-                }
-            }
-            style.normal.textColor = color;
-            style.Draw(area,content,false,false,false,false);
+            if(!string.IsNullOrEmpty(text))Write(style,text,x,y,size,color,outline,width);
         }
     }
 }

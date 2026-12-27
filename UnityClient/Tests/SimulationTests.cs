@@ -211,7 +211,8 @@ static partial class SimulationTests
             coin.Active=true; coin.Distance=50.1f; coin.Lane=0;
             Step(sim,1);
             int expected=Math.Min(n,20);
-            Check(k.Coins==expected && Math.Abs(k.TopSpeed-baseline*(1+.0018f*(expected+Math.Min(10,expected))))<.001f, "Coin "+n);
+            // One percent each for the first ten, a tenth of one after that.
+            Check(k.Coins==expected && Math.Abs(k.TopSpeed-baseline*(1+.01f*Math.Min(10,expected)+.001f*Math.Max(0,expected-10)))<.001f, "Coin "+n);
         }
 
         foreach (int command in new[] { 0, 2, 20 })
@@ -371,6 +372,10 @@ static partial class SimulationTests
     static void SteeringModes()
     {
         var sim = new SimRace(Runway(),new[] {6,7,8,9},engineCC:50);
+        // With the last two aids at zero, manual means entirely manual.
+        var plain = new SimTuning();
+        plain[Knob.Straighten] = plain[Knob.Follow] = 0;
+        sim.Retune(plain);
         Check(sim.Karts.All(k => k.SteeringAssist), "Assist should start on");
         var manual = sim.Karts[0];
         var guided = sim.Karts[1];
@@ -476,7 +481,7 @@ static partial class SimulationTests
             Check(owner.LastPulseTick == fired + cooldown, "Repeated paint throw");
             controls[0] = 0;
             while (race.Tick < fired + 5) race.Step(controls);
-            Check(owner.PaintTags == (cover ? 0 : 1) && other.Coins == 6 && other.Vehicle == 7 &&
+            Check(owner.PaintTags == (cover ? 0 : 1) && other.Coins == (cover ? 6 : 5) && other.Vehicle == 7 &&
                 other.Speed == 0 && other.Hit == 0 && (other.TaggedAt >= 0) != cover, "Paint contact or cover");
             if (!cover) Check(owner.Running && owner.ConfirmedAt > 0, "On-foot tag confirmation");
             for (int i = 0; i < 120; i++) race.Step(controls);
@@ -588,6 +593,22 @@ static partial class SimulationTests
         Check(race.Karts.Any(k => k.UsedAt >= 0) && race.Karts.All(k=>k.PaintTags==0 || k.Flights>0), "CPU kart item use");
     }
 
+    static void Mechanics()
+    {
+        DriversAndControls();
+        Pickups();
+        SetupCodes();
+        EngineTests();
+        BalanceTests();
+        VehicleChoice();
+        Gearbox();
+        ChargedJumps();
+        Stunts();
+        DraftAndContact();
+        CoinsAndRails();
+        SceneryContact();
+    }
+
     static void Main(string[] args)
     {
         if (args.Contains("--controls")) { DrivingControls(); DriversAndControls(); SteeringModes(); Replay(); RoomTests(); return; }
@@ -603,6 +624,21 @@ static partial class SimulationTests
         if (args.Contains("--together")) { Together(); return; }
         if (args.Contains("--aircraft")) { AircraftTests(); return; }
         if (args.Contains("--playtest")) { DrivingTests(); return; }
+        // The rest of the full run in pieces, to run side by side.
+        if (args.Contains("--load")) { PaintLoad(); return; }
+        if (args.Contains("--road")) { RoadLife(); return; }
+        if (args.Contains("--dares")) { Dares(); return; }
+        if (args.Contains("--start")) { DrivingControls(); FreeDrivingAndFinish(); SteeringModes(); return; }
+        if (args.Contains("--mechanics")) { Mechanics(); return; }
+        if (args.Contains("--family"))
+        {
+            for (int id = int.Parse(args[Array.IndexOf(args,"--family")+1]); id < SimRace.CourseCount; id += 9)
+            {
+                Routes(id);
+                FamilyRace(id,50);
+            }
+            return;
+        }
         if (args.Contains("--field")) { StartingGrids(); LoneLeader(); FieldRaces(true); return; }
         if (args.Contains("--driving"))
         {
@@ -625,6 +661,7 @@ static partial class SimulationTests
                 BalanceBenchmark(SimRace.CourseCount,cc);
             return;
         }
+        if (args.Contains("--people")) { People(args); return; }
         if (args.Contains("--handling") || args.Contains("--classes"))
         {
             HandlingBenchmark(args.Contains("--classes"));
@@ -635,6 +672,9 @@ static partial class SimulationTests
         SteeringModes();
         PartyTests();
         PaintPartyTests();
+        PaintLoad();
+        RoadLife();
+        Dares();
         PeanutTests();
         PickupTests();
         Paintball();
@@ -654,18 +694,7 @@ static partial class SimulationTests
         StartingGrids();
         LoneLeader();
         FieldRaces();
-        DriversAndControls();
-        Pickups();
-        SetupCodes();
-        EngineTests();
-        BalanceTests();
-        VehicleChoice();
-        Gearbox();
-        ChargedJumps();
-        Stunts();
-        DraftAndContact();
-        CoinsAndRails();
-        SceneryContact();
+        Mechanics();
         for (int id = 0; id < SimRace.CourseCount; id++)
         {
             Routes(id);

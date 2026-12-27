@@ -91,6 +91,7 @@ static partial class SimulationTests
         ReverseLaps();
         ReverseView();
         Slides();
+        CounterSteering();
         LostDrivers();
         LeaningOnTheWheel();
         BackwardTraffic();
@@ -292,6 +293,36 @@ static partial class SimulationTests
             return top;
         }
         Check(Math.Abs(Hop(true)-Hop(false)) < .03f,$"Hop on a {steep} grade: {Hop(true)} in reverse, {Hop(false)} forward");
+    }
+
+    static void CounterSteering()
+    {
+        const int drive = 1 | 16;
+        for (int model = 0; model < SimRace.VehicleCount; model++)
+        foreach (bool assist in new[] { true, false })
+        foreach (int side in new[] { -1, 1 })
+        foreach (int pressure in new[] { 0, 255 << 15 }) // keyboard and full stick
+        {
+            var race = Trial(Runway(),2,model,200);
+            var k = race.Karts[0];
+            k.SteeringAssist = assist;
+            Warp(race,k,80,-side*4,25);
+            int into = side < 0 ? 4 : 8, against = side < 0 ? 8 : 4;
+            string at = $"kart {model}, assist {assist}, side {side}, pressure {pressure}";
+            int hop = (side < 0 ? 2 : 4) << 5;
+            Step(race,drive | pressure | into | hop);
+            for (int i = 0; i < 30 && !k.OwnSlide; i++) Step(race,drive | pressure | into);
+            Step(race,drive | pressure | into,3);
+            Check(k.OwnSlide && k.Slide == side && k.SteerRate*side > 0,"No entry into drift on "+at);
+            float charge = k.Charge;
+            Step(race,drive | pressure | against,24);
+            Check(k.SteerRate*side < -.05f,"Opposite lock still turns into the drift on "+at);
+            Check(k.OwnSlide && k.Slide == side && k.Charge > charge && k.Level > 0 && k.Turbo <= race.Time,
+                "Counter-steering lost the drift or sparks on "+at);
+            Step(race,1);
+            Check(!k.OwnSlide && k.Turbo > race.Time,"Counter-steering lost the exit turbo on "+at);
+        }
+        Console.WriteLine("Held drifts, counter-steering and exit boosts passed on every kart in both directions.");
     }
 
     static void Slides()

@@ -17,7 +17,7 @@ The standalone HTML and generated Unity imports are ignored by Git. When switchi
 
 - In the browser, `main.js` handles the picker and local setup, `race.js` runs the race and `paintballs.js` handles splashes and boosts. Use the checks in the [browser guide](README.md).
 - On desktop, `SimRace.cs` advances at 60 Hz. `SimRounds.cs` handles paint trajectories and tags. `RacePaint.cs` draws the result for each camera. See the [desktop guide](UnityClient/README.md) for build and test commands.
-- The shared Render host uses the server from main. `paintball-rooms.mjs` runs code-only races on versioned desktop and browser routes, v1 to v7. Keep the server module in sync across branches. Use a new route when incompatible input or simulation changes ship.
+- The shared Render host uses the server from main. `paintball-rooms.mjs` runs code-only races on versioned desktop and browser routes, v1 to v8. Keep the server module in sync across branches. Use a new route when incompatible input or simulation changes ship.
 - Both games use twelve karts and three laps. Size per-seat arrays and masks from `SimRace.GridSize`. Start without a marker. Every marker fires paint. Kart HP moves with the chassis and driver HP stays with the driver. Both recover automatically.
 - `party-music.js` and `tools/unity-routes.mjs` load the original title, twelve themes, New York finish, four instrumental encores and eleven instrumentals from Snazzikopia. The Grand Prix files carry their course number: the first take is `soundtrack/22.mp3` to `26.mp3`, the second is under `UnityClient/LegacyAudio/Encores/`. They are trimmed to the music and set to -16.5 LUFS at 128 kbps to match the other songs. Leave the original voice recordings and installers outside the playable builds. Verify the offline file with `npm run test:music`.
 - Edit Zelda in `sharon-animals.js`. The desktop exporter in `tools/unity-zelda.mjs` samples her joints and exports a single mesh set for all seats. Rebuild with `npm run unity:prepare` before running the player tests.
@@ -51,6 +51,25 @@ See [playtest results and family session notes](docs/playtest-0.18.0.md) for the
 - **Crashes.** `throwKart` throws a kart. Ask `canThrow` first. While `r.crash` is set, `crashStep` moves the kart and nobody steers it. `throwShell` is the empty kart after a knockout and `throwDriver` the driver. `crash-view.js` draws all three and never writes to the race.
 - **Together.** A throw calls `loseCombo`, which also clears every trick. `pose` in `motion.js` draws tricks only for somebody in a seat with the wheels under control. Anything new that takes a racer out of the seat has to call `dropTricks`. Hands and feet carry their own `side`, because a trick can swing a hand across the kart.
 - **Saves.** Jump within a quarter of a second of touchdown saves a crash. One early press is forgiven. `catchLanding` and `SimCrash.cs` have to agree on both.
+
+## New in 0.26.0
+
+Desktop only. The browser game is unchanged and stays on `/paintball-web-v6`. Desktop races use `/paintball-v8`. The shared relay on main needs the v8 route in `paintball-rooms.mjs` for these desktop clients. Keep v7 and earlier routes for older releases.
+
+- **Tuning.** `SimTuning.cs` is one table of values shared by every kart. A row holds the shipped value, the slider's limits and its hint. Read a value with `Tune[Knob.X]` and never cache it across ticks. An online race always uses `SimTuning.Shipped`, and `SimTuning.Classic` is how 0.25.1 drove. `TuningPanel.cs` is the panel. It only exists in the tuning build (`SSK_TUNING`), which has its own product name so no tuned lap gets into the family's records. `tools/apply-tuning.mjs` writes a saved file into the table and expects one row to a line.
+- **Handling.** The tyres hold a small slip angle, let go as it grows and take hold again (`Tread`). `Lead` brings the nose back along the road when the wheel is let go. The 0.26.0 defaults come from the saved 200cc Suzuka tune. Opposite steering can reverse the turn during a held slide without losing sparks. Two tests guard the karts' characters: the Prius has to turn in 25% faster than the Mercedes, and no kart may be the best on more than seven courses. "Karts alike" above zero breaks both, so it ships at zero.
+- **Flight.** The left stick controls height in both aircraft. In flight, bit 16 of the input word selects half-speed lift. On foot the same bit holds a jump. The gyro gun still uses the right stick.
+- **Coins.** `SimPaintLoad.cs`. Call `LoseCoins` from anything new that hits a racer. Loose coins are part of the race, so they have to be the same on every computer.
+- **Paint weight.** `PaintOn` counts units and `PaintDrag` is what is left of the top speed. A new paint weapon calls `Soak` next to `Stain`.
+- **Crawling.** `MustReturn` on the ground is a crawl. Home is the only place to go, so whoever reaches the kart climbs in whatever they press. Do not bring back a button for it: tapping to scramble used to switch that off and left people crawling around beside their kart.
+- **Animals and washers.** `SimCritters.cs` works out where each one stands from the race clock, so only the last fright is remembered. `OpenRoad` keeps them out of bends, hoops and shortcuts. Time trials have none. `CritterArt.cs` and `RaceRoadLife.cs` draw them. The washers are nobody in particular. Keep it that way.
+- **Lasers.** `Laser` and `Beam` in `SimRounds.cs` reach their target in the tick they are fired. Each aircraft's muzzles are listed in `KartArtAircraft.cs`. On the desktop biplane they are the wing pods, and the browser keeps its guns.
+- **Dares.** `SimDares.cs` only watches a race. Nothing in the simulation may read it.
+- **Items.** `PrizeArt.cs` builds the items, `RaceItemShow.cs` shows them in the boxes, on the karts and as icons, and `RacePrizeEffects.cs` does the effects.
+- **Kept between races.** `CourseScenery.ForRace` returns the last course if it is the same one, and `KartArt.Keep` holds on to racers for the session. Anything a race changes on the scenery has to be undone in `PutAway`. `--test-glow <folder> again` races nine courses twice and fails if the second race ends differently.
+- **HUD text.** `RaceHUDText.cs` collects labels and draws each font in one go at `Flush`. Call `Flush` before drawing something that has to cover a label. A font atlas can be rebuilt at any time, so nothing may keep glyph positions past `ClearLayouts`.
+- **Music.** The songs load in the background during the countdown (`RaceMusicImporter.cs`). Loading them at the green light froze the game for up to three quarters of a second.
+- **Player checks.** `--test-turns`, `--test-controls` and `--test-replay` need a focused window on a screen of at least 1920×1200. On a bare virtual screen they fail for that reason alone.
 
 ## New in 0.25.1
 

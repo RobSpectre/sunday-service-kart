@@ -61,7 +61,7 @@ static partial class SimulationTests
         var stain = target.Stains[0];
         Check(target.StainCount > 0 && stain.Paint == owner.Id && stain.KartId == target.KartId && !stain.OnFoot &&
             stain.Z < -.8f && stain.Time == target.TaggedAt && owner.StainCount == 0,"Stain on the back bumper");
-        for (int i=0; i<90; i++) race.Step(keys);
+        for (int i=0; i<90; i++) { target.DriverHP = target.KartHP = 100; race.Step(keys); }
         Check(target.StainCount > target.Stains.Length && target.Stains.All(s=>s.Paint == owner.Id),"Stain ring");
 
         // Paint is for show. A stain never changes the race.

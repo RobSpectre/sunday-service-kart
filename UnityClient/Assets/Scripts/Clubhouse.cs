@@ -232,7 +232,7 @@ namespace SundayServiceKart
         }
         void DrawStarBook()
         {
-            Text("Earn a crown with six stars and three high fives in one race!",
+            Text("Six stars and three high fives in one race earn a crown!    Dares done:  "+DaresWon+" / "+SimDares.PerCourse*SimRace.CourseCount,
                 new Rect(left+72,228,1256,63),33,Foam,body);
             // One column for each cup, all inside the panel.
             float column=1262f/roster.Cups.Length, tile=column-10;
@@ -250,6 +250,7 @@ namespace SundayServiceKart
                     bool on=focus==button;
                     Box(r,on?Sun:Tile,10);
                     CourseArt(new Rect(x+5,y+5,68,55),id);
+                    DarePips(id,x+22,y+50,12);
                     Text(roster.Courses[id].Name,new Rect(x+79,y+1,tile-86,37),27,on?Ink:Foam,body);
                     Text(courseStars[id]+"/6",new Rect(x+79,y+35,56,27),20,on?Ink:Sun,block);
                     Text(courseCrowns[id]?"CROWN":"Paws "+courseFives[id]+"/3",new Rect(x+tile-105,y+35,98,27),22,

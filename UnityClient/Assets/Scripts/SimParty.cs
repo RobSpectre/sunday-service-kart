@@ -28,6 +28,7 @@ namespace SundayServiceKart
         public float StarAt { get; private set; } = -100;
         public int UpcomingStation { get; internal set; } = -1;
         public float StationGap { get; internal set; } = float.PositiveInfinity;
+        internal bool RampAhead;
 
         public bool HasStar(int index) => index >= 0 && index < SimRace.PartyCount &&
             (starMask & (1 << index)) != 0;
@@ -125,6 +126,7 @@ namespace SundayServiceKart
         {
             k.UpcomingStation = -1;
             k.StationGap = float.PositiveInfinity;
+            k.RampAhead = false;
             bool crossing = (!k.Running || k.Piloting) && k.Cut < 0 && k.Distance - old < 4;
             foreach (var station in Stations)
             {
@@ -155,6 +157,7 @@ namespace SundayServiceKart
                 if (won) continue;
                 k.UpcomingStation = station.Index;
                 k.StationGap = Math.Max(0, station.D - k.Distance);
+                k.RampAhead = station.Type == SimStation.Ramp;
                 break;
             }
         }

@@ -11,6 +11,10 @@ namespace SundayServiceKart
         internal int AbandonTick = int.MaxValue;
         // Not one button since the landing.
         internal bool HandsOff;
+        // Knocked out and on hands and knees until back at the kart. Each
+        // press of a jump button winds up the scramble.
+        public bool Crawling => Running && MustReturn && !Flying;
+        public float Scramble { get; internal set; }
         // How long a press on the run back that came too early still counts,
         // and how long one that came too late does not.
         internal int BoardUntil, HurryUntil;
@@ -62,6 +66,8 @@ namespace SundayServiceKart
             k.HurryUntil = Tick;
             if (k.MustReturn)
             {
+                // Some of the paint came off on the grass.
+                k.PaintOn *= .5f;
                 k.HurryUntil += HurriedThumb;
                 // As after a crash, so nobody is thrown out again and again.
                 // Hopping out and in on purpose is no shelter.
@@ -95,12 +101,14 @@ namespace SundayServiceKart
                 if (k.MustReturn)
                 {
                     if (recall || k.CPU) FaceKart(k);
-                    // The youngest only hold the gas. They run into their
-                    // kart and are off again without pressing anything.
-                    if ((bits & (255 << 5)) != 0) k.HandsOff = false;
-                    if ((bits & BoardBit) != 0) k.BoardUntil = Tick+HurriedThumb;
+                    // Home is the only place anyone crawls to, so whoever
+                    // gets there climbs in, whatever they were pressing.
+                    // The youngest only hold the gas.
+                    const int scramble = (1 << 5) | DodgeInput | SlideInput;
+                    if ((bits & (255 << 5) & ~scramble) != 0) k.HandsOff = false;
+                    if ((bits & (BoardBit | scramble)) != 0) k.BoardUntil = Tick+HurriedThumb;
                     bool ready = k.CPU || k.HandsOff || Tick <= k.BoardUntil;
-                    if (Time > k.Landed && !recall && (ready || SlidesInto(k,k.ParkedPose)) && AtKart(k)) Remount(k);
+                    if (Time > k.Landed && !recall && AtKart(k)) Remount(k);
                     // The way back can be shut off by a wall. After ten seconds
                     // either button does, and a rival needs none.
                     else if (!k.Flying && Tick >= k.AbandonTick && (ready || recall)) Remount(k);
@@ -312,11 +320,14 @@ namespace SundayServiceKart
         {
             if (k.CPU) bits = RivalFeet(k);
             if ((bits & BoardBit) != 0) bits &= ~31;
-            ReadAim(k,bits);
+            // Nobody aims a blaster on their knees.
+            ReadAim(k,k.Crawling ? 0 : bits);
             float yaw = k.Heading;
             float level = Level(k);
             var start = FootGround(k.X,k.Z,k.RoadYaw,level);
             Footwork(k,bits,out float vx,out float vz);
+            // A crawl turns towards the kart by itself.
+            if (k.Crawling) yaw = k.Heading;
             float dx = vx*Dt, dz = vz*Dt;
             var p = FootGround(k.X+dx,k.Z+dz,k.RoadYaw,level);
             if (!ClearStep(start,p))

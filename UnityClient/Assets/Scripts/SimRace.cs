@@ -17,10 +17,11 @@ namespace SundayServiceKart
         public float RoadYaw, Heading, VerticalSpeed, Travel, Landed = -10;
         public const int CoinLimit = 20;
         public float SpeedFactor => ClassScale * (1 + CoinBonus(Coins));
-        // The first ten coins are worth twice as much as the last ten.
-        public static float CoinBonus(int n) => .0018f * (Math.Min(n, 10) + Math.Min(n, CoinLimit));
+        // The first ten coins do most of the work.
+        public float CoinBonus(int n) => Tune[Knob.CoinFirst] * Math.Min(n, 10) +
+            Tune[Knob.CoinRest] * Math.Max(0, Math.Min(n, CoinLimit) - 10);
         public float ClassScale { get; internal set; } = 1;
-        public float TopSpeed => BaseSpeed * SpeedFactor;
+        public float TopSpeed => BaseSpeed * SpeedFactor * Tune[Knob.TopSpeed] * PaintDrag;
         internal float BaseSpeed;
         // Absolute race-clock times. Air, unlike these timers, is remaining flight time.
         public float Boost, Hit, Shield, Finished = -1, Magnet, Turbo, MessageUntil;
@@ -52,7 +53,7 @@ namespace SundayServiceKart
 
         internal int Seat, Strategy, SideHop, QueuedTrick, JumpTicks;
         internal int DrawCount;
-        internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace, Tread;
+        internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace, Tread, KeyWheel;
         // Held after a hop to start a slide, and a slide the driver began.
         internal bool SlideReady, OwnSlide;
         internal readonly List<(float Speed, float Until)> Boosts = new List<(float, float)>(4);
@@ -187,6 +188,7 @@ namespace SundayServiceKart
                 new SimPeanut(PeanutDistance - 15,0),
                 new SimPeanut(PeanutDistance - 11,2.55f)
             } : Array.Empty<SimPeanut>();
+            BuildCritters();
         }
 
         static uint Next(uint x) { return unchecked(1664525u * x + 1013904223u); }
@@ -261,6 +263,7 @@ namespace SundayServiceKart
                 r.CPU = bits < 0 || r.Finished >= 0;
                 if (r.Boosts.Count > 1 && r.Boost > Time) RefreshBoost(r);
                 if (r.MessageUntil <= Time) r.Message = "";
+                Drip(r);
                 UpdateHealth(r);
             }
             UpdateAircraft();
@@ -325,6 +328,8 @@ namespace SundayServiceKart
             }
             UpdateItems();
             UpdatePaint(controls);
+            if (Spills.Count > 0) UpdateSpills();
+            if (herds.Length > 0) UpdateCritters();
             if (HasPeanuts) UpdatePeanuts();
             for (int i = 0; i < Karts.Length; i++)
             {
@@ -366,7 +371,7 @@ namespace SundayServiceKart
             }
             r.Draft = Math.Max(0, r.Draft + (wake ? Dt : -2.4f * Dt));
             if (r.Draft < 1) return;
-            Boost(r, 51, 1.15f);
+            Boost(r, 39 + 12*Tune[Knob.Draft], 1.15f);
             Say(r, "Slipstream!");
             r.Draft = 0;
         }

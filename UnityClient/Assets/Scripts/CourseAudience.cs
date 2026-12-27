@@ -249,6 +249,20 @@ namespace SundayServiceKart
         float swapNear=36;
         // Advance a single pose per character for all cameras.
         readonly Vector3[] viewpoints=new Vector3[SimRace.GridSize];
+        // Everybody waits out of sight for the next race.
+        void ClearAudience()
+        {
+            foreach(var row in rows)row.nearby=false;
+            foreach(var actor in cast)
+            {
+                actor.visible=actor.far=false;
+                actor.nextSway=float.MinValue;
+                actor.feet.gameObject.SetActive(false);
+                if(actor.distant)actor.distant.gameObject.SetActive(false);
+                if(actor.mic)actor.mic.gameObject.SetActive(false);
+            }
+        }
+
         void AnimateAudience(SimKart[] local,float time)
         {
             if(cast.Count==0)return;

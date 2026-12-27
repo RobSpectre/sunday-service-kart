@@ -66,6 +66,18 @@ namespace SundayServiceKart
             float rate = .74f + .042f * Steering[r.Vehicle];
             return r.CPU ? Math.Max(1.24f, rate) : rate;
         }
+        // The sharpest kart turns 40% faster than the calmest. A wheel that
+        // suits one of them is nervous or lazy in the other, so part of that
+        // gap can go. What bends cost in speed still follows the rating.
+        static readonly float FleetTurn = .74f + .042f * Mean(Steering);
+        static float Mean(float[] values)
+        {
+            float sum = 0;
+            foreach (float v in values) sum += v;
+            return sum / values.Length;
+        }
+        static float Alike(SimKart r, float share) => 1 + share * (FleetTurn / (.74f + .042f * Steering[r.Vehicle]) - 1);
+
         // How hard the tyres are working: 0 straight on, 1 in a proper bend.
         static float Load(SimKart r) => Math.Min(1, 2.5f * Math.Abs(r.SteerRate) / r.ClassScale);
         // The share of speed given up in that bend. The best steering loses

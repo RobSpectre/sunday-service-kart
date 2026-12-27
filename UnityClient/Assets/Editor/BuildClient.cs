@@ -13,7 +13,27 @@ namespace SundayServiceKart
     public static class BuildClient
     {
         [MenuItem("Sunday Service Kart/Build desktop player")]
-        public static void Build()
+        public static void Build() => Make(false);
+
+        // The same game with the handling sliders behind the pause button. It
+        // has its own name, so its saves and lap times stay out of the way.
+        [MenuItem("Sunday Service Kart/Build tuning player")]
+        public static void BuildTuning()
+        {
+            string name = PlayerSettings.productName;
+            // Unity writes the settings out again, name and all, as it quits.
+            const string settings = "ProjectSettings/ProjectSettings.asset";
+            var before = File.ReadAllBytes(settings);
+            EditorApplication.quitting += () => File.WriteAllBytes(settings,before);
+            try
+            {
+                PlayerSettings.productName = name + " Tuning";
+                Make(true);
+            }
+            finally { PlayerSettings.productName = name; }
+        }
+
+        static void Make(bool tuning)
         {
             var target = EditorUserBuildSettings.activeBuildTarget;
             string file;
@@ -25,11 +45,12 @@ namespace SundayServiceKart
                 default: throw new BuildFailedException("Select a desktop build target.");
             }
             Validate();
-            var destination = Path.GetFullPath(Path.Combine("Builds", "Paintball", file));
+            var destination = Path.GetFullPath(Path.Combine("Builds", tuning ? "Tuning" : "Paintball", file));
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
             var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 target = target, scenes = new [] { "Assets/Scenes/Sunday.unity" },
-                locationPathName = destination, options = BuildOptions.None
+                locationPathName = destination, options = BuildOptions.None,
+                extraScriptingDefines = tuning ? new [] { "SSK_TUNING" } : new string[0]
             });
             if (result.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException("Desktop build failed. See the Editor log.");

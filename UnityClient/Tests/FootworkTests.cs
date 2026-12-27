@@ -449,8 +449,11 @@ static partial class SimulationTests
     }
 
     // Thrown out, then every way of getting back sooner.
+    // A knockout puts the driver on hands and knees. No button stands them up
+    // before the kart, but tapping any of the moves scrambles there sooner.
     static void RunHome()
     {
+        float lazy = 0;
         foreach (int move in new[] { 0,HopTap | HoldJump1,SimRace.DodgeInput,SimRace.SlideInput })
         {
             var race = ParkedGrid(out var keys);
@@ -466,50 +469,49 @@ static partial class SimulationTests
             // The empty kart rolled a little way down the road and waits there.
             float d = k.ParkedDistance;
             Check(d >= 110 && d < 135,"The empty kart ended up at " + d);
-            keys[0] = 1 | move;
-            race.Step(keys);
-            Check(move == 0 || k.Air > 0 || k.Rolling || k.Sliding,"No move on the way back " + move);
-            keys[0] = 1;
-            for (int i = 0; i < 300 && k.Running; i++)
+            float from = k.Travel, fastest = 0;
+            int ticks = 0;
+            for (; ticks < 580 && k.Running; ticks++)
             {
-                keys[0] = race.AtKart(k) ? 1 | Board : 1;
+                keys[0] = race.AtKart(k) ? 1 | Board : 1 | (ticks%14 == 0 ? move : 0);
                 race.Step(keys);
+                if (!k.Running) break;
+                Check(k.Crawling && k.Air <= 0 && !k.Rolling && !k.Sliding && !k.Sprinting,"Stood up on the way back with " + move);
+                fastest = Math.Max(fastest,Pace(k));
             }
+            float pace = (k.Travel-from)*60/Math.Max(1,ticks);
             Check(!k.Running && !k.MustReturn && k.KartId == 0 && Math.Abs(k.Distance-d) < .01f,"Did not get home with " + move + ", " + k.Running + " " + k.Distance);
+            Check(fastest < SimRace.JogSpeed+.5f,"Crawled at " + fastest);
+            if (move == 0) { lazy = pace; Check(pace > 2.5f && pace < 4.5f,"Crawled home at " + pace); }
+            else Check(pace > 1.35f*lazy,$"Tapping {move} crawled at {pace}, no faster than {lazy}");
         }
-        // Sliding at the kart needs no boarding button.
-        var match = ParkedGrid(out var pad);
-        var runner = match.Karts[0];
-        Warp(match,runner,110,0,40);
-        runner.KartHP = 0;
+        // Paint flies over someone that low, and blasters stay down.
+        var match = Shootout(out var pad,out var shooter,out var target,SimRace.Rifle);
+        target.Running = target.MustReturn = true;
+        target.Gun = SimRace.Rifle;
+        target.ParkedPose = new SimPose { X = target.X+60, Y = target.Y, Z = target.Z };
+        target.AbandonTick = int.MaxValue;
         pad[0] = 0;
-        match.Step(pad);
-        for (int i = 0; i < 400 && runner.Flying; i++) match.Step(pad);
-        pad[0] = 1;
-        for (int i = 0; i < 300 && runner.Running; i++)
-        {
-            float x = runner.ParkedPose.X-runner.X, z = runner.ParkedPose.Z-runner.Z;
-            pad[0] = 1 | (x*x+z*z < 25 ? SimRace.SlideInput : 0);
-            match.Step(pad);
-        }
-        Check(!runner.Running && !runner.MustReturn && !runner.Sliding,"Slide did not end in the seat");
+        pad[1] = Paint | SimRace.PackAim(1,0);
+        for (int i = 0; i < 60; i++) match.Step(pad);
+        Check(match.Rounds.Count == 0 && !target.ManualAim,"Fired a blaster on hands and knees");
     }
 
     static void RivalsOnFoot()
     {
-        // A computer driver sprints home and is racing again sooner.
+        // A computer driver crawls home like anybody else.
         var race = ParkedGrid(out var keys);
         var k = race.Karts[1];
         Warp(race,k,100,0,42);
         k.DriverHP = 0;
         keys[1] = -1;
         float best = 0;
-        for (int i = 0; i < 400; i++)
+        for (int i = 0; i < 700; i++)
         {
             race.Step(keys);
-            if (k.Running && !k.Flying) best = Math.Max(best,Pace(k));
+            if (k.Crawling) best = Math.Max(best,Pace(k));
         }
-        Check(best > 11 && !k.Running && k.Distance > 100,"Rival jogged home at " + best);
+        Check(best > 3 && best < SimRace.JogSpeed && !k.Running && k.Distance > 100,"Rival crawled home at " + best);
 
         // They roll at some shots, not all, and it is never a certain escape.
         int dodged = 0, hit = 0;
@@ -519,9 +521,7 @@ static partial class SimulationTests
             var match = Shootout(out var pad,out var shooter,out var target,SimRace.Sniper,n);
             Warp(match,target,145,0,0);
             target.ParkedPose = new SimPose { X = target.X+(n%2 == 0 ? 60 : -60), Y = target.Y, Z = target.Z };
-            target.MustReturn = true;
-            target.ReturnStartTravel = target.Travel;
-            target.AbandonTick = int.MaxValue;
+            target.ReturnTick = int.MaxValue;
             shooter.Heading = 0;
             pad[0] = SimRace.PackAim(0,0) | Paint;
             pad[1] = -1;

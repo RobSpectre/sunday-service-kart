@@ -13,7 +13,7 @@ Close the game before installing. The installers are unsigned. You can install a
 3. Choose **50cc Cruise**, **100cc Sport** or **200cc Expert** on the engine screen. Click a class or use the arrows or stick and confirm with **Enter** or **B**. The first race defaults to 50cc. The host sets the class for the room.
 4. Choose one of the 27 courses in five cups. The **Grand Prix** cup has Monaco, Spa-Francorchamps, Shanghai, Suzuka and Interlagos. Each race lasts **three laps**. Use **Back to engine** to change speeds.
 
-Press a key to skip the opening ride. Hold **W**, **↑** or **B / X** on the default controller layout to drive. For a rocket start, press when **2** appears and hold through **GO**. Holding the gas from **3** gives a normal start. Release to coast. Hold the brake to stop and then reverse. You can go as fast backwards as forwards, and the camera turns to show the way. Hold gas and brake together to stay put. For a slide, hop with the wheel turned and keep holding hop, then let go for a boost. Hold **Q** for rear view.
+Press a key to skip the opening ride. Hold **W**, **↑** or **B / X** on the default controller layout to drive. For a rocket start, press when **2** appears and hold through **GO**. Holding the gas from **3** gives a normal start. Release to coast. Hold the brake to stop and then reverse. You can go as fast backwards as forwards, and the camera turns to show the way. Hold gas and brake together to stay put. For a slide, hop with the wheel turned and keep holding hop. Steer the other way to widen the turn or steer back across it. Your sparks keep charging until you let go of hop for a boost. Hold **Q** for rear view.
 
 Drive through a question block to roll a kart item. Tap **F** or **LT** to use it. You can hold two items at a time. Press **G** to drop the current one. The leader rolls light items. Drop back and the strong ones come up more often. Keep an eye out for the rare Storm chaser near the back of the pack.
 
@@ -21,7 +21,7 @@ Get hit by an item and your kart goes flying. It flips, bounces and lands back o
 
 Press **E** or click the right stick to get out. Glowing blaster stands and prize boxes line both sides of the road, about 32 metres apart. Prizes work on foot too. Throw one with **X**, **Delete** or **LB**. Walk up to a blaster stand to pick it up, then aim with the mouse or right stick and hold **F**, the left mouse button or **LT** to paint. The reticle shows the predicted impact, including paintball drop. Let the right stick rest near a moving kart to lead it. Moving the stick gives you direct control again. Mouse aim stays manual. Anyone you hit wears your paint until it drips off, about 12 seconds later. You can only use a blaster on foot. Run to a parked or occupied kart and press the same boarding button to take it. A displaced driver gets a spare. Your race progress stays with you.
 
-Keep moving on foot and you'll break into a full run after half a second. There are three moves, and they work on the run back to your kart too.
+Keep moving on foot and you'll break into a full run after half a second. There are three moves.
 
 - **Jump** with **Space** or **A**. Tap for a hop, or hold it to sail right over a parked kart. You can steer in the air.
 - **Slide** with **C** or **X** to duck under paint. Slide into a kart and you're in the seat.
@@ -29,23 +29,28 @@ Keep moving on foot and you'll break into a full run after half a second. There 
 
 A jump cuts a slide short and keeps most of its speed. Press roll or slide just before you land to go straight into it. Computer drivers know how to roll too.
 
-The driver and kart each have 100 HP. Empty either bar while driving and you'll fly out one way while your kart cartwheels the other. You land on foot. Run back to your kart to board again. Once you're in, nothing can hit you for a second and a half. You can't use the recall button until you're back in. If something blocks the way, either button works from anywhere after ten seconds. A child who only holds gas is put back in the kart without pressing anything.
+The driver and kart each have 100 HP. Empty either bar while driving and you'll fly out one way while your kart cartwheels the other. You land on your hands and knees and have to **crawl** back. An arrow shows the way. Tap **Space** or **A** to scramble along faster. You climb in as soon as you reach the kart, and nothing can hit you for a second and a half. You can't use the recall button until you're back in. If something blocks the way, tap any of the jump, slide, roll or boarding buttons after ten seconds to get in from where you are. A child who only holds gas is put back in the kart without pressing anything.
 
 Every hit shoves the target the way the shot was going, and people on foot lose half as much again as a kart does.
 
 | Blaster | Hits to knock out a kart up close |
 | --- | --- |
 | Lime Splash | 1 direct |
-| Mint Comet, Berry Punch, Honey Skip | 2 |
-| Aqua Swirl, Triple Scoop | 3 |
-| Bubble Burst | 5 |
-| Grape Rush | 7 |
-| Fizz Pop | 9 |
-| Twirl Pop | 11 |
+| Mint Comet, Berry Punch, Honey Skip, Aqua Swirl, Triple Scoop | 2 |
+| Bubble Burst | 4 |
+| Grape Rush | 5 |
+| Fizz Pop | 6 |
+| Twirl Pop | 8 |
+
+Paint also slows you down. Every unit of paint on you takes 1% off your top speed, up to 35%, until it drips off. A small splat is one unit and a big one up to six. A window washer or a lucky shoe takes it all off at once.
+
+### Coins
+
+You can carry 20 coins. Each of the first ten adds 1% to your top speed and each of the last ten adds 0.1%, so a full purse is worth 11%. Every hit knocks some out of you: one or two for most paintballs, three for an item or a crash, and four more when you're knocked out. They scatter on the road for eight seconds, and anyone can pick them up.
 
 ## Online rooms
 
-1. Use Paintball Party 0.25.1 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
+1. Use Paintball Party 0.26.0 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
 2. Choose **Create room** and select drivers, karts, engine and course. Give the six digits to your friends. Only share them with people you want in the room.
 3. Other players choose **Join room**, enter those digits, then pick their drivers and karts. If two players choose the same driver the newcomer gets an available one.
 4. Check the roster before choosing **Start race**. A room supports up to twelve drivers. If there are fewer open seats than local drivers, the game says how many are left. Go back, choose fewer drivers and join again with the same code. The host's course and Clubhouse layout apply to everyone. Choose **Back to room** on every device to play again.
@@ -57,6 +62,13 @@ The first remaining device in join order takes over if the host leaves. Even the
 Find **Cloud Carnival** under Air Capitol and **Pumpkin Parade** under Barber County. With either selected, press T or LB for a scenic tour. Use left and right to look around and Esc or A to return.
 
 On **Sharon**, **Times Square** and **Pumpkin Parade**, listen for Toasty on the right side of the road. When he calls out, aim for either outside lane to dodge the three marked peanut landings. A peanut under the wheels sends you round a loop. It costs speed but leaves your HP alone.
+
+The road has company in two of the cups.
+
+- **Barber County:** hens and guinea fowl cross in flocks and slow you down. Deer cross in pairs and stop to stare at your headlights. Hit one at speed and your kart goes over. The deer is always fine.
+- **New York:** window washers carry their buckets across the street. Run into one and you're soapy and slow for a moment, but all your paint comes off.
+
+Each course has three **dares**, listed as you start. They are small goals like "Slide into 5 turbos" or "Win with a clean kart". The course page shows which ones you've done.
 
 Look for **Ada** just past the starting arch on the right in East Village, Battery Park, Times Square, Williamsburg Waterfront and Two Bridges.
 
@@ -103,9 +115,9 @@ Follow the paw prints as they light up to high-five Poppy, Biscuit and Sprig for
 
 Two aircraft wait beside every course except Towne West Mall, which is indoors. Look for the yellow beams and the small wings on the minimap. Country courses have biplanes and most city courses have gyrocopters. Stop nearby, hop out and walk up to one, then press the kart button to take it.
 
-Hold gas to fly on. Hold hop to climb and brake to dive. Let go of both to stay at that height. With no gas the biplane cruises and the gyrocopter hovers. Steering assist follows the road and flies around buildings. Hop with a direction to roll out of the way of paint. In the biplane, hop with the brake held to loop the loop.
+Hold gas to fly forward. Tilt the **left stick up to climb or down to dive**. A small tilt changes height more slowly. Center the stick to hold height above the ground. You can also hold Jump (**RB**, **Space** or **Right Shift**) to climb and brake (**A** on the default layout, **S** or **↓**) to dive. The height meter shows metres above the ground. With no gas the biplane cruises and the gyrocopter hovers. Steering assist follows the road and flies around buildings. Hop with a direction to roll out of the way of paint. In the biplane, hop with the brake held to loop the loop.
 
-Press paint to fire. The biplane's two blasters shoot straight ahead. The gyrocopter's blaster turns with your aim. The drop button lets go of a paint balloon. Fuel lasts 35 seconds. Press the kart button to float back to your kart early, or wait until the tank is dry. Enough paint pops an aircraft, and a fresh one stands in its place 15 seconds later. On the last lap you are back in your kart in time for the finish.
+Press paint to fire the **lasers**. The biplane has one under each wing and they shoot straight ahead. The gyrocopter's beam turns with your aim. They hit the moment you fire, so there's no need to lead anyone. The drop button lets go of a paint balloon. Fuel lasts 35 seconds. Press the kart button to float back to your kart early, or wait until the tank is dry. Enough paint pops an aircraft, and a fresh one stands in its place 15 seconds later. On the last lap you are back in your kart in time for the finish.
 
 A flight is a little slower than a good lap by kart. Watch out for computer drivers, who borrow one now and then.
 
@@ -137,9 +149,9 @@ Use the arrow keys or the stick to move through menus. Confirm with Enter or B a
 | Dodge roll on foot | G | [ or comma | B, or LT with Triggers |
 | Look back | Q | Slash | D-pad up, or Y on foot |
 | Pause | Esc | Esc | Menu |
-| Fly on | W | Up | B or X, or left stick |
-| Climb | Space | Right Shift | RB |
-| Dive | S | Down | A, or left stick back |
+| Fly on | W | Up | B or X |
+| Climb | Space | Right Shift | Left stick up or RB |
+| Dive | S | Down | Left stick down or A |
 | Drop a paint balloon in the air | G | Delete | LB |
 
 ## Build the desktop game
@@ -163,6 +175,33 @@ python3 tools/unity-package.py linux
 
 The packager validates the game files and writes to `UnityClient/Builds/Paintball/Release`. It also accepts `windows`, `mac` or `source`.
 
+## Tune the handling
+
+The downloadable game uses the tuned defaults for all 25 karts and the normal pause menu. Only a separate tuning build includes the sliders. It has its own saves. Pause a race and the menu becomes a panel of sliders for cornering, slides, speed, paint, coins, crawling and the camera. They work at once, for every kart. A new tuning build starts at 200cc with steering assist off, because assist hides most of the handling. **More** leads to the usual pause menu, where you can switch it on. Choose **Sunday Service Kart → Build tuning player**, or run this from the repository root. The build goes in `Builds/Tuning`.
+
+```sh
+Unity -batchmode -nographics -quit -projectPath "$PWD/UnityClient" -buildTarget Linux64 -executeMethod SundayServiceKart.BuildClient.BuildTuning -logFile -
+```
+
+| Key | Controller | |
+| --- | --- | --- |
+| Esc | Menu | Open or close the panel |
+| Arrows, or drag with the mouse | Stick or D-pad | Pick a slider and move it. Hold to go faster. |
+| Tab, Q, E | LB, RB | Change page |
+| Delete | X | Put one slider back |
+| C, or F2 while driving | Y | Switch between your sliders, the new default and 0.25.1 |
+| F3 | **Same bend again** | Go back six seconds and take the bend again |
+| F5 | **Save for Claude** | Save the sliders to a file |
+
+The sliders are remembered between games. A saved file goes in the folder `Sunday Service Kart tuning` in your home folder, and to the clipboard. To make it the default for all 25 karts and every player, run:
+
+```sh
+node tools/apply-tuning.mjs "path/to/tuning.json" --dry-run
+node tools/apply-tuning.mjs "path/to/tuning.json"
+```
+
+The first line only lists what would change. Afterwards run `npm run test:unity`, because a few values also decide how evenly the karts are matched. Online races always use the shipped values.
+
 ## Installers
 
 Run `npm run build:party` from a clean commit after following the [installer tool setup](../tools/INSTALLERS.md). This produces a Windows Setup executable, a macOS package and a Linux executable, plus the offline browser game, tickets and checksums.
@@ -183,7 +222,9 @@ npm run test:unity -- --classes
 npm run test:unity -- --balance-all
 ```
 
-Add `--karts` for the kart ratings, `--kart-laps` for a table of measured laps, `--tune-karts` to suggest fairer top speeds, `--field` for the twelve-kart grid, `--pickups` for prize odds and stand spacing, `--footwork` for the moves on foot, `--tricks` for the trick book, `--crash` for thousands of crashes on every course, `--aircraft` for the biplanes and gyrocopters, `--together` for tricks, crashes, footwork and flying in the same race, or `--grandprix` for the five circuits and the Suzuka bridge.
+Add `--karts` for the kart ratings, `--kart-laps` for a table of measured laps, `--tune-karts` to suggest fairer top speeds, `--field` for the twelve-kart grid, `--pickups` for prize odds and stand spacing, `--footwork` for the moves on foot, `--tricks` for the trick book, `--crash` for thousands of crashes on every course, `--aircraft` for the biplanes and gyrocopters, `--together` for tricks, crashes, footwork and flying in the same race, `--grandprix` for the five circuits and the Suzuka bridge, `--load` for coins, paint weight, lasers and the tuning table, `--road` for the animals and window washers, or `--dares` for the goals.
+
+To judge handling, add `--people`. It drives all 27 courses with simulated people who see the road a quarter of a second late, hold keys too long and wobble a stick. Pass a saved tuning file or values such as `corner.turn=1.4`, and `--cc 200`. Use `--compare +turn=1.2 +turn=1.4` to set values side by side, and add `--garage` for the average and worst of all 25 karts or `--lock` for turning circles. `--people --fleet` lists every kart before and after. They know nothing about fun, so let people have the last word.
 
 Launch the built player with `--test-course-loads` to check the garage, solo launch and all 27 courses in four-player split screen. Run it separately with `--test-controls` and keep the game window focused to check the three controller layouts. Run `--test-turns` in a focused window to verify four handoffs and saved steering preferences with a virtual controller. All three checks exit automatically.
 
@@ -198,6 +239,7 @@ These player flags save pictures of one feature each and then exit. Give each on
 | `--test-field` | Grid, start, pack and results for one to four views |
 | `--test-driving-views` | Launch, slides, reversing and turning round |
 | `--test-tricks` | Flips, grabs, grinds, manuals, star moves and the combo display. Add `grab`, `flip`, `combo`, `star`, `grind`, `manual`, `crowded` or `hud` for one part. |
+| `--test-glow` | Items, prize effects, animals, washers, lasers, crawling, coins, the HUD, menus and the tuning panel. Add `icons`, `held`, `items`, `critters`, `washers`, `lasers`, `crawl`, `coins`, `hud`, `flow`, `tuning` or `menus` for one part. `count` lists what is drawn by group and `again` times a rematch on nine courses. |
 | `--test-pickups` | Stands, prize boxes and prizes used on foot |
 | `--test-footwork` | Every run, jump, slide and roll as a strip of pictures |
 | `--test-crash` | A strip of pictures for each kind of crash. Add names such as `mallet,knockout` or `parade` to pick some. |
@@ -211,4 +253,4 @@ These player flags save pictures of one feature each and then exit. Give each on
 | `--test-scenery` | Six views of each course. Add course numbers to pick some. |
 | `--test-course-views` | Views around one lap. Add the course number after the folder. |
 
-To compare render performance, run `--race-stats --graphics Auto --benchmark-race 20 --benchmark-views 4 --benchmark-frames 180 --benchmark-uncapped`. The log reports the graphics adapter, view size, frame-time percentiles, frames over budget, draw calls and triangle counts. Add `--benchmark-crashes` to keep the whole field tumbling under two aircraft. Use the same display, resolution, driver, course, view count and background load for comparisons.
+To compare render performance, run `--race-stats --graphics Auto --benchmark-race 20 --benchmark-views 4 --benchmark-frames 180 --benchmark-uncapped`. The log reports the graphics adapter, view size, frame-time percentiles, frames over budget, slow frames, memory used per frame, draw calls and triangle counts. Add `--benchmark-crashes` to keep the whole field tumbling under two aircraft. Use the same display, resolution, driver, course, view count and background load for comparisons.

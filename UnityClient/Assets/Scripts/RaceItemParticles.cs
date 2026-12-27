@@ -88,28 +88,5 @@ namespace SundayServiceKart
                     (chip?.35f:1.08f)*extent,.36f+j%6*.061f,j);
             }
         }
-
-        void ActivatePrize(SimKart k,Vector3 at,Quaternion mount)
-        {
-            int type=k.UsedItem;
-            Color tint=PrizePaint(type);
-            if(type==3)
-            {
-                for(int sign=-1;sign<=1;sign+=2)
-                    Scatter(at+mount*new Vector3(sign*.91f,.55f,-1.6f),tint,14);
-            }
-            else
-            {
-                // The magnet pulls inward. The lucky shoe expands outward.
-                if(!NearPlayer(at,90))return;
-                int count=RaceGraphics.Fast?12:24;
-                for(int j=0;j<count;j++)
-                {
-                    var d=Rotation(j*Mathf.PI*2/count)*Vector3.forward;
-                    Fleck(glints,at+Vector3.up+d*(type==10?4.5f:1.1f),
-                        d*(type==10?-8:10)+Vector3.up*(j%3),tint,1.04f,.53f,j);
-                }
-            }
-        }
     }
 }

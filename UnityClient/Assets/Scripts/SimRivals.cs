@@ -10,7 +10,7 @@ namespace SundayServiceKart
 
         internal float RivalPace(SimKart r)
         {
-            float pace = r.Pace*r.SpeedFactor;
+            float pace = r.Pace*r.SpeedFactor*Tune[Knob.TopSpeed]*r.PaintDrag;
             if (Trial || r != Karts[Order[0]]) return pace;
             return pace*(1-LetUp*Smooth((r.RaceDistance-Karts[Order[1]].RaceDistance-40)/80));
         }
@@ -71,7 +71,7 @@ namespace SundayServiceKart
                     if(Math.Abs(obstacle.Lane+side*3.6f)>6)side=-side;
                     lane=obstacle.Lane+side*3.6f;
                 }
-                lane=ElbowRoom(r,lane);
+                lane=ElbowRoom(r,MindCritters(r,lane));
                 for (int i = 0; i < Track.Cuts.Length; i++)
                 {
                     SimCut cut = Track.Cuts[i];

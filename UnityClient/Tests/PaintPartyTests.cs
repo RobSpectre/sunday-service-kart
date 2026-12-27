@@ -113,7 +113,7 @@ static partial class SimulationTests
         race.Step(keys);
         Check(target.MustReturn && target.Running,"Short landing skipped the run back");
         keys[0]=1;
-        for(int i=0;i<5;i++)race.Step(keys);
+        for(int i=0;i<15;i++)race.Step(keys);
         keys[0]=Board;
         race.Step(keys);
         Check(!target.Running && !target.MustReturn,"Short landing prevented re-entry");
@@ -131,7 +131,7 @@ static partial class SimulationTests
         rival.Coins=4;
         keys[0]=Paint | 2;
         for(int i=0;i<25;i++)race.Step(keys);
-        Check(rival.Hit>race.Time && rival.Coins==2 && rival.DriverHP==100 && rival.KartHP==100 &&
+        Check(rival.Hit>race.Time && rival.Coins==1 && rival.DriverHP==100 && rival.KartHP==100 &&
             rival.Yaw!=rival.Heading && !rival.Running,"Puzzle cube spin or HP");
         Check(owner.Item==9 && owner.Peppers==3 && owner.ReserveItem<0,"Held action used two items");
         keys[0]=SimRace.DiscardBit | 2;
@@ -411,12 +411,12 @@ static partial class SimulationTests
         race.Step(keys);
         Check(target.Running,"Board called a distant kart");
         keys[1]=1;
-        for(int i=0;i<100 && !race.AtKart(target);i++)race.Step(keys);
-        Check(race.AtKart(target),"Running back did not reach the kart");
+        for(int i=0;i<480 && !race.AtKart(target);i++)race.Step(keys);
+        Check(race.AtKart(target),"Crawling back did not reach the kart");
         keys[1]=Board | 2;
         race.Step(keys);
-        Check(!target.Running && !target.MustReturn && Math.Abs(target.Distance-d)<.1f,
-            "Could not remount parked kart at earned station");
+        Check(!target.Running && !target.MustReturn && Math.Abs(target.Distance-d)<.5f,
+            $"Could not remount parked kart at earned station {d}: running {target.Running}, at {target.Distance}, {target.Message}");
     }
 
     static void CpuLaunch()

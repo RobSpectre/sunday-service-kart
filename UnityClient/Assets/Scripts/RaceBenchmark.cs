@@ -15,19 +15,33 @@ namespace SundayServiceKart
             public int frame = -120, collections, slow, stalls;
             public long drawCount, triangleCount, bytes;
             public double previous, update, total, launch, green;
+            // The worst frames by name, and what the race throws away.
+            public readonly System.Collections.Generic.List<string> worst=new System.Collections.Generic.List<string>();
+            public long heap;
             public ProfilerRecorder triangles, draws, allocations;
 
-            public void Sample(double now)
+            public void Sample(double now, int tick)
             {
                 if(frame==0)
                 {
+                    GC.Collect();
                     collections=GC.CollectionCount(0);
+                    heap=GC.GetTotalMemory(false);
+                    // Nothing is collected in the first 200 frames, so growth
+                    // is exactly what they allocated.
+                    UnityEngine.Scripting.GarbageCollector.GCMode=UnityEngine.Scripting.GarbageCollector.Mode.Disabled;
                 }
                 if(frame>0)
                 {
                     double ms=1000*(now-previous);
                     intervals[frame-1]=ms;
                     total+=ms;
+                    if(ms>2.5*total/frame && frame>20)worst.Add($"{ms:F1} ms at tick {tick}");
+                    if(frame==200)
+                    {
+                        heap=(GC.GetTotalMemory(false)-heap)/200;
+                        UnityEngine.Scripting.GarbageCollector.GCMode=UnityEngine.Scripting.GarbageCollector.Mode.Enabled;
+                    }
                     if(ms>1000.0/60)slow++;
                     if(ms>1000.0/30)stalls++;
                     if(draws.Valid)drawCount+=draws.LastValue;
@@ -47,6 +61,7 @@ namespace SundayServiceKart
                     "BENCH course={0} views={1} tier={2} screen={3}x{4} frames={5} fps={6:F1} mean={7:F2}ms p50={8:F2}ms p95={9:F2}ms p99={10:F2}ms max={11:F2}ms update={12:F2}ms over16.67={13} over33.33={14} gc={15} tick={16} load={17:F0}ms green={18:F2}ms",
                     sim.Track.Id,views,RaceGraphics.Label,Screen.width,Screen.height,n,1000*n/total,total/n,
                     Percentile(50),Percentile(95),Percentile(99),intervals[n-1],1000*update/n,slow,stalls,gc,sim.Tick,launch*1000,green*1000));
+                Debug.Log($"Heap: {heap} B/frame. Slow frames: {(worst.Count==0?"none":string.Join(", ",worst))}");
                 if(drawCount>0)Debug.Log($"Per frame: {drawCount/n} draws, {triangleCount/n} triangles");
                 if(bytes>0)Debug.Log($"Managed allocations: {bytes/n} B/frame");
                 draws.Dispose();
@@ -113,7 +128,7 @@ namespace SundayServiceKart
             }
             var b=benchmark;
             double now=Time.realtimeSinceStartupAsDouble;
-            b.Sample(now);
+            b.Sample(now,sim.Tick);
             if(b.frame==b.intervals.Length)
             {
                 b.Report(sim,count);

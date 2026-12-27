@@ -15,14 +15,14 @@ namespace SundayServiceKart
         const int Mint=0x3dffcb, Pink=0xff389a, Aqua=0x22e9ff, Ink=0x181c3a;
         const float Tau=2*Mathf.PI;
         static readonly int[] Both={-1,1};
-        readonly SimRace sim;
+        SimRace sim;
         readonly int id;
         bool lightCourse;
         readonly Transform root;
         readonly Material enamel;
         readonly System.Random rand;
         readonly List<Mesh> meshes=new List<Mesh>();
-        readonly List<Action<float>> animators=new List<Action<float>>();
+        readonly List<Action<float>> animators=new List<Action<float>>(), landmarks=new List<Action<float>>();
         readonly Dictionary<Vector2Int,List<Vector3>> reserved=new Dictionary<Vector2Int,List<Vector3>>();
         readonly Dictionary<Vector2Int,List<Vector3>> water=new Dictionary<Vector2Int,List<Vector3>>();
         // What tall and what low things keep off, for the sake of an aircraft.
@@ -194,8 +194,10 @@ namespace SundayServiceKart
         {
             var p=origin+bearing*V(x,y,z);
             var axis=bearing*Vector3.forward;
-            sim.AddSolid(p.x,p.z,width*.5f,depth*.5f,Mathf.Atan2(axis.x,axis.z),
-                p.y-height*.5f,p.y+height*.5f);
+            var wall=new Wall{X=p.x,Z=p.z,Wide=width*.5f,Deep=depth*.5f,Yaw=Mathf.Atan2(axis.x,axis.z),
+                Low=p.y-height*.5f,High=p.y+height*.5f};
+            walls.Add(wall);
+            wall.Raise(sim);
         }
         void Structure(int color,float x,float y,float z,float w,float h,float d)
         {
@@ -340,7 +342,7 @@ namespace SundayServiceKart
                     var basis=Quaternion.LookRotation(axis);
                     Vector3 Point(float t)=>basis*V(-46*Mathf.Sin(t),
                         25+16*Mathf.Sin(2*t+.2f)+5*Mathf.Cos(3*t),23*Mathf.Cos(t));
-                    animators.Add(time=>{
+                    landmarks.Add(time=>{
                         float t=time*.62f-delay;
                         Vector3 p=Point(t);
                         part.localPosition=home+p;
@@ -353,23 +355,23 @@ namespace SundayServiceKart
                     case "wheel": wheel=part;axle=axis;break;
                     case "pod": cabins.Add((part,home));break;
                     case "balloon":
-                        animators.Add(t=>part.localPosition=home+Vector3.up*(1.44f*Mathf.Sin(t*.93f+phase)));
+                        landmarks.Add(t=>part.localPosition=home+Vector3.up*(1.44f*Mathf.Sin(t*.93f+phase)));
                         break;
                     case "spinner":
-                        animators.Add(t=>part.localRotation=Quaternion.AngleAxis(-48.7f*t,axis));
+                        landmarks.Add(t=>part.localRotation=Quaternion.AngleAxis(-48.7f*t,axis));
                         break;
                     case "carousel":
-                        animators.Add(t=>part.localRotation=Quaternion.AngleAxis(25.2f*t,Vector3.up));
+                        landmarks.Add(t=>part.localRotation=Quaternion.AngleAxis(25.2f*t,Vector3.up));
                         break;
                     case "pendulum":
-                        animators.Add(t=>part.localRotation=Quaternion.AngleAxis(36*Mathf.Sin(t*1.7f),axis));
+                        landmarks.Add(t=>part.localRotation=Quaternion.AngleAxis(36*Mathf.Sin(t*1.7f),axis));
                         break;
                     case "kite":
-                        animators.Add(t=>part.localRotation=Quaternion.AngleAxis(
+                        landmarks.Add(t=>part.localRotation=Quaternion.AngleAxis(
                             11*Mathf.Sin(phase+t*1.9f)+4*Mathf.Sin(t*4),axis));
                         break;
                     case "sail":
-                        animators.Add(t=>{
+                        landmarks.Add(t=>{
                             part.localPosition=home+axis*(18*Mathf.Sin(phase+t*.11f))+
                                 Vector3.up*(.23f*Mathf.Sin(phase+t*1.73f));
                             part.localRotation=Quaternion.AngleAxis(3*Mathf.Sin(phase+t*1.3f),axis);
@@ -377,7 +379,7 @@ namespace SundayServiceKart
                         break;
                 }
             }
-            if(wheel)animators.Add(t=>{
+            if(wheel)landmarks.Add(t=>{
                 var rotation=Quaternion.AngleAxis((id>=SimRace.CloudCarnival?4.75f:1.5f)*t,axle);
                 wheel.localRotation=rotation;
                 // Orbit the spindle while the floors stay level.
@@ -450,9 +452,77 @@ namespace SundayServiceKart
         }
         public void Draw(SimKart[] local,float time)
         {
+            foreach(var animate in landmarks)animate(time);
             foreach(var animate in animators)animate(time);
             AnimateAudience(local,time);
         }
+        // A race on the course we have just left gets the same scenery back.
+        // Growing it again takes as long as everything else put together.
+        struct Wall
+        {
+            public float X, Z, Wide, Deep, Yaw, Low, High;
+            public void Raise(SimRace sim) => sim.AddSolid(X,Z,Wide,Deep,Yaw,Low,High);
+        }
+        readonly List<Wall> walls=new List<Wall>();
+        readonly List<(SimPose a,SimPose b,SimPose c)> banks=new List<(SimPose,SimPose,SimPose)>();
+        static CourseScenery kept;
+        static string keptPlan;
+
+        // Everything the scenery makes room for. The rest follows from the
+        // course, which grows the same way every time.
+        static string Plan(SimRace sim)
+        {
+            var plan=new System.Text.StringBuilder();
+            plan.Append(sim.Track.Id).Append(RaceGraphics.Fast?" light":" full");
+            void Place(SimPose p)=>plan.Append(' ').Append(p.X.ToString("R")).Append(' ').Append(p.Y.ToString("R")).Append(' ').Append(p.Z.ToString("R"));
+            foreach(var craft in sim.Aircraft)
+            {
+                plan.Append(" |");
+                foreach(var c in sim.Clearing(craft,true))plan.Append(' ').Append(c.X.ToString("R")).Append(' ').Append(c.Z.ToString("R")).Append(' ').Append(c.Radius.ToString("R"));
+                foreach(var c in sim.Clearing(craft,false))plan.Append(' ').Append(c.X.ToString("R")).Append(' ').Append(c.Z.ToString("R")).Append(' ').Append(c.Radius.ToString("R"));
+            }
+            foreach(var stand in sim.GunPickups)Place(stand.At);
+            foreach(var stand in sim.PrizeBoxes)Place(stand.At);
+            return plan.ToString();
+        }
+
+        public static CourseScenery ForRace(Transform parent,SimRace sim,Transform course)
+        {
+            string plan=Plan(sim);
+            var old=kept;
+            kept=null;
+            if(old!=null && old.root && keptPlan==plan)
+            {
+                old.Return(parent,sim,course);
+                return old;
+            }
+            old?.Dispose();
+            keptPlan=plan;
+            return new CourseScenery(parent,sim,course);
+        }
+
+        void Return(Transform parent,SimRace race,Transform course)
+        {
+            sim=race;
+            root.SetParent(parent,false);
+            root.gameObject.SetActive(true);
+            foreach(var wall in walls)wall.Raise(sim);
+            foreach(var bank in banks)sim.AddBank(bank.a,bank.b,bank.c);
+            landmarks.Clear();
+            if(id>=15&&course)AnimateLandmarks(course);
+            ClearAudience();
+        }
+
+        public void PutAway()
+        {
+            // Unity takes the world apart by itself when the game closes.
+            if(!root)return;
+            if(kept!=null && kept!=this)kept.Dispose();
+            kept=this;
+            root.gameObject.SetActive(false);
+            root.SetParent(null,false);
+        }
+
         public void Dispose()
         {
             if(root)Object.Destroy(root.gameObject);
@@ -587,6 +657,7 @@ namespace SundayServiceKart
                     int k=(i+1)%count;
                     var a=TerrainPoint(prev[i]);var b=TerrainPoint(prev[k]);
                     var c1=TerrainPoint(pts[k]);var d=TerrainPoint(pts[i]);
+                    banks.Add((a,b,c1));banks.Add((a,c1,d));
                     sim.AddBank(a,b,c1);sim.AddBank(a,c1,d);
                     Quad(gypsum?palette[j-1]:j>=5?0xacca45:c,prev[i],pts[i],pts[k],prev[k]);
                 }

@@ -88,6 +88,7 @@ namespace SundayServiceKart
         // wall has had its say.
         void Footwork(SimKart k, int bits, out float vx, out float vz)
         {
+            if (k.Crawling) { Crawl(k,bits,out vx,out vz); return; }
             Remember(k,bits,MoveBuffer);
             float push = Push(k,bits,out float x,out float z);
             if ((k.Rolling && Tick-k.MoveTick >= RollTicks) || (k.Sliding && Tick-k.MoveTick >= SlideTicks)) EndMove(k);
@@ -124,8 +125,30 @@ namespace SundayServiceKart
             Stride(k,bits,push,x,z,shoes,out vx,out vz);
         }
 
-        // Quick shoes add to the run, or nobody could steer them.
-        float Shoes(SimKart k) => k.Sprint > Time ? 1+.6f*(k.SprintPace-1) : 1;
+        // Knocked out of the seat, so it's hands and knees back to the kart.
+        // Forward always leads there. Tapping jump scrambles along faster.
+        void Crawl(SimKart k, int bits, out float vx, out float vz)
+        {
+            EndMove(k);
+            k.Sprinting = false;
+            k.RunUp = k.NextMove = 0;
+            k.Heading = k.Motion = Angle(k.Heading+Clamp(Angle(
+                Bearing(k.ParkedPose.X-k.X,k.ParkedPose.Z-k.Z)-k.Heading),-4*Dt,4*Dt));
+            float push = Push(k,bits,out float x,out float z);
+            if (k.CPU) k.Scramble = .4f;
+            else if (Pressed(bits,Moves[2]) || Pressed(bits,DodgeInput) || Pressed(bits,SlideInput)) k.Scramble = Math.Min(1,k.Scramble+.36f);
+            k.Scramble = Math.Max(0,k.Scramble-1.2f*Dt);
+            float pace = Tune[Knob.CrawlSpeed]*(1+1.15f*Tune[Knob.CrawlScramble]*k.Scramble);
+            // Each reach of an arm pulls the body along.
+            pace *= .78f+.44f*Math.Abs(Sin(k.Travel*2.1f));
+            if (push <= 0) pace = 0;
+            vx = x*pace;
+            vz = z*pace;
+        }
+
+        // Quick shoes add to the run, or nobody could steer them. Paint
+        // weighs a runner down as it does a kart.
+        float Shoes(SimKart k) => (k.Sprint > Time ? 1+.6f*(k.SprintPace-1) : 1)*k.PaintDrag;
 
         static readonly int[] Moves = { SlideInput,DodgeInput,1 << 5 };
 
@@ -379,7 +402,7 @@ namespace SundayServiceKart
         }
 
         // Low enough for a shot at the chest to pass over.
-        static float Duck(SimKart k) => k.Running && k.Sliding ? .64f : 0;
+        static float Duck(SimKart k) => k.Running && (k.Sliding || k.Crawling) ? .64f : 0;
 
         // Say so when a shot goes by that would have hit a runner. Once for
         // each move is enough.
@@ -395,22 +418,14 @@ namespace SundayServiceKart
             Say(k,k.Rolling ? "Dodged!" : "Slid under!",.8f);
         }
 
-        // Computer drivers run flat out for their kart. When paint comes
-        // their way they sometimes roll clear, and sometimes slide in.
+        // A computer driver without a kart sometimes rolls clear of paint.
+        // One who was knocked out crawls straight home.
         int RivalFeet(SimKart k)
         {
-            if (!k.MustReturn && k.ReturnTick <= 0) return 0;
-            if (k.Air <= 0 && !k.Rolling && !k.Sliding)
-            {
-                if (Tick >= k.DodgeReadyTick && Incoming(k,out float yaw)) Roll(k,yaw);
-                else if (k.MustReturn && Tick >= k.SlideReadyTick)
-                {
-                    float x = k.ParkedPose.X-k.X, z = k.ParkedPose.Z-k.Z, gap = Length2(x,z);
-                    if (gap > 5 && gap < 6.5f && k.RunUp > .8f && Whim(k,Tick/40,.5f) && ClearReach(k,k.ParkedPose))
-                        Skid(k,Bearing(x,z),Length2(k.WalkVX,k.WalkVZ));
-                }
-            }
-            return k.MustReturn ? 1 : 0;
+            if (k.MustReturn) return 1;
+            if (k.ReturnTick > 0 && k.Air <= 0 && !k.Rolling && !k.Sliding &&
+                Tick >= k.DodgeReadyTick && Incoming(k,out float yaw)) Roll(k,yaw);
+            return 0;
         }
 
         // One decision for each occasion, from the race seed, so a long burst

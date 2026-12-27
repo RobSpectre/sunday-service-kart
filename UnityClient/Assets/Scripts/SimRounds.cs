@@ -40,7 +40,10 @@ namespace SundayServiceKart
         // Bite is out of a hundred, for a kart. Push is the shove in metres
         // per second. Zero means this driver hasn't found a gun.
         public const int SMG = 1, Shotgun = 2, Rifle = 3, RPG = 4, Sniper = 12,
-            Gatling = 13, Cannon = 14, Carbine = 15, Lever = 16, Plasma = 17;
+            Gatling = 13, Cannon = 14, Carbine = 15, Lever = 16, Plasma = 17,
+            Laser = 18, Beam = 19;
+        // What the aircraft carry. A laser is there the moment it is fired.
+        public static bool IsLaser(int gun) => gun >= Laser;
 
         sealed class Marker
         {
@@ -54,7 +57,7 @@ namespace SundayServiceKart
             }
         }
 
-        static readonly Marker[] Markers = new Marker[Plasma + 1];
+        static readonly Marker[] Markers = new Marker[Beam + 1];
         static SimRace()
         {
             Markers[SMG]     = new Marker("Fizz Pop",      4, 160, 255, .009f,  1, 11.5f, 1.3f);
@@ -67,6 +70,8 @@ namespace SundayServiceKart
             Markers[Carbine] = new Marker("Bubble Burst", 15, 320, 490, .0022f, 1, 20,    2.2f);
             Markers[Lever]   = new Marker("Honey Skip",   48, 430, 565, .0014f, 4, 50,    9);
             Markers[Plasma]  = new Marker("Aqua Swirl",   25, 165,  86, 0,      3, 34,    7);
+            Markers[Laser]   = new Marker("Twin lasers",   8, 300, 1800, 0,     1, 9,     1.5f);
+            Markers[Beam]    = new Marker("Light beam",    3, 260, 1800, 0,     1, 6.4f,  1.1f);
         }
 
         // Someone on foot feels a bead more than a kart does. The seat takes
@@ -75,14 +80,19 @@ namespace SundayServiceKart
         // Past this push, for an average kart, the wheels leave the road.
         const float ToppleForce = 10.5f;
 
+        // Coins knocked out by one hit.
+        static float CoinCost(int gun) => gun == Beam ? .3f : gun == Laser ? .5f : gun == RPG ? 3 : Markers[gun].Bite < 30 ? 1 : 2;
+
         // Hits at close range to knock out a full kart.
-        public static int KnockoutHits(int gun) => GunSpec(gun) == null ? 0 :
-            (int)Math.Ceiling(100/(Markers[gun].Bite*(gun == Shotgun ? 3 : 1))-.001f);
+        public int KnockoutHits(int gun) => GunSpec(gun) == null ? 0 :
+            (int)Math.Ceiling(100/(Bite(gun)*(gun == Shotgun ? 3 : 1))-.001f);
+        float Bite(int gun) => Markers[gun].Bite*Tune[IsLaser(gun) ? Knob.LaserBite : Knob.PaintBite];
+        float Shove(int gun) => Markers[gun].Push*Tune[IsLaser(gun) ? Knob.LaserPush : Knob.PaintPush];
 
         static Marker GunSpec(int gun) => gun > 0 && gun < Markers.Length ? Markers[gun] : null;
         public static string GunName(int gun) => GunSpec(gun)?.Name ?? "No blaster";
         public static int GunCooldown(int gun) => GunSpec(gun)?.Delay ?? PaintCooldown;
-        static float Drop(int gun) => gun == Plasma ? 0 : 4.905f;
+        static float Drop(int gun) => gun >= Plasma ? 0 : 4.905f;
         public readonly List<SimRound> Rounds = new List<SimRound>(32);
         readonly SimPose[] lastBody = new SimPose[GridSize];
 
@@ -92,7 +102,7 @@ namespace SundayServiceKart
             foreach (var k in Karts)
             {
                 if (k.Piloting) AirFire(k);
-                if (!k.Running || k.Flying || k.Aloft || k.Finished >= 0 || k.Hit > Time || GunSpec(k.Gun) == null)
+                if (!k.Running || k.MustReturn || k.Aloft || k.Finished >= 0 || k.Hit > Time || GunSpec(k.Gun) == null)
                 {
                     k.LockSeat = -1;
                     continue;
@@ -305,7 +315,7 @@ namespace SundayServiceKart
             return seat;
         }
 
-        static float BodyRadius(SimKart k) => k.Piloting ? 2.5f : !k.Running ? 1.6f : k.Sliding ? .58f : .87f;
+        static float BodyRadius(SimKart k) => k.Piloting ? 2.5f : !k.Running ? 1.6f : k.Sliding || k.Crawling ? .58f : .87f;
 
         // Sweep against moving karts in relative space to avoid skipping a
         // fast crossing. Ignore resets, which can teleport across the track.
@@ -493,7 +503,9 @@ namespace SundayServiceKart
             target.TaggedAt = owner.ConfirmedAt = Time;
             owner.PaintTags++;
             Stain(target,owner,ball.At,(int)Math.Ceiling(spec.Marks*share));
-            float bite = spec.Bite*share;
+            // Light washes off sooner than paint.
+            Soak(target,spec.Marks*share*(IsLaser(ball.Gun) ? .4f : 1));
+            float bite = Bite(ball.Gun)*share;
             int spare = ball.Gentle ? SparedHP : 0;
             target.DriverHP = Wear(target.DriverHP,bite*(target.Running ? OnFootBite : InSeatBite),ref target.DriverScratch,spare);
             if (!target.Running) target.KartHP = Wear(target.KartHP,bite,ref target.KartScratch,spare);
@@ -504,8 +516,10 @@ namespace SundayServiceKart
             float length = Math.Max(.01f,(float)Math.Sqrt(x*x+z*z));
             x /= length; z /= length;
             bool blast = ball.Gun == RPG;
-            float push = spec.Push*(share < 1 ? .4f+share : 1);
-            if (target.DriverHP == 0 || target.KartHP == 0) Eject(target,x,z);
+            float push = Shove(ball.Gun)*(share < 1 ? .4f+share : 1);
+            bool finished = target.DriverHP == 0 || target.KartHP == 0;
+            LoseCoins(target,CoinCost(ball.Gun)+(finished ? 4 : 0),x,z);
+            if (finished) Eject(target,x,z);
             else if (target.Running) Stagger(target,x*push,z*push);
             else if ((blast || push > ToppleForce*Weight(target.Vehicle)) && CanTopple(target))
             {
@@ -669,15 +683,16 @@ namespace SundayServiceKart
             k.ReturnStartTravel = k.Travel;
             k.AbandonTick = Tick + 600;
             k.HandsOff = true;
+            k.Scramble = 0;
             k.Flying = false;
             k.Air = k.Height = k.VerticalSpeed = k.Hit = 0;
             // A driver who is back on their feet starts afresh, so the next
             // drop of paint is never the last straw.
             k.DriverHP = 100;
             if (k.KartHP <= 0) k.KartHP = 100;
-            k.Shield = Time + 1.5f;
+            k.Shield = Time + 2.5f;
             FaceKart(k);
-            Say(k,"Run back to your kart!",1.6f);
+            Say(k,"Crawl back to your kart!",1.6f);
         }
     }
 }

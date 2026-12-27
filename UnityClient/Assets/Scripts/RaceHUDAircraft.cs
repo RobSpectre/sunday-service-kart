@@ -7,7 +7,7 @@ namespace SundayServiceKart
     sealed partial class RaceHUD
     {
         const float HintSeconds = 11, FirstHint = 6;
-        static readonly string[] Hull = { "Plane HP", "Gyro HP" }, Guns = { "Twin blasters", "Chin blaster" },
+        static readonly string[] Hull = { "Plane HP", "Gyro HP" }, Guns = { "Twin lasers", "Laser beam" },
             Take = { "Take the biplane", "Take the gyrocopter" }, Above = { "Biplane above!", "Gyrocopter above!" },
             OnLeft = { "< Biplane", "< Gyrocopter" }, OnRight = { "Biplane >", "Gyrocopter >" };
         readonly Texture2D[] wings = new Texture2D[2];
@@ -76,7 +76,7 @@ namespace SundayServiceKart
         void FlightHealth(SimRace sim, SimKart k, float x, float y, float s)
         {
             var a = sim.Aircraft[k.Aircraft];
-            Box(x,y,346*s,82*s,Ink,20*s);
+            Box(x,y,346*s,118*s,Ink,20*s);
             HealthBar(Hull[a.Kind],a.HP,x,y+23*s,s,Mint);
             bool low = a.Fuel < 6*60;
             float fill = Mathf.Clamp01(a.Fuel/(float)SimAircraft.MaxFuel);
@@ -84,6 +84,12 @@ namespace SundayServiceKart
             Box(x+113*s,y+50*s,157*s,18*s,Navy,7*s);
             if (!low || sim.Tick%30 < 20) Box(x+113*s,y+50*s,157*s*fill,18*s,low ? Spark[2] : Gold,7*s);
             Label(block,Number((a.Fuel+59)/60),x+306*s,y+59*s,24*s,low ? Spark[2] : Gold);
+            // Show clearance over the ground, including any automatic lift over obstacles.
+            Label(condensed,"Height (m)",x+58*s,y+95*s,24*s,White,0,100*s);
+            Box(x+113*s,y+86*s,157*s,18*s,Navy,7*s);
+            float height = Mathf.Clamp01(k.Height/SimRace.FlightHigh);
+            if (height > 0) Box(x+113*s,y+86*s,157*s*height,18*s,Mint,7*s);
+            Label(block,Number(Mathf.RoundToInt(k.Height)),x+306*s,y+95*s,24*s,Mint);
             float age = (sim.Tick-a.HitTick)*SimRace.Dt;
             if (age < 0 || age >= .42f) return;
             float size = (44+15*Mathf.Sin(age*8))*s;
@@ -103,12 +109,15 @@ namespace SundayServiceKart
             Box(x-38*s,y-41*s,334*s,82*s,Ink,24*s);
             GUI.DrawTexture(new Rect(x-radius,y-radius,2*radius,2*radius),world.Splat,ScaleMode.StretchToFill,true,0,paint[k.Id],0,0);
             Label(block,Number(k.PaintTags),x,y,(28+4*pulse)*s,White,3*s);
-            Label(condensed,Guns[a.Kind],x+126*s,y-8*s,29*s,White,0,151*s);
+            Label(condensed,cannon && a.TooHot ? "Cooling down" : Guns[a.Kind],x+126*s,y-8*s,29*s,White,0,151*s);
             Box(x+211*s,y-26*s,74*s,52*s,Gold,14*s);
             Label(block,key,x+248*s,y-1*s,(key == "ENTER" ? 16 : 26)*s,Ink);
-            float ready = Mathf.Clamp01((sim.Tick-a.ShotTick)/(cannon ? 54f : 5f));
+            // The beam heats up, and has to cool once it is too hot.
+            float ready = cannon ? 1-a.Heat : Mathf.Clamp01((sim.Tick-a.ShotTick)/5f);
+            bool hot = cannon && a.TooHot;
             Box(x+52*s,y+16*s,148*s,9*s,Navy,4*s);
-            if (ready > 0) Box(x+52*s,y+16*s,148*s*ready,9*s,k.AirLocked ? Gold : Mint,4*s);
+            if (ready > 0) Box(x+52*s,y+16*s,Mathf.Max(8*s,148*s*ready),9*s,
+                hot ? (sim.Tick%16 < 8 ? Coral : Spark[2]) : cannon && a.Heat > .65f ? Spark[2] : k.AirLocked ? Gold : Mint,4*s);
             // The balloon under the hull.
             string drop = device > 0 ? "LB" : device == Controls.Arrows ? "DEL" : "G";
             float load = Mathf.Clamp01((sim.Tick-a.DropTick)/(float)SimRace.BalloonTicks);
@@ -142,11 +151,11 @@ namespace SundayServiceKart
             if (age < 0 || age > HintSeconds) return;
             int device = Device(index);
             bool gyro = k.AircraftKind == SimAircraft.Gyrocopter;
-            // A pad flies on the gas and brake of its layout. RB climbs in all.
+            // Stick altitude works with the gas button of every layout.
             int pad = controls.Layout;
             string go = device > 0 ? (pad == 2 ? "RT" : pad == 1 ? "A" : "B") : device == Controls.Arrows ? "Up" : "W";
-            string up = device > 0 ? "RB" : device == Controls.Arrows ? "R Shift" : "Space";
-            string down = device > 0 ? (pad == 2 ? "LT" : pad == 1 ? "B" : "A") : device == Controls.Arrows ? "Down" : "S";
+            string up = device > 0 ? "LS up" : device == Controls.Arrows ? "R Shift" : "Space";
+            string down = device > 0 ? "LS down" : device == Controls.Arrows ? "Down" : "S";
             // A narrow view has no room beside the buttons, only above them.
             float w = 590*s, y = bottom-(center+w/2 > right-342*s ? 231 : 128)*s;
             Box(center-w/2,y-27*s,w,54*s,Ink,19*s);

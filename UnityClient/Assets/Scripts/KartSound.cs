@@ -223,6 +223,10 @@ namespace SundayServiceKart
             song.clip=encore?encore:main;
             alternate=encore?main:null;
             song.loop=!alternate;
+            // Reading a song takes up to three quarters of a second. It loads
+            // behind the countdown so the green light never waits for it.
+            if(song.clip)song.clip.LoadAudioData();
+            if(alternate)alternate.LoadAudioData();
         }
         public void StartMusic()
         {
@@ -233,6 +237,7 @@ namespace SundayServiceKart
         public void UpdateMusic()
         {
             if(paused || queued || !alternate || song.isPlaying || AudioListener.pause)return;
+            if(song.clip && song.clip.loadState==AudioDataLoadState.Loading)return;
             var old=song.clip;
             song.clip=alternate;
             alternate=old;

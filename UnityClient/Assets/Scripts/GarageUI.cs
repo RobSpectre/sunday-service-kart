@@ -18,6 +18,10 @@ namespace SundayServiceKart
         static readonly string[] Item={"LT / LB","LT / LB","B / LB"};
         bool turnSetup;
         int LaunchButton=>2+2*count;
+        // Resume, one switch per player, options, perhaps a fresh start, leave.
+        // Nobody restarts a race that others are in, or takes a turn twice.
+        bool CanRestart=>room==null && !TakingTurns;
+        int LeaveRow=>CanRestart?count+3:count+2;
         int RowCount()
         {
             switch(page)
@@ -26,7 +30,7 @@ namespace SundayServiceKart
                 case Page.TurnReady:return 3;
                 case Page.Garage:return LaunchButton+1;
                 case Page.Settings:return 10;
-                case Page.Pause:return 3+count;
+                case Page.Pause:return LeaveRow+1;
                 case Page.Online:return 4+count;
                 case Page.Lobby:return lobby.host?4:1;
                 case Page.Finish:return TakingTurns||room!=null?2:3;
@@ -141,7 +145,8 @@ namespace SundayServiceKart
                     if(focus==0)Resume();
                     else if(focus<=count)ToggleAssist(focus-1);
                     else if(focus==count+1)OpenSettings();
-                    else Leave(Page.Title);
+                    else if(focus==LeaveRow)Leave(Page.Title);
+                    else Load();
                     break;
                 case Page.Finish:
                     if(!press)return;
@@ -258,7 +263,9 @@ namespace SundayServiceKart
         }
         void TitleScreen()
         {
-            Picture(logo,width/2,145,770);
+            Rays(width/2,150);
+            TitleSplats();
+            Picture(logo,width/2,145,770*(1+.012f*Mathf.Sin(Time.unscaledTime*1.7f)));
             Box(new Rect(width/2-227,291,454,63),Ink,31);
             Text("PAINTBALL PARTY",new Rect(width/2-205,291,410,63),34,Sun,block);
             for(int i=0;i<4;i++)
@@ -352,13 +359,16 @@ namespace SundayServiceKart
             bool hasStars=sim.Stations.Length>0;
             bool crown=false;
             foreach(var player in locals)if(player.Finished>=0 && player.WonCrown)crown=true;
-            Text(crown?"Crown earned!":"Great race!",new Rect(x,46,560,72),crown?50:54,Sun);
+            Text(crown?"Crown earned!":Array.Exists(locals,q=>q.Finished>=0 && q.Place==1)?"Winner!":"Great race!",new Rect(x,46,560,72),crown?50:54,Sun);
             float step=Mathf.Min(62,518f/sim.Order.Length), high=step-4;
             for(int i=0;i<sim.Order.Length;i++)
             {
                 var k=sim.Karts[sim.Order[i]];
                 bool mine=Array.IndexOf(picks,k.Id,0,count)>=0;
-                float y=121+i*step;
+                float y=121+i*step,late=Mathf.Clamp01((Age-.18f-i*.045f)*4);
+                if(late<=0)continue;
+                float shift=(1-late)*(1-late)*180;
+                x+=shift;
                 if(mine)Box(new Rect(x+6,y,548,high),Tile,11);
                 Text((i+1).ToString(),new Rect(x+8,y,52,high),29,i==0?Sun:mine?Teal:Frost,block);
                 Picture(portraits[k.Id],x+84,y+high/2,high);
@@ -377,6 +387,7 @@ namespace SundayServiceKart
                     Mathf.Clamp(Mathf.FloorToInt(100*k.RaceDistance/sim.RaceLength),0,99)+"% of race";
                 bool narrow=mine && k.Finished>=0;
                 Text(mark,new Rect(x+(narrow?452:396),y,narrow?92:148,high),29,k.Finished>=0?Foam:Frost,body,TextAnchor.MiddleRight);
+                x-=shift;
             }
             Text(engineCC+"cc   "+pb+(newStars>0?"   +"+newStars+" club star"+(newStars==1?"":"s"):""),new Rect(x,642,560,38),21,Sun,block);
             Bar(0,new Rect(x+24,684,512,70),room!=null?"Back to room":TakingTurns?"Next player":"Race again",null,true);
@@ -386,34 +397,10 @@ namespace SundayServiceKart
                 Bar(1,new Rect(x+24,768,302,62),"Next course");
                 Bar(2,new Rect(x+340,768,196,62),"Menu");
             }
-            BestCombos();
+            RacePraise();
+            if(Proud)Confetti(Age-.5f);
         }
 
-        // The biggest combo of each player at this screen, beside the parade.
-        readonly string[] comboScores=new string[4], comboNotes=new string[4];
-        readonly int[] comboShown=new int[4];
-        void BestCombos()
-        {
-            float slide=1-Mathf.SmoothStep(0,1,(Age-.5f)*1.8f), y=848-52*locals.Length;
-            float x=left+22-460*slide;
-            if(slide>=1)return;
-            Box(new Rect(x,y-52,438,52*locals.Length+60),Panel,22);
-            Text(locals.Length>1?"Best combos":"Best combo",new Rect(x+22,y-48,300,46),31,Sun,display,TextAnchor.MiddleLeft);
-            for(int i=0;i<locals.Length;i++,y+=52)
-            {
-                var k=locals[i];
-                int shown=k.BestCombo*64+k.BestTricks;
-                if(comboScores[i]==null || comboShown[i]!=shown)
-                {
-                    comboShown[i]=shown;
-                    comboScores[i]=k.BestCombo>0?RaceHUD.Thousands(k.BestCombo):"None yet";
-                    comboNotes[i]=k.BestCombo>0?k.BestTricks+(k.BestTricks==1?" trick":" tricks"):"Tap jump in the air";
-                }
-                Picture(portraits[k.Id],x+44,y+24,48);
-                Text(comboScores[i],new Rect(x+78,y,172,48),33,Foam,block,TextAnchor.MiddleLeft);
-                Text(comboNotes[i],new Rect(x+252,y,166,48),28,Teal,body,TextAnchor.MiddleRight);
-            }
-        }
         void Overlay()
         {
             float x=width/2-340;
@@ -424,14 +411,15 @@ namespace SundayServiceKart
                 string help=input.MissingSeat>0 ? "P"+input.MissingSeat+" pad offline. Reconnect or press Start on a new pad." :
                     room!=null?HostStatus()+" The race keeps going.":GasHint;
                 Text(help,new Rect(x,244,680,39),26,Teal,body);
-                float step=Mathf.Min(81,359f/(count+3));
-                float y=286+(359-step*(count+3))/2;
+                float step=Mathf.Min(81,359f/(LeaveRow+1));
+                float y=286+(359-step*(LeaveRow+1))/2;
                 Bar(0,new Rect(x,y,680,step-9),"Resume",null,true);
                 for(int i=0;i<count;i++)
                     Bar(i+1,new Rect(x,y+step*(i+1),680,step-9),
                         (count>1||TakingTurns?"P"+(ProfileSeat(i)+1)+"   ":"")+"Steering assist    "+AssistLabel(i));
                 Bar(count+1,new Rect(x,y+step*(count+1),680,step-9),"Options");
-                Bar(count+2,new Rect(x,y+step*(count+2),680,step-9),"Leave race");
+                if(CanRestart)Bar(count+2,new Rect(x,y+step*(count+2),680,step-9),"Start over");
+                Bar(LeaveRow,new Rect(x,y+step*LeaveRow,680,step-9),"Leave race");
                 return;
             }
             if(page==Page.Loading)
@@ -449,7 +437,7 @@ namespace SundayServiceKart
         }
         void OnGUI()
         {
-            if(Screen.width<=0 || Screen.height<=0 || !Drawing&&Event.current.type!=EventType.MouseDown)return;
+            if(Screen.width<=0 || Screen.height<=0 || !Drawing&&Event.current.type!=EventType.MouseDown&&page!=Page.Tune)return;
             if(Drawing)race?.Present();
             float unit=Screen.height/900f;
             width=Screen.width/unit;
@@ -461,6 +449,10 @@ namespace SundayServiceKart
                 float remaining=sim.ResultsAt-sim.Time;
                 if(remaining<.36f && !sim.WaitingForDrivers)
                     Box(new Rect(0,0,width,900),Paint(0x081738,Mathf.RoundToInt(255*Mathf.SmoothStep(1,0,remaining/.36f))));
+#if SSK_TUNING
+                TuningBadge();
+#endif
+                if(sim.Time<-1.5f && cameFrom==Page.Loading)FlagWipe(Age,width,900);
                 return;
             }
             if(width<1400){unit=Screen.width/1400f;width=1400;}
@@ -469,12 +461,16 @@ namespace SundayServiceKart
             Rect full=new Rect(0,(900-Screen.height/unit)/2,width,Screen.height/unit);
             if(page==Page.Opening){DrawOpening();return;}
             if(page==Page.Tour){TourOverlay();return;}
+#if SSK_TUNING
+            if(page==Page.Tune){TuningScreen(full);return;}
+#endif
             if(helpOpen){HelpScreen(full);return;}
             if(page!=Page.Finish)
             {
                 if(Drawing&&page!=Page.Pause)GUI.DrawTexture(full,skyPicture,ScaleMode.ScaleAndCrop);
                 if(page!=Page.Title)Box(full,Paint(0x052248,160));
             }
+            SlideIn();
             switch(page)
             {
                 case Page.Title:TitleScreen();break;

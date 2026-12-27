@@ -324,7 +324,8 @@ static partial class SimulationTests
                 Check(k.Speed > 5,"The child sat still");
             }
         });
-        // One button is enough to say that a player has other plans.
+        // Taps help the crawl along and must never keep anybody out of the
+        // kart, whichever button it is.
         var free = ParkedGrid(out var keys);
         var player = free.Karts[0];
         Warp(free,player,110,0,20);
@@ -332,11 +333,9 @@ static partial class SimulationTests
         player.DriverHP = 0;
         free.Step(keys);
         while (player.Flying) free.Step(keys);
-        keys[0] = GasOn | HopTap; free.Step(keys);
-        keys[0] = GasOn;
-        bool near = false;
-        for (int i = 0; i < 400; i++) { free.Step(keys); near |= free.AtKart(player); }
-        Check(near && player.Running,"The kart grabbed a player who was just passing");
+        float down = free.Time;
+        for (int i = 0; i < 700 && player.Running; i++) { keys[0] = i%9 == 0 ? GasOn | HopTap : GasOn; free.Step(keys); }
+        Check(!player.Running && free.Time-down < 9,$"Tapping kept a player out of the kart for {free.Time-down:F1} s");
         Console.WriteLine($"{trips} children with only the gas ran back to their karts, the slowest in {longest:F1} s.");
     }
 }

@@ -47,6 +47,8 @@ namespace SundayServiceKart
         public bool Dropped { get; internal set; }
         internal bool Impact;
         internal float VX, VY, VZ;
+        // How fast it is going up, for the squash of a bounce.
+        public float Lift => VY;
         internal float StartX, StartY, StartZ;
     }
 
@@ -257,6 +259,8 @@ namespace SundayServiceKart
                 case 5:
                     r.Shield = Time + 3.6f;
                     r.Hit = 0;
+                    // A clean start: the shoe takes the paint off too.
+                    Wash(r);
                     Boost(r, 56, 1.55f);
                     return;
                 case 6:
@@ -396,10 +400,10 @@ namespace SundayServiceKart
         // Kart toys interrupt the race and cost coins. Only washable
         // paint can empty the driver and kart meters.
         // The push points the way the kart is knocked.
-        bool ItemHit(SimKart k,int type,float pushX,float pushZ,float power = 1)
+        internal bool ItemHit(SimKart k,int type,float pushX,float pushZ,float power = 1)
         {
             if (!CanTopple(k) || !Topple(k,type,pushX,pushZ,power)) return false;
-            k.Coins = Math.Max(0,k.Coins-2);
+            LoseCoins(k,3,pushX,pushZ);
             Say(k,ItemNames[type]+"!");
             return true;
         }
@@ -489,7 +493,11 @@ namespace SundayServiceKart
                 if (chase && k.Piloting) HurtAircraft(k,Karts[o.Owner],center,4,55);
                 else if (ClearFraction(center,PulseOrigin(k)) >= 1 &&
                     ItemHit(k,o.Type,k.X-o.X,k.Z-o.Z,Nearby(k,o.X,o.Y,o.Z,radius*.45f) ? 1 : .75f) && !chase)
-                    Stain(k,Karts[o.Owner],center,Nearby(k,o.X,o.Y,o.Z,radius*.45f) ? 5 : 2);
+                {
+                    int marks = Nearby(k,o.X,o.Y,o.Z,radius*.45f) ? 5 : 2;
+                    Stain(k,Karts[o.Owner],center,marks);
+                    Soak(k,2*marks);
+                }
             }
         }
 

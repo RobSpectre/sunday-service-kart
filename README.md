@@ -1,9 +1,9 @@
 # Sunday Service Kart · Paintball Party
 
 <!-- paintball-downloads -->
-## [Download Paintball Party 0.25.1](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.25.1)
+## [Download Paintball Party 0.26.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.26.0)
 
-[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.1/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.1/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.1/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.1/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.1/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.1/SHA256SUMS.txt)
+[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
 Close the game before installing. Run Setup on Windows or open the package on macOS. On Linux x86-64, in your download folder, run `chmod +x Sunday-Service-Kart-Paintball-Linux.run && ./Sunday-Service-Kart-Paintball-Linux.run`. The installers are unsigned and updates are manual. The [desktop guide](UnityClient/README.md) covers setup and controls. For the browser game, save the offline HTML and open it locally.
@@ -16,7 +16,7 @@ Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a g
 
 ## Race online
 
-Use version 0.25.1 on every device. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
+Use version 0.26.0 on all desktop computers. Windows, Mac and Linux players can race together. Older desktop releases and the browser game have separate rooms.
 
 1. On desktop, choose **Online → Create room**, select your driver, kart, engine and course, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
 2. On the other devices, choose **Online → Join room**, enter the code and pick your drivers and karts.
@@ -35,6 +35,8 @@ After choosing your driver and kart, pick **50cc Cruise**, **100cc Sport** or **
 Compare speed, launch, handling, dirt, weight and air on the kart screen. Every bar runs from the worst kart to the best. A heavy kart shoves a light one aside, and a floaty one hangs longer over a jump. In the browser, open **Kart stats** or press **K** to compare signature rides. Choose **Pick** to switch drivers.
 
 Shortcuts count toward your lap. Rejoin the road where you like and keep racing. Turn off **Steering assist** to explore beyond the shoulder. You can use the reset control if you need a hand getting back. Cross the line under the arch three times. Your place locks in on the third crossing, then the kart coasts past the flag. The first human finisher starts a countdown for the rest of the field.
+
+On desktop, hold Jump as you turn to drift. Steer the other way to widen the turn and keep charging sparks. Release Jump for a boost.
 
 ## Tricks
 
@@ -68,7 +70,7 @@ Hit someone and they wear your paint. Each new hit covers more of the kart and d
 
 Look for the yellow beams beside the road. Two aircraft wait on every course except Towne West Mall. Country courses have biplanes and most city courses have gyrocopters. Stop nearby, press **E** to hop out, walk up to one and press **E** again to take off.
 
-Hold the gas to fly on, **Space** to climb and the brake to dive. Hold **F** to spray paint and press **G** to drop a paint balloon. You have fuel for 35 seconds. Press **E** to float back to your kart early. Watch out for computer drivers, who borrow one now and then.
+Hold the gas to fly forward, **Space** to climb and the brake to dive. On desktop, you can also tilt the left stick up or down to change height. Center it to hold your height. Hold **F** to spray paint and press **G** to drop a paint balloon. You have fuel for 35 seconds. Press **E** to float back to your kart early. Watch out for computer drivers, who borrow one now and then.
 
 ## Dodge the peanuts
 
