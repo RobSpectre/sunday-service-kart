@@ -24,6 +24,7 @@ function simplifySphere(g) {
   g.setIndex(index);
 }
 
+const kneeY = -.3;
 // Keep the moving joints separate from the fixed parts of each kart.
 function bake(root, paint, light, preserve = true) {
   const bins = new Map();
@@ -72,12 +73,25 @@ export function kartRig(source, id, paint, light = false, detachable = false) {
   const arms = m.children.filter((o) => o.name === "arm");
   const rider = detachable && m.getObjectByName("rider");
   const legs = rider ? [-1,1].map(side => runningLeg(id, side)) : [];
+  // Left is positive. A trick can swing a hand right across the kart, so
+  // where it is now does not say which one it is.
+  for (const limb of [...arms, ...legs]) limb.side = Math.sign(limb.position.x);
+  const shins = legs.map(leg => leg.getObjectByName("shin"));
+  for (const shin of shins) shin.removeFromParent();
   for (const part of [...wheels, ...arms, ...legs, ...(rider ? [rider] : [])]) {
     const origin = part.position.clone();
     part.removeFromParent();
     part.position.set(0, 0, 0);
     bake(part, paint, light, part === rider);
     part.position.copy(origin);
+  }
+  // Bend at the knee. The mesh keeps the coordinates of the whole leg.
+  for (const [i, shin] of shins.entries()) {
+    bake(shin, paint, light);
+    for (const mesh of shin.children) mesh.position.y = -kneeY;
+    shin.position.y = kneeY;
+    legs[i].add(shin);
+    legs[i].shin = shin;
   }
   bake(m, paint, light);
   m.scale.setScalar(chassisOf(id) === 0 ? 0.84 : 1);
@@ -117,6 +131,7 @@ export function fitKart(r, rig, scene, route) {
     chassis.scale.setScalar(1);
     r.rider.position.copy(seat);
   }
+  r.rider.rotation.set(0, 0, 0);
   r.m.scale.setScalar(r.onFoot ? 1 : scale);
   r.neck.copy(r.rider.position).add(r.neckOffset);
   r.wheels = r.onFoot ? [] : wheels;
@@ -128,41 +143,4 @@ export function fitKart(r, rig, scene, route) {
     leg.visible = r.onFoot;
     leg.position.y = .78;
   }
-}
-
-export function runningPose(r, shown) {
-  const swing = r.walking ? Math.sin(shown.travel * 1.48) : 0;
-  // The base and camera keep following the road. Rotate the whole rider,
-  // including both hands and the marker, independently of the stride.
-  r.m.rotation.set(0, -r.aim, 0);
-  r.m.position.set(0, .04 + .13 * Math.abs(swing), 0);
-  for (const leg of r.legs)
-    leg.rotation.set(Math.sign(leg.position.x) * swing * .77, 0, 0);
-  for (const arm of r.arms) {
-    arm.scale.z = 1;
-    arm.rotation.set(arm.position.x < 0 ? 1.02 - .62 * swing : r.marker ? -.06 : 1.02 + .62 * swing, 0, 0);
-  }
-}
-
-const pivot = new T.Vector3();
-export function tumblePose(r, shown, time) {
-  const e = r.ejection;
-  if (!e.flying) {
-    const u = T.MathUtils.smoothstep(time - e.start, 0, .32);
-    r.m.rotation.set(0, e.side * u * 2 * Math.PI, .21 * Math.sin(Math.PI * u));
-    return;
-  }
-  // Roll around the belly, leaving the contact shadow on the ground.
-  const loose = e.bounced ? T.MathUtils.smoothstep(e.vy, -4, 4) : 1;
-  const pitch = e.pitch - (1 - loose) * (e.pitch - Math.round(e.pitch / (2 * Math.PI)) * 2 * Math.PI);
-  r.m.rotation.set(pitch, .5 * e.side * loose, .52 * Math.sin(e.pitch) * loose, "YXZ");
-  pivot.set(0, 1.38, 0).applyQuaternion(r.m.quaternion);
-  r.m.position.set(-pivot.x, 1.44 + shown.height - pivot.y, -pivot.z);
-  for (const [i, limb] of [...r.arms, ...r.legs].entries()) {
-    const sign = i % 2 ? 1 : -1;
-    limb.scale.z = 1;
-    limb.rotation.set((i < 2 ? .72 : 0) + loose * e.joints[i].angle,
-      i < 2 ? sign * 1.13 * loose : 0, sign * .53 * loose);
-  }
-  r.head.rotation.z = loose * .32 * Math.sin(e.pitch * 2);
 }

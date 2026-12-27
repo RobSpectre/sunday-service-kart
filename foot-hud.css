@@ -1,0 +1,75 @@
+/* Slide and roll, between the jump and paint buttons, only while on foot. */
+#race .foot-moves[hidden] { display: none }
+#race .foot-moves { display: flex; gap: .45em }
+#race #actions .foot-moves { order: 1; font-size: clamp(13px, 2.2vmin, 22px); gap: clamp(7px, 1.2vmin, 14px) }
+#race #actions #item { order: 2 }
+#race .foot-moves .foot-move {
+  --fill: 1;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: .3em;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: .5em .62em;
+  color: #0b1b3f;
+  border: .12em solid white;
+  border-radius: .55em;
+  box-shadow: 0 .16em #08112ed6;
+  /* The bar rises back up as the move gets ready again. */
+  background: linear-gradient(90deg, #7bffd2 calc(var(--fill) * 100%), #6f86ad 0);
+  font: 400 1em/1 var(--type);
+  text-transform: uppercase;
+  touch-action: none;
+}
+#race .foot-move[data-state="refill"] { color: #071533; border-color: #a9bfe0 }
+#race .foot-move[data-state="ready"] { animation: foot-ready .22s ease-out }
+@keyframes foot-ready { 45% { transform: scale(1.14) } }
+#race button.foot-move:active { background: var(--sun) }
+.foot-move svg {
+  width: 1.35em;
+  height: 1.35em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.foot-move b { font: inherit }
+.foot-move kbd {
+  font: 400 .82em/1 var(--block);
+  padding: .22em .36em;
+  border-radius: .3em;
+  color: white;
+  background: #0b1f4a;
+}
+.foot-move kbd[hidden] { display: none }
+/* Two rows for thumbs, clear of the steering and pedal buttons. */
+@media (pointer: coarse), (max-width: 760px) {
+  #race #actions .foot-moves { position: absolute; bottom: calc(100% + 9px); left: 50%; transform: translateX(-50%); font-size: 15px; gap: 10px }
+  #race #actions button.foot-move { min-width: 104px; min-height: 48px; justify-content: center }
+}
+@media (orientation: landscape) and (max-height: 510px) and (pointer: coarse),
+       (orientation: landscape) and (max-height: 510px) and (max-width: 760px) {
+  #race #actions .foot-moves { position: static; transform: none }
+  #race #actions button.foot-move { min-width: 0; min-height: 44px; font-size: 13px }
+}
+.sv-pane .foot-moves {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(var(--inset) + .3em);
+  left: 57%;
+  transform: translateX(-50%);
+  font-size: clamp(9px, min(3.2cqh, 2.4cqw), 17px);
+}
+#race .sv-pane .foot-move { padding: .36em .46em; border-width: .1em }
+/* A tall pane has no room beside the lap count. */
+@container (aspect-ratio < 1.28) {
+  .sv-pane .foot-moves { left: 50%; bottom: calc(var(--inset) + 5.2em) }
+}
+#race.parade .foot-moves { display: none }
+@media (prefers-reduced-motion: reduce) {
+  #race .foot-move[data-state="ready"] { animation: none }
+}

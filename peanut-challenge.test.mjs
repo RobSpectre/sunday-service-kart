@@ -3,7 +3,8 @@ import { Group, Vector3 } from "three";
 import { courseCurve } from "./routes.js";
 import { racePads } from "./catalog.js";
 import { firstBuild, placeStations } from "./block-party.js";
-import { peanutChallenge, peanutSite, shout, spinTime, windup } from "./peanut-challenge.js";
+import { peanutChallenge, peanutSite, shout, windup } from "./peanut-challenge.js";
+import { crashStep } from "./crash.js";
 import { peanutView } from "./peanut-view.js";
 
 const courses = [0, 10, 21];
@@ -13,7 +14,7 @@ for (let i = 0; i < 22; i++) {
   assert.equal(peanutChallenge(i, { peanutEnabled: false }, assert.fail), null);
 }
 const racer = (d, x = 0) => ({
-  d, x, v: 80, driverHP: 74, kart: { hp: 53 }, height: 0, hit: 0,
+  id: 4, d, x, v: 80, driverHP: 74, kart: { id: 4, hp: 53 }, height: 0,
 });
 
 for (const where of courses) {
@@ -44,20 +45,26 @@ for (const where of courses) {
   assert.equal(challenge.attempt(b).release, 6 + windup);
   a.d = site.targets[0].d + 3;
   challenge.step(a, a.d-6, 0, 5, true);
-  assert.equal(a.v, 80 * .66, "Sweep catches a fast pass");
+  assert.equal(a.crash?.kind, "peanut", "Sweep catches a fast pass");
   assert.deepEqual([a.driverHP, a.kart.hp], [74, 53]);
-  assert.ok(Math.abs(challenge.turn(a, 5 + spinTime / 2) - Math.PI) < 1e-9);
-  assert.ok(Math.abs(challenge.turn(a, 5 + spinTime) - Math.PI * 2) < 1e-9);
-  assert.equal(challenge.turn(a, 6), 0);
+  // Right round the loop and back on the wheels.
+  let peak = 0;
+  for (let i = 1; a.crash && i < 140; i++) {
+    crashStep(route, a, 5 + i / 60, 1 / 60);
+    peak = Math.max(peak, a.height);
+  }
+  assert.ok(!a.crash && peak > 3 && a.height === 0);
+  assert.ok(a.v >= 80 * .35 && a.v <= 80 * .6, "Keeps " + a.v);
   const replacement = { ...a, d: site.targets[1].d, x: -2.55, v: 61 };
   challenge.step(replacement, replacement.d-1, replacement.x, 8, true);
-  assert.equal(replacement.v, 61, "No repeat after a swap");
+  assert.ok(!replacement.crash, "No repeat after a swap");
   b.d = site.targets[0].d;
   challenge.step(b, b.d-1, 0, 6.9, true);
-  assert.equal(b.v, 80, "Nothing to hit during flight");
+  assert.ok(!b.crash, "Nothing to hit during flight");
 
   for (const change of [{ x: 2.6 }, { x: 5.5 }, { onFoot: true }, { air: .1 },
-      { rail: {} }, { ramp: {} }, { cut: {} }, { finished: 7 }, { driverHP: 0 }]) {
+      { rail: {} }, { ramp: {} }, { cut: {} }, { finished: 7 }, { driverHP: 0 },
+      { shield: 20 }, { safeUntil: 20 }]) {
     const r = racer(site.d-140);
     challenge.step(r, r.d-1, 0, 8, false);
     Object.assign(r, change);
@@ -65,7 +72,7 @@ for (const where of courses) {
       r.d = p.d;
       challenge.step(r, r.d-1, r.x, 10, false);
     }
-    assert.equal(r.v, 80, JSON.stringify(change));
+    assert.ok(!r.crash && r.v === 80, JSON.stringify(change));
   }
   const late = racer(route.length - 1);
   challenge.step(late, late.d-1, 0, 40, true);
@@ -99,19 +106,24 @@ for (const where of courses) {
 // offline and with a remote observer. Only local sound and captions differ.
 function trace(network, local, x) {
   let calls = 0, hits = 0;
+  const course = courseCurve(10);
   const c = peanutChallenge(10, network, () => calls++);
   const r = racer(c.site.d - 190, x);
   for (let tick = 0; tick < 300; ++tick) {
-    const old = r.d, v = r.v;
+    if (r.crash) {
+      crashStep(course, r, tick / 60, 1 / 60);
+      continue;
+    }
+    const old = r.d;
     r.d += r.v * .9 / 60;
-    c.step(r, old, x, tick / 60, local);
-    if (r.v !== v) hits++;
+    c.step(r, old, r.x, tick / 60, local);
+    if (r.crash) hits++;
   }
   assert.equal(calls, Number(local));
   assert.equal(hits, x <= 0 ? 1 : 0);
-  return [r.d, r.v, c.attempt(r).hit];
+  return [r.d, r.x, r.v, c.attempt(r).hit];
 }
 for (const x of [-5.2, -2.55, 0, 2.85, 5.2]) {
   assert.deepEqual(trace(null, true, x), trace({ peanutEnabled: true }, false, x));
 }
-console.log("Toasty course sites, warnings, arcs, split views, spinouts and deterministic dodges passed.");
+console.log("Toasty course sites, warnings, arcs, split views, loops and deterministic dodges passed.");

@@ -13,6 +13,8 @@ import { cloudCarnival, pumpkinParade } from "../catalog.js";
 import { relief, roadSections } from "./unity-relief.js";
 import { prepareBreakables } from "./unity-breakables.js";
 export { makeTerrain, terrainTiles } from "../terrain.js?original";
+// Scenery shares modules with the crash code, which walks along the road.
+export { advance } from "../routes.js?original";
 
 // The inside edges of the rumble strips mark the simulation's soft limits.
 const roadScale = 9 / (7.21 - 0.32);

@@ -170,7 +170,7 @@ namespace SundayServiceKart
                 float t=sim.Time+Mathf.Clamp(late/Mathf.Max(1,k.Speed),-SimRace.Dt,0), distance=k.Distance+late;
                 var glove=shown[k.Seat]+Vector3.up*2.4f;
                 var rig=k.Running?riders[k.Seat]:bodies[k.KartId];
-                if(rig.HasDriver && !k.Flying && k.ChristPose<=0 && !(k.Running && k.Gun>0))
+                if(rig.HasDriver && !k.Flying && !k.Aloft && k.Rise<=0 && !(k.Running && k.Gun>0))
                 {
                     int side=PalMoves.Driver(sim,k,distance,t,out float reach,out float outward,out float up);
                     if(side!=0 && reach>0)glove=rig.HighFive(side,reach,outward,up);

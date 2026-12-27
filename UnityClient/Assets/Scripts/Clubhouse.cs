@@ -234,23 +234,25 @@ namespace SundayServiceKart
         {
             Text("Earn a crown with six stars and three high fives in one race!",
                 new Rect(left+72,228,1256,63),33,Foam,body);
+            // One column for each cup, all inside the panel.
+            float column=1262f/roster.Cups.Length, tile=column-10;
             for(int c=0;c<roster.Cups.Length;c++)
             {
-                float x=left+71+c*318;
+                float x=left+74+c*column;
                 var cup=roster.Cups[c];
-                Text(cup.Name,new Rect(x,285,304,57),35,Teal);
+                Text(cup.Name,new Rect(x,285,tile,57),35,Teal);
                 for(int j=0;j<cup.Tracks.Length;j++)
                 {
                     int id=cup.Tracks[j],button=FirstCourse+id;
                     float y=350+j*74;
-                    Rect r=new Rect(x,y,304,65);
+                    Rect r=new Rect(x,y,tile,65);
                     Hit(button,r);
                     bool on=focus==button;
                     Box(r,on?Sun:Tile,10);
-                    CourseArt(new Rect(x+5,y+5,75,55),id);
-                    Text(roster.Courses[id].Name,new Rect(x+86,y,157,65),27,on?Ink:Foam,body);
-                    Text(courseStars[id]+"/6",new Rect(x+245,y+3,54,29),20,on?Ink:Sun,block);
-                    Text(courseCrowns[id]?"CROWN":"Paws "+courseFives[id]+"/3",new Rect(x+234,y+31,68,27),17,
+                    CourseArt(new Rect(x+5,y+5,68,55),id);
+                    Text(roster.Courses[id].Name,new Rect(x+79,y+1,tile-86,37),27,on?Ink:Foam,body);
+                    Text(courseStars[id]+"/6",new Rect(x+79,y+35,56,27),20,on?Ink:Sun,block);
+                    Text(courseCrowns[id]?"CROWN":"Paws "+courseFives[id]+"/3",new Rect(x+tile-105,y+35,98,27),22,
                         on?Ink:courseCrowns[id]?Sun:Teal,body);
                 }
             }

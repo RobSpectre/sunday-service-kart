@@ -43,8 +43,7 @@ namespace SundayServiceKart
         public int JumpLevel, TrickScore, LastTrickScore, LastChain;
         public bool ChargingJump => JumpTicks != 0;
         public float JumpCharge => Math.Min(1f, JumpTicks / (3f * SimRace.JumpTierTicks));
-        public string LastCombo = "";
-        public float Grind, ChristPose;
+        public float Grind;
         public bool Rail, Hopping, Braking, Offroad;
         public string Message = "", Trick = "";
 
@@ -62,7 +61,6 @@ namespace SundayServiceKart
         internal bool OnRamp, GrabRail, CPU;
         internal bool GasDown, RocketReady;
         internal int Recoveries;
-        internal readonly int[] Tricks = new int[3];
         internal float TrickProgress;
     }
 
@@ -92,21 +90,6 @@ namespace SundayServiceKart
         public static int NormalizeClass(int cc) => cc == 50 || cc == 200 ? cc : 100;
         public static float ClassSpeed(int cc) => cc == 50 ? .68f : cc == 200 ? 1.20f : 1;
         public static float ClassLaunch(int cc) => cc == 50 ? .75f : cc == 200 ? 1.14f : 1;
-        // Arcade ratings. Faster cars trade launch or corner speed for their
-        // advantage on straights. Keep the same IDs as the kart models.
-        // The G20 pulls hard off the line and on dirt, the Granada is nimble,
-        // and the longer Delta 88 trades turn-in for speed and braking.
-        internal static readonly int[] Mph = new int[VehicleCount] {
-            181,181,186,180,184,182,185,181,182,183,186,181,182,180,180,182,181,184,180,182,186,183,180,181,185 };
-        internal static readonly int[] Accel = new int[VehicleCount] {
-            22,22,19,24,23,23,22,22,26,21,21,21,25,21,22,23,23,22,23,22,21,23,24,22,20 };
-        internal static readonly int[] Steering = new int[VehicleCount] {
-            13,15,12,16,12,14,11,14,13,14,11,16,13,16,15,13,14,12,17,13,16,15,14,16,13 };
-        internal static readonly int[] Brakes = new int[VehicleCount] {
-            46,44,41,45,41,46,40,48,41,44,40,43,40,42,45,44,43,42,45,46,46,44,47,45,48 };
-        static readonly float[] DirtPenalty = new float[VehicleCount] {
-            .063f,.102f,.15f,.14f,.15f,.117f,.144f,.088f,.139f,.15f,.147f,.142f,.138f,.096f,.088f,.072f,
-            .087f,.096f,.148f,.088f,.15f,.132f,.079f,.101f,.137f };
         readonly uint seed;
 
         public SimRace(SimTrack track, int[] humanDriverIds, uint seed, bool trial = false,
@@ -195,6 +178,7 @@ namespace SundayServiceKart
             if (partyLayout == null) BuildGates();
             else { BuildStations(partyLayout); BuildPals(); }
             BuildGunPickups();
+            BuildAircraft();
             Peanuts = HasPeanuts ? new[] {
                 new SimPeanut(PeanutDistance - 19,-2.55f),
                 new SimPeanut(PeanutDistance - 15,0),
@@ -276,13 +260,39 @@ namespace SundayServiceKart
                 if (r.MessageUntil <= Time) r.Message = "";
                 UpdateHealth(r);
             }
+            UpdateAircraft();
             VehicleActions(controls);
             foreach (SimKart r in Karts)
             {
-                if (r.Finished >= 0) { RollOut(r); continue; }
                 int bits = Read(controls,r.Seat);
+                if (r.WreckFlying)
+                {
+                    Tumble(r.Wreck,-1);
+                    ParkWreck(r);
+                    foreach (var other in Karts) BowlOver(r.Wreck,other);
+                }
+                if (r.Crashing)
+                {
+                    ItemInput(r,bits);
+                    Tumble(r,bits);
+                    // Nothing was driven through, so nothing is swept.
+                    if (Stations.Length != 0) UpdateStation(r,r.Distance);
+                    continue;
+                }
+                if (r.Finished >= 0) { RollOut(r); continue; }
+                if (r.Aloft)
+                {
+                    // A trigger still held on landing never uses up a prize.
+                    r.ActionHeld = bits >= 0 && (bits & (64 << 5)) != 0;
+                    if (r.Piloting) Fly(r,bits);
+                    else Parachute(r,bits);
+                    continue;
+                }
+                if (r.AirGoal >= 0) { RunToAircraft(r); continue; }
+                LateSave(r,ref bits);
                 ItemInput(r,bits);
-                if (r.Flying || r.Hit > Time) continue;
+                if (r.Flying) { PlanLanding(r,bits); continue; }
+                if (r.Hit > Time) continue;
                 float old = r.Distance, startX = r.X, startZ = r.Z;
                 bool rejoining = r.Exploring;
                 int branch = r.Cut, recoveries = r.Recoveries;
@@ -318,11 +328,13 @@ namespace SundayServiceKart
             }
             foreach (var a in Karts)
             {
+                if (a.Aloft) { AnimateAircraft(a); continue; }
+                UpdateTricks(a);
                 Draft(a);
+                // A crash sets the whole attitude itself.
+                if (a.Crashing) continue;
                 Animate(a);
-                AnimateSpin(a);
-                if (a.PeanutSpinUntil > Time && !a.Running && a.Finished < 0 && HasPeanuts)
-                    a.Yaw += Tau * Smooth(1 - (a.PeanutSpinUntil-Time)/PeanutSpinDuration);
+                RockBody(a);
             }
             Rank();
             UpdateFinish(controls);
@@ -356,21 +368,25 @@ namespace SundayServiceKart
 
         void Contact(SimKart a, SimKart b)
         {
+            if (Bowl(a,b)) return;
             if (a.Exploring || b.Exploring || a.Running || b.Running || a.Hit > Time || b.Hit > Time ||
                 a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||
                 Math.Abs(a.Y - b.Y) > 1.05f || a.Finished >= 0 || b.Finished >= 0) return;
             float gap = Gap(a.Distance - b.Distance) / Ratio(a.Cut);
             float side = a.Lane - b.Lane;
             float overlap = 1 - gap * gap / 10.63f - side * side / 4.49f;
-            if (overlap <= 0) return;
+            if (overlap <= 0 || Ram(a,b)) return;
             int sign = side == 0 ? a.Id < b.Id ? -1 : 1 : Math.Sign(side);
             float impulse = sign * Math.Min(2.8f, 1.9f * overlap + Math.Max(0, sign * (b.Shove - a.Shove)) * 0.38f);
-            a.Shove += impulse / a.Driver.Inertia;
-            b.Shove -= impulse / b.Driver.Inertia;
+            float yield = Yield(a,b);
+            // The more uneven the pair, the harder the light one is thrown.
+            impulse *= 1 + 1.2f * Math.Abs(yield-1);
+            a.Shove += impulse * yield;
+            b.Shove -= impulse * (2-yield);
             if (Math.Abs(gap) < 1.2f) return;
             float exchange = Math.Sign(gap) * Math.Min(1.6f, Math.Max(0, (Along(b) - Along(a)) * Math.Sign(gap)) * 0.15f);
-            a.Speed = Math.Max(0, a.Speed + Way(a) * exchange);
-            b.Speed = Math.Max(0, b.Speed - Way(b) * exchange);
+            a.Speed = Math.Max(0, a.Speed + Way(a) * exchange * yield);
+            b.Speed = Math.Max(0, b.Speed - Way(b) * exchange * (2-yield));
         }
     }
 }

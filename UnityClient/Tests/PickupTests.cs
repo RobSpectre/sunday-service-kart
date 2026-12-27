@@ -138,7 +138,8 @@ static partial class SimulationTests
                 controls[0] = 1;
                 for (int i = 0; i < 30; i++) match.Step(controls);
                 bool shoes = type == 3 || type == 5 || type == 9 || type == 10;
-                Check(shoes == walker.Z-start > 5.5,"Speed shoes " + type);
+                // Half a second of plain running covers 5.8 m.
+                Check(shoes == walker.Z-start > 6.5,"Speed shoes " + type);
                 if (type == 5) Check(walker.Shield > match.Time,"No shield on foot");
                 if (!shoes && type != 6 && type != SimRace.Mallet)
                     Check(match.Items.Any(o => o.Type == type && o.Owner == 0),"No toy thrown on foot " + type);

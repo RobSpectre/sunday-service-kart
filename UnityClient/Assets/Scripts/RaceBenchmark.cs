@@ -56,6 +56,7 @@ namespace SundayServiceKart
         }
 
         Benchmark benchmark;
+        bool benchmarkCrashes;
 
         bool BeginBenchmark(string[] args)
         {
@@ -84,6 +85,7 @@ namespace SundayServiceKart
             }
             for(int i=0;i<count;i++)selectedKarts[i]=i;
             benchmarkPaint=Array.IndexOf(args,"--benchmark-paint")>=0;
+            benchmarkCrashes=Array.IndexOf(args,"--benchmark-crashes")>=0;
             benchmark=new Benchmark { intervals=new double[frames] };
             Load(raceSeed:42);
             return true;
@@ -119,6 +121,23 @@ namespace SundayServiceKart
                 benchmark=null;
                 Application.Quit(0);
                 return;
+            }
+            // The worst case: two people fly and everybody else is in the
+            // air at once with loose limbs.
+            if(benchmarkCrashes && b.frame%90==0)
+            {
+                for(int i=0;i<sim.Aircraft.Length;i++)
+                {
+                    var a=sim.Aircraft[i];
+                    var k=sim.Karts[i];
+                    if(sim.AircraftReady(a) && sim.CanTopple(k))
+                    {
+                        k.Running=true;
+                        sim.BoardAircraft(k,a);
+                        PlacePilot(sim,k,k.Distance,k.Lane,7);
+                    }
+                }
+                foreach(var k in sim.Karts)if(sim.CanTopple(k))sim.Topple(k,SimRace.Barrel,1,0);
             }
             Step(null);
             CoatField();

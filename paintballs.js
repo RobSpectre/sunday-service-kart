@@ -4,8 +4,10 @@ import { aimAtBalloon, collectStar } from "./block-party.js";
 import { markerGeometry, markers } from "./paint-markers.js";
 import { splash, startKart, stopped } from "./kart-party.js";
 import { drivingFrame } from "./free-drive.js";
-import { paintLine, paintPoint, firstTag } from "./paint-aim.js";
+import { paintLine, paintPoint, firstTag, incoming, shove, whoDodged } from "./paint-aim.js";
+import { afoot, dodged, rolling, startle } from "./footwork.js";
 import { pickupRows, touching } from "./roadside-pickups.js";
+import { steady } from "./foot-poses.js";
 
 export function paintballs(scene, route, racers, me, say) {
   const shots = [], splashes = [];
@@ -20,6 +22,7 @@ export function paintballs(scene, route, racers, me, say) {
   const mint = new T.MeshBasicMaterial({ color: 0x5fffea, side: T.DoubleSide });
   const geometry = new T.SphereGeometry(1, 12, 8);
   const paints = new Map();
+  let sky = null;
   const shine = new T.MeshBasicMaterial({ color: 0xffffff });
   const sight = new T.Group();
   const dots = Array.from({length: 14}, () => drop(sight, mint, .07));
@@ -42,7 +45,6 @@ export function paintballs(scene, route, racers, me, say) {
     if (r.m) {
       const prop = new T.Mesh(mesh(markers[0]), enamel);
       prop.visible = false;
-      prop.rotation.y = -Math.PI / 2;
       const bubbles = new T.Group();
       for (let i = 0; i < 8; i++) {
         const bubble = drop(bubbles, paints.get(r), .12 + .055 * (i % 3));
@@ -84,14 +86,14 @@ export function paintballs(scene, route, racers, me, say) {
   }
 
   function shoot(owner, time) {
-    if (!owner.onFoot || owner.returning || !owner.marker || time < 0 ||
-        time + 1e-9 < owner.paintReady || owner.finished != null || stopped(owner)) return;
+    if (!afoot(owner) || owner.returning || !owner.marker || time < 0 ||
+        time + 1e-9 < owner.paintReady || owner.finished != null || stopped(owner) || rolling(owner)) return;
     const { marker } = owner;
     owner.paintReady = time + (owner.cpu ? 2.4 : marker.ticks / 60);
-    const line = paintLine(route, owner);
+    const line = paintLine(route, owner, 0, racers);
     if (marker.spread && !line.balloon) {
       const tagged = new Set();
-      for (const side of [-1, 1]) launch(owner, marker, paintLine(route, owner, side * .155), tagged);
+      for (const side of [-1, 1]) launch(owner, marker, paintLine(route, owner, side * .155, racers), tagged);
       launch(owner, marker, line, tagged);
     } else launch(owner, marker, line);
     if (marker.burst && !line.balloon) {
@@ -115,14 +117,33 @@ export function paintballs(scene, route, racers, me, say) {
     scene.remove(shot.ball);
   }
 
+  // Near misses. Computer drivers on foot roll clear of about half the paint
+  // that comes at them, counted per driver so every screen agrees.
+  function flinch(shot, time, old) {
+    const lucky = whoDodged(route, racers, shot, old, shot.distance);
+    const text = lucky && dodged(lucky);
+    if (text) {
+      lucky.kartNote = text;
+      lucky.noteUntil = time + .9;
+    }
+    for (const r of racers) {
+      if (!r.cpu || !afoot(r) || stopped(r) || r.finished != null || shot.spotted?.has(r)) continue;
+      const side = incoming(route, r, shot);
+      if (!side) continue;
+      (shot.spotted ??= new Set()).add(r);
+      r.scares = (r.scares ?? r.id) + 1;
+      if (r.scares % 2) startle(r, side);
+    }
+  }
+
   function step(time, dt) {
     for (const r of racers) {
-      if (!r.onFoot || r.returning || stopped(r) || r.finished != null) {
+      if (!afoot(r) || r.returning || stopped(r) || r.finished != null) {
         r.burstLeft = 0;
         continue;
       }
       if (r.burstLeft && time + 1e-9 >= r.nextBurst) {
-        launch(r, r.marker, paintLine(route, r));
+        launch(r, r.marker, paintLine(route, r, 0, racers));
         r.burstLeft--;
         r.nextBurst += .05;
       }
@@ -147,13 +168,15 @@ export function paintballs(scene, route, racers, me, say) {
       // Sweep straight through world space, even across a bend or out on
       // the grass. Walking, boarding or changing aim cannot steer this shot.
       const hit = firstTag(route, racers, s, time, old, s.distance), target = hit?.target;
-      const tag = target && splash(target, s.marker, time, s.owner,
-        paintPoint(route, s.line, hit.distance, new T.Vector3()).addScaledVector(s.line.dir, -1.3));
+      const spot = target && paintPoint(route, s.line, hit.distance, new T.Vector3()).addScaledVector(s.line.dir, -1.3);
+      const tag = target && (target.flying ? sky?.hit(target.craft, s.owner, s.marker, spot, time)
+        : splash(target, s.marker, time, s.owner, spot, shove(route, target, s.line.dir, s.owner)));
       if (tag) {
         s.tagged?.add(target);
         s.owner.tags++;
         if (s.owner === me) say("Splash!", 830);
       }
+      if (!tag) flinch(s, time, old);
       if (tag || s.distance >= s.line.range - 1e-8) {
         burst(s, tag ? target : null);
         shots.splice(i, 1);
@@ -179,9 +202,9 @@ export function paintballs(scene, route, racers, me, say) {
   // bumper. A passing cloud of paint should never fill a whole viewport.
   function draw(viewer, time = 0, camera) {
     if (!signGroup.parent) scene.add(signGroup);
-    sight.visible = viewer.onFoot && !!viewer.marker && !viewer.returning && !stopped(viewer);
+    sight.visible = afoot(viewer) && !!viewer.marker && !viewer.returning && !stopped(viewer);
     if (sight.visible) {
-      const line = paintLine(route, viewer);
+      const line = paintLine(route, viewer, 0, racers);
       const hit = !line.balloon && firstTag(route, racers,
         {owner:viewer, cut:viewer.cut, line}, time, 0, line.range);
       let depth = line.balloon ? line.range : hit?.distance ?? viewer.aimDepth ?? 18;
@@ -210,10 +233,11 @@ export function paintballs(scene, route, racers, me, say) {
       if (r.marker) prop.geometry = mesh(r.marker);
       prop.scale.setScalar(.54);
       prop.position.set(.41, r.neck.y - .43, .92);
+      steady(r, prop);
       // A quick bubble wash circles the driver or chassis during a break.
       // Derive all positions from the race clock so every camera agrees.
       bubbles.visible = stopped(r);
-      prop.visible = r.onFoot && !!r.marker && !r.returning && !bubbles.visible;
+      prop.visible = afoot(r) && !!r.marker && !r.returning && !bubbles.visible;
       if (bubbles.visible) {
         const radius = r.onFoot ? 1.05 : 1.63;
         bubbles.children.forEach((bubble, i) => {
@@ -246,5 +270,5 @@ export function paintballs(scene, route, racers, me, say) {
     for (const material of paints.values()) material.dispose();
     shine.dispose();
   }
-  return { shoot, pick, step, draw, dispose };
+  return { shoot, pick, step, draw, dispose, set flights(value) { sky = value; } };
 }

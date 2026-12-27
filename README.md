@@ -1,9 +1,9 @@
 # Sunday Service Kart · Paintball Party
 
 <!-- paintball-downloads -->
-## [Download Paintball Party 0.24.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.24.0)
+## [Download Paintball Party 0.25.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.25.0)
 
-[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.24.0/SHA256SUMS.txt)
+[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.25.0/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
 Close the game before installing. Run Setup on Windows or open the package on macOS. On Linux x86-64, in your download folder, run `chmod +x Sunday-Service-Kart-Paintball-Linux.run && ./Sunday-Service-Kart-Paintball-Linux.run`. The installers are unsigned and updates are manual. The [desktop guide](UnityClient/README.md) covers setup and controls. For the browser game, save the offline HTML and open it locally.
@@ -16,7 +16,7 @@ Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a g
 
 ## Race online
 
-Use version 0.24.0 on every device. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
+Use version 0.25.0 on every device. Older versions have separate rooms. Windows, Mac and Linux players can race together. Browser players have their own rooms.
 
 1. On desktop, choose **Online → Create room**, select your driver, kart, engine and course, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
 2. On the other devices, choose **Online → Join room**, enter the code and pick your drivers and karts.
@@ -32,9 +32,15 @@ After choosing your driver and kart, pick **50cc Cruise**, **100cc Sport** or **
 
 **Hold the gas to drive.** Use **W**, **↑**, **B / X** on the default controller layout or the on-screen **Gas** button. For a rocket start, wait until the second light shows **2**, then press and hold the gas through **GO**. Holding it from **3** gives a normal start. Release to coast. Use **S** or **↓** to brake. Hold **Q** to look behind you.
 
-Compare speed, launch, handling and braking on the desktop kart screen. Each player sees ratings for their own driver and kart. In the browser, open **Kart stats** or press **K** to compare signature rides. Choose **Pick** to switch drivers.
+Compare speed, launch, handling, dirt, weight and air on the kart screen. Every bar runs from the worst kart to the best. A heavy kart shoves a light one aside, and a floaty one hangs longer over a jump. In the browser, open **Kart stats** or press **K** to compare signature rides. Choose **Pick** to switch drivers.
 
 Shortcuts count toward your lap. Rejoin the road where you like and keep racing. Turn off **Steering assist** to explore beyond the shoulder. You can use the reset control if you need a hand getting back. Cross the line under the arch three times. Your place locks in on the third crossing, then the kart coasts past the flag. The first human finisher starts a countdown for the rest of the field.
+
+## Tricks
+
+Ramps, rails and hops are made for tricks. In the air, tap **Space** for a flip or hold it for a grab. Steer or brake to pick another trick, and let go before you land. Lean as you reach a rail to choose your grind. Land with **Space** held and the wheel straight for a wheelie, then let go to jump again.
+
+Do one trick after another for a combo. Every different trick makes the whole line worth more. Drive on for a moment to bank it and get a boost. Crash first and it's gone. Banked combos fill your star. When it's full, press brake and **Space** in the air for your driver's own move. The results page shows the best combo of the race.
 
 ## Question blocks and paint blasters
 
@@ -42,9 +48,13 @@ Drive through a **?** block to roll a kart item. You can carry two. Tap **F** to
 
 Both games use the original 17 regular prize draws with kid-friendly effects. Alongside the boosts and shields you'll find a puzzle cube, mud pail, tumbleweed, hot cider, rooster, cowbell, corn volley, twister, prickly pear, pumpkin bounce, bouncy mallet, paint balloon, paint barrel and splash pad.
 
+Get hit and your kart goes flying. A mallet squashes it flat, a storm turns it into a helicopter and a barrel sends it end over end. It always comes down on the road and rolls on by itself. Press **Space** just as you touch down for a nice save and a little boost. One early press is fine. After two there's no save.
+
 Press **E** to hop out. Walk up to a blaster stand beside the road to collect a paintball gun. Move with **WASD** or the left stick, aim with the **mouse or right stick**, and hold **F** or the fire control to paint. The sight follows the paintball’s path. Let the right stick rest near a moving kart for help leading it, or move the stick to aim freely. Your gun stays with you when you board a kart. You can only fire it on foot.
 
-Press **E** beside a parked or occupied kart to hop in. If someone takes your ride, you get a spare. Drivers and karts each have 100 HP. Empty either bar while driving and the kart spins, the driver tumbles out and you have to run back and hop in. You can't call a spare to skip that run.
+You start at a jog and build up to a full run in half a second. **Space** jumps. Tap it for a hop, or hold it to leap right over a parked kart. **C** slides feet first. Paint flies over you, and a slide into a kart puts you in the driver's seat. **G** rolls the way you're moving, and nothing can hit you for the first part of the roll. The buttons fill up again when the next slide or roll is ready. Computer drivers on foot sometimes roll away from your paint too.
+
+Press **E** beside a parked or occupied kart to hop in. If someone takes your ride, you get a spare. Drivers and karts each have 100 HP. Empty either bar while driving and the kart cartwheels away, the driver tumbles out and you have to run back and hop in. With steering help on, just hold the gas and you find the way. You can't call a spare to skip that run, but one turns up if it takes too long.
 
 ## Hop out for blasters and prizes
 
@@ -54,9 +64,15 @@ Prizes depend on your place. The leader gets light ones such as the mud pail, pu
 
 Hit someone and they wear your paint. Each new hit covers more of the kart and driver, and other colors land on top. It runs down and drips off over about 12 seconds.
 
+## Take to the air
+
+Look for the yellow beams beside the road. Two aircraft wait on every course except Towne West Mall. Country courses have biplanes and most city courses have gyrocopters. Stop nearby, press **E** to hop out, walk up to one and press **E** again to take off.
+
+Hold the gas to fly on, **Space** to climb and the brake to dive. Hold **F** to spray paint and press **G** to drop a paint balloon. You have fuel for 35 seconds. Press **E** to float back to your kart early. Watch out for computer drivers, who borrow one now and then.
+
 ## Dodge the peanuts
 
-On **Sharon**, **Times Square** and **Pumpkin Parade**, watch the right shoulder near the halfway point. When Toasty shouts “Let him have it, boys!” look for three gold rings on the road. Steer wide to miss them or hop over the peanuts. A hit spins your kart once and costs speed. You keep all your HP.
+On **Sharon**, **Times Square** and **Pumpkin Parade**, watch the right shoulder near the halfway point. When Toasty shouts “Let him have it, boys!” look for three gold rings on the road. Steer wide to miss them or hop over the peanuts. A hit sends your kart round a loop and costs speed. You keep all your HP.
 
 ## Look for Ada and Zelda
 
@@ -68,7 +84,7 @@ Watch the right side of the finish line on the last stretch of lap three. One ch
 
 ## Music
 
-The original title music, twelve course themes, four Air Capitol encores and the New York finish music are back. Tap or press a key to start browser audio. Use **M** to mute or restore music without changing the engine sounds. Adjust music in **How to play** or the browser pause menu, or under **Options → Music** on desktop. The [music credits](public/credits.txt) travel with the game.
+The original title music, twelve course themes, four Air Capitol encores and the New York finish music are back. Each Grand Prix course has its own song from *Snazzikopia* in two takes, with another for the finish. Tap or press a key to start browser audio. Use **M** to mute or restore music without changing the engine sounds. Adjust music in **How to play** or the browser pause menu, or under **Options → Music** on desktop. The [music credits](public/credits.txt) travel with the game.
 
 ## Try the new courses
 
@@ -145,11 +161,23 @@ Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file work
 | Call your kart | R | Backspace |
 | Brake, then reverse | S | Down |
 | Hop | Space | Right Shift |
+| Jump on foot, held for a leap | Space | Right Shift |
+| Slide on foot | C | Quote or Insert |
+| Dodge roll on foot | G | Left bracket |
+| Throw an item on foot | X | Semicolon |
 | Pause | Esc | Esc |
 
 Hold the brake to stop and then drive backwards, as fast as you go forwards. Left is still left on the screen, and the camera turns to show where you're going. Hold gas and brake together to stay put. With steering help on, slow down and hold the wheel to turn right round.
 
 Solo drivers can also steer with the arrows or the on-screen buttons. On a controller, steer with the left stick and use the left trigger for paint on the default layout. Use LB to get out or take a kart. Use the right stick to aim on foot. Click the left stick to drop a kart item.
+
+On foot, A jumps and X slides on every controller layout. RB still jumps too. The controllers work the same way in the desktop game. On a touch screen, Slide and Roll appear when you hop out.
+
+| On foot | Default layout | By letters | Classic |
+| --- | --- | --- | --- |
+| Jump | A or RB | A or RB | A or RB |
+| Slide | X | X | X |
+| Dodge roll | B | B | LT |
 
 ### Smoother racing
 
@@ -179,7 +207,7 @@ After building, use Chrome or Chromium for these offline checks. Set `CHROME_PAT
 | Command | Checks |
 | --- | --- |
 | `npm run test:browser` | Menus, steering, paint, split screen, touch, GPU recovery, resizing and controller replacements |
-| `npm run test:music` | Check all 18 bundled music files and play the title and race tracks through pause, mute and resume |
+| `npm run test:music` | Check all 29 bundled music files and play the title and race tracks through pause, mute and resume |
 | `npm run test:pals` | Drive by the arrows, earn a crown, then reload and check the Star book |
 | `npm run test:replay` | Disconnect a pad, finish, rematch, compare splits and change tracks from the podium |
 | `npm run test:turns` | Share one input across four complete laps |

@@ -79,6 +79,17 @@ namespace SundayServiceKart
             return root;
         }
 
+        // The column of light alone, for something that brings its own stand.
+        internal GameObject Beam(Transform parent,int color,Material beam)
+        {
+            if(!lights.TryGetValue(-color,out var column))
+            {
+                Rays(color);
+                lights[-color]=column=Bake("Pickup light");
+            }
+            return Part(parent,column,beam).gameObject;
+        }
+
         public void Dispose()
         {
             foreach(var mesh in meshes)Object.Destroy(mesh);

@@ -1,5 +1,6 @@
 import * as T from "three";
-import { paceScale, hopDuration, launchArc, integrateArc, way } from "./dynamics.js";
+import { paceScale, hopDuration, way } from "./dynamics.js";
+import { cornering, kick, lean } from "./kart-ratings.js";
 const thresholds = [0.13, 0.43, 0.78, 1.18];
 // Even a first spark from a slow approach should carry through the exit.
 const duration = [0, 0.84, 1.08, 1.54, 2.12];
@@ -14,9 +15,9 @@ export function driftMeter(charge) {
   return (step + (charge - prev) / (thresholds[step] - prev)) / 4;
 }
 // Turbo targets were tuned around a 39 m/s kart. Faster cars keep the
-// same extra speed above their own limiter.
+// same extra speed above their own limiter, more of it with a strong launch.
 export function turboSpeed(r, target) {
-  return Math.max(39, r.topSpeed ?? 0) + (target - 39) * (r.classScale ?? 1);
+  return Math.max(39, r.topSpeed ?? 0) + (target - 39) * (r.classScale ?? 1) * kick(r);
 }
 export function boost(r, time, target, duration, kick = 0) {
   const speed = turboSpeed(r, target);
@@ -38,48 +39,21 @@ function refreshBoost(r, time) {
     else r.boostSpeed = Math.max(r.boostSpeed, effect.speed);
   }
 }
-function onGrass(r) {
+export function onGrass(r) {
   if (r.exploring) return !r.exploring.paved;
   return Math.abs(r.x) > (r.cut ? 3.35 : 6.65);
-}
-export function hop(r, time, side = 0) {
-  if (
-    time < 0 ||
-    r.air > 0 ||
-    r.ramp ||
-    r.rail ||
-    r.hit > time ||
-    r.hopping ||
-    r.slide
-  )
-    return false;
-  r.sideHop = side;
-  r.hopFromGrass = onGrass(r);
-  r.hopReward = r.v >= 7 && time >= (r.nextHopReward ?? 0);
-  r.hopPhase = 0;
-  r.driftInput = 0;
-  const roll = side !== 0 && r.boost > time && r.v >= 7;
-  launchArc(r, time, true, roll);
-  if (roll) {
-    // Use the direction captured on this jump, even while the wheel is
-    // unwinding from a turn. A boosted hop alone grants no extra turbo.
-    r.stunts = [{ axis: "z", sign: -Math.sign(side), start: time + 0.03, duration: r.air - 0.06 }];
-    r.trickName = "Barrel roll";
-  }
-  return true;
 }
 // A hop from pavement can clear the verge without taking a speed penalty.
 export function speedLimit(r, time, top, grass, cpu = false, j = 0) {
   if (r.boost > time && r.boosts?.length > 1) refreshBoost(r, time);
   if (r.shield > time) return turboSpeed(r, 57);
-  if (r.hit > time) return 11;
   if (r.rail) return turboSpeed(r, 46);
   if ((!r.air || (r.hopping && r.hopFromGrass)) && onGrass(r)) return grass;
   const rolling = cpu
     ? Math.min(top, r.pace + 1.3 * Math.sin(time * 0.66 + j))
     : top;
   const charged = r.slide && !cpu ? top + 1.4 * r.level : rolling;
-  return r.boost > time ? Math.max(charged, r.boostSpeed) : charged;
+  return (r.boost > time ? Math.max(charged, r.boostSpeed) : charged) * (1 - cornering(r));
 }
 
 export function updateDrift(r, time, dt, held, dir, bend, beep, pressure = 1) {
@@ -87,7 +61,7 @@ export function updateDrift(r, time, dt, held, dir, bend, beep, pressure = 1) {
   r.driftLanding = false;
   // Remember the last steering nudge just before touchdown. A downhill
   // landing may occur a few frames later than the driver expects.
-  r.preloadDrift = !!(held && r.hopping && r.hit <= time);
+  r.preloadDrift = !!(held && r.hopping);
   if (r.preloadDrift && dir) {
     r.driftInput = dir;
     r.inputUntil = time + 0.14;
@@ -96,7 +70,6 @@ export function updateDrift(r, time, dt, held, dir, bend, beep, pressure = 1) {
   const canSlide =
     !r.ramp &&
     !r.rail &&
-    r.hit <= time &&
     r.v >= 7 &&
     !r.air &&
     !r.hopping &&
@@ -170,7 +143,7 @@ export const tyreGrip = (v, slip) =>
 
 function steerTravel(r, dt, dir, bend, steer, braking, assisted, pressure) {
   const clamp = T.MathUtils.clamp;
-  const speed = Math.min(1, r.v / 7);
+  const speed = Math.min(1, r.v / 7), nose = r.heading || 0;
   const sliding = !!r.slide,
     airborne = r.air && !r.hopping;
   // Manual racers can drive through either verge. Leave rails, ramps and
@@ -217,6 +190,7 @@ function steerTravel(r, dt, dir, bend, steer, braking, assisted, pressure) {
     r.heading = r.lateral = 0;
     return;
   }
+  lean(r, bend, dt, (r.heading - nose) / dt);
   let target = gripSpeed * Math.sin(r.heading);
   // The hop already supplies a sideways impulse. Ease its steering into
   // the drift instead of adding a second lane change on touchdown.
@@ -227,9 +201,11 @@ function steerTravel(r, dt, dir, bend, steer, braking, assisted, pressure) {
     if (target * r.x > 0) target *= clamp(margin / (r.cut ? 1.5 : 2.3), 0, 1);
     if (margin < 0) target += Math.sign(r.x) * margin * 5;
   }
-  // A boosted 200cc jump can span the next corner. Keep the guide active
-  // through that landing and let the wheel respond sooner in the air.
-  if (assisted && (!airborne || r.cc === 200) && !r.sideHop) {
+  // A boosted 200cc jump or a long one off a ramp can span the next corner.
+  // Keep the guide active through that landing and let the wheel respond
+  // sooner in the air.
+  const distant = r.cc === 200 || r.arc?.span > 0.9;
+  if (assisted && (!airborne || distant) && !r.sideHop) {
     // Blend only the verge correction. Never pull the kart into a lane
     // or add a shove when the player is already steering back in.
     const margin = (r.cut ? 3.15 : 5.88) - Math.abs(r.x);
@@ -250,7 +226,7 @@ function steerTravel(r, dt, dir, bend, steer, braking, assisted, pressure) {
   const traction = grounded ? (reverse ? 30 : tyreGrip(r.v, target - (r.lateral || 0))) : opposite
     ? 22
     : airborne
-      ? (r.cc === 200 ? 7 : 3.8)
+      ? (distant ? 7 : 3.8)
       : sliding
         ? 12
         : r.catchTime
@@ -301,95 +277,5 @@ export function progressSpeed(r, bend) {
   return (forward * paceScale * (r.run ?? 1)) / radiusFactor;
 }
 
-export function takeoff(r, time) {
-  launchArc(r, time, false);
-  r.rail = null;
-  r.spin = 0;
-  r.ramp = null;
-  r.chain = 0;
-  r.hopping = false;
-}
-// All input devices and multiplayer peers resolve jump in the same state.
-export function jump(r, time, side = 0, brake = false) {
-  if (time < 0 || r.hit > time) return false;
-  if (!r.rail && !r.air && !r.ramp) return hop(r, time, side);
-  const move = brake ? "Flip" : side ? "Roll" : "360";
-  if (r.ramp) {
-    // A press on the lip belongs to the launch, even one tick before takeoff.
-    r.ramp.move = move;
-    r.ramp.side = side;
-    return true;
-  }
-  return perform(r, time, move, side);
-}
-export function jumpPrompt(r, time) {
-  if (r.rail || r.ramp) return "Launch · Space";
-  if (r.slide) return "Release!";
-  if (!r.air) return "Hop · Space";
-  if (canPerform(r, time)) return r.chain ? "Chain · Space" : "Trick · Space";
-  return r.chain ? "Nice!" : "Landing";
-}
-function canPerform(r, time) {
-  if (r.hopping) return r.air >= 0.11 && !r.chain;
-  if (!r.chain) return r.air > 0.36;
-  return r.chain < 3 && time - r.lastTrick > 0.105 && r.air > 0.2;
-}
-// Schedule each stunt around its own axis. Stop the rotations just before
-// touchdown so a late third input still lands on all four tyres.
-export function perform(r, time, move = "360", side = 0) {
-  if (r.rail) takeoff(r, time);
-  if (!canPerform(r, time)) return false;
-  if (r.hopping) {
-    r.chain = 1;
-    r.spin = time;
-    return true;
-  }
-  if (!r.chain) {
-    r.stunts = [];
-    r.spin = time;
-  }
-  const used = (axis) => r.stunts.some((s) => s.axis === axis);
-  const pick = move === "Flip" ? "x" : move === "Roll" ? "z" : "y";
-  const axis = [pick, "x", "y", "z"].find((k) => !used(k));
-  const end = time + r.air - 0.035;
-  const start = Math.min(
-    end - 0.165,
-    Math.max(time, r.jump + 0.03 + r.chain * 0.22),
-  );
-  r.stunts.push({
-    axis,
-    start,
-    duration: Math.min(end - start, [0.54, 0.43, 0.33][r.chain]),
-    sign: axis === "x" ? -1 : (side || r.turn) > 0 ? -1 : 1,
-  });
-  r.chain++;
-  r.lastTrick = time;
-  r.trickName = { x: "Backflip", y: "360°", z: "Barrel roll" }[axis];
-  return true;
-}
-export function flight(r, time, player, say) {
-  integrateArc(r, time);
-  if (r.air <= 0) {
-    if (r.chain && r.hit <= time && (!r.hopping || r.hopReward)) {
-      if (r.hopping) r.nextHopReward = time + 1;
-      const n = r.hopping ? 0 : r.chain;
-      boost(r, time, 40 + 3 * n, [0.21, 0.39, 0.65, 0.96][n]);
-      if (player)
-        say(
-          ["Kick boost!", "Trick boost!", "Double boost!", "Triple boost!"][n],
-          870 + n * 100,
-        );
-    }
-    if (r.chain && !r.hopping) r.cheer = time;
-    r.sideHop = 0;
-    r.landed = time;
-    r.driftLanding = r.hit <= time;
-    r.stunts = null;
-    r.air = 0;
-    r.hopping = false;
-    r.spin = 0;
-    r.height = 0;
-    r.chain = 0;
-  }
-}
 export { exhaust } from "./particles.js";
+export { hop, jump, jumpPrompt, takeoff, perform, flight } from "./tricks.js";

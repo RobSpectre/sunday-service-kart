@@ -154,6 +154,8 @@ static partial class SimulationTests
         float splits=0;
         for (int lap=1;lap<=3;lap++)
         {
+            // A quick kart is still in the air behind the balloon ramp.
+            k.Air = k.Height = 0;
             Warp(race,k,coin.Distance-.1f,coin.Lane,36);
             race.Step(controls);
             Check(k.CollectedCoins==lap && !coin.Active,"Coin missing on lap "+lap);

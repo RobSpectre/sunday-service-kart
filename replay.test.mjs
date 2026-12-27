@@ -109,6 +109,7 @@ for (const side of [-1,1]) for (const lane of [1.3,4.3,7.2]) for (const friend o
   const arms=[-.47,.47].map(x=>{
     const arm=new T.Group();
     arm.position.set(x,1.2,.1);
+    arm.side=Math.sign(x);
     base.add(arm);
     return arm;
   });

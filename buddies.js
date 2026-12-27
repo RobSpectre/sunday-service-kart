@@ -72,6 +72,8 @@ export function createBuddy(racer, id) {
     // camera frame to keep the buddy upright through flips and steep banks.
     const height = 1.77 + (racer.height || 0) + .102*sway + .236*joy + .23*sin(hop*PI)
       + (cue ? cue[1] * .01 : 0);
+    // Beside the wings of an aircraft instead of inside them.
+    const wide = racer.flying ? 1 : 0;
     const trail = .31 + .36*pace;
     let size = scale, room = 1;
     if (camera && !parade) {
@@ -99,7 +101,8 @@ export function createBuddy(racer, id) {
     model.visible = size > .055;
     const offset = side * (1.48 + room*(.34 + .073*cos(time*2 + delay) + .095*joy)
       + (cue ? cue[0] * .01 : 0));
-    model.position.set(normal.x*trail + normal.z*offset, height, normal.z*trail - normal.x*offset);
+    const beside = offset + side*wide*2.9;
+    model.position.set(normal.x*trail + normal.z*beside, height + wide*2.2, normal.z*trail - normal.x*beside);
     inv.copy(racer.base.quaternion).invert();
     model.position.applyQuaternion(inv);
     model.rotation.set(-.227 + .061*sway - .115*joy,

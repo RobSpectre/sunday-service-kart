@@ -152,8 +152,9 @@ static partial class SimulationTests
         Check(race.Complete && race.Karts.Take(4).All(k => k.Finished > 0), "Unfinished party " + id);
         foreach (var k in race.Karts)
         {
-            Check(k.Stars == 4 && race.Stations.All(s => k.HasStar(s.Index) ==
-                (s.Type != SimStation.Pop)), $"Wrong stars on course {id}, seat {k.Seat}: {string.Join(",",race.Stations.Where(s=>!k.HasStar(s.Index)).Select(s=>s.Index))}");
+            // Paint from the air pops star balloons just like paint on foot.
+            Check((k.Stars == 4 || k.Flights > 0) && race.Stations.All(s => k.HasStar(s.Index) ==
+                (s.Type != SimStation.Pop) || s.Type == SimStation.Pop && k.Flights > 0), $"Wrong stars on course {id}, seat {k.Seat}: {string.Join(",",race.Stations.Where(s=>!k.HasStar(s.Index)).Select(s=>s.Index))}");
         }
         Console.WriteLine($"Party {id,2}, four players and two rivals passed in {race.Time:F1}s.");
         if (id == SimRace.CloudCarnival || id == SimRace.PumpkinParade) PlaygroundSolo(track);

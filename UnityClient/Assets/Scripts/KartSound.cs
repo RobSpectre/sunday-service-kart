@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace SundayServiceKart
 {
-    sealed class KartSound
+    sealed partial class KartSound
     {
         readonly AudioSource fx, skid, gravel;
         readonly AudioSource[] motors=new AudioSource[4];
@@ -210,14 +210,15 @@ namespace SundayServiceKart
         }
         public void QueueRace(int course)
         {
-            // Match the original courses. The two Clubhouse tracks and the
-            // Grand Prix borrow arrangements, with the alternate take first.
-            int[] track={0,1,2,3,4,5,6,7,8,9,10,11,5,2,9,8,7,6,10,3,2,8,9,5,6,10,11};
+            // Match the original courses. The two Clubhouse tracks borrow
+            // arrangements and the Grand Prix courses each have a song of
+            // their own. An alternate take goes first.
+            int[] track={0,1,2,3,4,5,6,7,8,9,10,11,5,2,9,8,7,6,10,3,2,8,22,23,24,25,26};
             int id=track[course];
             song.Stop();
             queued=true;
             var main=Resources.Load<AudioClip>("Ported/soundtrack/"+id);
-            var encore=id==2||id==6||id==7||id==8
+            var encore=id==2||id==6||id==7||id==8||SimRace.GrandPrix(id)
                 ? Resources.Load<AudioClip>("Ported/soundtrack/encore-"+id) : null;
             song.clip=encore?encore:main;
             alternate=encore?main:null;
@@ -239,7 +240,7 @@ namespace SundayServiceKart
         }
         public void Victory(int course,int cup)
         {
-            PlaySong("soundtrack/"+(cup==2?"ny-finish":course==0?"1":"0"));
+            PlaySong("soundtrack/"+(SimRace.GrandPrix(course)?"gp-finish":cup==2?"ny-finish":course==0?"1":"0"));
         }
         public void Tone(int n) {fx.PlayOneShot(notes[n]);}
         public void ShoutPeanut() {if(peanutCall)fx.PlayOneShot(peanutCall);}
@@ -284,13 +285,17 @@ namespace SundayServiceKart
         void MixEngine(int seat,SimKart kart,float divisor,float pan,float dt)
         {
             var source=motors[seat];
-            var type=Profile(kart.Vehicle);
+            // A big slow engine behind a propeller, or a small one under a
+            // rotor that chops the air.
+            bool propeller=kart.Piloting, rotor=propeller && kart.AircraftKind==SimAircraft.Gyrocopter;
+            var type=rotor?Engine.Boxer:propeller?Engine.V8:Profile(kart.Vehicle);
             var clip=engines[(int)type];
             if(source.clip!=clip)source.clip=clip;
             bool electric=type==Engine.Electric||type==Engine.RallyElectric;
             float speed=Mathf.Clamp01(kart.Speed/kart.TopSpeed);
             float pitch=electric?.64f+speed*1.91f:.91f+speed*1.07f+.79f*kart.Revs;
             if(kart.Offroad&&kart.Air<=0)pitch*=.93f;
+            if(propeller)pitch=(rotor?.98f:.72f)+.3f*speed+Mathf.Clamp(kart.VerticalSpeed*.008f,-.1f,.1f);
             if(pans[seat]!=pan)source.panStereo=pans[seat]=pan;
             if(!source.isPlaying)
             {
@@ -305,6 +310,7 @@ namespace SundayServiceKart
                 if(next!=pitches[seat])source.pitch=pitches[seat]=next;
             }
             float gain=(electric?.014f+.14f*speed:.078f+.106f*speed);
+            if(propeller)gain*=1+(rotor?.3f:.12f)*Mathf.Sin(Time.unscaledTime*(rotor?62:88));
             float volume=Mathf.MoveTowards(gains[seat],gain/divisor,dt*2);
             if(volume!=gains[seat])
             {

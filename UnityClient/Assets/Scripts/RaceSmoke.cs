@@ -17,6 +17,9 @@ namespace SundayServiceKart
         ParticleSystem tireSmoke;
         Material smokePaint;
         Texture2D plume;
+        readonly Vector4[] lensAt=new Vector4[4], racerAt=new Vector4[4], roadAt=new Vector4[4];
+        // 0 with a kart or two smoking near the players, 1 with a full pack.
+        float haze;
 
         // Bake density and highlights once. The shader needs a single texture
         // fetch even with a full grid laying down drifting clouds simultaneously.
@@ -101,6 +104,36 @@ namespace SundayServiceKart
             return load;
         }
 
+        // Twelve thick trails join up into one white wall across the road.
+        // The more karts smoke at once, the thinner, lower and shorter each.
+        void ThinSmoke(float dt)
+        {
+            int smoking=0;
+            for(int i=0;i<wakes.Length;i++)if(wakes[i].pressure>0 && NearPlayer(shown[i],75))smoking++;
+            haze=Mathf.Lerp(haze,Mathf.InverseLerp(1,7,smoking),1-Mathf.Exp(-dt*6));
+        }
+
+        // Tell the shader where every view looks from and whom it follows.
+        void AimSmoke()
+        {
+            for(int i=0;i<lensAt.Length;i++)
+            {
+                lensAt[i]=default;
+                if(i>=local.Length)continue;
+                lensAt[i]=cameras[i].transform.position;
+                lensAt[i].w=1;
+                int seat=local[i].Seat;
+                racerAt[i]=shown[seat]+Vector3.up*1.5f;
+                // The contact shadow lies flat on the road below.
+                var road=shadow[seat].transform;
+                roadAt[i]=road.up;
+                roadAt[i].w=-Vector3.Dot(road.up,road.position);
+            }
+            smokePaint.SetVectorArray("_Lenses",lensAt);
+            smokePaint.SetVectorArray("_Racers",racerAt);
+            smokePaint.SetVectorArray("_Roads",roadAt);
+        }
+
         void SmokeTires(SimKart k,Vector3 center,Quaternion body,Vector2 axle,float dt)
         {
             if(dt<=0)return;
@@ -127,7 +160,7 @@ namespace SundayServiceKart
             bool fast=RaceGraphics.Fast;
             float pairsPerSecond=38*wake.pressure;
             float byTravel=continuous ? travel*Mathf.Lerp(.22f,.94f,wake.pressure) : 0;
-            wake.pairs+=Mathf.Max(dt*pairsPerSecond,byTravel)*(fast?.66f:1);
+            wake.pairs+=Mathf.Max(dt*pairsPerSecond,byTravel)*(fast?.66f:1)*(1-.2f*haze);
             if(!continuous)wake.pairs=Mathf.Max(1,wake.pairs);
             int count=Mathf.FloorToInt(wake.pairs);
             if(count==0)return;
@@ -149,13 +182,13 @@ namespace SundayServiceKart
                     // Roll out to either side so denser, longer-lived clouds
                     // frame the car instead of lingering over the bodywork.
                     var outflow=body*new Vector3(hand*(2.38f+1.27f*swirl),0,-1.75f+.93f*variance);
-                    float volume=Mathf.Lerp(1.95f,4.15f,wake.pressure)+.59f*variance;
-                    tint.a=(.26f+.43f*wake.pressure)*(fast?1.11f:1);
+                    float volume=(Mathf.Lerp(1.95f,4.15f,wake.pressure)+.59f*variance)*(1-.18f*haze);
+                    tint.a=(.26f+.43f*wake.pressure)*(fast?1.11f:1)*(1-.36f*haze);
                     tireSmoke.Emit(new ParticleSystem.EmitParams {
                         position=foot+outflow*.13f+Vector3.up*(volume*.091f),
-                        velocity=outflow+drift+Vector3.up*(1.39f+.66f*swirl),
+                        velocity=outflow+drift+Vector3.up*(1.39f+.66f*swirl)*(1-.5f*haze),
                         startSize=volume,
-                        startLifetime=(.77f+1.51f*wake.pressure+.23f*variance)*(fast?.72f:1),
+                        startLifetime=(.77f+1.51f*wake.pressure+.23f*variance)*(fast?.72f:1)*(1-.4f*haze),
                         rotation=angle*Rad,angularVelocity=82*swirl,
                         startColor=tint
                     },1);

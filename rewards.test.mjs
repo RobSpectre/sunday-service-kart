@@ -8,7 +8,6 @@ import { courseCurve } from "./routes.js";
 const start = () => ({
   v: 0,
   turn: 0,
-  hit: 0,
   x: 0,
   d: 0,
   boost: 0,

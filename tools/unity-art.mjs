@@ -16,6 +16,7 @@ import { liveries, chassisOf } from "../costumes.js";
 import { buddyNames } from "../buddy-art.js";
 import { stationNames } from "../station-art.js";
 import { vehicleCount } from "../stunt-cars.js";
+import { aircraftFiles } from "./unity-art-aircraft.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const output = resolve(root, "UnityClient/Assets/StreamingAssets/KartArt");
@@ -30,10 +31,12 @@ const jobs = [
   ["vehicle", vehicleCount],
   ["livery", liveries],
   ["item", pickups],
+  ["aircraft", aircraftFiles.length],
   ["course", localDesktopCircuits.length],
 ].flatMap(([kind, n]) =>
   (Array.isArray(n) ? n : Array.from({ length: n }, (_, i) => i))
-    .map(id => ({ kind, id, name: kind + id, file: kind === "livery" ? `vehicle${chassisOf(id)}-${id}` : kind + id })),
+    .map(id => ({ kind, id, name: kind === "aircraft" ? aircraftFiles[id] : kind + id,
+      file: kind === "livery" ? `vehicle${chassisOf(id)}-${id}` : kind === "aircraft" ? aircraftFiles[id] : kind + id })),
 );
 const args = process.argv.slice(2);
 if (args.some((a) => !jobs.some((j) => j.name === a || j.kind === a)))

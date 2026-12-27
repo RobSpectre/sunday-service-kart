@@ -343,10 +343,9 @@ namespace SundayServiceKart
                 }
                 foreach(var k in sim.Karts)
                 {
-                    if(k.Running || k.Finished>=0 || k.PeanutSpinUntil<=sim.Time ||
-                        k.PeanutSpinUntil<=spins[k.Seat])continue;
-                    spins[k.Seat]=k.PeanutSpinUntil;
-                    // One small pop of stars. SimRace has already posed yaw.
+                    if(!k.Crashing || k.CrashKind!=SimRace.PeanutLoop || k.CrashedAt<=spins[k.Seat])continue;
+                    spins[k.Seat]=k.CrashedAt;
+                    // One small pop of stars as the loop begins.
                     world.Scatter(world.shown[k.Seat]+Vector3.up*.85f,PartyArt.Gold,24);
                 }
             }

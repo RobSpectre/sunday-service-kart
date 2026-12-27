@@ -49,7 +49,7 @@ try {
   await page.keyboard.press("Escape");
   await page.click("#kartStats");
   assert.match(await page.locator(".kart-stats figcaption").textContent(), /Callan.*200cc/);
-  assert.equal(await page.locator(".kart-stats strong").first().textContent(), "209 mph");
+  assert.equal(await page.locator(".kart-stats strong").first().textContent(), "221 mph");
   await page.getByText("Next", {exact:true}).click();
   assert.match(await page.locator(".kart-stats figcaption").textContent(), /Gavin/);
   await shot("stats");

@@ -55,7 +55,8 @@ static partial class SimulationTests
 
         // Rolling forward, the brake stops the kart before it backs up. Gas
         // does the same the other way. Both together always hold it still.
-        var race = Trial(Runway(),6);
+        // The Outback has an average launch.
+        var race = Trial(Runway(),6,1);
         var k = race.Karts[0];
         Warp(race,k,300,0,30);
         Step(race,2,20);

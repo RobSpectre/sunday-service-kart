@@ -108,6 +108,12 @@ namespace SundayServiceKart
                 StartCoroutine(TestPickups(args[walk+1]));
                 return;
             }
+            int moves=Array.IndexOf(args,"--test-footwork");
+            if(moves>=0 && moves+1<args.Length)
+            {
+                StartCoroutine(TestFootwork(args[moves+1]));
+                return;
+            }
             if(replay>=0 && replay+1<args.Length)
             {
                 StartCoroutine(TestReplay(args[replay+1]));
@@ -136,6 +142,32 @@ namespace SundayServiceKart
                 StartCoroutine(TestDrivingViews(args[handling+1]));
                 return;
             }
+            int tricks=Array.IndexOf(args,"--test-tricks");
+            if(tricks>=0 && tricks+1<args.Length)
+            {
+                StartCoroutine(TestTrickViews(args[tricks+1],tricks+2<args.Length && !args[tricks+2].StartsWith("-")?args[tricks+2]:null));
+                return;
+            }
+            int wild=Array.IndexOf(args,"--test-crash");
+            if(wild>=0 && wild+1<args.Length)
+            {
+                StartCoroutine(TestCrashViews(args[wild+1],wild+2<args.Length?args[wild+2]:null));
+                return;
+            }
+            int together=Array.IndexOf(args,"--test-together");
+            if(together>=0 && together+1<args.Length)
+            {
+                StartCoroutine(TestTogetherViews(args[together+1],together+2<args.Length && !args[together+2].StartsWith("-")?args[together+2]:null));
+                return;
+            }
+            int rooms=Array.IndexOf(args,"--test-online");
+            if(rooms>=0 && rooms+1<args.Length)
+            {
+                var options=new string[args.Length-rooms-2];
+                Array.Copy(args,rooms+2,options,0,options.Length);
+                StartCoroutine(TestOnline(args[rooms+1],options));
+                return;
+            }
             int people=Array.IndexOf(args,"--test-roster");
             if(people>=0 && people+1<args.Length)
             {
@@ -148,13 +180,27 @@ namespace SundayServiceKart
                 StartCoroutine(TestPaintCoat(args[coat+1]));
                 return;
             }
+            int flight=Array.IndexOf(args,"--test-aircraft");
+            if(flight>=0 && flight+1<args.Length)
+            {
+                var rest=new string[args.Length-flight-2];
+                Array.Copy(args,flight+2,rest,0,rest.Length);
+                StartCoroutine(TestAircraft(args[flight+1],rest));
+                return;
+            }
+            int planes=Array.IndexOf(args,"--test-aircraft-art");
+            if(planes>=0 && planes+1<args.Length)
+            {
+                StartCoroutine(TestAircraftArt(args[planes+1]));
+                return;
+            }
             int dogs=Array.IndexOf(args,"--test-dogs");
             if(dogs>=0 && dogs+1<args.Length)
             {
                 StartCoroutine(TestDogViews(args[dogs+1]));
                 return;
             }
-            if(BeginBenchmark(args) || BeginCourseViews(args))return;
+            if(BeginBenchmark(args) || BeginCourseViews(args) || BeginKartViews(args))return;
             if(Array.IndexOf(args,"--test-course-loads")>=0)
             {
                 StartCoroutine(TestCourseLoads());
@@ -171,6 +217,7 @@ namespace SundayServiceKart
             if(next==Page.Title || next==Page.TurnReady || (next==Page.Garage && race==null))
                 sound.MenuMusic();
             if(page==Page.Karts&&next!=Page.Karts)CloseGarage();
+            if(next!=Page.Pause && next!=Page.Settings && next!=Page.Credits)input.OwnMenu(false);
             page=next;focus=next==Page.Engine?Array.IndexOf(Classes,engineCC):select;
             pendingChoice=-1;opened=Time.unscaledTime;holdFrames=1;
             if(!AllowsHelp)helpOpen=false;
@@ -189,6 +236,8 @@ namespace SundayServiceKart
         void Fail(string why)
         {
             Debug.LogWarning("Session ended: "+why);
+            // Not in the room yet: the code and the players are worth keeping.
+            rejoin=room!=null && lobby==null;
             error=why;Leave(Page.Failure);
         }
         void OnDestroy(){openingRide?.Dispose();CloseOnline();CloseTour();CloseGarage();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
@@ -201,6 +250,7 @@ namespace SundayServiceKart
             input.Quiet();
             Array.Clear(packet,0,packet.Length);
             if(room==null)sound.Pause(true);else SendControls(false);
+            input.OwnMenu(room!=null && count>1,input.Pause);
             Go(Page.Pause);
         }
         void Resume()
@@ -266,7 +316,7 @@ namespace SundayServiceKart
                 if(count==1 && !testingTurns && room==null)raceHUD.Pace=new LapPace(RecordKey(course));
                 race.Render(0);
                 backdrop.enabled=false;
-                room?.Loaded();
+                room?.Loaded(onlineRace.seed);
                 Go(Page.Race);
             }
             catch(Exception ex)
@@ -280,6 +330,7 @@ namespace SundayServiceKart
             race.CapturePose();
             int lastCall=sim.PeanutCall;
             sim.Step(packed);
+            stepped?.Invoke();
             if(sim.PeanutCall!=lastCall)
             {
                 sound.ShoutPeanut();
@@ -349,13 +400,19 @@ namespace SundayServiceKart
             if(holdFrames>0){holdFrames--;return;}
             if(page==Page.Loading)return;
             if(page==Page.Join){CodeInput();return;}
-            if(page==Page.Pause&&input.Pause){Resume();return;}
+            // Online nobody waits for the one who is looking through the options.
+            // Escape is the way back there as well.
+            if(input.Pause && (page==Page.Pause || room!=null && !input.Back && (page==Page.Settings || page==Page.Credits)))
+            {Resume();return;}
             if(page==Page.Clubhouse){ClubInput();return;}
             if(Selecting){SelectionInput();return;}
             if(input.Back){Back();return;}
             if(page==Page.Garage&&Keyboard.current?.spaceKey.wasPressedThisFrame==true)
             {StartFromGarage();return;}
-            bool press=input.Accept;int direction=input.X;
+            // Online the gas button is still being tapped when the results come
+            // up. Twice in a row would leave the room.
+            bool late=room!=null && Age<1.5f && (page==Page.Finish || page==Page.Connecting || page==Page.Lobby);
+            bool press=input.Accept && !late;int direction=input.X;
             int vertical=input.Y;
             if(page==Page.Pause||page==Page.Finish||page==Page.TurnReady||page==Page.Title||page==Page.Connecting)
             {

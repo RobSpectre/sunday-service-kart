@@ -22,8 +22,9 @@ import { starStrip } from "./party-hud.js";
 import { createBuddy } from "./buddies.js";
 import { firstBuild, runStation, startStars } from "./block-party.js";
 import { clock } from "./championship.js";
-import { stickPressure, getLayout, padActive, footSticks, isControllerEvent } from "./gamepad.js";
-import { padKeys, pedalHelp, pedalHint } from "./controls.js";
+import { stickPressure, getLayout, padActive, footSticks, isControllerEvent, setWalking } from "./gamepad.js";
+import { footHelp, footKeys, padKeys, pedalHelp, pedalHint, trickHelp } from "./controls.js";
+import { flightHint, parkedHint } from "./aircraft-hud.js";
 import { rewards, preload, launch, draft } from "./rewards.js";
 import { parade } from "./celebration.js";
 import { crossFlag, drivingNotice, finishClock, raceDistance, raceLaps, raceScore, ranking, rollOut } from "./race-finish.js";
@@ -41,22 +42,32 @@ import {
   jump,
   jumpPrompt,
   takeoff,
-  perform,
   flight,
   exhaust,
 } from "./driving.js";
 import * as T from "three";
 import { gridSlot, ordinal, rivalPace } from "./starting-grid.js";
 import { elbowRoom, rivalLine } from "./pack.js";
+import { grindPick, ride, showOff, startGrind, tendCombo } from "./tricks.js";
 import { group, startingGrid, regulars, names, classHandling, MPS_PER_MPH } from "./models.js";
+import { lean } from "./kart-ratings.js";
 import { chassisOf } from "./costumes.js";
 import { defaultCC, engineClass } from "./engine-class.js";
-import { kartRig, fitKart, runningPose, tumblePose } from "./kart-rig.js";
-import { recover, resetKart, stopped, switchKart, walk, runBack, tumble } from "./kart-party.js";
+import { kartRig, fitKart } from "./kart-rig.js";
+import { runningPose } from "./foot-poses.js";
+import { catchLanding, crashPrompt, crashStep, passOn, ram } from "./crash.js";
+import { crashEffects, crashPull, followHeight, loosePose } from "./crash-view.js";
+import { ledBack, recover, resetKart, slideAboard, stopped, switchKart, walk, runBack, tumble } from "./kart-party.js";
+import { afoot, coast, footSpeed, JUMP, ROLL_PRESS, SLIDE_PRESS } from "./footwork.js";
+import { footCue, footMoves, seatMoves } from "./foot-hud.js";
+import { footDust } from "./foot-dust.js";
 import { actionHUD, paintHUD, paintHelp, paintStatus } from "./paint-hud.js";
+import { trickHUD } from "./trick-hud.js";
 import { sharonAnimals } from "./sharon-animals.js";
 
 import { circuit } from "./courses.js";
+import { aircraft } from "./aircraft.js";
+import { aircraftView, flightCamera } from "./aircraft-view.js";
 import { cloudCarnival, isGrandPrix } from "./catalog.js";
 import { gapText } from "./lap-pace.js";
 const $ = (s) => document.querySelector(s),
@@ -94,7 +105,7 @@ export function play({
 }) {
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(60, 1, 0.08, where === cloudCarnival || isGrandPrix(where) ? 290 : 210);
-  const route = circuit(scene, where, false, plan),
+  const route = circuit(scene, where, false, plan, true),
     { frame, length, pads, world, sector } = route;
   const selected = engineClass(network?.cc ?? cc) ?? engineClass(defaultCC);
   const handling = classHandling(selected.cc);
@@ -119,11 +130,13 @@ export function play({
       wheels,
     } = rig;
     const base = group(scene);
-    base.add(m, shade.clone());
-    base.children[1].position.y = 0.094;
+    const blob = shade.clone();
+    base.add(m, blob);
+    blob.position.y = 0.094;
     return {
       id,
       base,
+      blob,
       head,
       neck: pivot,
       rider: rig.rider, legs: rig.legs, neckOffset: rig.neckOffset,
@@ -143,7 +156,6 @@ export function play({
       classScale: selected.speed,
       topSpeed: handling[id][0],
       boost: 0,
-      hit: 0,
       cut: null,
       turn: 0,
       lateral: 0,
@@ -151,7 +163,6 @@ export function play({
       pace: handling[id][0] * rivalPace(j, humanCount, grid.length, random()),
       count: j,
       air: 0,
-      spin: 0,
       height: 0,
       chain: 0,
       slide: 0,
@@ -209,27 +220,33 @@ export function play({
     .map((r) => exhaust(r, scene, route, players.includes(r)));
   const hopButton = $("#hop"),
     charge = $("#charge");
-  const gasHint = $("#gasHint");
+  const gasHint = $("#gasHint"), brakeButton = $('#touch [data-key="ArrowDown"]');
   // Releasing one device must not cancel a pedal still held on another.
   const pressedOn = code => keys.has(code) || keys.has("Pad" + code) || keys.has("Touch" + code);
   const gasDown = () => keys.has("KeyW") || pressedOn("ArrowUp");
   const brakeDown = () => keys.has("KeyS") || pressedOn("ArrowDown");
-  const holding = () =>
+  // On foot Shift and C do something else, so only the jump button leaps.
+  const holding = () => afoot(me) ? keys.has("Space") || keys.has("TouchHop") :
     keys.has("Space") ||
     keys.has("TouchHop") ||
     keys.has("ShiftLeft") ||
     keys.has("ShiftRight") ||
     keys.has("KeyC");
   function doJump(r, side, braking) {
-    if (r.finished == null && !r.onFoot && !stopped(r) && jump(r, time, side, braking) && players.includes(r))
-      beep(r.chain ? 720 + r.chain * 135 : side ? 460 : 350, 0.14);
+    if (r.finished != null || r.onFoot || stopped(r) || catchLanding(r, time)) return;
+    if (jump(r, time, side, braking, route) && players.includes(r)) beep(side ? 460 : 350, 0.14);
   }
   function jumpPressed() {
     if (paused || done || time < 0) return;
     const side = direction();
     const brake = brakeDown();
-    if (network) soloActions |= (side<0 ? 2 : side>0 ? 4 : 1) | (brake ? 16 : 0);
+    if (afoot(me)) footPressed(JUMP);
+    else if (network || me.flying) soloActions |= (side<0 ? 2 : side>0 ? 4 : 1) | (brake ? 16 : 0);
     else doJump(me, side, brake);
+  }
+  // One move per tick on foot, and the last press wins.
+  function footPressed(move) {
+    if (!paused && !done && time >= 0 && afoot(me)) soloActions = soloActions & ~23 | move;
   }
   hopButton.onpointerdown = (e) => {
     hopButton.setPointerCapture(e.pointerId);
@@ -295,7 +312,7 @@ export function play({
   }, opts);
   const drivingKeys = () => split
     ? `<p id="seatHints">${split.controls()}</p>`
-    : pedalHelp() + "<p>Steer with A and D or the arrows. Tap Space to hop. Use F or " + (getLayout() === "classic" ? "B" : "LT") + " for items and paint.</p>";
+    : pedalHelp() + "<p>Steer with A and D or the arrows. Tap Space to hop. Use F or " + (getLayout() === "classic" ? "B" : "LT") + " for items and paint.</p>" + trickHelp;
   function pause() {
     if (paused || done || $("dialog").open) return;
     splitInput?.suspend(true);
@@ -314,7 +331,7 @@ export function play({
     show(
       network ? "Race still running" : "Paused",
       (network ? `<p class="host-status">${network.hosting()}</p>` : "") +
-        drivingKeys() + paintHelp + '<div id="pauseAssist"></div><button class="graphics"></button><button class="music-level"></button><p id="displayStatus"></p>',
+        drivingKeys() + paintHelp + footHelp() + '<div id="pauseAssist"></div><button class="graphics"></button><button class="music-level"></button><p id="displayStatus"></p>',
       {
         Resume: () => {
           splitInput?.missing();
@@ -347,7 +364,7 @@ export function play({
   $("#pause").onclick = pause;
   let soloActions = 0;
   if (touch && !split) alert.addEventListener?.("pointerdown", () => {
-    if (!paused && !done && me.exploring) soloActions |= 128;
+    if (!paused && !done && me.exploring && !me.flying && !me.falling) soloActions |= 128;
   }, opts);
   function requestSwap() {
     if (!paused && !done && time >= 0) soloActions |= 32;
@@ -393,7 +410,10 @@ export function play({
     if (e.type === "keydown" && !e.repeat) {
       if (e.code === "KeyV") view = (view + 1) % 3;
       if (e.code === "KeyR" && time >= 0) soloActions |= 128;
-      if (e.code === "KeyG" && time >= 0) soloActions |= 256;
+      // On foot G and C belong to the feet. X still throws or drops an item.
+      if (afoot(me) && (e.code === "Slide" || e.code === "KeyC")) footPressed(SLIDE_PRESS);
+      else if (afoot(me) && (e.code === "Roll" || e.code === "KeyG" && !isControllerEvent(e))) footPressed(ROLL_PRESS);
+      else if ((e.code === "KeyG" || e.code === "KeyX") && time >= 0) soloActions |= 256;
     }
     if (e.code === "KeyE" || e.code === "KeyF" || e.code === "Space") {
       e.preventDefault();
@@ -444,18 +464,26 @@ export function play({
   const itemButton = $("#item"), road = $("#road");
   const paintMatch = paintballs(scene, route, racers, me, say);
   const coats = paintCoats(scene, route, racers, rigs, light);
-  const loot = kartItems(scene, route, racers, players,
-    network?.seed ?? Math.floor(random() * 4294967296), say, beep);
+  const seed = network?.seed ?? Math.floor(random() * 4294967296);
+  const loot = kartItems(scene, route, racers, players, seed, say, beep);
+  const sky = aircraft(route, racers, { seed, loot, say: (r, msg, hz) => { if (r === me) say(msg, hz); } });
+  loot.flights = paintMatch.flights = radar.flights = sky;
+  const flights = aircraftView(scene, route, sky, racers, players, rigs, shade, light, beep);
   if ($("#race").style?.setProperty) itemIcons($("#race"));
+  const crashes = crashEffects(scene, route, racers, players, rigs, beep);
   const drawAction = !split && actionHUD(itemButton, beep);
   const roadside = roadsideView(scene, route);
   let peanuts, toasty;
   function drawItems(viewer, time, camera) {
     paintMatch.draw(viewer, time, camera);
     roadside.draw(viewer, time);
+    flights.sight(viewer, camera);
     toasty?.draw(viewer, time);
   }
-  const paintPanel = !split && paintHUD($("#race"), me, racers, requestSwap, () => special());
+  const trickPanel = !split && trickHUD($("#race"), me, beep);
+  const paintPanel = !split && paintHUD($("#race"), me, racers, requestSwap, () => special(), sky);
+  const moves = !split && footMoves($("#actions"), me, footPressed);
+  const dust = footDust(scene, route, racers);
   let mouseSeat = null;
   // Mouse coordinates belong to a viewport. Only send the quantized
   // heading to the simulation, never the local camera or pointer position.
@@ -489,12 +517,12 @@ export function play({
       r.localAim = sticks.aim + (rear ? Math.PI : 0);
     } else if (r.cursor) {
       const { cam, x, y } = r.cursor;
-      r.localAim = pointerAim(cam, r, x, y, route) ?? r.localAim;
+      r.localAim = pointerAim(cam, r, x, y, route, racers) ?? r.localAim;
     }
     const angle = r.localAim ?? 0;
     // As in the desktop game, a deliberate stick movement always wins.
     // Once released, allow a short pause before leading a moving kart.
-    r.inputAim = r.marker && !r.cursor && time - r.stickAt >= 8 / 60
+    r.inputAim = r.marker && !r.flying && !r.cursor && time - r.stickAt >= 8 / 60
       ? stickLead(route, r, racers, time, angle) : angle;
     const axis = sticks?.walk ?? 0;
     return aimBits(r.inputAim) | (axis > 0 ? 1 : axis < 0 ? 2 : 0);
@@ -518,6 +546,11 @@ export function play({
       Number(pressedOn("ArrowRight") || keys.has("KeyD")) -
       Number(pressedOn("ArrowLeft") || keys.has("KeyA"))
     );
+  }
+  // Walking past a station must not block all later challenges.
+  function passStations(r) {
+    while (!r.returning && r.nextStation && r.nextStation.end <= r.d)
+      r.nextStation = r.stations[r.nextStation.index + 1];
   }
   let complete = false;
   const finish = finishClock();
@@ -556,12 +589,13 @@ export function play({
     for (const [j, r] of racers.entries()) {
       if (r.finished != null) continue;
       recover(r, time, inputs ? (inputs[j] ?? -1) < 0 : r.cpu);
-      if (r.ejection) tumble(r, route, time, dt);
+      if (r.ejection || r.kart.crash) tumble(r, route, time, dt);
     }
     for (const [j, r] of racers.entries()) {
       const bits = inputs?.[j] ?? -1;
       const action = inputs ? (edge && bits >= 0 ? (bits >>> 5) & 511 : 0) : j ? 0 : soloActions;
       if (r.finished != null) continue;
+      if (action & (32 | 128) && (action & 128 ? sky.recall(r, time) : sky.use(r, time))) continue;
       if (action & 128) {
         if (r.driverHP && !r.returning && r.exploring) returnToRoad(r);
         resetKart(r, time);
@@ -571,16 +605,18 @@ export function play({
     const taps = soloActions;
     soloActions = 0;
     for (const [j, r] of racers.entries()) {
+      if (!r.flying && !r.falling) tendCombo(r, time, dt, stopped(r));
       if (r.finished != null) {
         rollOut(r, dt);
+        if (r.onFoot) coast(r, dt);
         if (r.air) {
           followRoad(r, frame(r.d, r.x));
-          flight(r, time, false);
+          flight(r, time);
         }
         continue;
       }
       if (stopped(r)) continue;
-      if (r.cpu && !r.returning && r.exploring) returnToRoad(r);
+      if (r.cpu && !r.returning && r.exploring && !sky.holds(r)) returnToRoad(r);
       const old = r.d, oldX = r.x;
       const [top, accel, steer, brakes, grass] = handling[r.kart.id];
       const { left } = sector(r.d);
@@ -604,34 +640,63 @@ export function play({
       const pressed = !!(action & 64);
       const tap = pressed && !r.actionHeld && !(action & (32 | 128));
       r.actionHeld = pressed;
+      if (sky.holds(r)) {
+        const foot = cpu ? 0 : inputs ? bits : footInput(r, footSticks(), pressedOn("KeyQ"));
+        r.aim = network || cpu ? readAim(foot) : r.inputAim ?? readAim(foot);
+        sky.move(r, { gas: gas || !!(foot & 1), brake: braking || !!(foot & 2), jump: inputs ? !!(bits & 16) : holding(),
+          dir: dir * pressure, press: edge ? action & (7 | 16) : 0, fire: pressed, drop: !!(action & 256) }, cpu, time, dt);
+        continue;
+      }
       if (inputs && edge && (action & 7))
         doJump(r, action & 2 ? -1 : action & 4 ? 1 : 0, action & 16);
+      if (r.crash) {
+        // Nobody steers a kart in the air. Stars and high fives on the way
+        // still count.
+        crashStep(route, r, time, dt);
+        passOn(r, racers, time);
+        runStation(r, old, time);
+        if (local || network && j < humanCount) meetPal(r, old, time);
+        continue;
+      }
       if (r.onFoot) {
         if (loot.forage(r, time, j) && local) beep(680, .18);
         // The action button paints, so the drop button throws the prize.
         // Until there's a blaster, either one does.
         if (cpu ? r.item != null && time >= r.useAt : (action & 256) || (tap && !r.marker)) loot.use(r, time);
         if (cpu) {
+          // Chase whoever drove off with the kart until a spare turns up.
           if (r.returning) runBack(r, route, racers, time, dt);
+          else walk(r, route, dt, 0, 1);
+          passStations(r);
           continue;
         }
         const foot = inputs ? bits : footInput(r, footSticks(), pressedOn("KeyQ"));
         r.aim = network ? readAim(foot) : r.inputAim ?? readAim(foot);
-        const forward = gas || (foot & (1 | 16)) || (!inputs && holding());
-        walk(r, route, dt, dir * pressure, braking || (foot & 2) ? -1 : forward ? 1 : 0);
-        if (!r.returning) crossFlag(r, old, oldX, length, time, dt, finish.deadline);
+        const forward = braking || (foot & 2) ? -1 : gas || (foot & 1) ? 1 : 0;
+        if (ledBack(r, forward, dir)) {
+          runBack(r, route, racers, time, dt);
+          if (!r.onFoot) continue;
+        } else walk(r, route, dt, dir * pressure, forward, action, inputs ? !!(bits & 16) : holding());
+        if (local) footCue(r, beep);
+        if (slideAboard(r, racers, time)) {
+          if (local) beep(620, .12);
+          continue;
+        }
+        if (!r.returning && crossFlag(r, old, oldX, length, time, dt, finish.deadline)) r.v = footSpeed(r);
         paintMatch.pick(r, time);
         if (r.finished == null) prizes.pick(r, old, time);
         if (pressed) paintMatch.shoot(r, time);
-        // Walking past a station must not block all later challenges.
-        while (!r.returning && r.nextStation && r.nextStation.end <= r.d)
-          r.nextStation = r.stations[r.nextStation.index + 1];
+        passStations(r);
         continue;
       }
       if (tap || (action & 256) || (cpu && r.item != null && time >= r.useAt))
         loot.use(r, time, !!(action & 256));
       if (!cpu) turnRound(route, r, dir * pressure, time, dt);
+      // Computer drivers pick their own moment to hold on or let go.
+      const held = cpu ? showOff(r, time, j) : inputs ? !!(bits & 16) : holding();
+      const tricks = r.chain;
       if (r.exploring) {
+        ride(r, time, held, dir, braking, route);
         if (explore(route, r, time, dt, dir * pressure, braking, handling[r.kart.id], finish.deadline, gas) && local)
           beep(1046, .32);
         continue;
@@ -641,7 +706,7 @@ export function play({
           r,
           time,
           dt,
-          inputs ? bits & 16 : holding(),
+          held,
           dir,
           bend,
           local ? beep : quiet,
@@ -707,7 +772,10 @@ export function play({
           dt,
         );
         r.yaw = T.MathUtils.damp(r.yaw, clamp(bend * 2.3, -0.46, 0.46), 7, dt);
+        lean(r, bend, dt);
       }
+      ride(r, time, held, dir, braking, route);
+      if (local && r.chain > tricks) beep(720 + r.chain * 135, 0.14);
       if (!cpu && leaveRoad(route, r)) continue;
       if (r.cut) r.x = clamp(r.x, -4, 4);
       const cap = speedLimit(r, time, top, grass, cpu, j);
@@ -727,27 +795,23 @@ export function play({
         for (const p of pads) {
           const back = r.d < old;
           const gap = wrap(back ? old - p.d : p.d - old);
-          if (gap <= 0 || gap > Math.abs(r.d - old) + 1e-8 || r.air > 0 || r.rail || back && p.type !== "crate")
-            continue;
+          if (gap <= 0 || gap > Math.abs(r.d - old) + 1e-8 || r.rail) continue;
           if (p.type === "crate") {
             if (loot.pick(r, p.d, time, j) && local) beep(680, 0.18);
-          } else if (Math.abs(r.x - p.x) < (p.type === "rail" ? 2.55 : 2.75)) {
+          } else if (!back && !(r.air > 0) && Math.abs(r.x - p.x) < (p.type === "rail" ? 2.55 : 2.75)) {
             r.ramp = { start: old + gap, p };
           }
         }
       r.height = 0;
       if (r.ramp) {
-        const { start, p, move, side } = r.ramp;
+        const { start, p } = r.ramp;
         r.height = 0.16 * (r.d - start);
         if (r.d - start >= 6) {
           if (p.type === "rail") {
-            r.rail = { end: start + p.size, x: p.x };
+            startGrind(r, start, p, ...(cpu ? grindPick(r) : [dir, braking]));
             r.v = Math.max(r.v, Math.min(turboSpeed(r, 46), r.v + 2.5));
-            r.ramp = null;
-            if (local) say("Grinding!", 840);
-          } else takeoff(r, time);
-          if (move) perform(r, time, move, side);
-          else if (p.type === "party") perform(r, time, ["360", "Flip", "Roll"][r.id % 3]);
+            if (local) beep(840, 0.14);
+          } else takeoff(r, time, route);
         }
       }
       if (r.rail) {
@@ -755,17 +819,11 @@ export function play({
         r.lateral = 0;
         if (!braking) r.v = T.MathUtils.damp(r.v, Math.max(r.v, turboSpeed(r, 46)), 4, dt);
         r.height = 1.06;
-        if (r.d >= r.rail.end) takeoff(r, time);
+        // A kart that brakes to a stop halfway drops off, or it could never
+        // back up from there.
+        if (r.d >= r.rail.end || !r.v) takeoff(r, time, route);
       }
-      if (r.air > 0) {
-        if (
-          cpu &&
-          time - r.jump > 0.1 + 0.24 * r.chain &&
-          r.chain < 1 + (j % 3)
-        )
-          perform(r, time, ["360", "Flip", "Roll"][r.id % 3]);
-        flight(r, time, local, say);
-      }
+      if (r.air > 0) flight(r, time);
       if (r.finished != null) continue;
       runStation(r, old, time);
       if (local || network && j < humanCount) meetPal(r, old, time);
@@ -773,6 +831,7 @@ export function play({
       peanuts?.step(r, old, oldX, time, local && !cpu);
     }
     loot.step(time, dt);
+    sky.step(time, dt);
     paintMatch.step(time, dt);
     for (const r of racers) {
       watchDirection(r);
@@ -791,7 +850,8 @@ export function play({
           Math.abs(a.height - b.height) > 1 ||
           a.rail ||
           b.rail ||
-          Math.abs(a.d - b.d) > 3.2
+          Math.abs(a.d - b.d) > 3.2 ||
+          a.crash || b.crash || ram(a, b, time)
         )
           continue;
         contact(a, b, dt);
@@ -824,15 +884,21 @@ export function play({
       const ground = shown.ground = drivingFrame(route, r, shown);
       r.surface = route.surfaceAt(r.d, r.cut);
       r.base.position.copy(ground.pos);
+      flights.fit(r);
       fitKart(r, rigs.get(r.kart.id), scene, route);
       pose(r, time, dt, ground, shown);
-      if (r.ejection) tumblePose(r, shown, time);
-      else if (r.onFoot) runningPose(r, shown);
-      else if (peanuts) r.m.rotation.y += peanuts.turn(r, time);
+      if (afoot(r) && !r.ejection) runningPose(r, shown, dt);
+      loosePose(r, rigs.get(r.kart.id), time, dt, complete ? 1 : remainder * 60, scene, route);
+      if (r.flying || r.falling) flights.pose(r, shown, time);
+      // A small shadow for small feet, smaller still from high up.
+      r.blob.scale.setScalar(r.onFoot ? .5 - .06 * Math.min(4, shown.height) : 1);
       playground?.greet(r, time);
     }
+    flights.draw(time, dt);
     coats.draw(time, players);
     for (const emit of effects) emit(time, dt);
+    dust.draw(time, dt);
+    crashes.draw(time, dt);
     animals?.tick(time);
     prizes.draw(time, racers);
     loot.draw(time);
@@ -847,6 +913,7 @@ export function play({
       );
       return;
     }
+    trickPanel.update(time);
     if (timer) timer.textContent = clock(me.finished ?? time);
     if (purse) {
       purse.textContent = String(me.coins).padStart(2, "0") + "/10";
@@ -865,11 +932,9 @@ export function play({
       ? level === 4
         ? "Release!"
         : "Drift"
-      : me.chain && !me.hopping
-        ? me.trickName + (me.chain > 1 ? " ×" + me.chain : "")
-        : turbo
-          ? "Turbo"
-          : "";
+      : turbo
+        ? "Turbo"
+        : "";
     charge.className = "level" + level + (fill > 0 ? " charging" : "");
     charge.style?.setProperty("--fill", fill);
     if (!charge.textContent && me.draft > 0) {
@@ -906,7 +971,8 @@ export function play({
       6,
       dt,
     );
-    chase.rise = damp(chase.rise, me.shown.height, 10, dt);
+    chase.rise = followHeight(chase.rise, me, dt);
+    const pull = crashPull(chase, me, dt);
     // Ease around tight apexes without pinning the camera to the kart's yaw.
     chaseDirection(chase.heading, f, dt);
     const forward = f.clone().lerp(chase.heading, 0.52).normalize();
@@ -914,7 +980,7 @@ export function play({
     const rear = pressedOn("KeyQ");
     const look = rear ? -1 : 1;
     const zoom = [0, 2.2, -1.42][view];
-    const back = (portrait ? 9 : 7.45) + zoom + chase.surge * 0.45 + chase.stretch;
+    const back = (portrait ? 9 : 7.45) + zoom + chase.surge * 0.45 + chase.stretch + 2.6 * pull;
     cam.position
       .copy(pos)
       .addScaledVector(
@@ -935,7 +1001,7 @@ export function play({
       zoom * 0.55 -
       0.52 * chase.speed -
       0.29 * Math.abs(me.yaw) +
-      chase.rise * 0.64;
+      chase.rise * 0.64 + 0.8 * pull;
     cam.lookAt(
       pos
         .addScaledVector(f, look * 6.7)
@@ -949,7 +1015,11 @@ export function play({
     cam.rotateZ(-me.yaw * 0.031 - chase.look * 0.012);
     cam.fov = 57 + chase.speed ** 2 * 10 + chase.surge * 8.4 + Math.abs(me.yaw) * 1.6;
     cam.updateProjectionMatrix();
-    if (me.onFoot) footCamera(cam, me, rear);
+    if (me.flying || me.falling) flightCamera(cam, me, chase, dt, rear, route);
+    else {
+      chase.flight = null;
+      if (me.onFoot) footCamera(cam, me, rear);
+    }
     fiveKick(cam, me, time);
     cam.updateMatrixWorld();
     me.buddy?.update(time, me.stars, cam);
@@ -963,22 +1033,22 @@ export function play({
     const status = `<strong>${place}<sup>${ordinal(place)}</sup><sub>/${racers.length}</sub></strong><span>Lap ${me.lap}/${raceLaps} · ${me.cc}cc</span>`;
     if (hud.innerHTML !== status) hud.innerHTML = status;
     const offroad =
-      !me.air && (me.exploring ? !me.exploring.paved : Math.abs(me.x) > (me.cut ? 3.35 : 6.65));
+      !me.air && !me.flying && !me.falling && (me.exploring ? !me.exploring.paved : Math.abs(me.x) > (me.cut ? 3.35 : 6.65));
     speed.classList?.toggle("offroad", offroad);
     alert.textContent =
       time < 0
         ? Math.ceil(-time)
-        : time < until && !(message === "Grinding!" && !me.rail)
+        : time < until
           ? message
           : "";
     if (time >= 0) {
       const notice = !me.returning && drivingNotice(me, padActive() ? "View" : touch ? "Tap here" : "R", time);
       alert.textContent = notice || paintStatus(me, time) || alert.textContent;
     }
-    alert.classList?.toggle("recall", !!(touch && !me.returning && me.exploring));
+    alert.classList?.toggle("recall", !!(touch && !me.returning && me.exploring && !me.flying && !me.falling));
     alert.classList?.toggle("notice", time > 1);
-    speed.style?.setProperty("--fill", Math.min(1, me.v / me.topSpeed));
-    speed.textContent = Math.round(me.v / MPS_PER_MPH) + " mph";
+    speed.style?.setProperty("--fill", Math.min(1, afoot(me) ? footSpeed(me) / 20 : me.v / me.topSpeed));
+    speed.textContent = Math.round((afoot(me) ? footSpeed(me) : me.v) / MPS_PER_MPH) + " mph";
     // Give a nearby shortcut priority over the sharp turn warning.
     const fork = !me.cut && route.cuts.find((c) => wrap(c.start - me.d) < 83);
     const bend = frame(me.d + 9).side.dot(frame(me.d + 44).f);
@@ -1012,17 +1082,23 @@ export function play({
         cue === "fork" ? Math.ceil(wrap(fork.start - me.d)) + "m" : "";
     const pad = padActive();
     const hintKey = pad ? padKeys()[0] : touch ? "Gas" : "W / ↑";
-    const pedal = pedalHint(me, time, hintKey);
+    const pedal = flightHint(me, time, pad ? { gas: padKeys()[0], down: padKeys()[1], up: padKeys()[2], fire: padKeys()[3], drop: "LS" }
+      : touch ? null
+        : { gas: "W / ↑", down: "S / ↓", up: "Space", fire: "F", drop: "G" }) ||
+      pedalHint(me, time, hintKey) || parkedHint(me, sky, pad ? "LB" : touch ? "" : "E");
     if (gasHint.textContent !== pedal) gasHint.textContent = pedal;
     const classic = getLayout() === "classic";
     const paintKey = pad ? (classic ? "B" : "LT") : "F";
-    drawAction(me, time, touch && !pad ? "" : paintKey, pad ? "LS" : "G");
+    const throwKey = pad ? "LS" : afoot(me) ? "X" : "G";
+    drawAction(me, time, touch && !pad ? "" : paintKey, throwKey);
     drawStars(time, touch && !pad ? "Item" : paintKey, rear);
     playground?.draw(me, time, rear);
     drawItems(me, time, cam);
-    paintPanel.update(time, pad ? "LB" : touch ? "" : "E", pad ? "LS" : touch ? "" : "G");
-    const prompt = me.onFoot ? "Run · Space" : jumpPrompt(me, time);
-    const binding = pad ? (classic ? "A" : "RB") : "Space";
+    paintPanel.update(time, pad ? "LB" : touch ? "" : "E", pad || !touch ? throwKey : "");
+    const [, slideKey, rollKey] = pad ? footKeys() : touch ? [] : seatMoves.wasd;
+    moves.update(slideKey, rollKey);
+    const prompt = me.flying ? "Climb · Space" : me.falling ? "Whee!" : me.onFoot ? "Jump · Space" : me.crash ? crashPrompt(me) : jumpPrompt(me, time);
+    const binding = pad ? (afoot(me) ? footKeys()[0] : classic ? "A" : "RB") : "Space";
     hopButton.textContent = prompt.replace("Space", binding);
     if (hopButton.dataset) {
       hopButton.dataset.prompt = me.slide
@@ -1033,6 +1109,8 @@ export function play({
       hopButton.dataset.binding = binding;
     }
     $("#race").classList?.toggle("rear-view", rear);
+    const pedalWord = me.flying ? "Down" : "Brake";
+    if (brakeButton && brakeButton.textContent !== pedalWord) brakeButton.textContent = pedalWord;
 
     engine(
       me.v,
@@ -1046,8 +1124,12 @@ export function play({
     players.forEach((r, i) => {
       const device = split.devices[i];
       r.gasKey = device === "wasd" ? "W" : device === "arrows" ? "↑" : padKeys()[0];
+      r.hopKey = device === "wasd" ? "Space" : device === "arrows" ? "Right Shift" : getLayout() === "classic" ? "A" : "RB";
       r.swapKey = device === "wasd" ? "E" : device === "arrows" ? "," : "LB";
+      r.brakeKey = device === "wasd" ? "S" : device === "arrows" ? "↓" : padKeys()[1];
       r.dropKey = device === "wasd" ? "G" : device === "arrows" ? ";" : "LS";
+      r.throwKey = device === "wasd" ? "X" : r.dropKey;
+      r.footKeys = seatMoves[device] ?? footKeys();
       r.resetKey = device === "wasd" ? "R" : device === "arrows" ? "Backspace" : "View";
       r.itemKey =
         device === "wasd"
@@ -1074,6 +1156,8 @@ export function play({
       drawPaint: drawItems,
       drawZelda: animals.zelda,
       playground,
+      sky,
+      beep,
     });
   const held = players.map(() => 0);
   const splitInput =
@@ -1088,7 +1172,7 @@ export function play({
       },
     });
   function pollSeats() {
-    const states = splitInput.poll();
+    const states = splitInput.poll(players);
     if (paused || $("dialog").open) return;
     states.forEach(({ mask, actions, pressure, rear, view, aim, walk }, i) => {
       const r = players[i];
@@ -1143,6 +1227,7 @@ export function play({
     }
     if (!paused && !done && time > 0 && graphics === "Auto" && adaptive.sample(now - last))
       resize();
+    setWalking(!split && !done && afoot(me));
     const frameDt = clamp((now - last) / 1000, 0, 0.18);
     let dt = frameDt;
     last = now;
@@ -1184,11 +1269,18 @@ export function play({
         paintMatch.dispose();
         roadside.dispose();
         toasty?.dispose();
+        flights.dispose();
         // Seat every driver for the parade, including on-foot finishers.
+        crashes.dispose();
         for (const r of racers) {
+          sky.release(r);
+          if (r.onFoot) r.height = 0;
           r.onFoot = false;
+          r.crash = r.kart.crash = r.ejection = r.rock = null;
           fitKart(r, rigs.get(r.kart.id), scene, route);
         }
+        dust.dispose();
+        setWalking(false);
         for (const emit of effects) emit.dispose();
         engine(null);
         const order = [...racers].sort(ranking);
@@ -1239,7 +1331,9 @@ export function play({
       $("#race").classList?.remove("rear-view");
       engine(null);
       ceremony?.dispose();
+      if (trickPanel) trickPanel.dispose();
       if (paintPanel) paintPanel.dispose();
+      if (moves) moves.dispose();
       playground?.dispose();
       for (const r of players) r.buddy?.dispose();
       if (!done) {
@@ -1251,6 +1345,10 @@ export function play({
         paintMatch.dispose();
         roadside.dispose();
         toasty?.dispose();
+        flights.dispose();
+        dust.dispose();
+        setWalking(false);
+        crashes.dispose();
         for (const emit of effects) emit.dispose();
       }
       coats.dispose();

@@ -13,6 +13,9 @@ export const footSticks = () => axes;
 export const getLayout = () => layout;
 export const padActive = () => active;
 export const padConnected = () => connected;
+// Out of the kart some buttons belong to the feet. race.js says when.
+let walking = false;
+export function setWalking(on) { walking = !!on; }
 
 function notify() {
   if (typeof window !== "undefined")
@@ -74,7 +77,14 @@ function buttons(pad, race, previous = 0) {
   return mask;
 }
 
-function bindings(pad, mask, race, preset) {
+// On foot the left stick walks, so the pedals can jump, slide and roll as in
+// the desktop game. A jumps, X slides and Y looks back in every layout. B
+// rolls, except where it paints and the brake trigger has to.
+const footRoll = preset => preset === "classic" ? 6 : 1;
+// A pedal still held while hopping out is not a move.
+export const footMask = preset => bit(0) | bit(2) | bit(footRoll(preset));
+
+function bindings(pad, mask, race, preset, onFoot = false) {
   const keys = new Set();
   const down = (i) => mask & bit(i);
   function bind(code, yes) {
@@ -98,7 +108,16 @@ function bindings(pad, mask, race, preset) {
     bind("KeyC", down(8));
     bind("Menu", down(9));
   } else {
-    if (preset === "classic") {
+    if (onFoot) {
+      const classic = preset === "classic";
+      bind("ArrowUp", classic && down(7));
+      bind("ArrowDown", down(13));
+      bind("Slide", down(2));
+      bind("Roll", down(footRoll(preset)));
+      bind("Space", down(0) || down(5) || !classic && down(7));
+      bind("KeyF", down(classic ? 1 : 6));
+      bind("KeyQ", down(12) || down(3));
+    } else if (preset === "classic") {
       bind("ArrowUp", down(7));
       bind("ArrowDown", down(6) || down(13));
       bind("ShiftRight", down(5));
@@ -125,8 +144,8 @@ function bindings(pad, mask, race, preset) {
   return { keys, pressure: analog ? Math.min(1, 0.12 + 0.88 * travel) : 1 };
 }
 
-export function padState(pad, race, preset = layout) {
-  return bindings(pad, buttons(pad, race), race, preset);
+export function padState(pad, race, preset = layout, onFoot = false) {
+  return bindings(pad, buttons(pad, race), race, preset, onFoot);
 }
 
 function dialogAction(dialog, code) {
@@ -245,6 +264,7 @@ export function installGamepad(lostPad) {
   let owner = null,
     mode,
     lastLayout = layout,
+    onFoot = false,
     held = 0,
     blocked = 0,
     frame;
@@ -346,13 +366,17 @@ export function installGamepad(lostPad) {
     }
     const prev = held;
     held = readButtons(pad, prev);
+    if (onFoot !== walking) {
+      onFoot = walking;
+      if (onFoot) blocked |= prev & footMask(layout);
+    }
     blocked &= held;
     if (!document.hasFocus() || loading) {
       blur();
       status(active, true);
       return;
     }
-    const { keys, pressure } = bindings(pad, held & ~blocked, racing, layout);
+    const { keys, pressure } = bindings(pad, held & ~blocked, racing, layout, onFoot);
     steering = pressure;
     axes = racing ? stickAxes(pad) : undefined;
     status(active || axes?.aim != null || !!(held & ~prev & ~blocked), true);

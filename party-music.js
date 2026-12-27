@@ -1,8 +1,9 @@
 import { loopPlayer, soundtrack } from "./music.js";
 import title from "./intro.mp3?url";
-import { cloudCarnival, pumpkinParade } from "./catalog.js";
+import { cloudCarnival, isGrandPrix, pumpkinParade } from "./catalog.js";
 
-const grandPrixSongs = { 22: 9, 23: 5, 24: 6, 25: 10, 26: 11 };
+// Without an MP3 decoder the Grand Prix plays one of the synthesized scores.
+const grandPrixScores = { 22: 9, 23: 5, 24: 6, 25: 10, 26: 11 };
 
 // Bundle only local music. The original announcer and voice clips are not
 // imported. Leave decoding to the player so only the current song is live.
@@ -12,7 +13,7 @@ const encores = import.meta.glob("./UnityClient/LegacyAudio/Encores/*.mp3",
 
 export function partyMusic(audio, bus) {
   const visited = new Set();
-  let current, menu = false;
+  let current, grandPrix = false, menu = false;
   return {
     menu() {
       if (menu) return;
@@ -25,16 +26,26 @@ export function partyMusic(audio, bus) {
     queue(course) {
       current?.dispose();
       menu = false;
-      const id = course === cloudCarnival ? 2 : course === pumpkinParade ? 8 : grandPrixSongs[course] ?? course;
-      const alt = encores["./UnityClient/LegacyAudio/Encores/" + id + ".mp3"];
+      const id = course === cloudCarnival ? 2 : course === pumpkinParade ? 8 : grandPrixScores[course] ?? course;
+      grandPrix = isGrandPrix(course);
+      // Each Grand Prix course has two takes of its own song.
+      const file = grandPrix ? course : id;
+      const main = tracks["./soundtrack/" + file + ".mp3"];
+      const alt = encores["./UnityClient/LegacyAudio/Encores/" + file + ".mp3"];
       const key = "./soundtrack/" + id + ".mp3";
       const useEncore = alt && !visited.has(course);
       if (useEncore) visited.add(course);
       else visited.delete(course);
-      current = soundtrack(audio, id, bus, useEncore ? { ...tracks, [key]: alt } : tracks);
+      current = soundtrack(audio, id, bus, { ...tracks, [key]: useEncore ? alt : main });
     },
     start() { current?.play(); },
     pause() { current?.pause(); },
-    victory() { current?.victory?.(); },
+    victory() {
+      if (!grandPrix) return current?.victory?.();
+      current.dispose();
+      current = loopPlayer(audio, bus);
+      current.cue(tracks["./soundtrack/gp-finish.mp3"]);
+      current.play();
+    },
   };
 }

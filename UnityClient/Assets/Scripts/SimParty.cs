@@ -125,7 +125,7 @@ namespace SundayServiceKart
         {
             k.UpcomingStation = -1;
             k.StationGap = float.PositiveInfinity;
-            bool crossing = !k.Running && k.Cut < 0 && k.Distance - old < 4;
+            bool crossing = (!k.Running || k.Piloting) && k.Cut < 0 && k.Distance - old < 4;
             foreach (var station in Stations)
             {
                 // Ramps and turbo lanes work every lap. The six stars are
@@ -134,7 +134,7 @@ namespace SundayServiceKart
                 float end = station.D + (station.Type == SimStation.Ramp ? HoopOffset : 0);
                 if (crossing && old < end && k.Distance >= end)
                 {
-                    if (station.Type == SimStation.Gate && Math.Abs(k.Lane) <= 8.4f && k.Height < 5.5f)
+                    if (station.Type == SimStation.Gate && !k.Piloting && Math.Abs(k.Lane) <= 8.4f && k.Height < 5.5f)
                     {
                         int bit = 1 << station.Index;
                         if ((k.BoostedStations & bit) == 0)
@@ -144,12 +144,12 @@ namespace SundayServiceKart
                             Boost(k, 52, 1.5f, 4);
                         }
                     }
-                    else if (station.Type == SimStation.Ramp && k.Air > 0 && Math.Abs(k.Lane) <= 6.5f &&
+                    else if (station.Type == SimStation.Ramp && (k.Air > 0 || k.Piloting) && Math.Abs(k.Lane) <= 6.5f &&
                         k.Height >= 1 && k.Height <= 7)
                         k.CollectStar(station, 0, Time);
                 }
                 if (k.Distance >= end) continue;
-                if (crossing && station.Type == SimStation.Ramp && old < station.D && k.Distance >= station.D &&
+                if (crossing && !k.Piloting && station.Type == SimStation.Ramp && old < station.D && k.Distance >= station.D &&
                     !k.Rail && !k.OnRamp && k.Air <= 0 && Math.Abs(k.Lane) <= 6.5f)
                     StartRamp(k,station.D,0);
                 if (won) continue;

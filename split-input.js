@@ -1,3 +1,4 @@
+import { afoot, JUMP, ROLL_PRESS, SLIDE_PRESS } from "./footwork.js";
 import {
   connectedPads,
   guardMenuPad,
@@ -21,6 +22,7 @@ const layouts = {
     KeyE: "KeyE",
     KeyF: "KeyF",
     KeyG: "KeyG",
+    KeyX: "KeyX",
     KeyQ: "KeyQ",
     KeyV: "KeyV",
     KeyR: "KeyR",
@@ -32,7 +34,10 @@ const layouts = {
     ArrowRight: "ArrowRight",
     ShiftRight: "Space",
     Enter: "KeyF",
-    Semicolon: "KeyG",
+    Semicolon: "KeyX",
+    Quote: "Slide",
+    Insert: "Slide",
+    BracketLeft: "Roll",
     Comma: "KeyE",
     Slash: "KeyQ",
     Period: "KeyV",
@@ -60,17 +65,24 @@ export function defaultDevices(count) {
 const direction = (keys) =>
   Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
 
+// One move per tick on foot, and the last press wins.
+function move(seat, bits) {
+  seat.actions = seat.actions & ~23 | bits;
+}
+
 // Capture brake and steering when the hop is pressed, even if the player
 // releases the keys before the next physics tick. Bits match race.js.
 function press(seat, code, keys) {
-  if (code === "Space") {
+  if (code === "Space" && seat.walking) move(seat, JUMP);
+  else if (code === "Space") {
     const side = direction(keys);
-    seat.actions |=
-      (side < 0 ? 2 : side > 0 ? 4 : 1) | (keys.has("ArrowDown") ? 16 : 0);
-  } else if (code === "KeyF") seat.actions |= 64;
+    seat.actions |= (side < 0 ? 2 : side > 0 ? 4 : 1) | (keys.has("ArrowDown") ? 16 : 0);
+  } else if (seat.walking && (code === "Slide" || code === "KeyC")) move(seat, SLIDE_PRESS);
+  else if (seat.walking && (code === "Roll" || code === "KeyG" && seat.layout)) move(seat, ROLL_PRESS);
+  else if (code === "KeyF") seat.actions |= 64;
   else if (code === "KeyE") seat.actions |= 32;
   else if (code === "KeyR") seat.actions |= 128;
-  else if (code === "KeyG") seat.actions |= 256;
+  else if (code === "KeyG" || code === "KeyX") seat.actions |= 256;
   else if (code === "KeyV") seat.view = true;
 }
 
@@ -78,10 +90,10 @@ function take(seat) {
   const keys = seat.keys;
   const side = direction(keys);
   const hold =
-    keys.has("Space") ||
+    keys.has("Space") || !seat.walking && (
     keys.has("ShiftLeft") ||
     keys.has("ShiftRight") ||
-    keys.has("KeyC");
+    keys.has("KeyC"));
   const frame = {
     ...(seat.axes && (seat.axes.aim != null || seat.axes.walk) ? seat.axes : {}),
     mask:
@@ -185,7 +197,13 @@ export function createSplitInput(deviceIds, { pause, music, disconnect, rebind }
     return first;
   }
 
-  function poll() {
+  // Each seat's keys change meaning while its driver is out of the kart.
+  function poll(players) {
+    const landed = players && seats.map((seat, i) => {
+      const was = seat.walking;
+      seat.walking = !!players[i] && afoot(players[i]);
+      return seat.walking && !was;
+    });
     if (!suspended && !disposed && controllers.length) {
       const pads = connectedPads();
       const lost = controllers.some(s => !s.offline && !pads.some(p => p.index === s.index));
@@ -205,7 +223,11 @@ export function createSplitInput(deviceIds, { pause, music, disconnect, rebind }
           seat.blocked.clear();
           continue;
         }
-        const { keys, pressure } = padState(pad, true);
+        const { keys, pressure } = padState(pad, true, undefined, seat.walking);
+        // A pedal still held while hopping out is not a move.
+        if (landed?.[seats.indexOf(seat)])
+          for (const code of ["Space", "Slide", "Roll"])
+            if (keys.has(code) && !seat.keys.has(code)) seat.blocked.add(code);
         for (const code of seat.blocked)
           if (!keys.delete(code)) seat.blocked.delete(code);
         for (const code of keys) {

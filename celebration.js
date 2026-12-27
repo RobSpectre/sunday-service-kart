@@ -6,6 +6,8 @@ import { names, colors } from "./models.js";
 import { gapText } from "./lap-pace.js";
 import { raceLaps, raceDistance } from "./race-finish.js";
 import { ordinal } from "./starting-grid.js";
+import { dropTricks } from "./tricks.js";
+import { bestCombo } from "./trick-hud.js";
 
 const $ = (s) => document.querySelector(s);
 // Keep the racing scene alive. The grid reforms behind the winner after
@@ -52,10 +54,11 @@ export function parade({
   const pal = champion ?? finishers.reduce((a, b) => a.highFives > b.highFives ? a : b, finishers[0] ?? winner);
   const bonus = pal.highFives === 3 ? "Duck parade!" + (champion ? " Crown earned!" : "") : pal.highFives + "/3 high fives";
   const prize = party && finishers.length ? `<span>${split ? "Team best " : ""}★ ${stars}/6${note} · ${bonus}</span>` : "";
+  const combo = bestCombo(players);
   const summary = split
-    ? `${players.length} players <i>◆</i> ${finishers.reduce((sum, r) => sum + r.tags, 0)} paint tags ${prize}`
-    : me.finished == null ? "Time's up"
-    : `${rank}${ordinal(rank)} place <i>◆</i> ${formatTime(me.finished)}${newBest} · ${me.tags} paint tags ${prize}`;
+    ? `${players.length} players <i>◆</i> ${finishers.reduce((sum, r) => sum + r.tags, 0)} paint tags ${prize} ${combo}`
+    : me.finished == null ? "Time's up " + combo
+    : `${rank}${ordinal(rank)} place <i>◆</i> ${formatTime(me.finished)}${newBest} · ${me.tags} paint tags ${prize} ${combo}`;
   card.innerHTML = `<div class="laurels"><small>★ Paintball Party · ${me.cc}cc ★</small><b>${names[winner.id]} wins!</b></div>
   <div class="finishing"><div class="result">${summary}</div>
   <div class="standings">${rows}</div>
@@ -82,12 +85,9 @@ export function parade({
       yaw: 0,
       heading: 0,
       air: 0,
-      stunts: null,
       slide: 0,
-      hit: 0,
       boost: 0,
       hopping: false,
-      spin: 0,
       height: 0,
       ramp: null,
       rail: null,
@@ -96,7 +96,6 @@ export function parade({
       thrust: 0,
       pitch: 0,
       bump: 0,
-      chain: 0,
       landed: -10,
       acceleration: 0,
       sideForce: 0,
@@ -104,6 +103,7 @@ export function parade({
       reverse: false,
       backing: false,
     });
+    dropTricks(r);
     r.base.visible = true;
     r.base.traverse((o) => {
       if (o.isInstancedMesh) o.visible = false;

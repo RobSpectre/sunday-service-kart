@@ -133,7 +133,7 @@ namespace SundayServiceKart
                 if(gate.Kind==SimGate.Air)
                 {
                     var t=PutSign(signs[0],gate.Pose);
-                    t.position+=Vector3.up*4.33f;
+                    t.position+=Vector3.up*SimRace.HoopHeight;
                     hoops.Add((t,t.rotation));
                 }
                 else if(gate.Kind==SimGate.Slalom)PutSign(signs[1+gate.Step],gate.Pose);

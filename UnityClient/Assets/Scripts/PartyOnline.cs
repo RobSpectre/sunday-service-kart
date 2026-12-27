@@ -6,13 +6,13 @@ namespace SundayServiceKart
 {
     public sealed partial class ServiceKart
     {
-        internal const string RoomPath="/paintball-v5";
+        internal const string RoomPath="/paintball-v6";
         const int ManualSteering=1<<23;
         // Bit 14 is a reserved one-tick action ignored by older players.
         const int ReadySignal=1<<14;
         int compatibleSeats;
         string server, joinCode="";
-        bool online, awaitingSettings;
+        bool online, awaitingSettings, rejoin;
         NativeRoom room;
         NativeRoom.Message lobby, onlineRace;
         SimInputBuffer frames;
@@ -26,6 +26,16 @@ namespace SundayServiceKart
             input.PreferMenuDevice();
             ChangeSeats(1);
             Go(Page.Online);
+        }
+
+        // A full room or a wrong digit. Choose fewer drivers or correct the
+        // code without starting over.
+        void TryAgain()
+        {
+            turnSetup=false;
+            roomCC=localEngineCC;
+            online=true;
+            Go(Page.Online,joinCode.Length>0?1:0);
         }
 
         void CloseOnline()
@@ -155,9 +165,8 @@ namespace SundayServiceKart
             if(focus==2){ChangeSeats(1+Mod(count-1+dir,4));return;}
             if(focus>=3 && focus<3+count){input.Swap(focus-3,dir);return;}
             if(!press)return;
-            joinCode="";
-            if(focus==0)StartFromGarage();
-            else if(focus==1)Go(Page.Join);
+            if(focus==0){joinCode="";StartFromGarage();}
+            else if(focus==1)Go(Page.Join,joinCode.Length==6?11:0);
             else Leave(Page.Title);
         }
 
@@ -219,14 +228,14 @@ namespace SundayServiceKart
             Text(lobby.code,new Rect(x,195,716,101),82,Sun,block);
             // One generous row for a small group, then two rows of six.
             int seats=lobby.drivers.Length, rows=seats>6?2:1, across=(seats+rows-1)/rows;
-            float cell=716f/across, tall=rows==1?152:76;
+            float cell=716f/across, tall=rows==1?152:78;
             for(int i=0;i<seats;i++)
             {
                 int id=lobby.drivers[i];
                 bool mine=Array.IndexOf(lobby.localIds,id)>=0;
                 float center=x+cell*(i%across+.5f), y=296+i/across*tall;
-                Picture(portraits[id],center,y+(rows==1?54:25),rows==1?104:58);
-                Text(roster.Drivers[id].Name,new Rect(center-cell/2+3,y+(rows==1?103:50),cell-6,rows==1?45:26),rows==1?30:23,mine?Teal:Foam);
+                Picture(portraits[id],center,y+(rows==1?54:23),rows==1?104:52);
+                Text(roster.Drivers[id].Name,new Rect(center-cell/2+3,y+(rows==1?103:47),cell-6,rows==1?45:26),rows==1?30:23,mine?Teal:Foam);
             }
             Text(HostStatus()+(lobby.host?" Start when everyone is here.":" Your drivers are in teal."),
                 new Rect(x,451,716,56),30,Frost,body);

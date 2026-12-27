@@ -56,7 +56,7 @@ export function victoryLap(r) {
   // The browser has rigid sleeves. Aim at the midpoint of the desktop
   // elbow arc while retaining each original shoulder socket and reach.
   for (const arm of arms) {
-    const side = Math.sign(arm.position.x);
+    const side = arm.side;
     const cue = side < 0 ? move.left : move.right;
     arm.scale.z = 1;
     arm.rotation.set(-cue[1] * rad, side * cue[0] * rad, side * cue[2] * rad * .43, "YXZ");

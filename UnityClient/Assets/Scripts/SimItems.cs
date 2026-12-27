@@ -12,7 +12,6 @@ namespace SundayServiceKart
         public float Ready;
         internal float UseAt;
         internal bool ActionHeld;
-        internal float SpinAt = -100;
         public int ReserveItem = -1, ReservePeppers;
         public float ReserveReady;
         internal float ReserveUseAt;
@@ -44,6 +43,8 @@ namespace SundayServiceKart
         public int Type, Owner;
         public float X, Y, Z, Yaw, Life, Age;
         internal int Struck;
+        // A balloon let go from an aircraft.
+        public bool Dropped { get; internal set; }
         internal bool Impact;
         internal float VX, VY, VZ;
         internal float StartX, StartY, StartZ;
@@ -194,6 +195,8 @@ namespace SundayServiceKart
             }
             else if (drop)
             {
+                // It was meant as a throw before the driver got in.
+                if (Tick <= k.HurryUntil) return;
                 Say(k,"Dropped " + ItemNames[k.Item]);
                 k.AdvancePrize();
             }
@@ -264,7 +267,7 @@ namespace SundayServiceKart
                     }
                     foreach (SimKart other in Karts)
                         if (other != r && Nearby(r,other.X,other.Y,other.Z,23) && Reachable(r,other.X,other.Y,other.Z))
-                            ItemHit(other,6,.56f,.63f);
+                            ItemHit(other,6,other.X-r.X,other.Z-r.Z);
                     return;
                 case 9: Boost(r, 50, 0.96f, 5); if (r.Item == 9) r.UseAt = Time + 1.13f; return;
                 case 10: r.Magnet = Time + 8; Boost(r, 45, 1.15f); return;
@@ -392,17 +395,11 @@ namespace SundayServiceKart
 
         // Kart toys interrupt the race and cost coins. Only washable
         // paint can empty the driver and kart meters.
-        bool ItemHit(SimKart k,int type,float duration,float keep)
+        // The push points the way the kart is knocked.
+        bool ItemHit(SimKart k,int type,float pushX,float pushZ,float power = 1)
         {
-            if (k.Running || k.Finished >= 0 || k.Shield > Time || k.Hit > Time ||
-                k.Air > 0 || k.Rail || k.OnRamp || HoopApproach(k)) return false;
-            k.SpinAt = Time;
-            k.Hit = Time + duration;
-            k.Speed *= keep;
+            if (!CanTopple(k) || !Topple(k,type,pushX,pushZ,power)) return false;
             k.Coins = Math.Max(0,k.Coins-2);
-            k.Boosts.Clear();
-            k.Boost = k.Turbo = k.Charge = k.Draft = 0;
-            k.Slide = k.Level = k.JumpTicks = k.JumpLevel = 0;
             Say(k,ItemNames[type]+"!");
             return true;
         }
@@ -414,7 +411,7 @@ namespace SundayServiceKart
                 case Mallet:
                     foreach (var other in Karts)
                         if (CanTag(k,other) && Nearby(other,k.X,k.Y,k.Z,7.6f) && Reachable(k,other.X,other.Y,other.Z))
-                            ItemHit(other,type,.79f,.43f);
+                            ItemHit(other,type,other.X-k.X,other.Z-k.Z);
                     break;
                 case Puddle:
                     Drop(k,true);
@@ -460,7 +457,7 @@ namespace SundayServiceKart
             {
                 SimKart leader = null;
                 foreach (var k in Karts)
-                    if (k.Finished < 0 && !k.Running && (leader == null || k.RaceDistance > leader.RaceDistance))
+                    if (k.Finished < 0 && (!k.Running || k.Piloting) && (leader == null || k.RaceDistance > leader.RaceDistance))
                         leader = k;
                 if (leader == null) { o.Life = 0; return; }
                 float t = Smooth(o.Age/1.72f), orbit = o.Age*6, dive = Smooth(o.Life/.51f);
@@ -485,10 +482,15 @@ namespace SundayServiceKart
             }
             o.Life = 0;
             float radius = pad ? 16 : chase ? 10 : splash ? 12 : BarrelRadius;
+            if (o.Dropped) SplashPeople(o,center,radius*.6f);
             foreach (var k in Karts)
-                if (k.Seat != o.Owner && Nearby(k,o.X,o.Y,o.Z,radius) && ClearFraction(center,PulseOrigin(k)) >= 1 &&
-                    ItemHit(k,o.Type,chase ? 1.28f : splash ? .92f : .8f,chase ? .16f : .32f) && !chase)
+            {
+                if (k.Seat == o.Owner || !Nearby(k,o.X,o.Y,o.Z,radius)) continue;
+                if (chase && k.Piloting) HurtAircraft(k,Karts[o.Owner],center,4,55);
+                else if (ClearFraction(center,PulseOrigin(k)) >= 1 &&
+                    ItemHit(k,o.Type,k.X-o.X,k.Z-o.Z,Nearby(k,o.X,o.Y,o.Z,radius*.45f) ? 1 : .75f) && !chase)
                     Stain(k,Karts[o.Owner],center,Nearby(k,o.X,o.Y,o.Z,radius*.45f) ? 5 : 2);
+            }
         }
 
         void MovePrize(SimItem o)
@@ -506,14 +508,12 @@ namespace SundayServiceKart
                 float dx = k.X-o.X, dz = k.Z-o.Z;
                 if (dx*dx+dz*dz > radius*radius || Math.Abs(k.Y+.8f-o.Y)>1.1f ||
                     !Reachable(k,o.X,o.Y-.2f,o.Z)) continue;
-                float duration = type == 1 ? .81f : type == 7 ? .52f : type == 8 ? .73f : type == 4 ? .62f : .91f;
-                if (!ItemHit(k,type,duration,type == 1 ? .27f : .45f)) continue;
-                if (type == 8 || type == 2)
-                {
-                    k.Shove = (k.Lane<0 ? -1 : 1)*(type==8 ? 24 : 16);
-                    k.BumpedAt = Time;
-                    k.BumpForce = .71f;
-                }
+                // Along its flight, and a little to the side it caught.
+                float flight = (float)Math.Sqrt(o.VX*o.VX+o.VZ*o.VZ);
+                if (flight > .1f) flight = 1.4f/flight;
+                if (!ItemHit(k,type,dx+o.VX*flight,dz+o.VZ*flight)) continue;
+                k.BumpedAt = Time;
+                k.BumpForce = .71f;
                 o.Struck |= 1 << k.Seat;
                 if (type != 8) { o.Life = 0; break; }
             }

@@ -72,7 +72,8 @@ namespace SundayServiceKart
                 yield return Capture("drive");
                 while(k.Distance<330)Hold(1,1);
                 yield return Capture("verge");
-                while(k.Speed>1)Hold(2,1);
+                // Nobody climbs out in mid-air or while turning over.
+                while(k.Speed>1 || k.Air>0 || k.OnRamp || k.Crashing)Hold(k.Speed>1?2:3,1);
                 Hold(SimRace.BoardBit,1);
                 Hold(0,20);
                 yield return Capture("hop-out");

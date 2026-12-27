@@ -9,8 +9,9 @@ import { pathToFileURL } from "node:url";
 const file = resolve(process.env.SSK_HTML || "Sunday Service Kart.html");
 const html = readFileSync(file, "utf8");
 const clips = ["UnityClient/Assets/Resources/Toasty.mp3", "intro.mp3", "soundtrack/ny-finish.mp3",
-  ...Array.from({ length: 12 }, (_, i) => "soundtrack/" + i + ".mp3"),
-  ...[2, 6, 7, 8].map(i => "UnityClient/LegacyAudio/Encores/" + i + ".mp3")];
+  "soundtrack/gp-finish.mp3",
+  ...[...Array(12).keys(), 22, 23, 24, 25, 26].map(i => "soundtrack/" + i + ".mp3"),
+  ...[2, 6, 7, 8, 22, 23, 24, 25, 26].map(i => "UnityClient/LegacyAudio/Encores/" + i + ".mp3")];
 for (const clip of clips) assert.ok(html.includes(readFileSync(clip).toString("base64")), clip);
 assert.equal(html.match(/data:audio\/mpeg;base64,/g)?.length, clips.length);
 const browser = await chromium.launch({
@@ -62,11 +63,20 @@ try {
   assert.equal(menu.seconds, home.seconds);
   assert.equal(race.seconds, resume.seconds);
   assert.ok(resume.offset > 0);
+  // A Grand Prix course opens with the second take of its own song.
+  await page.click("#engineCC");
+  await page.click('[data-cc="50"]');
+  for (let i = 0; i < 40 && await page.locator(".course b").textContent() !== "Monaco"; i++)
+    await page.click("#next");
+  await page.click("#start");
+  await page.waitForFunction(() => window.loops.length === 5);
+  const own = await page.evaluate(() => window.loops[4].seconds);
+  assert.ok(Math.abs(own - 142.3) < .3, "Monaco played a " + own + " second song");
   await page.reload();
   await page.click("#controller");
   assert.equal(await volume.textContent(), "Music · 75%");
   assert.deepEqual(errors, []);
-  console.log("PASS 18 music files, Toasty voice, menu, race, pause, resume, mute and saved volume");
+  console.log("PASS 29 music files, Toasty voice, menu, race, Grand Prix song, pause, resume, mute and saved volume");
 } finally {
   await browser.close();
 }

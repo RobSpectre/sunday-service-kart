@@ -10,6 +10,7 @@ import { rewards } from "../rewards.js";
 import { surface } from "../detail.js";
 import { shoulders } from "./unity-art-roads.js";
 import { courseFurniture, fixtureJoint } from "./unity-breakables.js";
+import { aircraftArt } from "./unity-art-aircraft.js";
 
 export async function prepare() {
   await Promise.all(
@@ -113,13 +114,14 @@ export async function convert(kind, id) {
   const car = kind === "vehicle" || painted;
   const driver = kind === "driver";
   const buddy = kind === "buddy";
-  const posed = car || driver || buddy;
+  const aircraft = kind === "aircraft";
+  const posed = car || driver || buddy || aircraft;
   const route = world && circuit(new T.Scene(), id);
   if (world) shoulders(route, id);
   if (world && id !== cloudCarnival && id !== pumpkinParade) courseFurniture(route, id);
   const root = world
     ? route.world
-    : painted ? livery(id) : car ? chassis(id) : driver ? character(id) : buddy ? buddyModel(id) : item(id);
+    : painted ? livery(id) : car ? chassis(id) : driver ? character(id) : buddy ? buddyModel(id) : aircraft ? aircraftArt(id) : item(id);
   // Position flyover planes, ghosts and the stage equalizer in a valid pose.
   if (world) root.userData.animate?.(3.75, { distanceToSquared: () => 0 });
   root.updateMatrixWorld(true);
@@ -165,7 +167,8 @@ export async function convert(kind, id) {
       (tex && tex.colorSpace !== T.SRGBColorSpace ? 16 : 0) |
       (tex && tex === water ? 32 : 0) |
       (m.userData?.beacon === "blue" ? 64 : 0) |
-      (m.userData?.beacon === "red" ? 128 : 0);
+      (m.userData?.beacon === "red" ? 128 : 0) |
+      (m.name === "tint" ? 256 : 0);
     const key = [
       flags,
       tex?.id,
@@ -203,7 +206,7 @@ export async function convert(kind, id) {
       const name = ["Scenic", o.userData.motion, ...axis.toArray().map(v => Math.round(v * 1000))].join(" ");
       origins.push({ name, p });
     }
-    if ((posed && joints.has(o.name)) || ((kind === "item" || buddy) && o.name && o !== root)) {
+    if ((posed && joints.has(o.name)) || ((kind === "item" || buddy || aircraft) && o.name && o !== root)) {
       joint = origins.length;
       const p = new T.Vector3()
         .setFromMatrixPosition(o.matrixWorld)

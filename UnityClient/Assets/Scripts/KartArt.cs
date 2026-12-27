@@ -427,7 +427,7 @@ namespace SundayServiceKart
 
         sealed partial class Builder
         {
-            readonly bool light, actor, racer, circuit, canPack;
+            readonly bool light, actor, racer, circuit, canPack, open;
             readonly Dictionary<(int, int), Shade> ground;
             readonly List<Object> resources;
             readonly List<Mesh> tiles = new List<Mesh>();
@@ -448,8 +448,9 @@ namespace SundayServiceKart
                 new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4)
             };
 
-            public Builder(BinaryReader r, bool light, bool racer, List<Object> resources, Dictionary<(int, int), Shade> ground = null)
+            public Builder(BinaryReader r, bool light, bool racer, List<Object> resources, Dictionary<(int, int), Shade> ground = null, bool open = false)
             {
+                this.open = open;
                 this.ground = ground;
                 circuit = ground != null;
                 this.resources = resources;
@@ -604,7 +605,7 @@ namespace SundayServiceKart
                 }
                 mesh.bounds=new Bounds((low+high)*.5f,high-low+Vector3.one*.05f);
                 if (middle > 0) SetDistance(mesh, circuit ? 6 : light ? 28 : 56, ni, middle, distant);
-                mesh.UploadMeshData(true);
+                mesh.UploadMeshData(!open);
                 tiles.Add(mesh);
             }
         }
@@ -738,14 +739,13 @@ namespace SundayServiceKart
                             for (int i = 0; i < materials.Length; ++i)
                                 materials[i] = Paint(shader, r, out plain[i], out matte[i]);
                             var wet = new Material[materials.Length];
-                            if (key.StartsWith("driver", StringComparison.Ordinal) || key.StartsWith("vehicle", StringComparison.Ordinal))
+                            bool racer = Racer(key);
+                            if (racer)
                                 for (int i = 0; i < wet.Length; ++i) resources.Add(wet[i] = KartArtInstance.WetPaint(materials[i]));
                             bool course = light && key.StartsWith("course", StringComparison.Ordinal);
-                            bool racer = key.StartsWith("driver", StringComparison.Ordinal) ||
-                                key.StartsWith("vehicle", StringComparison.Ordinal);
                             if (racer) shades = new Shade[joints.Length];
                             if (Circuit(key)) ground = new Dictionary<(int, int), Shade>();
-                            var builder = new Builder(r, light, racer, resources, ground);
+                            var builder = new Builder(r, light, racer, resources, ground, Editable(key));
                             int blocks = r.ReadInt32();
                             parts = new List<Part>(blocks);
                             for (int i = 0; i < blocks; ++i)
@@ -810,16 +810,16 @@ namespace SundayServiceKart
                 string texture = Text(r);
                 plain = texture.Length == 0;
                 int flags = r.ReadInt32();
-                var mat = new Material(shader) { name = key + " paint", enableInstancing = true };
+                var mat = new Material(shader) { name = key + ((flags & 256) != 0 ? PilotPaint : " paint"), enableInstancing = true };
                 resources.Add(mat);
                 bool course = key.StartsWith("course", StringComparison.Ordinal);
-                if (course) mat.SetFloat("_Scenic", 1);
+                if (course || key.StartsWith("airfield", StringComparison.Ordinal)) mat.SetFloat("_Scenic", 1);
                 if(IsPickup) mat.EnableKeyword("KART_PICKUP");
                 else if(key!="item14" && key.StartsWith("item",StringComparison.Ordinal)) mat.EnableKeyword("KART_PRIZE");
                 mat.mainTextureScale = new Vector2(r.ReadSingle(), r.ReadSingle());
                 float gloss = r.ReadSingle();
                 mat.SetFloat("_Gloss", gloss);
-                if(key.StartsWith("vehicle", StringComparison.Ordinal))
+                if(key.StartsWith("vehicle", StringComparison.Ordinal) || key.StartsWith("aircraft", StringComparison.Ordinal))
                 {
                     mat.EnableKeyword("KART_FINISH");
                     mat.SetFloat("_Satin",key=="vehicle2" ? .68f : 0);

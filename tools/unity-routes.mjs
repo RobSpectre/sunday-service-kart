@@ -167,8 +167,9 @@ for (const name of ['soundtrack', 'temperance', 'announcer.mp3']) {
 }
 mkdirSync(assets+'soundtrack',{recursive:true});
 copyFileSync('intro.mp3',assets+'intro.mp3');
-for(const id of [...Array(12).keys(),'ny-finish'])
+const grandPrix=[22,23,24,25,26];
+for(const id of [...Array(12).keys(),'ny-finish',...grandPrix,'gp-finish'])
   copyFileSync('soundtrack/'+id+'.mp3',assets+'soundtrack/'+id+'.mp3');
-for(const id of [2,6,7,8])
+for(const id of [2,6,7,8,...grandPrix])
   copyFileSync('UnityClient/LegacyAudio/Encores/'+id+'.mp3',assets+'soundtrack/encore-'+id+'.mp3');
 copyFileSync('public/credits.txt',root+'StreamingAssets/credits.txt');

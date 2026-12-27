@@ -42,7 +42,11 @@ namespace SundayServiceKart
                 case Page.Settings: PlayerPrefs.Save();Go(optionsFrom,optionsFrom==Page.Title?3:1+count);break;
                 case Page.Credits:Go(Page.Settings,8);break;
                 case Page.Title:focus=Titles.Length-1;break;
-                case Page.Failure:if(roster==null)Application.Quit();else Leave(Page.Title);break;
+                case Page.Failure:
+                    if(roster==null)Application.Quit();
+                    else if(rejoin)TryAgain();
+                    else Leave(Page.Title);
+                    break;
                 default:Leave(Page.Title);break;
             }
         }
@@ -312,7 +316,7 @@ namespace SundayServiceKart
             Bar(8,Row(8),"Credits");Bar(9,Row(9),"Back");
             int l=input.Layout;
             string[][] columns={
-                new[]{"","Hold gas","Steer","Item / Paint","Brake","Hop"},
+                new[]{"","Hold gas","Steer","Item / Paint","Brake","Jump"},
                 new[]{"WASD","W","A / D","F","S","Space"},
                 new[]{"Arrows","Up","Left / Right","Enter","Down","Right Shift"},
                 new[]{"Xbox",Gas[l],"Stick",Item[l],Brake[l],Drift[l]}};
@@ -371,7 +375,8 @@ namespace SundayServiceKart
                 }
                 string mark=k.Finished>=0?Clock(k.Finished):
                     Mathf.Clamp(Mathf.FloorToInt(100*k.RaceDistance/sim.RaceLength),0,99)+"% of race";
-                Text(mark,new Rect(x+(mine?452:396),y,mine?92:148,high),29,k.Finished>=0?Foam:Frost,body,TextAnchor.MiddleRight);
+                bool narrow=mine && k.Finished>=0;
+                Text(mark,new Rect(x+(narrow?452:396),y,narrow?92:148,high),29,k.Finished>=0?Foam:Frost,body,TextAnchor.MiddleRight);
             }
             Text(engineCC+"cc   "+pb+(newStars>0?"   +"+newStars+" club star"+(newStars==1?"":"s"):""),new Rect(x,642,560,38),21,Sun,block);
             Bar(0,new Rect(x+24,684,512,70),room!=null?"Back to room":TakingTurns?"Next player":"Race again",null,true);
@@ -380,6 +385,33 @@ namespace SundayServiceKart
             {
                 Bar(1,new Rect(x+24,768,302,62),"Next course");
                 Bar(2,new Rect(x+340,768,196,62),"Menu");
+            }
+            BestCombos();
+        }
+
+        // The biggest combo of each player at this screen, beside the parade.
+        readonly string[] comboScores=new string[4], comboNotes=new string[4];
+        readonly int[] comboShown=new int[4];
+        void BestCombos()
+        {
+            float slide=1-Mathf.SmoothStep(0,1,(Age-.5f)*1.8f), y=848-52*locals.Length;
+            float x=left+22-460*slide;
+            if(slide>=1)return;
+            Box(new Rect(x,y-52,438,52*locals.Length+60),Panel,22);
+            Text(locals.Length>1?"Best combos":"Best combo",new Rect(x+22,y-48,300,46),31,Sun,display,TextAnchor.MiddleLeft);
+            for(int i=0;i<locals.Length;i++,y+=52)
+            {
+                var k=locals[i];
+                int shown=k.BestCombo*64+k.BestTricks;
+                if(comboScores[i]==null || comboShown[i]!=shown)
+                {
+                    comboShown[i]=shown;
+                    comboScores[i]=k.BestCombo>0?RaceHUD.Thousands(k.BestCombo):"None yet";
+                    comboNotes[i]=k.BestCombo>0?k.BestTricks+(k.BestTricks==1?" trick":" tricks"):"Tap jump in the air";
+                }
+                Picture(portraits[k.Id],x+44,y+24,48);
+                Text(comboScores[i],new Rect(x+78,y,172,48),33,Foam,block,TextAnchor.MiddleLeft);
+                Text(comboNotes[i],new Rect(x+252,y,166,48),28,Teal,body,TextAnchor.MiddleRight);
             }
         }
         void Overlay()
@@ -391,7 +423,7 @@ namespace SundayServiceKart
                 Text("Pit stop",new Rect(x,175,680,74),62,Sun);
                 string help=input.MissingSeat>0 ? "P"+input.MissingSeat+" pad offline. Reconnect or press Start on a new pad." :
                     room!=null?HostStatus()+" The race keeps going.":GasHint;
-                Text(help,new Rect(x,250,680,39),26,Teal,body);
+                Text(help,new Rect(x,244,680,39),26,Teal,body);
                 float step=Mathf.Min(81,359f/(count+3));
                 float y=286+(359-step*(count+3))/2;
                 Bar(0,new Rect(x,y,680,step-9),"Resume",null,true);

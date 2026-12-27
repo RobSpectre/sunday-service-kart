@@ -4,6 +4,7 @@ import { streetTraffic } from "./traffic.js";
 import { temperanceCalls } from "./temperance.js";
 import * as T from "three";
 import { ball, box, cyl, group } from "./models.js";
+import { canThrow, throwKart } from "./crash.js";
 
 const ink = 0x192039,
   cream = 0xfff7dd,
@@ -282,18 +283,13 @@ export function roadside(
         for (const r of racers) {
           if (
             r.cut ||
-            r.shield > t ||
-            r.hit > t ||
-            r.rail ||
+            !canThrow(r, t) ||
             r.height > (ground ? 0.27 : 1.26) ||
             Math.abs(wrap(d + z - r.d)) > 1.98 ||
             Math.abs(r.x - x) > w
           )
             continue;
-          r.v *= 0.52;
-          r.hit = t + 0.83;
-          r.boost = 0;
-          r.level = r.slide = r.charge = 0;
+          throwKart(r, t, "tumble", { side: Math.sign(r.x - x), along: -1 });
           if (r === viewer) say(label, 180);
         }
       }

@@ -1,4 +1,4 @@
-import { MathUtils } from "three";
+import { MathUtils, Vector3 } from "three";
 import { drawItem, items, prizeKey, takeItem, MALLET, BALLOON, BARREL, PAD, STORM } from "./pickups.js";
 import { boxFull, pickupRows, touching } from "./roadside-pickups.js";
 import { drivingFrame } from "./free-drive.js";
@@ -8,33 +8,34 @@ import { boost } from "./driving.js";
 import { advance } from "./routes.js";
 import { names } from "./models.js";
 import { stain, stopped } from "./kart-party.js";
-import { RAMP } from "./block-party.js";
+import { canThrow, itemThrow, onApproach, throwKart } from "./crash.js";
 import { ranking } from "./race-finish.js";
 
 const { clamp } = MathUtils;
+// A hop takes a crate along. Only a real jump sails over it.
+export const crateReach = 1.6;
+// Homing items never bother with these. A crash on the run-up to a star hoop
+// would leave too little road to reach it.
 function protectedKart(r, time) {
-  // A spin on the run-up leaves too little speed to reach the star hoop.
-  const approach = r.nextStation?.type === RAMP && r.nextStation.d - r.d < 40;
-  return approach || r.exploring || r.onFoot || stopped(r) ||
+  return onApproach(r) || r.exploring || r.onFoot || stopped(r) ||
     r.shield > time || r.safeUntil > time || r.finished != null;
 }
 
-// Kart items spin and slow rivals as in the original race. Only washable
-// paint changes HP. Keep both slots with the driver through a kart swap.
-function spin(r, type, time, duration, keep) {
+// Kart items throw rivals through the air. Only washable paint changes HP.
+// Keep both slots with the driver through a kart swap.
+function crash(r, type, time, push) {
   r.coins = Math.max(0, r.coins - 2);
-  r.hit = time + duration;
   r.impact = time;
   r.impactItem = type;
-  r.boost = 0;
-  r.v *= keep;
+  throwKart(r, time, itemThrow[type], push);
 }
 
 export function kartItems(scene, route, racers, players, seed, say, beep) {
   const { frame, wrap, length } = route;
   const me = players[0], objects = [];
+  for (const r of racers) r.fate = seed;
   const loot = itemEffects(scene, route, me, false, players);
-  let issued = 0, nextStorm = 20;
+  let issued = 0, nextStorm = 20, flights = null;
   const { boxes } = pickupRows(route);
   const crates = (route.pads ?? []).filter(p => p.type === "crate").flatMap(({ d }) =>
     [-4, 0, 4].map(x => ({ d, x, cut: null, pos: frame(d, x).pos })));
@@ -57,8 +58,8 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
   }
 
   function pick(r, d, time, seat) {
-    if (r.onFoot || stopped(r) || r.cut || r.air || r.rail || r.finished != null ||
-        r.reserve || Math.abs(r.x) >= 5.8) return false;
+    if (r.onFoot || stopped(r) || r.cut || r.rail || r.finished != null ||
+        r.air > 0 && r.height > crateReach || r.reserve || Math.abs(r.x) >= 5.8) return false;
     if (!deal(r, time, seat)) return false;
     r.crate = { d, x: Math.round(r.x / 4) * 4 };
     return true;
@@ -111,7 +112,7 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
     if (r.onFoot && speedShoes(r, type, time)) return;
     const from = launchFrom(r);
     if (type === MALLET) {
-      burst({ type, owner: r, d: from.d, x: from.x, cut: r.cut }, time, 7.6, .79, .43);
+      burst({ type, owner: r, d: from.d, x: from.x, cut: r.cut }, time, 7.6);
       return;
     }
     if (type === 9) {
@@ -132,23 +133,14 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
       for (let i = objects.length - 1; i >= 0; i--)
         if (nearby(objects[i])) clearObject(i);
       for (const target of racers) {
-        if (
-          target === r ||
-          !nearby(target) ||
-          protectedKart(target, time) ||
-          target.air
-        )
-          continue;
-        spin(target, type, time, .74, .57);
+        if (target === r || !nearby(target) || !canThrow(target, time)) continue;
+        crash(target, type, time, away(r, target));
         if (target === me) say("Cowbell!", 217);
       }
       return;
     }
     if (type === 3 || type === 5) {
-      if (type === 5) {
-        r.shield = time + 5;
-        r.hit = 0;
-      }
+      if (type === 5) r.shield = time + 5;
       boost(r, time, type === 5 ? 57 : 53, type === 5 ? 5 : 2.45);
       if (r === me) say(type === 5 ? "Invincible!" : "Cider boost!");
       return;
@@ -209,36 +201,45 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
   }
   const gap = (o, r) => Math.hypot((r.d - o.d) / (o.cut?.ratio || 1), r.x - o.x);
   function near(o, r, time, radius) {
-    return r !== o.owner && r.cut === o.cut && !protectedKart(r, time) &&
-      !r.air && !r.rail && !r.ramp && !(r.hit > time) &&
-      gap(o, r) <= radius;
+    return r !== o.owner && r.cut === o.cut && canThrow(r, time) && gap(o, r) <= radius;
   }
-  function burst(o, time, radius, duration, keep) {
+  // Blasts throw everyone away from the middle.
+  const away = (o, r) => ({ side: clamp((r.x - o.x) / 2.5, -1, 1), along: Math.sign(r.d - o.d) || 1 });
+  function burst(o, time, radius) {
     loot.wave(o, radius, time);
     for (const r of racers) if (near(o, r, time, radius)) {
-      spin(r, o.type, time, duration, keep);
+      crash(r, o.type, time, away(o, r));
       // Mallets and storms are dry. Paint is thickest near the middle.
       if (o.type === BALLOON || o.type === BARREL || o.type === PAD)
         stain(r, o.owner, o.model.position.clone(), gap(o, r) <= radius * .45 ? .62 : .38);
       if (r === me) say(items[o.type] + "!", 213);
     }
   }
+  // A paint balloon that was dropped from the air lands as a thrown one does.
+  function splat(owner, d, x, { x: px, y, z }, time) {
+    burst({ type: BALLOON, owner, d, x, cut: null, model: { position: new Vector3(px, y, z) } }, time, 8);
+  }
   function areaItem(o, time, dt) {
     const pad = o.type === PAD, storm = o.type === STORM, balloon = o.type === BALLOON;
     if (storm) {
-      const lead = racers.filter(r => !r.onFoot && !r.exploring && r.finished == null)
+      const lead = racers.filter(r => (r.flying || !r.onFoot && !r.exploring) && r.finished == null)
         .sort(ranking)[0];
       if (!lead) return true;
+      o.lead = lead;
       o.d = lead.d;
       o.x = lead.x;
       o.cut = lead.cut;
     } else if (!pad) travel(o, o.speed * dt);
     moveProp(o, time, route);
+    // A storm cloud is the one thing that reaches a leader who is flying.
+    if (storm && o.lead.flying) {
+      o.model.position.add(drivingFrame(route, o.lead).pos).sub(frame(o.d, o.x).pos);
+      if (time >= o.expiry) flights?.hit(o.lead.craft, o.owner, { driver: 0, kart: 75 }, null, time);
+    }
     if (pad && time >= o.expiry) return true;
     if (pad && time - o.start < .6) return false;
     if (time < o.expiry && (storm || !racers.some(r => near(o, r, time, balloon ? 2.7 : 3.35)))) return false;
-    burst(o, time, pad ? 16 : storm ? 10 : balloon ? 12 : 14,
-      storm ? 1.28 : balloon ? .92 : .8, storm ? .16 : .32);
+    burst(o, time, pad ? 16 : storm ? 10 : balloon ? 12 : 14);
     return true;
   }
   function step(time, dt) {
@@ -288,28 +289,22 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
         );
       }
       for (const r of racers) {
-        if (
-          r === o.owner ||
-          o.struck.has(r) ||
-          r.hit > time ||
-          r.cut !== o.cut ||
-          protectedKart(r, time) ||
-          r.air > 0 ||
-          r.rail
-        )
-          continue;
+        if (r === o.owner || o.struck.has(r) || r.cut !== o.cut || !canThrow(r, time)) continue;
         const delta = wrap(r.d - o.d + length / 2) - length / 2;
         if (
           Math.abs(delta) < 2.2 &&
           Math.abs(r.x - o.x) <
             (mud ? 3.35 : o.type === 8 ? 2.76 : o.type === 7 ? 1.57 : 2.02)
         ) {
-          spin(r, o.type, time, mud ? 1.7 : 1.18, .32);
+          // Off to the far side of whatever arrived, and over backwards when
+          // it came from in front.
+          const back = o.type === 11 || o.type === 12 || (o.along ?? 1) < 0;
+          crash(r, o.type, time, { side: clamp((r.x - o.x) / 1.2 + (o.lane || 0) * .4, -1, 1), along: back ? -1 : 1 });
           o.struck.add(r);
           if (o.type !== 8) o.expiry = 0;
           if (r === me || o.owner === me)
             say(
-              r === me ? items[o.type] + " spin!" : names[r.id] + " stalled!",
+              r === me ? items[o.type] + "!" : names[r.id] + " went flying!",
               156,
             );
           if (o.type !== 8) break;
@@ -324,7 +319,8 @@ export function kartItems(scene, route, racers, players, seed, say, beep) {
   }
 
   return {
-    pick, forage, use, step,
+    pick, forage, use, step, splat,
+    set flights(sky) { flights = sky; },
     draw: time => loot.draw(time, racers, objects),
     drawCrates: loot.drawCrates,
     dispose() {

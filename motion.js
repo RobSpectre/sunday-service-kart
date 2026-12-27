@@ -1,12 +1,11 @@
 import { alignKart, way } from "./dynamics.js";
 import { victoryLap } from "./victory.js";
+import { rideAlong, trickPose } from "./trick-moves.js";
 import * as T from "three";
 const { clamp, damp } = T.MathUtils;
-const cycle = Math.PI * 2;
-const pivot = new T.Vector3();
+const pivot = new T.Vector3(), axle = new T.Vector3();
 const pulse = (elapsed, span) =>
   Math.sin(Math.PI * clamp(elapsed / span, 0, 1));
-const ease = (t) => t * t * (3 - 2 * t);
 
 // Physics runs at 60 Hz. Interpolate only presentation coordinates so a
 // 90/120/144 Hz screen gets a new camera and kart pose on every refresh.
@@ -19,8 +18,10 @@ export function rememberPose(r) {
   old.height = r.height;
   old.travel = r.travel;
   old.heading = r.heading;
+  old.spun = r.spun;
   if (r.exploring) {
     old.exploring ??= {};
+    old.exploring.y = undefined;
     Object.assign(old.exploring, r.exploring);
   } else old.exploring = null;
 }
@@ -28,19 +29,23 @@ export function rememberPose(r) {
 export function displayPose(r, fraction) {
   const current = r.shown ??= {};
   const old = r.previousPose;
-  const from = !old || old.cut !== r.cut || Math.abs(old.d - r.d)>4 ||
-    Math.abs(old.x - r.x)>1.5 || Math.abs(old.height - r.height)>2 ? r : old;
+  const from = !old || old.cut !== r.cut || !r.flying && ( Math.abs(old.d - r.d)>4 ||
+    Math.abs(old.x - r.x)>1.5 || Math.abs(old.height - r.height)>2) ? r : old;
   const t = clamp(fraction, 0, 1);
+  current.lag = (1 - t) / 60;
   current.d = T.MathUtils.lerp(from.d, r.d, t);
   current.x = T.MathUtils.lerp(from.x, r.x, t);
   current.height = T.MathUtils.lerp(from.height, r.height, t);
   current.travel = T.MathUtils.lerp(from.travel, r.travel, t);
   current.heading = T.MathUtils.lerp(from.heading, r.heading, t);
+  current.spun = from.spun > r.spun ? r.spun : T.MathUtils.lerp(from.spun ?? 0, r.spun ?? 0, t);
   if (r.exploring) {
     const start = from.exploring || r.exploring;
     current.exploring ??= {};
     for (const key of ["x", "z"])
       current.exploring[key] = T.MathUtils.lerp(start[key], r.exploring[key], t);
+    const { y } = r.exploring;
+    current.exploring.y = y == null ? undefined : T.MathUtils.lerp(start.y ?? y, y, t);
     // Against traffic, +π and -π point the same way. Interpolate across
     // that seam without swinging the kart and camera through a full turn.
     const delta = r.exploring.yaw - start.yaw;
@@ -101,7 +106,7 @@ export function trailSpeed(state, r, dt) {
 }
 
 // A soft, underdamped spring. Short substeps stay stable at any frame rate.
-function spring(r, key, target, stiffness, damping, dt) {
+export function spring(r, key, target, stiffness, damping, dt) {
   const s = (r.springs ??= {})[key] ??= { at: 0, rate: 0 };
   for (let left = Math.min(dt, .1); left > 0; left -= .008) {
     const h = Math.min(left, .008);
@@ -126,13 +131,6 @@ export function pose(r, time, dt, ground, shown = r) {
   // even when an uphill ramp brings the ground up sooner.
   const airtime = r.air ? time - r.jump + r.air : 0;
   const hang = r.air && !r.hopping ? pulse(time - r.jump, airtime) : 0;
-  const crash = r.hit > time && time >= 0;
-  if (crash && r.hit !== r.seenHit) {
-    r.seenHit = r.hit;
-    r.spinOut = time;
-  }
-  const impact = crash ? clamp((time - r.spinOut) / 0.74, 0, 1) : 0;
-  const stun = Math.sin(impact * Math.PI);
   const yaw = shown.heading || 0;
   const lean = clamp(0.58 * r.turn + 0.65 * r.yaw, -1, 1);
   const slip = 0.74 * r.yaw;
@@ -142,10 +140,6 @@ export function pose(r, time, dt, ground, shown = r) {
     yaw + slip,
   );
   if (r.parade != null && victoryLap(r)) return;
-  const hopKick =
-    r.hopping && r.spin
-      ? pulse(time - r.spin, Math.min(0.18, time - r.spin + r.air))
-      : 0;
   const settle =
     landing >= 0 && landing < 0.46
       ? Math.sin(landing * 25) *
@@ -176,27 +170,39 @@ export function pose(r, time, dt, ground, shown = r) {
   const rev = r.armed && time < 0 ? 0.014 * Math.sin(time * 62) : 0;
   m.rotation.set(
     pitch + 0.048 * settle - 0.09 * launch + rev,
-    cycle * ease(impact),
-    -r.bank + sideKick + hopKick * 0.5 + 0.28 * stun,
+    0,
+    -r.bank + sideKick,
     "YXZ",
   );
-  if (r.stunts)
-    for (const s of r.stunts) {
-      const t = clamp((time - s.start) / s.duration, 0, 1);
-      m.rotation[s.axis] += cycle * ease(t) * s.sign;
-    }
   const center = (r.kart?.id ?? r.id) === 0 ? 1.48 : 1.22;
-  pivot.set(0, center, 0).applyEuler(m.rotation);
+  pivot.set(0, center, 0);
+  // Off its wheels or on foot there is no trick to draw. crash-view.js and
+  // foot-poses.js take it from here.
+  const riding = !r.crash && !r.ejection && !r.onFoot;
+  if (!riding) {
+    r.tilt = null;
+    r.floating = 0;
+  }
+  const move = riding ? trickPose(r, time, dt, shown) : null;
+  if (move) {
+    m.rotation.x += move.x;
+    m.rotation.y += move.y;
+    m.rotation.z += move.z;
+    // A wheelie turns about the back axle, everything else about the middle.
+    const back = r.wheels.at(-1);
+    if (move.rear && back) pivot.lerp(axle.copy(back.position).setX(0).multiply(m.scale), move.rear);
+  }
+  const pivotY = pivot.y, pivotZ = pivot.z;
+  r.footing = shown.height + 0.085 + (move?.lift ?? 0);
+  pivot.applyEuler(m.rotation);
   m.position.set(
     -pivot.x + 0.22 * r.yaw,
-    shown.height +
-      center +
-      0.085 -
+    r.footing +
+      pivotY -
       pivot.y -
       0.104 * settle +
-      0.34 * stun +
       0.17 * launch,
-    -pivot.z,
+    pivotZ - pivot.z,
   );
   r.wheels.forEach((w) => {
     // In a slide the front wheels point where the kart is going.
@@ -209,16 +215,15 @@ export function pose(r, time, dt, ground, shown = r) {
       : 0;
   const parade =
     r.parade == null ? 0 : 0.54 + 0.46 * Math.sin(r.parade * 5 + r.id);
-  const joy = Math.max(cheer, wave, hang, stun, parade);
+  const joy = Math.max(cheer, wave, hang, parade);
   const side = r.id % 2 ? 1 : -1;
   for (const arm of r.arms) {
-    const s = Math.sign(arm.position.x);
+    const s = arm.side;
     const raised =
       s === side
         ? joy
         : Math.max(
             hang,
-            stun,
             r.winner ? 0.82 + 0.18 * Math.cos(r.parade * 7) : 0,
           );
     arm.rotation.set(
@@ -243,14 +248,14 @@ export function pose(r, time, dt, ground, shown = r) {
     0.17 * joy -
     0.17 * settle;
   head.rotation.set(
-    0.05 * Math.sin(beat) - 0.19 * r.thrust + 0.29 * stun - 0.25 * joy,
+    0.05 * Math.sin(beat) - 0.19 * r.thrust - 0.25 * joy,
     -0.52 * lean +
       side * glance +
-      0.18 * Math.sin(beat * 0.58) +
-      0.42 * Math.sin(impact * cycle * 2) * stun,
+      0.18 * Math.sin(beat * 0.58),
     0.23 * lean +
       0.17 * joy * Math.sin(beat * 1.7) +
       0.05 * r.thrust * Math.sin(beat * 4),
   );
   r.thrust = damp(r.thrust, boosting ? 1 : 0, 12, dt);
+  rideAlong(r, move);
 }

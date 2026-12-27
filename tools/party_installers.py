@@ -16,6 +16,8 @@ from xml.sax.saxutils import quoteattr
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".unity-local/paintball-tools/usr"
 GAME = "Sunday Service Kart Paintball"
+ICON = "UnityClient/Assets/Icon/AppIcon.png"
+ICON_SMALL = "UnityClient/Assets/Icon/AppIconSmall.png"
 BUNDLE = "com.sundayservice.kart.paintball"
 BASE = "Sunday-Service-Kart-Paintball-"
 WINDOWS = BASE + "Setup.exe"
@@ -82,10 +84,12 @@ def windows(source, work, version, root):
         if not (payload / name).stat().st_size:
             raise ValueError(f"Empty file in Windows player: {name}")
 
-    sizes = (16, 32, 48, 64)
-    subprocess.run([program("ffmpeg"), "-loglevel", "error", "-i", root / "UnityClient/Assets/Resources/UI/Kart2.png",
-                    *(["-map", "0:0"] * len(sizes)),
+    # The closer crop keeps the small sizes readable.
+    sizes = (16, 32, 48, 64, 128, 256)
+    subprocess.run([program("ffmpeg"), "-loglevel", "error", "-i", root / ICON_SMALL, "-i", root / ICON,
+                    *[s for n in sizes for s in ("-map", "0:0" if n <= 48 else "1:0")],
                     *[s for i, n in enumerate(sizes) for s in (f"-s:v:{i}", f"{n}x{n}")],
+                    "-sws_flags", "area",
                     "-c:v", "bmp", "-pix_fmt", "bgra", payload / "Kart.ico"], check=True)
     # Reverse order removes children first. RMDir leaves unrelated files alone.
     lines = []
@@ -225,7 +229,7 @@ def mac(source, work, version, _root):
 
 def linux(source, work, version, root):
     shutil.copyfile(root / "tools/paintball-linux.go", work / "main.go")
-    shutil.copyfile(root / "UnityClient/Assets/Resources/UI/Kart2.png", work / "Kart.png")
+    shutil.copyfile(root / ICON, work / "Kart.png")
     shutil.copyfile(source, work / "player.tar.gz")
     env = dict(os.environ, CGO_ENABLED="0", GOOS="linux", GOARCH="amd64", GOTOOLCHAIN="local",
                GOCACHE=str(LOCAL.parent / "go-cache"))

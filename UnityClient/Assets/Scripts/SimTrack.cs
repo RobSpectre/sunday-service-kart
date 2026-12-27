@@ -212,7 +212,9 @@ namespace SundayServiceKart
                     r.Distance = Project(r);
                 }
             }
-            else if (r.Distance > old && !r.Rail && !r.OnRamp)
+            // A thrown kart was aimed down the road it was on. Flying over the
+            // mouth of a shortcut does not turn it off there.
+            else if (r.Distance > old && !r.Rail && !r.OnRamp && !r.Crashing)
             {
                 for (int k = 0; k < Track.Cuts.Length; k++)
                 {

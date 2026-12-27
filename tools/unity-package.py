@@ -83,6 +83,10 @@ def check_streaming(streaming):
             require(streaming / "KartArt" / f"{kind}{i}.kart")
     for vehicle, driver in LIVERIES:
         require(streaming / "KartArt" / f"vehicle{vehicle}-{driver}.kart")
+    for name in ("aircraft0", "aircraft1", "airfield0", "airfield1"):
+        for level in ("", "-far"):
+            require(streaming / "KartArt" / f"{name}{level}.kart")
+    require(streaming / "KartArt" / "parachute0.kart")
     # Unity ships all of StreamingAssets. An export from another branch may
     # otherwise pass the required-file checks and still include retired items.
     pickups = {streaming / "KartArt" / f"item{i}.kart" for i in (13, 15)}
@@ -146,11 +150,12 @@ def check_source(project):
     music = resources / "Ported" / "soundtrack"
     require(resources / "Ported/Zelda.bytes")
     require(resources / "Ported/Ada.bytes")
-    expected = {resources / "Ported/intro.mp3", music / "ny-finish.mp3", resources / "Toasty.mp3"}
-    expected.update(music / f"{i}.mp3" for i in range(12))
-    expected.update(music / f"encore-{i}.mp3" for i in (2, 6, 7, 8))
+    expected = {resources / "Ported/intro.mp3", music / "ny-finish.mp3", music / "gp-finish.mp3",
+                resources / "Toasty.mp3"}
+    expected.update(music / f"{i}.mp3" for i in (*range(12), *range(22, 27)))
+    expected.update(music / f"encore-{i}.mp3" for i in (2, 6, 7, 8, *range(22, 27)))
     if {p for p in assets.rglob("*") if p.suffix.lower() in {".wav", ".mp3", ".ogg"}} != expected:
-        raise ValueError("Expected the 18 Paintball Party music clips and Toasty's voice")
+        raise ValueError("Expected the 29 Paintball Party music clips and Toasty's voice")
     for i in range(VEHICLES):
         require(resources / "UI" / f"Kart{i}.png")
     catalog = resources / "Ported/Catalog.json"

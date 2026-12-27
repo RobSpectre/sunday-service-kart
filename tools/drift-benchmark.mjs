@@ -47,7 +47,6 @@ function run(frame, apex, id, speed, lane, mode) {
     charge: 0,
     slide: 0,
     air: 0,
-    hit: 0,
     boost: 0,
     boostSpeed: 48,
     height: 0,

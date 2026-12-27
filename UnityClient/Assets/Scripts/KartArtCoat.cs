@@ -27,6 +27,9 @@ namespace SundayServiceKart
         static readonly CoatForm Suit = new CoatForm {
             centre=new Vector3(0,.35f,0), size=new Vector3(.5f,.75f,.42f), reach=2.7f, ease=1.7f };
 
+        static readonly CoatForm Plane = new CoatForm {
+            centre=new Vector3(0,1.9f,-.5f), size=new Vector3(1.5f,.9f,2.4f), reach=4.6f, ease=1 };
+
         static readonly int SpotId=Shader.PropertyToID("_CoatSpot"), PaintId=Shader.PropertyToID("_CoatPaint"),
             AgeId=Shader.PropertyToID("_CoatAge"), RestId=Shader.PropertyToID("_CoatRest"),
             BodyId=Shader.PropertyToID("_CoatBody"), ScaleId=Shader.PropertyToID("_CoatScale");
@@ -76,6 +79,7 @@ namespace SundayServiceKart
         internal void ShowDriverCoat(bool on)=>driver.ShowCoat(on);
         internal void PaintDriver(PaintCoat coat,Color[] colors)=>driver.Wear(coat,colors,Suit);
         internal void PaintBody(PaintCoat coat,Color[] colors)=>Wear(coat,colors,Shell);
+        internal void PaintAircraft(PaintCoat coat,Color[] colors)=>Wear(coat,colors,Plane);
 
         // Blocks change on a hit or when a colour has gone. The shader ages
         // every layer from the race clock in between.

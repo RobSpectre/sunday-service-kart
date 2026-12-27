@@ -117,15 +117,20 @@ namespace SundayServiceKart
             foreach(var card in new[]{"Monaco","Spa","Shanghai","Suzuka","Interlagos"})
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", card + ".png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "VictoryMoves.json"));
+            RequireFile(Path.Combine(Application.dataPath, "Icon", "AppIcon.png"));
+            RequireFile(Path.Combine(Application.dataPath, "Icon", "AppIconSmall.png"));
             RequireFile(Path.Combine(Application.dataPath, "Resources", "PawPals.json"));
             var portedMusic = Path.Combine(Application.dataPath, "Resources", "Ported");
             RequireFile(Path.Combine(portedMusic,"Zelda.bytes"));
             RequireFile(Path.Combine(portedMusic,"intro.mp3"));
             for(int i=0;i<12;i++)RequireFile(Path.Combine(portedMusic,"soundtrack",i+".mp3"));
-            foreach(var clip in new[]{"ny-finish","encore-2","encore-6","encore-7","encore-8"})
+            foreach(var clip in new[]{"ny-finish","gp-finish","encore-2","encore-6","encore-7","encore-8"})
                 RequireFile(Path.Combine(portedMusic,"soundtrack",clip+".mp3"));
+            for(int i=SimRace.Monaco;i<=SimRace.Interlagos;i++)
+                foreach(var take in new[]{"","encore-"})
+                    RequireFile(Path.Combine(portedMusic,"soundtrack",take+i+".mp3"));
             RequireFile(Path.Combine(Application.dataPath,"Resources","Toasty.mp3"));
-            if(Directory.GetFiles(Application.dataPath,"*.mp3",SearchOption.AllDirectories).Length!=19)
+            if(Directory.GetFiles(Application.dataPath,"*.mp3",SearchOption.AllDirectories).Length!=30)
                 throw new BuildFailedException("Unexpected recordings in Paintball Party. Check the audio export.");
             string art = Path.Combine(assets, "KartArt");
             for (int i = 0; i < SimRace.DriverCount; ++i)
@@ -151,6 +156,9 @@ namespace SundayServiceKart
             }
             for (int i = 0; i < 2; i++)
                 RequireFile(Path.Combine(Application.dataPath, "Resources", "UI", "Prize" + i + ".png"));
+            foreach (var plane in new[] { "aircraft0", "aircraft1", "airfield0", "airfield1" })
+                foreach (var level in new[] { "", "-far" }) RequireFile(Path.Combine(art, plane + level + ".kart"));
+            RequireFile(Path.Combine(art, "parachute0.kart"));
             RequireFile(Path.Combine(art, "item13.kart")); // Crate
             RequireFile(Path.Combine(art, "item15.kart")); // Coin
             for (int i = 0; i < SimRace.CourseCount; i++)

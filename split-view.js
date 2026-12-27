@@ -4,10 +4,17 @@ import { colors, names, MPS_PER_MPH } from "./models.js";
 import { driftMeter } from "./driving.js";
 import { turboPulse, way } from "./dynamics.js";
 import { actionHUD, paintHUD, paintStatus } from "./paint-hud.js";
+import { footMoves } from "./foot-hud.js";
+import { afoot, footSpeed } from "./footwork.js";
 import { footCamera } from "./foot-aim.js";
+import { flightCamera } from "./aircraft-view.js";
+import { flightHint, parkedHint } from "./aircraft-hud.js";
 import { pedalHint } from "./controls.js";
+import { landingSoon } from "./crash.js";
+import { crashPull, followHeight } from "./crash-view.js";
 import { chaseDirection, inView, lookAhead, trailSpeed, travelView } from "./motion.js";
 import { starStrip } from "./party-hud.js";
+import { trickHUD } from "./trick-hud.js";
 import { drivingNotice, raceLaps } from "./race-finish.js";
 import { ordinal } from "./starting-grid.js";
 
@@ -43,7 +50,8 @@ function chaseCamera(far) {
         : 0;
     const speed = trailSpeed(trail, r, dt);
     surge = damp(surge, boost, boost > surge ? 16 : 6, dt);
-    rise = damp(rise, shown.height, 10, dt);
+    rise = followHeight(rise, r, dt);
+    const pull = crashPull(trail, r, dt);
     offset = damp(
       offset,
       way(r) * r.lateral * 0.06 + r.yaw * 0.84,
@@ -65,7 +73,7 @@ function chaseCamera(far) {
     // Narrow panes need more road on both sides during a drift.
     const narrow = clamp((1.2 - aspect) / 0.5, 0, 1);
     const sway = 1 - 0.47 * narrow;
-    const back = 7.45 + 1.55 * narrow + zoom + surge * 0.45 + trail.stretch;
+    const back = 7.45 + 1.55 * narrow + zoom + surge * 0.45 + trail.stretch + 2.6 * pull;
     const kick =
       age > 0 && age < 0.38 ? Math.sin(age * 19) * Math.exp(-age * 9) : 0;
     camera.position
@@ -79,7 +87,8 @@ function chaseCamera(far) {
       zoom * 0.55 -
       0.52 * speed -
       0.29 * Math.abs(r.yaw) +
-      rise * 0.64;
+      rise * 0.64 +
+      0.8 * pull;
     target
       .copy(pos)
       .addScaledVector(f, sign * 6.7)
@@ -94,7 +103,11 @@ function chaseCamera(far) {
     camera.fov =
       57 + speed ** 2 * 10 + surge * 8.4 + Math.abs(r.yaw) * 1.6 + 3 * narrow;
     camera.updateProjectionMatrix();
-    if (r.onFoot) footCamera(camera, r, r.rear);
+    if (r.flying || r.falling) flightCamera(camera, r, trail, dt, r.rear, route);
+    else {
+      trail.flight = null;
+      if (r.onFoot) footCamera(camera, r, r.rear);
+    }
     fiveKick(camera, r, time);
     return { camera, view };
   };
@@ -126,8 +139,6 @@ function updateCharge(el, r, time) {
     label = r.level === 4 ? "Release!" : "Drift";
     level = r.level;
     fill = driftMeter(r.charge);
-  } else if (r.chain && !r.hopping) {
-    label = r.trickName + (r.chain > 1 ? " ×" + r.chain : "");
   } else if (r.turboEnd > time && r.boost > time) {
     label = "Turbo";
     fill = (r.turboEnd - time) / (r.turboEnd - r.turboStart);
@@ -143,7 +154,7 @@ function updateCharge(el, r, time) {
   }
 }
 
-function playerHUD(root, r, index, route, racers) {
+function playerHUD(root, r, index, route, racers, sky, beep) {
   const pane = document.createElement("section");
   pane.className = "sv-pane";
   pane.style.setProperty("--paint", paint(r));
@@ -175,28 +186,35 @@ function playerHUD(root, r, index, route, racers) {
     call = find(".sv-call"),
     guide = find(".sv-guide");
   const action = actionHUD(find(".sv-item"));
-  const panel = paintHUD(pane, r, racers);
+  const panel = paintHUD(pane, r, racers, undefined, undefined, sky);
   const stars = starStrip(find(".star-strip"), r);
+  const moves = footMoves(pane, r, null, ["Jump", "Slide", "Roll"]);
+  const tricks = trickHUD(pane, r, beep);
   return (ground, time, place) => {
     text(rank, String(place));
     text(suffix, ordinal(place));
     text(lap, `Lap ${r.lap}/${raceLaps} · ${r.cc}cc`);
     text(coins, String(r.coins).padStart(2, "0"));
-    text(speed, String(Math.round(r.v / MPS_PER_MPH)));
+    text(speed, String(Math.round((afoot(r) ? footSpeed(r) : r.v) / MPS_PER_MPH)));
     pane.classList.toggle("leading", place === 1);
     pane.classList.toggle("boosting", time > 0 && r.boost > time && !r.braking);
     pane.classList.toggle(
       "offroad",
-      !r.air && (r.exploring ? !r.exploring.paved : Math.abs(r.x) > (r.cut ? 3.35 : 6.65)),
+      !r.air && !r.flying && !r.falling && (r.exploring ? !r.exploring.paved : Math.abs(r.x) > (r.cut ? 3.35 : 6.65)),
     );
-    action(r, time, r.itemKey, r.dropKey);
-    panel.update(time, r.swapKey, r.dropKey);
+    const throwKey = afoot(r) ? r.throwKey : r.dropKey;
+    action(r, time, r.itemKey, throwKey);
+    panel.update(time, r.swapKey, throwKey);
+    moves.update(...r.footKeys);
     stars(time, r.itemKey, r.rear);
+    tricks.update(time);
     updateGuide(guide, r, route, time, ground);
     if (r.finished != null) text(charge, "");
     else updateCharge(charge, r, time);
     call.classList.toggle("start", time < 0.72);
-    text(pedal, pedalHint(r, time, r.gasKey));
+    text(pedal, landingSoon(r) ? "Save it! · " + r.hopKey :
+      flightHint(r, time, { gas: r.gasKey, down: r.brakeKey, up: r.hopKey, fire: r.itemKey, drop: r.dropKey }) ||
+      pedalHint(r, time, r.gasKey) || parkedHint(r, sky, r.swapKey));
     text(call, time < 0 ? String(Math.ceil(-time))
       : time < 0.72 ? "Go!"
       : (!r.returning && drivingNotice(r, r.resetKey, time)) || paintStatus(r, time));
@@ -243,6 +261,8 @@ export function splitView({
   drawPaint,
   drawZelda,
   playground,
+  sky,
+  beep,
 }) {
   const race = document.querySelector("#race");
   const map = race.querySelector("#map");
@@ -251,7 +271,7 @@ export function splitView({
   const views = players.map((r, i) => ({
     racer: r,
     aim: chaseCamera(far),
-    hud: playerHUD(root, r, i, route, racers),
+    hud: playerHUD(root, r, i, route, racers, sky, beep),
   }));
   const board =
     players.length === 3 ? standings(root, racers, players, map) : null;

@@ -22,7 +22,7 @@ Close the game before installing a newer release. The installers are unsigned. W
 
 Run `Sunday-Service-Kart-Paintball-Setup.exe`. Setup installs in `%LOCALAPPDATA%\Programs\Sunday Service Kart Paintball` for the current account. Desktop and Start menu shortcuts open `SundayServiceKart.exe` directly. Use Installed apps to uninstall. The uninstaller deletes individual packaged files and removes only empty folders. Saved games and settings live outside the install directory.
 
-The builder uses the repository's Kart2 artwork for the icon, checks for uninstaller code and compares the extracted setup files with the Windows payload using 7-Zip.
+The builder makes the icon from `UnityClient/Assets/Icon` (`AppIconSmall.png` up to 48 pixels, `AppIcon.png` above), checks for uninstaller code and compares the extracted setup files with the Windows payload using 7-Zip.
 
 ## macOS
 

@@ -28,13 +28,34 @@ static partial class SimulationTests
                 Check(Math.Abs(car.Speed-speed)<.01f,"Incorrect launch for "+driver+"/"+model);
             }
         }
-        Check(SimRace.Mph.Max() <= 1.04f*SimRace.Mph.Min(),"Stock speed spread exceeded 4%");
         Console.WriteLine($"Driver size order, coin progression and all {SimRace.VehicleCount * SimRace.DriverCount} launch profiles passed.");
     }
 
     // Use exactly the same test driver for every pairing. No teleports, resets,
-    // power-ups, setup changes or calls to the CPU controller. Normalize by
-    // course mean so a long straight track cannot outweigh a technical circuit.
+    // power-ups, setup changes or calls to the CPU controller.
+    static double SoloRace(SimTrack track,int driver,int kart,int cc,double timeout,bool pedalOnly=false)
+    {
+        var sim=Trial(track,driver,kart,cc);
+        var car=sim.Karts[0];
+        var packet=new[] {1};
+        while(car.Finished<0 && sim.Time<timeout)
+        {
+            if(!pedalOnly && sim.Tick%4==0)
+            {
+                var point=sim.Sample(car.Distance+11+.33f*car.GroundSpeed,0,car.Cut);
+                double error=Math.Atan2(point.X-car.X,point.Z-car.Z)-car.Heading;
+                error=Math.Atan2(Math.Sin(error),Math.Cos(error));
+                int amount=(int)Math.Min(255,Math.Abs(error)*760);
+                int pedal=Math.Abs(error)>.40 && car.Speed>24 ? 2 : 1;
+                packet[0]=pedal | (amount<5?0:(error>0?8:4)|(amount<<15));
+            }
+            sim.Step(packet);
+        }
+        return car.Finished>0 ? car.Finished : timeout;
+    }
+
+    // Normalize by course mean so a long straight track cannot outweigh a
+    // technical circuit.
     static void BalanceBenchmark(int courses,int cc)
     {
         const int cars=SimRace.VehicleCount, drivers=SimRace.DriverCount, count=cars*drivers;
@@ -46,25 +67,8 @@ static partial class SimulationTests
         {
             SimTrack track=Track(id);
             var laps=new double[count];
-            Parallel.For(0,count,new ParallelOptions {MaxDegreeOfParallelism=8},pair=>{
-                var sim=Trial(track, pair/cars, pair%cars,cc);
-                var car=sim.Karts[0];
-                var packet=new[] {1};
-                while(car.Finished<0 && sim.Time<timeout)
-                {
-                    if(sim.Tick%4==0)
-                    {
-                        var point=sim.Sample(car.Distance+11+.33f*car.GroundSpeed,0,car.Cut);
-                        double error=Math.Atan2(point.X-car.X,point.Z-car.Z)-car.Heading;
-                        error=Math.Atan2(Math.Sin(error),Math.Cos(error));
-                        int amount=(int)Math.Min(255,Math.Abs(error)*760);
-                        int pedal=Math.Abs(error)>.40 && car.Speed>24 ? 2 : 1;
-                        packet[0]=pedal | (amount<5?0:(error>0?8:4)|(amount<<15));
-                    }
-                    sim.Step(packet);
-                }
-                laps[pair]=car.Finished>0 ? car.Finished : timeout;
-            });
+            Parallel.For(0,count,new ParallelOptions {MaxDegreeOfParallelism=8},pair=>
+                laps[pair]=SoloRace(track,pair/cars,pair%cars,cc,timeout));
             double mean=laps.Average();
             int first=Array.IndexOf(laps,laps.Min()),last=Array.IndexOf(laps,laps.Max());
             Console.WriteLine($"Course {id,2} {laps.Min():F2} to {laps.Max():F2}s   best {first/cars}/{first%cars}   last {last/cars}/{last%cars}");

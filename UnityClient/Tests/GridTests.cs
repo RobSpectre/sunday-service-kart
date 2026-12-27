@@ -43,6 +43,31 @@ static partial class SimulationTests
         Console.WriteLine($"Clear grids of {SimRace.GridSize} on {tracks.Length} courses.");
     }
 
+    // A computer kart far out in front lets up. Nobody else does, and
+    // neither does a leader with company.
+    static void LoneLeader()
+    {
+        var race = new SimRace(Runway(),new[] { 0 });
+        for (int i = 0; i < 181; i++) race.Step(new[] { 0 });
+        SimKart lead = race.Karts[5], next = race.Karts[7], player = race.Karts[0];
+        float Share(SimKart k) => race.RivalPace(k)/(k.Pace*k.SpeedFactor);
+        void Place(float first, float second, float driver)
+        {
+            foreach (var k in race.Karts) Warp(race,k,20+4*k.Seat,0,0);
+            Warp(race,lead,first,0,0);
+            Warp(race,next,second,0,0);
+            Warp(race,player,driver,0,0);
+            race.Step(new[] { 0 });
+        }
+        Place(400,380,100);
+        Check(lead.Place == 1 && Share(lead) == 1 && Share(next) == 1,"A leader with company let up");
+        Place(400,200,100);
+        Check(Math.Abs(Share(lead)-.95f) < .001f && Share(next) == 1,"A lone leader ran away");
+        Place(400,200,600);
+        Check(player.Place == 1 && Share(lead) == 1 && Share(next) == 1,"A rival let up behind a player");
+        Console.WriteLine("Only a computer kart alone in front lets up.");
+    }
+
     // Watch every start for a jam. Nobody may sit still on the opening lap
     // or need repeated rescues, and all twelve must reach the flag.
     static void FieldRaces(bool verbose = false)

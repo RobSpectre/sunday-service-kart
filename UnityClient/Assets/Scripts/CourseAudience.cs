@@ -67,6 +67,8 @@ namespace SundayServiceKart
                 }
                 var home=new SimPose{X=spot.x,Y=spot.y,Z=spot.z};
                 if(!ghost)home=sim.AudienceAnchor(home,spot.yaw*Mathf.Deg2Rad,guitar!=0);
+                // Nobody cheers from the middle of an airstrip.
+                if(Touches(pads,V(home.X,home.Y,home.Z),.6f))continue;
                 var actor=new Performer {
                     centre=V(home.X,home.Y,home.Z),facing=Quaternion.Euler(0,spot.yaw,0),
                     phase=cast.Count*2.43f,scale=ghost?1:guitar!=0?1.78f:.91f+.115f*Mathf.Cos(spot.style),

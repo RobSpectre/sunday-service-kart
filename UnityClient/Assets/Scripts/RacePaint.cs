@@ -104,15 +104,16 @@ namespace SundayServiceKart
             }
             // Let both arms do the trick and the victory wave. The prop is
             // under props so it also disappears on the first parade frame.
-            bool visible=k.Running && !k.Flying && gun>0 && k.Finished<0 && k.Hit<=sim.Time;
+            bool visible=k.Running && !k.Flying && !k.Aloft && gun>0 && k.Finished<0 && k.Hit<=sim.Time;
             if(prop && prop.gameObject.activeSelf!=visible)prop.gameObject.SetActive(visible);
-            if(gun<=0)return;
+            if(gun<=0 || k.Aloft)return;
             int age=sim.Tick-k.LastPulseTick;
             if(visible)
             {
                 float pop=1-Mathf.Clamp01(age/7f);
                 prop.transform.localScale=Vector3.one*.78f;
-                riders[i].CarryPaint(prop.transform,pop*pop,k.AimPitch);
+                if(k.Rolling)riders[i].HugPaint(prop.transform);
+                else riders[i].CarryPaint(prop.transform,pop*pop,k.AimPitch);
                 tips[i]=prop.transform.TransformPoint(PaintMarkerArt.Muzzle(gun));
             }
             else tips[i]=shown[i]+Vector3.up*1.4f+Rotation(k.Motion)*Vector3.forward*1.3f;
@@ -222,14 +223,23 @@ namespace SundayServiceKart
                 // Ease the visible bead from the glove to the authoritative
                 // path. Never bend a shot toward a newly equipped marker.
                 float age=sim.Tick-ball.Fired+fraction;
-                if(age<2 && ball.Gun==equipped[ball.Seat])
+                if(age<2 && (ball.Gun==equipped[ball.Seat] || sim.Karts[ball.Seat].Piloting))
                     at=Vector3.Lerp(tips[ball.Seat],at,Mathf.Clamp01(age*.5f));
-                float size=ball.Gun==SimRace.Shotgun?.49f:ball.Gun==SimRace.RPG?1.22f:
+                // Seen from behind an aircraft a ball starts twenty metres away.
+                bool plane=sim.Karts[ball.Seat].Piloting;
+                float size=plane?ball.Gun==SimRace.Cannon?2.2f:1.6f:ball.Gun==SimRace.Shotgun?.49f:ball.Gun==SimRace.RPG?1.22f:
                     ball.Gun==SimRace.Plasma?1.05f:.78f;
-                if(count==airborne.Length)System.Array.Resize(ref airborne,count*2);
+                if(count+4>airborne.Length)System.Array.Resize(ref airborne,airborne.Length*2);
                 airborne[count++]=new ParticleSystem.Particle {
                     position=at,startColor=tint,startSize=size,startLifetime=1,remainingLifetime=1
                 };
+                // A tail of drops, to follow a burst from the air to the road.
+                if(plane && age>2)
+                    for(int n=1;n<4;n++)
+                        airborne[count++]=new ParticleSystem.Particle {
+                            position=at-(Point(ball.At)-from)*(n*.62f),startColor=tint,startSize=size*(1-n*.2f),
+                            startLifetime=1,remainingLifetime=1
+                        };
                 if(effects && sim.Tick>paintTick && NearPlayer(at,75))
                 {
                     if(pop)Fleck(starShine[view],from,Vector3.zero,PartyArt.Gold,.57f,.2f,ball.Fired);

@@ -174,6 +174,8 @@ namespace SundayServiceKart
                 AssignRide(seat);
             }
             PrepareCoats();
+            PrepareCrashes();
+            PrepareAircraft();
             cameras=new Camera[n];direction=new float[n];surge=new float[n];rise=new float[n];lenses=new Lens[n];
             prevBoost=new float[n];prevLevel=new int[n];prevCoins=new int[n];
             prevJump=new int[n];prevChain=new int[n];launched=new bool[n];
@@ -278,8 +280,8 @@ namespace SundayServiceKart
         {
             ref var prev=ref exhaust[i];
             bool hot=t>=0&&k.Boost>t,shield=t>=0&&k.Shield>t;
-            int tier=Mathf.Max(k.JumpLevel,k.Chain);
-            bool active=hot||shield||k.Rail||k.Level>0||tier>0;
+            int tier=Mathf.Min(3,Mathf.Max(k.JumpLevel,k.Chain));
+            bool active=hot||shield||k.Rail||k.Manual||k.Level>0||tier>0;
             if(!active && !prev.active)return;
             Color tint=k.Rail?Color.Lerp(Color.cyan,charges[4],k.Grind):shield?Color.HSVToRGB(Mathf.Repeat(t*2,1),.93f,1):k.Level>0?charges[k.Level]:new Color(1,.63f,.03f);
             if(tier>0&&!shield)tint=charges[tier==1?1:tier+1];
@@ -297,8 +299,9 @@ namespace SundayServiceKart
             {
                 var start=sparks[i].main;start.startColor=tint;
             }
-            if(dt>0 && active)
-                sparks[i].Emit(Mathf.Clamp(Mathf.RoundToInt(dt*(60+20*k.Level+(k.Rail?115*k.Grind:0))),1,6));
+            if(dt>0 && k.Rail)GrindSparks(i,k,dt);
+            else if(dt>0 && active)
+                sparks[i].Emit(Mathf.Clamp(Mathf.RoundToInt(dt*(60+20*k.Level)),1,6));
             prev=new Exhaust{active=active,time=lifetime,width=width,tint=tint};
         }
         // Snapshot the last physics step only. Rendering never changes the
@@ -322,7 +325,9 @@ namespace SundayServiceKart
             if(RaceGraphics.Auto)resolution.Sample(dt);
             ArrangeViews(local.Length);
             ItemClock();
+            between=fraction;
             float t=sim.Time;
+            ThinSmoke(dt);
             for(int i=0;i<vehicles.Length;i++)
             {
                 var k=sim.Karts[i];var vehicle=vehicles[i];var pos=Position(k);
@@ -335,33 +340,30 @@ namespace SundayServiceKart
                     attitude=Quaternion.Slerp(priorRotation[i],attitude,fraction);
                 }
                 bool teleport=changed || (shown[i]-pos).sqrMagnitude>225;
-                if(k.Running && !teleport)StepRunner(i,k,pos-shown[i],dt);
+                if(k.Running && !teleport && !k.Aloft)StepRunner(i,k,pos-shown[i],dt);
                 shown[i]=pos;
-                // Spin around the centre of the body so a flip never swings the driver
-                // through the road. Fade the offset as the wheels touch down.
-                if(!k.Running && k.Chain>0)
-                {
-                    var pivot=Vector3.up*(1.06f*Mathf.Clamp01(k.Height*2));
-                    pos+=pivot-attitude*pivot;
-                }
+                if(!k.Running)pos=k.Crashing?Hub(pos,attitude):
+                    pos+TrickOffset(k,attitude)+Vector3.up*TippedUp(k,(1-fraction)*SimRace.Dt);
                 vehicle.transform.SetPositionAndRotation(pos,attitude);
                 pos=shown[i];
-                float grade=k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading,k.Y-k.Height).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
+                float grade=k.Exploring || k.Piloting?sim.TerrainPose(k.X,k.Z,k.Heading,k.Y-k.Height).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
                 var ground=Quaternion.Euler(-Mathf.Atan(grade)*Rad,
                     k.RoadYaw*Rad,k.RoadRoll*Rad);
                 shadow[i].transform.SetPositionAndRotation(pos+Vector3.up*(.094f-k.Height),ground);
                 Dress(i,k,dt);
-                if(!k.Running)
+                if(k.Running)DrawWreck(i,k,fraction,dt);
+                else
                 {
+                    DrawCrash(i,k,vehicle.transform,dt);
                     var body=bodies[k.KartId];
                     var axle=body.RearAxle;
                     var footprints=ground*Rotation(k.Yaw-k.RoadYaw);
-                    // A prize spin clears the previous tire wake.
+                    // A kart in the air clears the previous tire wake.
                     // Smoke from the far side of the course is never seen.
-                    if(k.Hit>t || !NearPlayer(pos,130))wakes[i]=default;
+                    if((k.Crashing && k.Air>0) || !NearPlayer(pos,130))wakes[i]=default;
                     else SmokeTires(k,pos,footprints,axle,dt);
                     prints.Trace(k,pos,footprints,axle,t,wakes[i].pressure);
-                    if(k.ChristPose>0)body.ChristAir(k.ChristPose);
+                    body.Perform(k,t);
                 }
                 EquipPaint(k);
                 // On a reset, skip one emission after moving the sockets.
@@ -405,6 +407,7 @@ namespace SundayServiceKart
                 p.t.localPosition=p.start+Vector3.up*(.13f*Mathf.Sin(t*3+d));
                 p.t.localRotation=Quaternion.Euler(8,t*55+d,6);
             }
+            DrawAircraft(dt,fraction);
             AnimateSigns(t);
             DrawStations();
             prints.Draw(t);
@@ -416,7 +419,7 @@ namespace SundayServiceKart
             scenery.Draw(local,t);
             for(int i=0;i<local.Length;i++)
             {
-                var k=local[i];Follow(i,k,dt);KickFive(i,k);
+                var k=local[i];Follow(i,k,dt);EaseView(i,k,dt);KickFive(i,k);
                 zelda.Draw(sim,k,i,cameras[i]);
                 ada?.Draw(sim,k,i,cameras[i]);
                 companions[i]?.Update(vehicles[k.Seat].transform,k,t,k.Stars,false,cameras[i]);
@@ -426,6 +429,7 @@ namespace SundayServiceKart
                 {
                     if(onDirt[k.Seat]&&t>=nextRattle[i]&&k.Hit<=t)
                     {controls.Rumble(i,.14f,.064f);nextRattle[i]=t+.17f;}
+                    HearCrash(i,k);
                     if(k.BumpedAt>prevBump[i])
                     {
                         prevBump[i]=k.BumpedAt;
@@ -438,7 +442,7 @@ namespace SundayServiceKart
                     if(k.JumpLevel>0&&k.Air>0&&!launched[i])
                     {controls.Rumble(i,.48f,.11f);audio.JumpTone(0);}
                     if(k.Chain>prevChain[i])
-                    {controls.Rumble(i,.21f+.1f*k.Chain,.07f);audio.JumpTone(k.Chain);}
+                    {controls.Rumble(i,.21f+.1f*Mathf.Min(3,k.Chain),.07f);audio.JumpTone(Mathf.Min(3,k.Chain));}
                     if(k.Boost>t&&prevBoost[i]<=t&&k.Air<=0)
                     {controls.Rumble(i,.52f,.19f);audio.Tone(6);}
                     if(pickups>prevCoins[i])audio.Tone(7);
@@ -446,6 +450,7 @@ namespace SundayServiceKart
                 prevBoost[i]=k.Boost;prevLevel[i]=k.Level;prevCoins[i]=pickups;
                 prevJump[i]=k.JumpLevel;prevChain[i]=k.Chain;launched[i]=k.Air>0;
             }
+            AimSmoke();
             DrawPrizeEffects();
             float scrub=0;
             foreach(var driver in local)
@@ -468,6 +473,7 @@ namespace SundayServiceKart
         void Follow(int i,SimKart k,float dt)
         {
             var camera=cameras[i];
+            if(k.Aloft){FollowFlight(i,k,dt);return;}
             if(k.Running && (k.ManualAim || k.Gun>0) && !k.Flying && !controls.Rear[i])
             {
                 direction[i]=k.Heading;
@@ -481,10 +487,10 @@ namespace SundayServiceKart
                 camera.transform.position=CameraEye(i,sight,sight+offset,dt);
                 bool longRange=k.Gun==SimRace.Sniper;
                 camera.transform.LookAt(sight+view*Vector3.forward*(longRange?230:65));
-                camera.fieldOfView=longRange && controls.Zoom[i]==2 ? (camera.aspect<1?22:16) : (camera.aspect<1?69:61);
+                camera.fieldOfView=longRange && controls.Zoom[i]==2 ? (camera.aspect<1?22:16) : (camera.aspect<1?69:61)+3.5f*feet[k.Seat].sprint;
                 return;
             }
-            float speed=k.Running?0:Mathf.Clamp01(k.Speed/81);
+            float speed=k.Running?.45f*feet[k.Seat].sprint:Mathf.Clamp01(k.Speed/81);
             direction[i]=sim.ChaseYaw(k,direction[i],controls.Rear[i],dt);
             surge[i]=Mathf.Lerp(surge[i],!k.Running && sim.Time>=0 && k.Boost>sim.Time?1:0,1-Mathf.Exp(-dt*10));
             rise[i]=Mathf.Lerp(rise[i],k.Height,1-Mathf.Exp(-dt*14));
@@ -504,15 +510,15 @@ namespace SundayServiceKart
             // even when a wall shortens the boom or a jump rises quickly.
             float tall=k.Running?.52f:Mathf.Max(0,bodies[k.KartId].Seat.localPosition.y+
                 riders[k.Seat].transform.localPosition.y-1.72f);
-            float back=(k.Running?10.6f:8.45f+tall)+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f+speed*.55f+stretch;
+            float back=(k.Running?10.6f:8.45f+tall)+zoom+(camera.aspect<1?1.2f:0)+surge[i]*.38f+speed*.55f+stretch+CrashRoom(i,k,dt);
             float alignment=Mathf.Cos(direction[i]-k.RoadYaw);
             float slope=k.Exploring?sim.TerrainPose(k.X,k.Z,k.Heading,k.Y-k.Height).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade*alignment;
             float kick=sim.Time-k.Landed;
             float bob=kick>0&&kick<.38f?.21f*Mathf.Sin(kick*19)*Mathf.Exp(-kick*8):0;
-            Vector3 pos=shown[k.Seat]+Vector3.up*Mathf.Max(-.45f,rise[i]*.8f-k.Height);
+            Vector3 pos=shown[k.Seat]+Vector3.up*Mathf.Max(-.45f,rise[i]*CrashFollow(i)-k.Height);
             camera.transform.position=pos-f*(back*sign)+Vector3.up*((5.35f+tall*1.55f)-speed*.62f+.35f*zoom-slope*sign*back-bob)
                 -right*(lens.Lean*.5f*sign);
-            var anchor=shown[k.Seat]+Vector3.up*(3.45f+tall+1.85f*k.ChristPose);
+            var anchor=shown[k.Seat]+Vector3.up*(3.45f+tall+k.Rise);
             const float look=6;
             float skyline=sim.Track.Id>=15 && sign>0 ? .84f : 0;
             camera.transform.LookAt(pos+f*(sign*look)+Vector3.up*(.92f+skyline+slope*sign*look)-right*(k.Running||k.Exploring?0:k.Lane*.13f*alignment)
@@ -526,8 +532,13 @@ namespace SundayServiceKart
         public void Finish()
         {
             coatsAt=coatClock;
+            GroundAircraft();
             // A final tick can change who crossed the line in which kart.
-            foreach(var k in sim.Karts)if(RideChanged(k))AssignRide(k);
+            foreach(var k in sim.Karts)
+            {
+                if(RideChanged(k))AssignRide(k);
+                StandUp(k);
+            }
             props.gameObject.SetActive(false);
             foreach(var s in sparks)s.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             foreach(var pair in trails)foreach(var t in pair){t.emitting=false;t.Clear();}
@@ -609,6 +620,7 @@ namespace SundayServiceKart
             if(world){world.SetActive(false);Object.Destroy(world);}
             foreach(var line in guides)line?.Dispose();
             prints?.Dispose();
+            DisposeAircraft();
             DisposeStations();
             DisposePaint();
             if(glintPaint)Object.Destroy(glintPaint);

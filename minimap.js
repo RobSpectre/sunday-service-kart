@@ -136,6 +136,9 @@ function badge(portrait, local, tint) {
   return ctx.canvas;
 }
 
+// Little wings where an aircraft waits.
+const wings = "M -8 -2.6 L 8 -2.6 L 8 .8 L 1.7 .8 L 1.2 4.6 L 3.6 4.6 L 3.6 6.6 L -3.6 6.6 L -3.6 4.6 L -1.2 4.6 L -1.7 .8 L -8 .8 Z";
+
 export function minimap(route, racers, me) {
   const ctx = surface(size);
   // The deterministic Node simulations have no raster surface.
@@ -152,6 +155,8 @@ export function minimap(route, racers, me) {
   };
   const track = backdrop(route, project);
   const arrow = new Path2D("M 13 -5 L 22 0 L 13 5 Z");
+  const plane = new Path2D(wings);
+  let crafts = [];
   const portraits = document.querySelectorAll("#drivers img");
   const pins = [me, ...racers.filter((r) => r !== me)].map((r, i) => {
     const tint = "#" + colors[r.id].toString(16).padStart(6, "0");
@@ -166,6 +171,15 @@ export function minimap(route, racers, me) {
     draw(dt, forward) {
       ctx.clearRect(0, 0, size, size);
       ctx.drawImage(track, 0, 0, size, size);
+      for (const c of crafts) {
+        if (c.state !== "parked") continue;
+        ctx.save();
+        ctx.translate(...project(c.spot.at.pos));
+        stroke(ctx, plane, ink, 4);
+        ctx.fillStyle = "#ff5a3c";
+        ctx.fill(plane);
+        ctx.restore();
+      }
       for (const p of pins) [p.u, p.v] = project(p.driver.base.position);
       spreadBadges(pins, dt);
       for (const p of pins) {
@@ -195,6 +209,7 @@ export function minimap(route, racers, me) {
       ctx.fill(arrow);
       ctx.restore();
     },
+    set flights(sky) { crafts = sky.crafts; },
     dispose() {
       ctx.canvas.remove();
     },

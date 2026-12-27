@@ -107,6 +107,7 @@ namespace SundayServiceKart
             }
             foreach(var k in sim.Karts)
             {
+                if(k.Aloft)continue;
                 int i=k.Seat;
                 var coat=k.Running?suitCoats[i]:shellCoats[k.KartId];
                 if(coat.Count==0 || time<nextDrip[i] || !NearPlayer(shown[i],80))continue;

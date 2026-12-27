@@ -23,6 +23,16 @@ export function ranking(a, b) {
   return raceDistance(b) - raceDistance(a) || a.count - b.count;
 }
 
+export function nextLap(r, crossing, length) {
+  r.lap = (r.lap ?? 1) + 1;
+  r.d -= length;
+  r.completedDistance = (r.lap - 1) * length;
+  if (r.previousPose) r.previousPose.d -= length;
+  r.lapNoticeUntil = crossing + 1.6;
+  r.nextStation = r.stations?.[0];
+  r.palIndex = 0;
+}
+
 // Test the actual movement in this tick, after all boarding and recalls.
 // Both ends of an official shortcut are upstream of the line.
 export function crossFlag(r, old, oldX, length, time, dt, deadline = Infinity) {
@@ -40,13 +50,7 @@ export function crossFlag(r, old, oldX, length, time, dt, deadline = Infinity) {
   // Keep course geometry, contacts and shortcuts in local metres. Only
   // validated crossings add to the driver's race distance, even on foot.
   if ((r.lap ?? 1) < raceLaps) {
-    r.lap = (r.lap ?? 1) + 1;
-    r.d -= length;
-    r.completedDistance = (r.lap - 1) * length;
-    if (r.previousPose) r.previousPose.d -= length;
-    r.lapNoticeUntil = crossing + 1.6;
-    r.nextStation = r.stations?.[0];
-    r.palIndex = 0;
+    nextLap(r, crossing, length);
     return false;
   }
   r.finished = r.cheer = crossing;
@@ -109,7 +113,7 @@ export function finishClock() {
 export function drivingNotice(r, reset, time) {
   if (r.finished != null) return "Finish! " + clock(r.finished) +
     (r.secondsLeft != null ? " · " + r.secondsLeft + "s left" : "");
-  if (!r.returning && r.exploring) return "Exploring · " + reset + " to return" +
+  if (!r.returning && r.exploring && !r.flying && !r.falling) return "Exploring · " + reset + " to return" +
     (r.secondsLeft != null ? " · " + r.secondsLeft + "s" : "");
   if (time < r.lapNoticeUntil) return r.lap === raceLaps ? "Final lap!" : "Lap " + r.lap + " / " + raceLaps;
   return r.secondsLeft != null ? r.secondsLeft + "s to finish!" : "";

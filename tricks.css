@@ -1,0 +1,188 @@
+/* The line of tricks grows above the kart, next to the drift gauge. */
+.trick-line,
+.trick-pop {
+  --em: clamp(15px, 2.9vmin, 34px);
+  position: absolute;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  pointer-events: none;
+  white-space: nowrap;
+  text-align: center;
+  color: white;
+  font: 400 var(--em) / 1.08 var(--shout);
+  letter-spacing: 0.02em;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.2em #081537;
+}
+.trick-line {
+  bottom: calc(5% + max(94px, 16.4vmin));
+  max-width: 92vw;
+}
+.trick-line b,
+.trick-line span {
+  display: block;
+  font-weight: 400;
+}
+.trick-line b {
+  max-width: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0.1em 0.3em 0;
+}
+.trick-line span {
+  font-size: 1.3em;
+  color: #ffe22c;
+}
+.trick-line.hot span {
+  color: #ff8bdc;
+}
+.trick-pop {
+  --em: clamp(24px, 6.2vmin, 74px);
+  top: 33%;
+  opacity: 0;
+  color: #6dfce5;
+}
+.trick-pop.big {
+  color: #ffe22c;
+}
+.trick-pop.sketchy {
+  color: #ffb14a;
+}
+/* Up in the sky, clear of the kart that is turning over below it. */
+.trick-pop.bail {
+  --em: clamp(28px, 7.4vmin, 84px);
+  top: 13%;
+  color: #ff5a6b;
+}
+.trick-pop.bank,
+.trick-pop.sketchy {
+  animation: trick-bank 1.25s ease-out both;
+}
+.trick-pop.bank.odd,
+.trick-pop.sketchy.odd {
+  animation-name: trick-bank-odd;
+}
+.trick-pop.bail {
+  animation: trick-bail 1.25s ease-in both;
+}
+.trick-pop.bail.odd {
+  animation-name: trick-bail-odd;
+}
+@keyframes trick-bank {
+  0% { opacity: 0; transform: translate(-50%, 60%) scale(0.5) rotate(-4deg); }
+  14% { opacity: 1; transform: translate(-50%, 0) scale(1.22) rotate(-4deg); }
+  24%, 74% { opacity: 1; transform: translate(-50%, 0) scale(1) rotate(-4deg); }
+  100% { opacity: 0; transform: translate(-50%, -70%) scale(0.9) rotate(-4deg); }
+}
+@keyframes trick-bank-odd {
+  0% { opacity: 0; transform: translate(-50%, 60%) scale(0.5) rotate(3deg); }
+  14% { opacity: 1; transform: translate(-50%, 0) scale(1.22) rotate(3deg); }
+  24%, 74% { opacity: 1; transform: translate(-50%, 0) scale(1) rotate(3deg); }
+  100% { opacity: 0; transform: translate(-50%, -70%) scale(0.9) rotate(3deg); }
+}
+@keyframes trick-bail {
+  0% { opacity: 1; transform: translate(-50%, -30%) scale(1.5) rotate(-9deg); }
+  12% { transform: translate(-50%, 0) scale(1) rotate(5deg); }
+  22% { transform: translate(-50%, 0) scale(1.06) rotate(-4deg); }
+  32%, 58% { opacity: 1; transform: translate(-50%, 0) scale(1) rotate(3deg); }
+  100% { opacity: 0; transform: translate(-50%, 230%) scale(0.8) rotate(48deg); }
+}
+@keyframes trick-bail-odd {
+  0% { opacity: 1; transform: translate(-50%, -30%) scale(1.5) rotate(9deg); }
+  12% { transform: translate(-50%, 0) scale(1) rotate(-5deg); }
+  22% { transform: translate(-50%, 0) scale(1.06) rotate(4deg); }
+  32%, 58% { opacity: 1; transform: translate(-50%, 0) scale(1) rotate(-3deg); }
+  100% { opacity: 0; transform: translate(-50%, 230%) scale(0.8) rotate(-48deg); }
+}
+.star-move {
+  --em: clamp(13px, 2.4vmin, 27px);
+  --star: polygon(50% 1%, 65% 32%, 99% 36%, 74% 61%, 80% 96%, 50% 79%, 19% 96%, 25% 61%, 1% 36%, 35% 32%);
+  position: absolute;
+  z-index: 2;
+  left: 3%;
+  bottom: calc(5% + max(46px, 7.6vmin));
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  pointer-events: none;
+  white-space: nowrap;
+  font: 400 var(--em) / 1 var(--shout);
+  color: #ffe22c;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.2em #081537;
+}
+.star-move[hidden] {
+  display: none;
+}
+.star-move b {
+  font-weight: 400;
+}
+/* A star that fills from the bottom. */
+.star-move i {
+  width: 1.7em;
+  height: 1.7em;
+  clip-path: var(--star);
+  background: linear-gradient(0deg, #ffd21a calc(100% * var(--fill)), #14285a 0);
+}
+.star-move.ready i {
+  background: linear-gradient(#fff8a6, #ffc400 60%, #ff8a00);
+  animation: star-ready 0.7s ease-in-out infinite alternate;
+}
+@keyframes star-ready {
+  to { transform: scale(1.28) rotate(18deg); }
+}
+#race.split-play > :is(.trick-line, .trick-pop, .star-move) {
+  display: none;
+}
+.sv-pane .trick-line,
+.sv-pane .trick-pop,
+.sv-pane .star-move {
+  --em: var(--unit);
+}
+.sv-pane .trick-line {
+  bottom: calc(var(--inset) + 4.1em);
+  max-width: 94cqw;
+}
+.sv-pane .star-move {
+  left: var(--inset);
+  bottom: calc(var(--inset) + 3.9em);
+}
+/* No room for both, and the line matters more while it runs. */
+.sv-pane .trick-line.running ~ .star-move b {
+  display: none;
+}
+.sv-pane .trick-pop {
+  --em: calc(1.9 * var(--unit));
+  top: 38%;
+}
+.sv-pane .trick-pop.bail {
+  --em: calc(2.3 * var(--unit));
+  top: 16%;
+}
+/* The stars sit lower in a tall pane, so squeeze in below them. */
+@container (aspect-ratio < 1.47) {
+  .sv-pane .trick-pop.bail { --em: calc(1.7 * var(--unit)); top: 21.4%; }
+}
+/* Above the speed, wherever the touch buttons push it. */
+@media (max-width: 760px), (pointer: coarse) {
+  #race { --over-speed: calc(170px + 1.36 * clamp(21px, 4.95vmin, 56px)); }
+  #race > .star-move { bottom: var(--over-speed); }
+  #race > .trick-line { bottom: calc(var(--over-speed) + 2 * clamp(13px, 2.4vmin, 27px)); }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  #race > .star-move { bottom: 106px; }
+  #race > .trick-line { bottom: 136px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trick-pop.bank, .trick-pop.bank.odd,
+  .trick-pop.sketchy, .trick-pop.sketchy.odd,
+  .trick-pop.bail, .trick-pop.bail.odd {
+    animation: trick-calm 1.25s linear both;
+  }
+  .star-move.ready i { animation: none; }
+}
+@keyframes trick-calm {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}

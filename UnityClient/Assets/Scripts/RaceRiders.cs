@@ -11,11 +11,11 @@ namespace SundayServiceKart
         readonly Transform[] parking=new Transform[SimRace.GridSize];
         readonly LineRenderer[] parkingRing=new LineRenderer[SimRace.GridSize];
 
-        bool RideChanged(SimKart k)=>rideId[k.Seat]!=k.KartId || onFoot[k.Seat]!=k.Running;
+        bool RideChanged(SimKart k)=>rideId[k.Seat]!=k.KartId || onFoot[k.Seat]!=k.Running || cockpit[k.Seat]!=Cockpit(k);
 
         internal Vector3 MeterPosition(SimKart k)
         {
-            float hip=k.Running?1.96f:bodies[k.KartId].Seat.localPosition.y;
+            float hip=k.Piloting?3.1f:k.Running?1.96f:bodies[k.KartId].Seat.localPosition.y;
             return shown[k.Seat]+Vector3.up*(hip+2.7f*k.Driver.Height);
         }
 
@@ -43,17 +43,22 @@ namespace SundayServiceKart
             var body=bodies[id];
             body.transform.SetParent(k.Running?ParkingSpot(id):racer,false);
             if(parking[id])parking[id].gameObject.SetActive(k.Running);
+            bool flown=LeaveCockpit(i,k,racer);
             body.SetRider(riders[i],racer,k.Running,k.Vehicle==0);
-            shadow[i].transform.localScale=Vector3.one*(k.Running?.46f:1);
+            EnterCockpit(i,k);
+            shadow[i].transform.localScale=Vector3.one*(k.Piloting?2.2f:k.Running?.46f:1);
             rideId[i]=id;
             onFoot[i]=k.Running;
             stride[i]=runPace[i]=runSide[i]=0;
             wakes[i]=default;
+            ResetFeet(k);
             // More than one frame can be rendered before the next tick.
             // Neither frame should interpolate back into the previous seat.
             prior[i]=Position(k);
             priorRotation[i]=BodyPose(k);
             if(sim.Time<0)return;
+            // The parachute opens quietly.
+            if(flown && k.Falling)return;
             Scatter(Position(k)+Vector3.up,k.Running?paintColors[k.Id]:Lime,27);
             int seat=localSlot[i];
             if(seat>=0)
@@ -73,23 +78,24 @@ namespace SundayServiceKart
             float distance=step.magnitude;
             if(distance<.0001f)return;
             float sign=step.z<-.15f*distance?-1:1;
-            stride[i]+=distance*sign;
+            stride[i]+=distance*sign*StrideLength(i);
             runSide[i]=Mathf.MoveTowards(runSide[i],sign*step.x/distance,dt*11);
         }
 
         void Run(int i,SimKart k,float dt)
         {
-            float pace=Mathf.Clamp01(k.GroundSpeed/7);
-            runPace[i]=dt>0?Mathf.MoveTowards(runPace[i],pace,dt*9):pace;
-            float tuck=k.Air>0?Mathf.Clamp01(k.Height*1.65f):0;
-            riders[i].RunPose(stride[i]*72,runPace[i],k.ManualAim?0:runSide[i],k.Finished>=0?1:0,tuck);
-            if(k.Flying)riders[i].TumblePose(k);
+            if(k.Aloft)FlyPose(i,k,dt);
+            else
+            {
+                float pace=Mathf.Clamp01(k.GroundSpeed/7);
+                runPace[i]=dt>0?Mathf.MoveTowards(runPace[i],pace,dt*9):pace;
+                MoveFeet(i,k,dt);
+            }
 
             int id=k.KartId;
             var p=k.ParkedPose;
             var at=Point(p);
-            float spin=k.Flying?Mathf.SmoothStep(0,1,(sim.Time-k.LaunchedAt)/.55f)*360:0;
-            parking[id].SetPositionAndRotation(at,Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad+spin,p.Roll*Rad));
+            parking[id].SetPositionAndRotation(at,Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,p.Roll*Rad));
             var ring=parkingRing[id];
             ring.widthMultiplier=.13f+.038f*Mathf.Sin(sim.Time*5);
             ring.startColor=ring.endColor=k.KartHP>0?Lime:charges[2];

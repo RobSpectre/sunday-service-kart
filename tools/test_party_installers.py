@@ -109,7 +109,7 @@ class BuiltPlayers(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="paintball-test-") as tmp:
             # Match build:party's separate source export without invoking Git or Unity.
             src = Path(tmp) / "export"
-            for name in ("tools/paintball-linux.go", "tools/paintball.nsi", "UnityClient/Assets/Resources/UI/Kart2.png"):
+            for name in ("tools/paintball-linux.go", "tools/paintball.nsi", *map(str, (installers.ICON, installers.ICON_SMALL))):
                 (src / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(installers.ROOT / name, src / name)
             stage = Path(tmp) / "public"

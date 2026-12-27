@@ -9,6 +9,11 @@ namespace SundayServiceKart
         internal bool ParkedOffTrack;
         internal float ReturnStartTravel;
         internal int AbandonTick = int.MaxValue;
+        // Not one button since the landing.
+        internal bool HandsOff;
+        // How long a press on the run back that came too early still counts,
+        // and how long one that came too late does not.
+        internal int BoardUntil, HurryUntil;
     }
 
     public sealed partial class SimRace
@@ -16,6 +21,8 @@ namespace SundayServiceKart
         public const int BoardBit = 32 << 5;
         const float BoardRange = 5.5f;
         const float ReturnRange = 2.65f;
+        // As far as anyone runs before the spare kart is there.
+        const float NearHome = 10*RunSpeed;
 
         static void Park(SimKart k)
         {
@@ -33,7 +40,7 @@ namespace SundayServiceKart
         {
             var p = k.ParkedPose;
             float dx = k.X-p.X, dz = k.Z-p.Z;
-            return k.Running && !k.Flying && k.Air <= 0 &&
+            return k.Running && !k.Flying && !k.WreckFlying && k.Air <= 0 &&
                 (!k.MustReturn || k.Travel-k.ReturnStartTravel >= .45f) && Math.Abs(k.Y-p.Y) < 2.5f &&
                 dx*dx+dz*dz <= ReturnRange*ReturnRange && ClearReach(k,p);
         }
@@ -44,14 +51,30 @@ namespace SundayServiceKart
             k.AimPitch = 0;
         }
 
+        // Nobody hits the button just as they reach the kart, and one that
+        // takes its driver in by itself is quicker than the thumb. A press
+        // this close to it, before or after, was meant for getting in.
+        const int HurriedThumb = 45;
+
         void Remount(SimKart k)
         {
             StopKart(k);
+            k.HurryUntil = Tick;
+            if (k.MustReturn)
+            {
+                k.HurryUntil += HurriedThumb;
+                // As after a crash, so nobody is thrown out again and again.
+                // Hopping out and in on purpose is no shelter.
+                k.Shield = Math.Max(k.Shield,Time+Rest(k,k.LaunchedAt,Time));
+            }
             k.Running = k.ManualAim = k.MustReturn = false;
             k.ReturnTick = 0;
             k.AimPitch = 0;
             k.Cut = k.ParkedCut;
-            k.Distance = k.ParkedDistance;
+            // Whoever ran all the way round and was nearly back at the kart
+            // keeps that lap.
+            bool round = k.ParkedDistance < 0 && k.ParkedDistance+Length < k.Distance+NearHome;
+            k.Distance = k.ParkedDistance+(round ? Length : 0);
             k.Exploring = k.ParkedOffTrack;
             RoadPose(k,k.ParkedPose,k.ParkedLane);
             k.RoadYaw = k.Exploring ? k.Heading : Sample(k.Distance,0,k.Cut).Yaw;
@@ -62,18 +85,25 @@ namespace SundayServiceKart
         {
             foreach (var k in Karts)
             {
-                if (k.Finished >= 0 || k.Hit > Time || k.Air > 0 || k.Rail || k.OnRamp) continue;
                 int bits = k.CPU ? 0 : Read(controls,k.Seat);
+                TakeOnLanding(k,ref bits);
+                if (k.Finished >= 0 || k.Hit > Time || k.Air > 0 || k.Rail || k.OnRamp) continue;
                 bool recall = (bits & (128 << 5)) != 0;
+                if (AircraftAction(k,bits)) continue;
                 // No delivery, swap or reset shortcut after a paint launch.
                 // Reset turns the camera towards the kart for the run back.
                 if (k.MustReturn)
                 {
                     if (recall || k.CPU) FaceKart(k);
-                    if (Time > k.Landed && !recall && (k.CPU || (bits & BoardBit) != 0) && AtKart(k)) Remount(k);
+                    // The youngest only hold the gas. They run into their
+                    // kart and are off again without pressing anything.
+                    if ((bits & (255 << 5)) != 0) k.HandsOff = false;
+                    if ((bits & BoardBit) != 0) k.BoardUntil = Tick+HurriedThumb;
+                    bool ready = k.CPU || k.HandsOff || Tick <= k.BoardUntil;
+                    if (Time > k.Landed && !recall && (ready || SlidesInto(k,k.ParkedPose)) && AtKart(k)) Remount(k);
                     // The way back can be shut off by a wall. After ten seconds
                     // either button does, and a rival needs none.
-                    else if (!k.Flying && Tick >= k.AbandonTick && (k.CPU || (bits & (BoardBit | (128 << 5))) != 0)) Remount(k);
+                    else if (!k.Flying && Tick >= k.AbandonTick && (ready || recall)) Remount(k);
                     continue;
                 }
                 if (k.Running && (recall || (Tick >= k.ReturnTick && (k.CPU || k.ReturnTick > 0))))
@@ -81,11 +111,14 @@ namespace SundayServiceKart
                     // A displaced driver or a disconnected seat can always
                     // resume at their own station, even across a fork.
                     Board(k,0);
+                    if (!recall) k.HurryUntil += HurriedThumb;
                     continue;
                 }
-                if ((bits & BoardBit) == 0 || recall) continue;
+                bool slid = (bits & BoardBit) == 0 && k.Running && k.Sliding;
+                if (((bits & BoardBit) == 0 && !slid) || recall) continue;
                 if (!k.Running)
                 {
+                    if (Tick <= k.HurryUntil) continue;
                     Park(k);
                     LeaveKart(k);
                     Say(k,"On foot!");
@@ -105,13 +138,14 @@ namespace SundayServiceKart
                     var p = other.Running ? other.ParkedPose :
                         new SimPose { X=other.X, Y=other.Y, Z=other.Z };
                     float x = p.X-k.X, z = p.Z-k.Z, gap = x*x + z*z;
-                    if (gap > best || (gap == best && closest != null && other != k) ||
+                    if (gap > best || (gap == best && closest != null && other != k) || (slid && !SlidesInto(k,p)) ||
                         Math.Abs(p.Y-k.Y) > 2.5f || !ClearReach(k,p)) continue;
                     best = gap;
                     closest = other;
                 }
                 if (closest == null)
                 {
+                    if (slid) continue;
                     Board(k,k.Lane);
                     Say(k,"Kart delivered!");
                     continue;
@@ -123,6 +157,7 @@ namespace SundayServiceKart
                     if (closest != k) SwapKart(k,closest);
                     Board(k,targetLane);
                 }
+                if (slid) k.HurryUntil = Tick+HurriedThumb;
             }
         }
 
@@ -141,6 +176,7 @@ namespace SundayServiceKart
             k.Slide = k.Level = k.JumpLevel = k.JumpTicks = k.QueuedTrick = k.BurstLeft = 0;
             k.Braking = false;
             k.Park();
+            k.StopFootwork();
         }
 
         static void RoadPose(SimKart k, SimPose p, float lane)
@@ -170,6 +206,7 @@ namespace SundayServiceKart
         void Board(SimKart k, float lane)
         {
             StopKart(k);
+            k.HurryUntil = Tick;
             k.Running = k.ManualAim = k.Exploring = false;
             k.AimPitch = 0;
             k.ReturnTick = 0;
@@ -218,13 +255,14 @@ namespace SundayServiceKart
 
         // Bits 24..30 are held, never edges. Zero keeps keyboard assistance.
         // The room strips action edges (5..14) between updates. On foot
-        // reserve the low steering bit for the mouse, keeping 7 strafe bits.
+        // reserve the low steering bits for the mouse and a held jump,
+        // keeping 6 strafe bits.
         public const int MouseAimBit = 1 << 15;
-        internal static int PackSteering(int pressure,bool walking) =>
-            (pressure & (walking ? 254 : 255)) << 15;
+        internal static int PackSteering(int pressure,bool walking,bool jump = false) =>
+            walking ? ((pressure & 252) << 15) | (jump ? FootJumpBit : 0) : pressure << 15;
 
         // Keep the sign, steering-assist (23) and room-ready (14) bits free.
-        // On foot jump uses its press edge only, so the kart's charge bit
+        // On foot a held jump has its own bit, so the kart's charge bit
         // carries a half-step of pitch. Centre and full deflection are unchanged.
         public static int PackAim(float x,float y)
         {
@@ -272,20 +310,14 @@ namespace SundayServiceKart
 
         void Walk(SimKart k, int bits)
         {
-            if (k.CPU) bits = k.MustReturn ? 1 : 0;
+            if (k.CPU) bits = RivalFeet(k);
             if ((bits & BoardBit) != 0) bits &= ~31;
             ReadAim(k,bits);
             float yaw = k.Heading;
             float level = Level(k);
             var start = FootGround(k.X,k.Z,k.RoadYaw,level);
-            if (k.Air <= 0 && (bits & (7 << 5)) != 0) Takeoff(k,start,true);
-            float forward = ((bits & 1) != 0 ? 1 : 0) - ((bits & 2) != 0 ? 1 : 0);
-            float side = (bits & 4) != 0 ? -1 : (bits & 8) != 0 ? 1 : 0;
-            int pressure = (bits >> 16) & 127;
-            if (pressure > 0) side *= pressure / 127f;
-            float step = (k.Sprint > Time ? 9*k.SprintPace : 9) * Dt / (float)Math.Sqrt(Math.Max(1,forward*forward + side*side));
-            float dx = (Sin(yaw)*forward + Cos(yaw)*side)*step;
-            float dz = (Cos(yaw)*forward - Sin(yaw)*side)*step;
+            Footwork(k,bits,out float vx,out float vz);
+            float dx = vx*Dt, dz = vz*Dt;
             var p = FootGround(k.X+dx,k.Z+dz,k.RoadYaw,level);
             if (!ClearStep(start,p))
             {
@@ -310,13 +342,13 @@ namespace SundayServiceKart
                 k.RoadYaw = road.Yaw;
                 k.GuideLane = k.Lane;
             }
-            if (k.Air > 0) Flight(k,p);
+            p = Ramp(k,p);
+            Land(k,p);
             k.Y = p.Y+k.Height;
             k.Pitch = k.RoadRoll = 0;
             k.Offroad = !k.OnRoad;
             if (!k.ManualAim && !k.MustReturn && !k.Exploring) yaw = k.RoadYaw;
             k.Motion = k.Heading = yaw;
-            k.Turn = side;
         }
 
         // Index the course surface for paintball contact, spectators and water.
@@ -376,7 +408,7 @@ namespace SundayServiceKart
             return result;
         }
 
-        bool OnMap(float x, float z)
+        internal bool OnMap(float x, float z)
         {
             int[] pairs = Track.GroundTiles;
             if (pairs == null || pairs.Length < 2)

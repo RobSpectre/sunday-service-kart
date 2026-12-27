@@ -7,7 +7,9 @@ import { pickupRows, roadsideView } from "./roadside-pickups.js";
 import { markers, markerGeometry } from "./paint-markers.js";
 import { recover, resetKart, splash, startKart, stopped, switchKart, walk, runBack, tumble } from "./kart-party.js";
 import { paintStatus } from "./paint-hud.js";
-import { fitKart, kartRig, runningPose, tumblePose } from "./kart-rig.js";
+import { fitKart, kartRig } from "./kart-rig.js";
+import { runningPose } from "./foot-poses.js";
+import { loosePose } from "./crash-view.js";
 import { gridSize } from "./starting-grid.js";
 import { crew, names, startingGrid, vehicle, handling } from "./models.js";
 
@@ -58,8 +60,9 @@ match.shoot(owner, 0.1);
 advance(25);
 assert.equal(owner.tags, 1, "The cooldown prevents duplicate tags");
 assert.equal(owner.boost, 0);
-assert.deepEqual([other.driverHP, other.kart.hp], [88, 80]);
-assert.equal(other.v, 22, "One splash does not interrupt the other driver");
+assert.deepEqual([other.driverHP, other.kart.hp], [85, 75]);
+assert.ok(Math.abs(other.v - 22) < 1 && !other.crash, "A bubble shoves but never stops the other driver");
+assert.ok(other.rock.along > .9, "And rocks the kart away from the shot");
 
 advance(1);
 match.shoot(owner, tick / 60);
@@ -224,7 +227,7 @@ for (const angle of [Math.PI / 2, -Math.PI / 2, Math.PI]) {
   const parkedX = -rows[0].x + 6;
   a.exploring = {x: parkedX, z: rows[0].d, yaw: 0, meters: 10};
   switchKart(a, [a], 1);
-  for (let i = 0; i < 24; i++) walk(a, road, 1/60, 1, 0);
+  for (let i = 0; i < 20; i++) walk(a, road, 1/60, 1, 0);
   assert.equal(a.kart.exploring.x, parkedX);
   assert.ok(match.pick(a, 2));
   switchKart(a, [a], 2);
@@ -244,31 +247,36 @@ for (const cpu of [false, true]) for (const driver of [false, true]) {
   splash(r, { driver: driver ? 10 : 0, kart: driver ? 0 : 10 }, 1);
   assert.deepEqual([r.driverHP, r.kart.hp, r.v], driver ? [0,100,0] : [100,0,0]);
   assert.ok(stopped(r) && !r.onFoot);
-  assert.match(paintStatus(r, 1), /Spin/);
-  let peak = 0, bounce = false;
+  assert.match(paintStatus(r, 1), /Whoa/);
+  let peak = 0, bounce = false, rest = 30, rolling = 0;
   for (let i = 1; i <= 180; i++) {
     const time = 1 + i/60;
     recover(r, time, cpu);
     tumble(r, road, time, 1/60);
     peak = Math.max(peak, r.height);
-    bounce ||= !!r.ejection?.bounced;
+    bounce ||= r.ejection?.hits > 1;
     resetKart(r, time);
     switchKart(r, [r,other], time);
-    assert.equal(r.kart.d, 30);
+    if (r.kart.crash) rolling = i;
+    // The empty kart rolls on for a few metres, then stays put.
+    if (i <= rolling + 1) rest = r.kart.d;
+    assert.equal(r.kart.d, rest);
   }
+  assert.ok(rolling > 90 && rolling < 132, "Rolled for " + rolling);
+  assert.ok(rest > 31 && rest < 40, "Rolled to " + rest);
   assert.ok(peak > 3 && bounce && r.onFoot && r.returning && !stopped(r));
   assert.equal(r.height, 0);
   assert.deepEqual([r.driverHP, r.kart.hp], [100, 100]);
-  assert.ok(Math.hypot(r.d - 30, r.x) > 7);
-  for (let i = 0; i < 120 && r.onFoot; i++) {
+  assert.ok(Math.hypot(r.d - rest, r.x - r.kart.x) > 7);
+  for (let i = 0; i < 150 && r.onFoot; i++) {
     if (cpu) runBack(r, road, [r, other], 4 + i/60, 1/60);
     else {
-      walk(r, road, 1/60, -r.x, 30 - r.d);
+      walk(r, road, 1/60, r.kart.x - r.x, r.kart.d - r.d);
       switchKart(r, [r,other], 4 + i/60);
     }
   }
   assert.ok(!r.onFoot && !r.returning);
-  assert.deepEqual([r.d, r.x, r.kart.id], [30, 0, 8]);
+  assert.deepEqual([r.d, r.kart.id], [r.kart.d, 8]);
 }
 
 function swapRun() {
@@ -368,11 +376,12 @@ assert.deepEqual(swapRun().map(r => [r.driverHP, r.kart]), swapRun().map(r => [r
   for (let i = 0; i < 60; i++) {
     tumble(kid, road, 6 + i / 60, 1 / 60);
     fitKart(kid, rigs[0], scene, road);
-    tumblePose(kid, kid, 6 + i / 60);
+    kid.shown = { ...kid, ground: road.frame(kid.d, kid.x) };
+    loosePose(kid, rigs[0], 6 + i / 60, 1 / 60, 1, scene, road);
   }
   assert.equal(rigs[0].chassis.parent, scene);
   assert.ok(kid.legs.every(leg => leg.visible));
-  assert.ok(kid.m.position.y > 1 && Math.abs(kid.m.rotation.x) > 1);
+  assert.ok(kid.height > 1 && 2 * Math.acos(Math.abs(kid.m.quaternion.w)) > .5);
   assert.notEqual(kid.arms[0].rotation.x, kid.arms[1].rotation.x);
   kid.base.updateMatrixWorld();
   kid.base.traverse(o => assert.ok(o.matrixWorld.elements.every(Number.isFinite)));

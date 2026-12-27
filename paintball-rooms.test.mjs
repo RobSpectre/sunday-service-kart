@@ -20,8 +20,8 @@ async function open(path = desktop, origin) {
   return {
     send(type,data={}) {socket.send(JSON.stringify({type,...data}));},
     close(){socket.close();},
-    async read(type) {
-      const end = Date.now()+3000;
+    async read(type,wait=3000) {
+      const end = Date.now()+wait;
       while(Date.now()<end) {
         if (!queue.length) await new Promise(r=>setTimeout(r,4));
         const m=queue.shift();
@@ -82,7 +82,7 @@ try {
   assert.equal((await b.read("lobby")).host,true);
   // A split-screen host's passengers must never become the next host.
   // Disconnect in each phase, including a rematch with one client waiting.
-  for (const path of ["/paintball-v2","/paintball-web-v2","/paintball-v3","/paintball-web-v3","/paintball-v4","/paintball-web-v4","/paintball-v5","/paintball-web-v5"]) {
+  for (const path of ["/paintball-v2","/paintball-web-v2","/paintball-v3","/paintball-web-v3","/paintball-v4","/paintball-web-v4","/paintball-v5","/paintball-web-v5","/paintball-v6","/paintball-web-v6"]) {
     const classes=!path.endsWith("-v2");
     const connect=()=>open(path,path.includes("web")?"null":undefined);
     const creator=await connect();
@@ -148,7 +148,7 @@ try {
     assert.deepEqual((await returning.read("start")).grid,[2]);
     returning.close();
   }
-  for (const path of ["/paintball-v3","/paintball-web-v3","/paintball-v4","/paintball-web-v4","/paintball-v5","/paintball-web-v5"]) {
+  for (const path of ["/paintball-v3","/paintball-web-v3","/paintball-v4","/paintball-web-v4","/paintball-v5","/paintball-web-v5","/paintball-v6","/paintball-web-v6"]) {
     const master=await open(path), peer=await open(path);
     master.send("create",{...spec,cc:"200"});
     const lobby=await master.read("lobby");
@@ -169,25 +169,35 @@ try {
   await assert.rejects(open("/paintball-web-v4","https://other.example"),/403/);
   await assert.rejects(open("/paintball-v5","null"),/403/);
   await assert.rejects(open("/paintball-web-v5","https://other.example"),/403/);
-  console.log("PASS synced 50/100/200cc, host-only choices, class retention and v3/v4/v5 isolation");
-  // Older editions still seat six of ten drivers. v5 seats all twelve, with
+  await assert.rejects(open("/paintball-v6","null"),/403/);
+  await assert.rejects(open("/paintball-web-v6","https://other.example"),/403/);
+  console.log("PASS synced 50/100/200cc, host-only choices, class retention and v3/v4/v5/v6 isolation");
+  // Older editions still seat six of ten drivers. v5 and v6 seat all twelve, with
   // one-seat and split-screen devices sharing the room.
-  for (const [version,limit] of [[4,6],[5,12]]) for (const path of ["/paintball-v","/paintball-web-v"].map(s=>s+version)) {
+  for (const [version,limit] of [[4,6],[5,12],[6,12]]) for (const path of ["/paintball-v","/paintball-web-v"].map(s=>s+version)) {
     const cast=[6,7,8,9,10,11,0,1,2,3,4,5].filter(id=>version>=5 || id<10).slice(0,limit);
     const party=[], groups=[cast.slice(0,4),cast.slice(4,6),...cast.slice(6).map(id=>[id])];
-    let code;
+    let code, seated=0;
     for (const drivers of groups) {
+      const left=limit-seated;
+      if (left<4) {
+        // A family of four hears how many can come, and may try again.
+        const family=await open(path);
+        family.send("join",{code,drivers:[0,1,2,3],vehicles:[0,1,2,3]});
+        assert.equal((await family.read("error")).message,`Only ${left} open seat${left===1 ? "" : "s"} in this room. Choose fewer drivers.`);
+      }
       const p=await open(path);
       p.send(party.length ? "join" : "create",{...spec,code,drivers,vehicles:drivers,cc:100});
       const lobby=await p.read("lobby");
       code=lobby.code;
+      seated=lobby.drivers.length;
       assert.deepEqual(lobby.localIds,drivers);
       for (const q of party) assert.equal((await q.read("lobby")).drivers.length,lobby.drivers.length);
       party.push(p);
     }
     const extra=await open(path);
     extra.send("join",{code,drivers:[0],vehicles:[0]});
-    assert.match((await extra.read("error")).message,/open seats/);
+    assert.equal((await extra.read("error")).message,"This room is full.");
     const stranger=await open(path);
     stranger.send("create",{...spec,drivers:[version>=5 ? 12 : 10],vehicles:[0]});
     await stranger.read("error");
@@ -198,6 +208,10 @@ try {
     const ticks=await Promise.all(party.map(p=>p.read("tick")));
     assert.ok(ticks.every(m=>m.inputs.length===limit && m.frame===0));
     party.at(-1).send("input",{inputs:groups.at(-1).map((_,i,all)=>i===all.length-1 ? 9 : 0)});
+    // Whoever fell out of the race may knock again when it is over.
+    const late=await open(path);
+    late.send("join",{code,drivers:[0],vehicles:[0]});
+    assert.equal((await late.read("error")).message,"Race underway. Join when it is over.");
     let held;
     do { held=await party[0].read("tick"); } while (!held.inputs[limit-1] && held.frame<60);
     assert.deepEqual(held.inputs,[...Array(limit-1).fill(0),9]);
@@ -211,7 +225,29 @@ try {
     assert.deepEqual((await party.at(-1).read("start")).grid,cast);
     for (const p of party) p.close();
   }
-  console.log("PASS full rooms of six on v4 and twelve on v5, unique drivers and rematch");
+  console.log("PASS full rooms of six on v4 and twelve on v5 and v6, unique drivers and rematch");
+  {
+    // Somebody leaves while a slow computer loads, and the host starts again.
+    // The race waits for the slow one to load that race, not the first.
+    const [quick,slow,gone]=[await open("/paintball-v6"),await open("/paintball-v6"),await open("/paintball-v6")];
+    quick.send("create",{...spec,cc:100});
+    const {code}=await quick.read("lobby");
+    for (const p of [slow,gone]) { p.send("join",{...spec,code}); await p.read("lobby"); }
+    quick.send("start");
+    const {seed}=await slow.read("start");
+    await quick.read("start");
+    gone.close();
+    do {} while ((await quick.read("lobby")).devices!==2);
+    quick.send("start");
+    const again=(await quick.read("start")).seed;
+    quick.send("loaded",{seed:again});
+    slow.send("loaded",{seed});
+    await assert.rejects(quick.read("tick",300),/Missing tick/);
+    slow.send("loaded",{seed:again});
+    assert.equal((await quick.read("tick")).frame,0);
+    quick.close(); slow.close();
+  }
+  console.log("PASS a race waits for everyone, also after a start that was called off");
   // Older editions don't have the Grand Prix circuits to load.
   for (const path of [...partyRoutes].filter(p => /-v[45]$/.test(p))) {
     const latest = path.endsWith("5"), host = await open(path);

@@ -26,7 +26,6 @@ export function draft(r, racers, dt, time) {
   if (
     r.v < 14 ||
     r.boost > time ||
-    r.hit > time ||
     r.air ||
     r.rail ||
     r.finished != null || r.exploring
@@ -126,7 +125,7 @@ export function collect(r, tokens, route, old, time) {
     r.coins = Math.min(10, (r.coins || 0) + 1);
     r.gleam = time;
     if (r.magnet > time) boost(r, time, 44, 0.39);
-    if (!r.rail && r.hit <= time)
+    if (!r.rail)
       r.v = Math.min(Math.max(r.topSpeed, r.v), r.v + 1.7);
     return true;
   }

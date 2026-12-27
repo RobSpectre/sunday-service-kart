@@ -34,7 +34,11 @@ export function opening(getRenderer, shade) {
         canvas = renderer.domElement;
         layer.prepend(canvas);
         world = openingWorld(renderer,[6,7,8,1,9,5].map(id=>vehicle(id)),shade);
-        begin=performance.now();
+        // The first picture prepares every material. On a slow computer
+        // that takes seconds, so start the ride's clock once it is up.
+        world.shot(0);
+        frame=requestAnimationFrame(now=>{ begin=now; draw(now); });
+        return;
       }
       const t=Math.max(0,(now-begin)/1000);
       if (t>7.9) return done();

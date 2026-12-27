@@ -1,4 +1,5 @@
 import { MathUtils } from "three";
+import { give } from "./kart-ratings.js";
 const { clamp } = MathUtils;
 
 // Convert speed ratings into course metres once at each integration boundary.
@@ -86,12 +87,14 @@ function roadVelocity(r) {
 // Tie the lateral hop to the same clock as the vertical launch. The
 // projected touchdown time can still change with the ground underneath.
 export const hopDuration = 0.28;
-export function launchArc(r, time, hop, roll = false) {
+export function launchArc(r, time, hop, roll = false, shape = {}) {
   // Solve the initial impulse for each intended airtime. Raising gravity
   // alone would make the kart jump higher for the same duration.
-  const span = roll ? 0.62 : hop ? hopDuration : 0.84;
-  const lift = hop ? 0 : 1;
-  const gravity = hop && !roll ? 54 : 38;
+  const {
+    span = roll ? 0.62 : hop ? hopDuration : 0.84,
+    lift = hop ? 0 : 1,
+    gravity = hop && !roll ? 54 : 38,
+  } = shape;
   const kick = (gravity * span) / 2 - lift / span;
   r.arc = {
     span,
@@ -133,10 +136,12 @@ export function integrateArc(r, time) {
     0.001,
     (vy + Math.sqrt(vy * vy + 2 * gravity * r.height)) / gravity,
   );
-  for (const stunt of r.stunts ?? []) {
-    const remaining = time + r.air - 0.025 - stunt.start;
-    if (remaining > 0) stunt.duration = Math.min(stunt.duration, remaining);
-  }
+}
+
+// The lighter kart rocks harder on its springs.
+function rock(r, impulse) {
+  const bump = clamp(impulse * 0.032, -0.2, 0.2);
+  if (Math.abs(r.bump || 0) < Math.abs(bump)) r.bump = bump;
 }
 
 // An elliptical contact patch lets the corners of two karts brush past
@@ -150,22 +155,23 @@ export function contact(a, b, dt) {
   const overlap = 2.12 * Math.sqrt(1 - (gap / 3.26) ** 2) - Math.abs(lateral);
   const amount = 1 - Math.exp(-18 * dt);
   const shift = side * overlap * amount * 0.5;
-  const limit = a.cut ? 4 : 8.2;
-  a.x = clamp(a.x + shift, -limit, limit);
-  b.x = clamp(b.x - shift, -limit, limit);
+  const limit = a.cut ? 4 : 8.2, mine = give(a, b), yours = 2 - mine;
+  a.x = clamp(a.x + shift * mine, -limit, limit);
+  b.x = clamp(b.x - shift * yours, -limit, limit);
   const closing = Math.max(0, side * (b.lateral - a.lateral));
   const impulse = side * Math.min(4.5, closing * 0.54 + Math.abs(shift) * 2.8);
-  a.lateral += impulse;
-  b.lateral -= impulse;
-  const bump = clamp(impulse * 0.032, -0.14, 0.14);
-  if (Math.abs(a.bump || 0) < Math.abs(bump)) a.bump = bump;
-  if (Math.abs(b.bump || 0) < Math.abs(bump)) b.bump = -bump;
+  // The more uneven the pair, the harder the light one is thrown.
+  const hit = impulse * (1 + 1.2 * Math.abs(mine - 1));
+  a.lateral += hit * mine;
+  b.lateral -= hit * yours;
+  rock(a, hit * mine);
+  rock(b, -hit * yours);
   const closingSpeed = (way(b) * b.v - way(a) * a.v) * Math.sign(gap);
   if (closingSpeed > 0 && Math.abs(gap) > 1.6) {
     const transfer =
       Math.min(3.5, closingSpeed * 0.2) * amount * Math.sign(gap);
-    a.v = clamp(a.v + way(a) * transfer, 0, Math.max(a.v, a.topSpeed));
-    b.v = clamp(b.v - way(b) * transfer, 0, Math.max(b.v, b.topSpeed));
+    a.v = clamp(a.v + way(a) * transfer * mine, 0, Math.max(a.v, a.topSpeed));
+    b.v = clamp(b.v - way(b) * transfer * yours, 0, Math.max(b.v, b.topSpeed));
   }
 }
 

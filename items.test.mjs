@@ -4,7 +4,7 @@ import { collect } from "./rewards.js";
 import { itemEffects, moveProp } from "./item-effects.js";
 import { crateEffects } from "./crate-effects.js";
 import { drawItem, takeItem, items, itemIcons, itemReel, power, prizeWeight, spinTime, MALLET, BALLOON, BARREL, PAD, STORM } from "./pickups.js";
-import { kartItems } from "./kart-items.js";
+import { crateReach, kartItems } from "./kart-items.js";
 import { startKart } from "./kart-party.js";
 
 const strength = item => item === STORM ? 4 : power[item];
@@ -221,7 +221,7 @@ crates.draw(2.02, [me, rival]);
 assert.equal(fronts.count, 3);
 crates.dispose();
 assert.equal(scene.children.length, 0);
-const r = { x: 4.8, cut: null, d: 8, hit: 0, v: 31, topSpeed: 76, boost: 0 };
+const r = { x: 4.8, cut: null, d: 8, v: 31, topSpeed: 76, boost: 0 };
 const coin = { x: -4, d: 7, cut: null, next: 0 };
 assert.ok(!collect(r, [coin], route, 6, 1));
 r.magnet = 8;
@@ -232,7 +232,7 @@ assert.ok(r.boost > 1);
 function setup() {
   const racers = [6,7,8,9].map((id, i) => {
     const racer = { id, count: i, base: new Group(), d: 100 - 20*i, x: 0, cut: null,
-      coins: 5, height: 0, hit: 0, v: 20, boost: 0 };
+      coins: 5, height: 0, v: 20, boost: 0 };
     startKart(racer);
     return racer;
   });
@@ -252,12 +252,12 @@ for (const type of [MALLET, BALLOON, BARREL, PAD, STORM]) {
     const time = 1 + tick / 60;
     game.step(time, 1 / 60);
     game.draw(time);
-    if (type === PAD && tick < 36) assert.equal(lead.hit, 0);
-    if (type === STORM && tick < 171) assert.equal(lead.hit, 0);
+    if (type === PAD && tick < 36) assert.ok(!lead.crash);
+    if (type === STORM && tick < 171) assert.ok(!lead.crash);
   }
   assert.equal(lead.impactItem, type, items[type]);
   assert.deepEqual([lead.coins, lead.kart.hp, lead.driverHP], [3,100,100]);
-  assert.deepEqual([owner.hit, shield.hit, runner.hit], [0,0,0]);
+  assert.ok(lead.crash && ![owner, shield, runner].some(r => r.crash), items[type] + " threw the wrong racer");
   assert.deepEqual(lead.stains.map(s => s.paint), type === MALLET || type === STORM ? [] : [owner.id], "Paint from " + items[type]);
   assert.deepEqual([owner, shield, runner].flatMap(r => r.stains), []);
   game.dispose();
@@ -275,6 +275,15 @@ for (const type of [MALLET, BALLOON, BARREL, PAD, STORM]) {
   }
   const prizes = Array.from({length: 30}, (_, i) => draw(last, 40 + 2*i));
   assert.equal(prizes.filter(id => id === STORM).length, 2, "Two catch-up draws across the race");
+  game.dispose();
+}
+// A hop takes a crate along. Off a ramp a kart sails over it, and on a rail
+// it is never close enough.
+{
+  const { game, racers: [r] } = setup();
+  assert.ok(!game.pick(Object.assign(r, { air: .5, height: crateReach + .1 }), 100, 1, 0) && r.item == null);
+  assert.ok(!game.pick(Object.assign(r, { air: 0, height: 0, rail: {} }), 100, 1, 0));
+  assert.ok(game.pick(Object.assign(r, { rail: null, air: .5, height: .9 }), 100, 1, 0) && r.item != null);
   game.dispose();
 }
 console.log(

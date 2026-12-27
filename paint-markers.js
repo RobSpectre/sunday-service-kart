@@ -4,24 +4,30 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 // Original HideoutView / HideoutGuns / HideoutTools IDs, enamel colours and
 // silhouettes. Every style launches washable paint. No ammo limit, so a child
 // can always play the next balloon station. Cadences are in 60 Hz ticks.
-function marker(id, name, color, shade, light, ticks, speed, driver, kart, extra) {
-  return { id, name, color, shade, light, ticks, speed, driver, kart, ...extra };
+// Driver and kart are the paint each of them takes from one hit. The bigger
+// number decides how many hits knock a kart out. Push is how hard it shoves,
+// and a marker that can pop a kart into the air says so.
+function marker(id, name, color, shade, light, ticks, speed, driver, kart, push, extra) {
+  return { id, name, color, shade, light, ticks, speed, driver, kart, push, ...extra };
 }
 export const markers = [
-  marker(0, "Bubble", 0xfff9e9, 0x98b4cc, 0xffffff, 27, 66, 12, 20),
-  marker(1, "Spritz", 0x24c7ff, 0x1149a5, 0xaaefff, 11, 66, 7, 10),
-  marker(2, "Scatter", 0xff8b26, 0xcb3e16, 0xffde74, 34, 61, 15, 25, { spread: true }),
-  marker(3, "Grape", 0xb368ff, 0x5c27ad, 0xf6b8ff, 14, 85, 10, 11),
-  marker(4, "Rocket", 0x49f88c, 0x138150, 0xd8ffae, 40, 66, 15, 36, { size: .65 }),
-  marker(7, "Zap", 0x22e6ff, 0x234acf, 0xc3fcff, 24, 77, 22, 9),
-  marker(12, "Scope", 0x42ffd0, 0x04655a, 0xcfffff, 41, 135, 30, 18),
-  marker(13, "Whirl", 0xff5c26, 0x761b39, 0xffe18c, 8, 72, 5, 8),
-  marker(14, "Cannon", 0xff398e, 0x9e164f, 0xffd5eb, 36, 90, 21, 30, { size: .52 }),
-  marker(15, "Burst", 0xd1ff36, 0x3e6336, 0xf5ffc4, 31, 83, 7, 9, { burst: true }),
-  marker(16, "Lever", 0xffcb60, 0x7b3425, 0xffefb1, 33, 112, 25, 13),
-  marker(17, "Plasma", 0x34eaff, 0x273391, 0xc3fffa, 20, 75, 12, 17, { size: .49 }),
-  marker(18, "Portal", 0xa158ff, 0x4c1286, 0xeacbff, 26, 101, 17, 18),
+  marker(0, "Bubble", 0xfff9e9, 0x98b4cc, 0xffffff, 27, 66, 15, 25, 2.4),
+  marker(1, "Spritz", 0x24c7ff, 0x1149a5, 0xaaefff, 11, 66, 8, 12, .9),
+  marker(2, "Scatter", 0xff8b26, 0xcb3e16, 0xffde74, 34, 61, 20, 34, 5, { spread: true }),
+  marker(3, "Grape", 0xb368ff, 0x5c27ad, 0xf6b8ff, 14, 85, 14, 15, 1.4),
+  marker(4, "Rocket", 0x49f88c, 0x138150, 0xd8ffae, 40, 66, 45, 100, 9, { size: .65, pop: true }),
+  marker(7, "Zap", 0x22e6ff, 0x234acf, 0xc3fcff, 24, 77, 34, 14, 2.6),
+  marker(12, "Scope", 0x42ffd0, 0x04655a, 0xcfffff, 41, 135, 50, 30, 5.4, { pop: true }),
+  marker(13, "Whirl", 0xff5c26, 0x761b39, 0xffe18c, 8, 72, 6, 9.5, .8),
+  marker(14, "Cannon", 0xff398e, 0x9e164f, 0xffd5eb, 36, 90, 35, 50, 6.6, { size: .52, pop: true }),
+  marker(15, "Burst", 0xd1ff36, 0x3e6336, 0xf5ffc4, 31, 83, 15, 20, 1.7, { burst: true }),
+  marker(16, "Lever", 0xffcb60, 0x7b3425, 0xffefb1, 33, 112, 50, 26, 4.6, { pop: true }),
+  marker(17, "Plasma", 0x34eaff, 0x273391, 0xc3fffa, 20, 75, 24, 34, 3.2, { size: .49 }),
+  marker(18, "Portal", 0xa158ff, 0x4c1286, 0xeacbff, 26, 101, 32, 34, 3),
 ];
+// With no kart around them a driver takes the worst of it, half as much again.
+export const footShare = 1.5;
+export const footPaint = marker => footShare * Math.max(marker.driver, marker.kart);
 
 const ink = 0x182039, navy = 0x293657, steel = 0x70869d, silver = 0xbcd4d9;
 const gold = 0xffc235, ivory = 0xfff9e9, mint = 0x34f7cf, sides = [-1, 1];

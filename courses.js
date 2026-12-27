@@ -16,6 +16,7 @@ import { landscapeTrack } from "./track-worlds.js";
 import { venues, localVenues, cloudCarnival, pumpkinParade, isGrandPrix, racePads } from "./catalog.js";
 import { placeStations, RAMP } from "./block-party.js";
 import { clearStands } from "./roadside-pickups.js";
+import { placeAircraft } from "./aircraft-spots.js";
 import { placePals } from "./high-five.js";
 import { dressStreets } from "./street-kits.js";
 const V = T.Vector3,
@@ -50,7 +51,7 @@ export function courseMap(id) {
  </g>
  <circle r="9" fill="#ffda15" stroke="#07153a" stroke-width="3"><animateMotion path="${path}" dur="7s" repeatCount="indefinite"/></circle></svg>`;
 }
-export function circuit(scene, id, trial = false, plan = null) {
+export function circuit(scene, id, trial = false, plan = null, flying = false) {
   const route = courseCurve(id),
     { length, frame, streets, cuts, landmarks } = route,
     world = group(scene),
@@ -850,8 +851,15 @@ export function circuit(scene, id, trial = false, plan = null) {
   alignAnchors(furniture);
   alignAnchors(world);
   if (plan) clearStands(world, { ...route, stations });
+  // Measure the scenery while it is still in single pieces.
+  const airfield = flying ? placeAircraft(world, route, id, stations, pals) : null;
   batch(furniture, surface);
   batch(world, surface);
   world.add(furniture);
-  return { ...route, frame, pads, stations, world, furniture, surfaceAt, bridge };
+  // Open water, for anyone on foot. Karts keep to the deck.
+  const wet = river && ((x, z) => {
+    const ground = route.height(x, z);
+    return river.bed(x, z, ground) < ground - 1.2;
+  });
+  return { ...route, frame, pads, stations, world, furniture, surfaceAt, bridge, airfield, wet };
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace SundayServiceKart
 {
@@ -21,6 +22,7 @@ namespace SundayServiceKart
         {
             get {for(int i=0;i<4;i++)if((missing & 1<<i)!=0)return i+1;return 0;}
         }
+        public bool Offline(int seat)=>(missing & 1<<seat)!=0;
         public void BeginRace()
         {
             missing=0;
@@ -110,14 +112,29 @@ namespace SundayServiceKart
             Devices[i]=next;
         }
 
+        // An online race goes on behind the pause menu, and so do the thumbs
+        // of everyone else at this screen. Then only the device that opened
+        // the menu moves it. If nobody asked for it, because a pad or the
+        // window dropped out, or that device is gone, then every tap leads
+        // back to the race. Start closes the menu from any seat.
+        const int Nobody=int.MinValue;
+        int pausedBy, menuDevice;
+        public void OwnMenu(bool shared,bool asked=false)=>menuDevice=!shared?0:asked?pausedBy:Nobody;
+        public bool MovesMenu(int device)=>menuDevice==0 || menuDevice==device;
+
         public void ReadMenu()
         {
+            if(menuDevice>0 && Pad(menuDevice)==null)menuDevice=Nobody;
+            bool nobody=menuDevice==Nobody;
             var k=Keyboard.current;
-            Accept=k!=null&&(k.enterKey.wasPressedThisFrame||k.spaceKey.wasPressedThisFrame);
-            Back=k!=null&&k.escapeKey.wasPressedThisFrame;
-            Pause=Back||(k!=null&&k.pKey.wasPressedThisFrame);
+            bool keys=k!=null&&MovesMenu(Wasd);
+            bool enter=k!=null&&(k.enterKey.wasPressedThisFrame||k.spaceKey.wasPressedThisFrame);
+            Accept=keys&&enter;
+            Pause=k!=null&&(k.escapeKey.wasPressedThisFrame||k.pKey.wasPressedThisFrame);
+            Back=(keys||nobody)&&k?.escapeKey.wasPressedThisFrame==true || nobody&&enter;
+            if(Pause)pausedBy=Wasd;
             int x=0,y=0;
-            if(k!=null)
+            if(keys)
             {
                 x=k.leftArrowKey.isPressed||k.aKey.isPressed?-1:k.rightArrowKey.isPressed||k.dKey.isPressed?1:0;
                 y=k.upArrowKey.isPressed||k.wKey.isPressed?-1:k.downArrowKey.isPressed||k.sKey.isPressed?1:0;
@@ -125,13 +142,15 @@ namespace SundayServiceKart
             bool keyboardMove=x!=0||y!=0;
             foreach(var pad in Gamepad.all)
             {
+                if(pad.startButton.wasPressedThisFrame){Pause=true;pausedBy=pad.deviceId;}
+                if(nobody)Back|=pad.buttonEast.wasPressedThisFrame||pad.buttonSouth.wasPressedThisFrame;
+                if(!MovesMenu(pad.deviceId))continue;
                 var a=keyboardMove ? Vector2.zero : pad.dpad.ReadValue();
                 if(!keyboardMove&&a.sqrMagnitude<0.2f) a=pad.leftStick.ReadValue();
                 if(Mathf.Abs(a.x)>.44f && Mathf.Abs(a.x)>Mathf.Abs(a.y)) x=a.x<0?-1:1;
                 else if(Mathf.Abs(a.y)>.44f)y=a.y>0?-1:1;
                 Accept|=pad.buttonEast.wasPressedThisFrame;
                 Back|=pad.buttonSouth.wasPressedThisFrame;
-                Pause|=pad.startButton.wasPressedThisFrame;
             }
             // A solo seat can borrow a pad while assigned to the keyboard.
             // Stop the physical device we started, even after reassignment.
@@ -213,15 +232,32 @@ namespace SundayServiceKart
             return Mathf.Sign(speed)*(Mathf.Sqrt(.29f*.29f+2.84f*a)-.29f)/1.42f;
         }
 
+        // The buttons of a pad that mean one thing in a kart and another on foot.
+        const ulong West=1ul<<(int)GamepadButton.West, North=1ul<<(int)GamepadButton.North,
+            South=1ul<<(int)GamepadButton.South, East=1ul<<(int)GamepadButton.East, Bumper=1ul<<(int)GamepadButton.RightShoulder,
+            LeftTrigger=1ul<<(int)GamepadButton.LeftTrigger, RightTrigger=1ul<<(int)GamepadButton.RightTrigger;
+        static readonly GamepadButton[] Shared={GamepadButton.West,GamepadButton.North,GamepadButton.South,GamepadButton.East,
+            GamepadButton.RightShoulder,GamepadButton.LeftTrigger,GamepadButton.RightTrigger};
+        static readonly ulong[] GasButtons={East|West,South|North,RightTrigger}, BrakeButtons={South,East,LeftTrigger};
+        // Held since before the driver left the kart. Such a button is no new
+        // press, and the kart's gas still means go.
+        readonly ulong[] carried=new ulong[4];
+
         public int Read(int i,bool solo)
         {
             int device=solo?SoloDevice(i):Devices[i];
             ActiveDevice[i]=device;
             bool walk=players!=null && i<players.Length && players[i].Running && !players[i].Flying;
+            // An aircraft flies on the kart's gas and brake. The rest is as on
+            // foot, plus jump held to climb. Only a gyrocopter has a gun to aim.
+            bool fly=walk && players[i].Aloft, feet=walk && !fly;
+            bool sights=feet || fly && players[i].Piloting && players[i].AircraftKind==SimAircraft.Gyrocopter;
             if(!walk)stickAim[i]=false;
             int aim=0;
             bool discard=false;
             bool gas=false,brake=false,hold=false,jump=false,item=false,reset=false,zoom=false,board=false;
+            // Moves for the feet. In a kart their buttons drive.
+            bool slide=false,roll=false;
             float steer=0;
             Rear[i]=false;
             if(device>0 && Pad(device) is Gamepad pad)
@@ -243,18 +279,45 @@ namespace SundayServiceKart
                 zoom=pad.leftStickButton.wasPressedThisFrame||(Layout==2&&pad.buttonNorth.wasPressedThisFrame);
                 reset=pad.selectButton.wasPressedThisFrame;
                 board=pad.rightStickButton.wasPressedThisFrame;
+                ulong down=0, fresh=0;
+                foreach(var button in Shared)
+                {
+                    if(pad[button].isPressed)down|=1ul<<(int)button;
+                    if(pad[button].wasPressedThisFrame)fresh|=1ul<<(int)button;
+                }
+                carried[i]=feet?carried[i]&down&~fresh:down;
                 if(walk)
                 {
                     var move=pad.leftStick.ReadValue();
+                    // The youngest let go in the tumble and press the gas again.
+                    // With no hand on a stick that is the way home, not a roll,
+                    // a jump or a shot.
+                    if(feet && players[i].MustReturn && !stickAim[i] && move.sqrMagnitude<.04f && pad.dpad.ReadValue()==Vector2.zero)
+                        carried[i]|=fresh&GasButtons[Layout];
+                    ulong go=(fly?down:carried[i])&GasButtons[Layout];
+                    ulong taken=fly?GasButtons[Layout]|BrakeButtons[Layout]:carried[i];
+                    bool Held(ulong buttons)=>(down&~taken&buttons)!=0;
+                    bool Tapped(ulong buttons)=>(fresh&~taken&buttons)!=0;
                     steer=pad.dpad.left.isPressed?-1:pad.dpad.right.isPressed?1:move.x;
-                    gas=move.y>.2f || pad.dpad.up.isPressed;
-                    brake=move.y<-.2f || pad.dpad.down.isPressed;
-                    hold=pad.buttonSouth.isPressed||pad.rightShoulder.isPressed;
-                    jump=pad.buttonSouth.wasPressedThisFrame||pad.rightShoulder.wasPressedThisFrame;
-                    Rear[i]=pad.buttonWest.isPressed;
+                    gas=go!=0 || move.y>.2f || pad.dpad.up.isPressed;
+                    if(fly)
+                    {
+                        // A stick pushed anywhere but back flies the biplane on.
+                        brake|=move.y<-.35f;
+                        gas|=players[i].AircraftKind==SimAircraft.Biplane && !brake && move.sqrMagnitude>.16f;
+                    }
+                    else brake=move.y<-.2f || pad.dpad.down.isPressed;
+                    hold=Held(South|Bumper);
+                    jump=Tapped(South|Bumper);
+                    slide=Tapped(West);
+                    // B paints in the trigger layout, so its brake rolls.
+                    roll=Tapped(Layout==2?LeftTrigger:East);
+                    // Y is a gas button by letters. There X looks back, as in the kart.
+                    Rear[i]=(down&~go&(fly && Layout==1?West:North))!=0;
+                    zoom=pad.leftStickButton.wasPressedThisFrame;
                     // The triggers paint. The left bumper throws the held item.
-                    item=paint.isPressed||paint.wasPressedThisFrame||
-                        pad.rightTrigger.isPressed||pad.rightTrigger.wasPressedThisFrame;
+                    ulong shoot=RightTrigger|(Layout==2?East:LeftTrigger);
+                    item=Held(shoot)||Tapped(shoot);
                     discard=pad.leftShoulder.wasPressedThisFrame;
                     var stick=pad.rightStick.ReadValue();
                     if(stick.sqrMagnitude>.015f)
@@ -262,7 +325,7 @@ namespace SundayServiceKart
                         stickAim[i]=true;
                         if(captured==i)CaptureMouse(-1);
                     }
-                    if(stickAim[i] || players[i].Gun>0)aim=SimRace.PackAim(stick.x,stick.y);
+                    if(sights && (stickAim[i] || players[i].Gun>0 && !fly))aim=SimRace.PackAim(stick.x,stick.y);
                 }
                 else discard=pad.dpad.up.isPressed && pad.leftShoulder.wasPressedThisFrame;
             }
@@ -279,7 +342,16 @@ namespace SundayServiceKart
                 jump|=wasd&&k.spaceKey.wasPressedThisFrame||arrows&&k.rightShiftKey.wasPressedThisFrame;
                 item|=wasd&&(k.fKey.isPressed||k.fKey.wasPressedThisFrame)||
                     arrows&&(k.enterKey.isPressed||k.enterKey.wasPressedThisFrame);
-                discard|=wasd&&k.gKey.wasPressedThisFrame||arrows&&k.deleteKey.wasPressedThisFrame;
+                // G rolls on foot, so X throws there. In the air both let go.
+                discard|=wasd&&(walk&&k.xKey.wasPressedThisFrame||!feet&&k.gKey.wasPressedThisFrame)||
+                    arrows&&k.deleteKey.wasPressedThisFrame;
+                if(walk)
+                {
+                    slide|=wasd&&k.cKey.wasPressedThisFrame||
+                        arrows&&(k.quoteKey.wasPressedThisFrame||k.insertKey.wasPressedThisFrame);
+                    roll|=wasd&&k.gKey.wasPressedThisFrame||
+                        arrows&&(k.leftBracketKey.wasPressedThisFrame||k.commaKey.wasPressedThisFrame);
+                }
                 reset|=wasd&&k.rKey.wasPressedThisFrame||arrows&&k.backspaceKey.wasPressedThisFrame;
                 board|=wasd&&k.eKey.wasPressedThisFrame||arrows&&k.rightCtrlKey.wasPressedThisFrame;
                 zoom|=wasd&&k.vKey.wasPressedThisFrame||arrows&&k.periodKey.wasPressedThisFrame;
@@ -289,7 +361,7 @@ namespace SundayServiceKart
             {
                 if(walk && captured==i)
                 {
-                    aim=SimRace.PackAim(MouseAxis(mouseRate.x/1350),MouseAxis(mouseRate.y/820)) | SimRace.MouseAimBit;
+                    if(sights)aim=SimRace.PackAim(MouseAxis(mouseRate.x/1350),MouseAxis(mouseRate.y/820)) | SimRace.MouseAimBit;
                     ActiveDevice[i]=Devices[i]==Arrows?Arrows:Wasd;
                 }
                 item|=pointer.leftButton.isPressed||pointer.leftButton.wasPressedThisFrame;
@@ -303,10 +375,15 @@ namespace SundayServiceKart
             }
             int side=steer<-.018f?-1:steer>.018f?1:0;
             int actions=(board?32:0)|(item?64:0)|(reset?128:0);
-            if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
+            // One move at a time on foot, and always the plain jump. Two hops
+            // in one network packet must not add up to a slide.
+            if(feet)actions|=jump?1:slide?SimRace.SlideInput>>5:roll?SimRace.DodgeInput>>5:0;
+            else if(jump)actions|=(side<0?2:side>0?4:1)|(brake?16:0);
+            // Climbing has the bit for half a step of pitch.
+            if(fly)aim&=~16;
             int pressure=side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255);
-            return aim|(discard?SimRace.DiscardBit:0)|(gas?SimRace.GasBit:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold&&!walk?16:0)|
-                (actions<<5)|SimRace.PackSteering(pressure,walk);
+            return aim|(discard?SimRace.DiscardBit:0)|(gas?SimRace.GasBit:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold&&!feet?16:0)|
+                (actions<<5)|SimRace.PackSteering(pressure,walk,hold&&feet);
         }
         void StopMotors(int seat)
         {

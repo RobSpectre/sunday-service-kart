@@ -10,7 +10,7 @@ export const coatLife = amount => 11.6 + 2.4 * amount;
 const spent = (layer, time) => clamp((time - layer.at) / layer.life, 0, 1);
 
 // SimCoat.Dose. One light bead leaves a splat, a rocket nearly fills a kart.
-export const coatDose = weight => Math.min(.8, .16 + .0095 * weight);
+export const coatDose = weight => Math.min(.8, .18 + .0065 * weight);
 
 export function dryCoat(coat, time) {
   for (let i = coat.length - 1; i >= 0; i--)
@@ -175,6 +175,7 @@ const color = new T.Color(), point = new T.Vector3();
 // Body frame: centre and half extents of the splat positions, and the
 // distance that covers everything from the far bumper.
 const shell = { centre: new T.Vector3(0, .82, 0), size: new T.Vector3(.95, .62, 1.55), reach: 3.7, ease: 1 };
+const plane = { centre: new T.Vector3(0, 1.9, -.5), size: new T.Vector3(1.5, .9, 2.4), reach: 4.6, ease: 1 };
 const suit = { centre: new T.Vector3(0, .35, 0), size: new T.Vector3(.5, .75, .42), reach: 2.7, ease: 1.7 };
 
 function body(form, parts, light) {
@@ -240,6 +241,12 @@ export function shellCoat(rig, light) {
     const wheel = rig.wheels.includes(node);
     return { node, rest: wheel ? node.position.clone() : zero, wary: wheel ? .85 : 0 };
   }), light);
+}
+
+// An aircraft wears paint too, near and far. The rig is from aircraftRig.
+export function aircraftCoat(rig, light) {
+  const zero = new T.Vector3();
+  return body(plane, rig.skins.map(node => ({ node, rest: node.name ? node.position.clone() : zero, wary: 0 })), light);
 }
 
 export function suitCoat(rig, light) {

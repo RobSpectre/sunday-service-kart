@@ -284,9 +284,9 @@ export function buildPals(root, pals, bunny, { anchor, settle, piece }, crowned)
     const { side, reach, out, up } = driverFive(r, time);
     for (const a of r.arms) a.scale.x = a.scale.y = 1;
     if (!reach || r.ejection || r.onFoot && r.marker) return;
-    const arm = r.arms.find(a => a.position.x * side < 0);
+    const arm = r.arms.find(a => a.side * side < 0);
     if (!arm) return;
-    const s = Math.sign(arm.position.x), rad = Math.PI / 180;
+    const s = arm.side, rad = Math.PI / 180;
     arm.quaternion.slerp(turn.setFromEuler(new T.Euler(-up * rad, s * out * rad, 0, "YXZ")), reach);
     // A cartoon reach, so dark sleeves clear the helmet from behind.
     arm.scale.lerp(wide, reach);

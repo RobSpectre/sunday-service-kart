@@ -8,7 +8,8 @@ import { costume, costumes, dress } from "./costumes.js";
 import { paw, toes } from "./dog-drivers.js";
 import { engineClasses, defaultCC } from "./engine-class.js";
 import { gridSize } from "./starting-grid.js";
-export { group, box, ball, cyl };
+import { handling, MPS_PER_MPH } from "./kart-ratings.js";
+export { group, box, ball, cyl, handling, MPS_PER_MPH };
 export const names = ["Traffas", "Keegan", "Rob", "Jess", "Brock", "Curly"];
 export const cars = [
   "Massey Ferguson Combine",
@@ -17,16 +18,6 @@ export const cars = [
   "Toyota Prius",
   "Blue Origin New Shepard",
   "Chrysler Pacifica",
-];
-// Game tuning, not manufacturer specs. Speed, acceleration, steering, brakes and shoulder speed.
-export const MPS_PER_MPH = 0.44704;
-export const handling = [
-  [168 * MPS_PER_MPH, 18, 10, 36, 64, "Field king"],
-  [176 * MPS_PER_MPH, 21, 14, 42, 49, "Rally grip"],
-  [186 * MPS_PER_MPH, 15, 11, 40, 29, "Top speed"],
-  [172 * MPS_PER_MPH, 23, 16, 48, 38, "Corner ace"],
-  [180 * MPS_PER_MPH, 26, 12, 36, 30, "Quick launch"],
-  [174 * MPS_PER_MPH, 20, 13, 43, 43, "Steady ride"],
 ];
 export const colors = [
   0x27a34c, 0xee3523, 0x2782ec, 0xb79ad8, 0xff8e11, 0x8942e6,
@@ -332,12 +323,16 @@ export function runningLeg(id, side) {
   const leg = group();
   const pants = outfit?.pants ?? 0x212e4c;
   const shoe = outfit?.shoe ?? 0x25324b;
-  cyl(leg, pants, 0, -.28, 0, .151, .6, "y", .19);
+  cyl(leg, pants, 0, -.15, 0, .164, .34, "y", .19);
   ball(leg, pants, 0, -.3, .015, .177, .192, .18);
-  cyl(leg, outfit?.trim ?? colors[id], 0, -.51, 0, .162, .08);
-  ball(leg, shoe, 0, -.625, .085, .194, .161, .32);
-  if (outfit?.dog) toes(leg, shoe, 0, -.66, .33);
-  else box(leg, white, 0, -.733, .091, .362, .081, .565, .04);
+  // Everything below the knee swings on its own.
+  const shin = group(leg);
+  shin.name = "shin";
+  cyl(shin, pants, 0, -.43, 0, .151, .3, "y", .166);
+  cyl(shin, outfit?.trim ?? colors[id], 0, -.51, 0, .162, .08);
+  ball(shin, shoe, 0, -.625, .085, .194, .161, .32);
+  if (outfit?.dog) toes(shin, shoe, 0, -.66, .33);
+  else box(shin, white, 0, -.733, .091, .362, .081, .565, .04);
   leg.position.x = side * .232;
   return leg;
 }

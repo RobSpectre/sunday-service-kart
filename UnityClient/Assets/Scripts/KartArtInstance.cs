@@ -106,7 +106,7 @@ namespace SundayServiceKart
         bool running;
         float reach, previousCheer=-1;
 
-        struct Limb
+        partial struct Limb
         {
             public Transform arm, elbow, thigh, shin, shoe;
 
@@ -136,15 +136,6 @@ namespace SundayServiceKart
                 float swing = 80 - (47 + 16*sprint) * pace * s;
                 arm.localRotation = Quaternion.Euler(Mathf.Lerp(swing, -41, cheer), 33 * cheer, 0);
                 elbow.localRotation = Quaternion.Euler((-19 - 62 * pace + 9 * s * pace) * (1 - cheer), 0, 0);
-            }
-
-            public void Fold(float amount, float hip, float knee, float ankle, Vector3 shoulder, float bend)
-            {
-                thigh.localRotation = Quaternion.Slerp(thigh.localRotation, Quaternion.Euler(hip, 0, 0), amount);
-                shin.localRotation = Quaternion.Slerp(shin.localRotation, Quaternion.Euler(knee, 0, 0), amount);
-                shoe.localRotation = Quaternion.Slerp(shoe.localRotation, Quaternion.Euler(ankle, 0, 0), amount);
-                arm.localRotation = Quaternion.Slerp(arm.localRotation, Quaternion.Euler(shoulder), amount);
-                elbow.localRotation = Quaternion.Slerp(elbow.localRotation, Quaternion.Euler(bend, 0, 0), amount);
             }
 
             public void Celebrate(Vector3 cue, float side, float reach)
@@ -211,41 +202,22 @@ namespace SundayServiceKart
             previousSpeed = falling = aim = 0;
             dive = sway = heave = default;
             transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            RestWheels();
+        }
+
+        internal void RestWheels()
+        {
             for (int i = 0; i < count; i++) wheels[i].localPosition = WheelRest(i);
         }
 
-        internal void RunPose(float phase, float pace, float side, float cheer, float tuck)
+        internal void TumblePose(SimKart k,Vector3 drift,float dt)
         {
-            float turn = side * pace;
-            driver.Animate(-turn, phase, cheer, pace);
-            var actor = driver.transform;
-            actor.localRotation = Quaternion.Euler(0, turn * 64, 0) * actor.localRotation;
-            if (tuck <= 0) return;
-            driver.left.Fold(tuck, -63, 87, -18, new Vector3(14,-38,0), -32);
-            driver.right.Fold(tuck, -21, 75, -17, new Vector3(29,38,0), -27);
-        }
-
-        internal void TumblePose(SimKart k)
-        {
-            var d=driver;
-            // Pivot at the hips. Fold the limbs on the rebound and settle
-            // upright for the first running frame, even after a low ceiling.
-            float loose=k.Bounces==0?1:Mathf.SmoothStep(0,1,k.Air*5);
+            // Pivot at the hips. Let the limbs trail, and settle upright for
+            // the first running frame, even after a low ceiling.
+            float loose=k.Bounces<2?1:Mathf.SmoothStep(0,1,k.Air*7);
             float turn=k.Tumble*Mathf.Rad2Deg;
-            var rotation=Quaternion.Euler(turn,turn*.27f,32*Mathf.Sin(k.Tumble*.8f));
-            d.transform.SetLocalPositionAndRotation(Vector3.up*(1.957f-.46f*loose),
-                Quaternion.Slerp(Quaternion.identity,rotation,loose));
-            d.head.localRotation=Quaternion.Euler(Mathf.Clamp(k.VerticalSpeed,-14,14)*loose,
-                0,15*loose*Mathf.Sin(k.Tumble));
-            void Swing(Limb limb,float side,SimKart.LooseLimb arm,SimKart.LooseLimb leg)
-            {
-                float knee=Mathf.Clamp(54-leg.Rate*4,15,105);
-                var reach=new Vector3(15+arm.Angle*52,side*61,-side*arm.Rate*2);
-                limb.Fold(loose,-26+leg.Angle*43,knee,-knee*.4f,reach,
-                    Mathf.Clamp(-39-arm.Rate*4,-107,-8));
-            }
-            Swing(d.left,-1,k.LeftArm,k.LeftLeg);
-            Swing(d.right,1,k.RightArm,k.RightLeg);
+            if(k.Tumble==0)driver.Tidy();
+            FlailFree(Quaternion.Euler(turn,turn*.27f,38*Mathf.Sin(k.Tumble*.8f)),drift,loose,dt);
         }
 
         // The models from the original race point down local +X. Keep the
@@ -285,22 +257,6 @@ namespace SundayServiceKart
             if (driver) driver.Animate(steer, spin, cheer, pace);
         }
 
-        internal void ChristAir(float pose)
-        {
-            var d=driver;
-            d.staged=true;
-            d.transform.localPosition=Vector3.up*(1.85f*pose);
-            d.left.arm.localRotation=Quaternion.Euler(0,-94*pose,0);
-            d.right.arm.localRotation=Quaternion.Euler(0,94*pose,0);
-            d.left.elbow.localRotation=d.right.elbow.localRotation=Quaternion.identity;
-            d.left.thigh.gameObject.SetActive(pose>.28f);
-            d.right.thigh.gameObject.SetActive(pose>.28f);
-            d.left.thigh.localRotation=Quaternion.Euler(-12*pose,0,-10*pose);
-            d.right.thigh.localRotation=Quaternion.Euler(-12*pose,0,10*pose);
-            d.left.shin.localRotation=d.right.shin.localRotation=Quaternion.Euler(20*pose,0,0);
-            d.head.localRotation=Quaternion.Euler(-18*pose,0,0);
-        }
-
         internal void Victory(int driverId, float age, bool winner)
         {
             if (!driver || driver.running || !VictoryMove.TryAt(driverId, age, out var move)) return;
@@ -324,6 +280,7 @@ namespace SundayServiceKart
         }
 
         internal Transform Seat { get; private set; }
+        internal Transform Torso => driver ? driver.transform : null;
         bool staged;
 
         void Animate(float steer, float spin, float cheer, float pace, float sprint = 0)

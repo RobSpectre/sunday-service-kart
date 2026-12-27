@@ -7,6 +7,8 @@ import {
 } from "./dynamics.js";
 import { pose } from "./motion.js";
 import { handling } from "./models.js";
+import { chassisOf } from "./costumes.js";
+import { weight } from "./kart-ratings.js";
 import { courseCurve, advance } from "./routes.js";
 import { leaveRoad, explore, returnToRoad, drivingFrame } from "./free-drive.js";
 import { crossFlag, drivingNotice, ranking, finishClock, rollOut, raceDistance, raceScore } from "./race-finish.js";
@@ -25,6 +27,8 @@ import {
   takeoff,
   perform,
 } from "./driving.js";
+import { bankCombo, boostSeconds, ride } from "./tricks.js";
+import { tricks } from "./trick-table.js";
 import { Group, Vector3 } from "three";
 import assert from "node:assert/strict";
 const noop = () => {};
@@ -39,7 +43,6 @@ function racer() {
     level: 0,
     charge: 0,
     air: 0,
-    hit: 0,
     boost: 0,
     height: 0,
   };
@@ -54,10 +57,12 @@ for (const dir of [-1, 0, 1]) {
 }
 {
   const r = racer();
+  // A little grab in a hop pays once a second, however fast the button goes.
   for (const t of [1, 1.3, 1.6, 2.3]) {
+    if (t === 2.3) bankCombo(r, t, { paid: false });
     assert.ok(hop(r, t) && perform(r, t + 0.1));
-    flight(r, t + 0.29, true, noop);
-    assert.equal(r.boost, t === 2.3 ? 2.8 : 1.5);
+    flight(r, t + 0.29);
+    assert.ok(Math.abs(r.boost - (t === 2.3 ? 2.59 : 1.29) - boostSeconds(100)) < 1e-9);
   }
   const parked = { ...racer(), v: 0 };
   hop(parked, 1);
@@ -151,14 +156,21 @@ for (const dir of [-1, 1])
   updateDrift(r, 1.41, 0.01, true, 0, 0, noop);
   updateDrift(r, 1.42, 0.01, true, 1, 0, noop);
   assert.equal(r.slide, 0, "Landing straight consumes the drift opportunity");
-  r.rail = { end: 120 };
-  assert.ok(jump(r, 2, -1));
-  assert.equal(r.stunts[0].axis, "z");
-  assert.ok(jump(r, 2.17, 0, true));
-  assert.equal(r.stunts[1].axis, "x");
-  assert.ok(jump(r, 2.34));
-  assert.equal(r.stunts[2].axis, "y");
-  assert.ok(!jump(r, 2.55));
+  // A press on the rail hops off it at once. Tricks go through as the
+  // button comes back up.
+  Object.assign(r, { d: 110, rail: { start: 100, end: 120 } });
+  const tap = (t, side, brake) => {
+    const took = jump(r, t, side, brake);
+    ride(r, t, false);
+    flight(r, t + 0.01);
+    return took;
+  };
+  assert.ok(tap(2, -1) && !r.rail);
+  assert.equal(r.stunts[0].id, 2);
+  assert.ok(tap(2.17, 0, true));
+  assert.equal(r.stunts[1].id, 4);
+  flight(r, 2.7);
+  assert.ok(!tap(2.7, 0), "No room for another one this close to the road");
 }
 // Steering just before touching down is retained for a few frames. A
 // forgotten input, a released button or a slow landing cannot start a drift.
@@ -207,8 +219,7 @@ for (const side of [-1, 1]) {
   const r = { ...racer(), turn: -side };
   boost(r, 1, 48, 1);
   assert.ok(jump(r, 1.1, side));
-  assert.equal(r.stunts[0].axis, "z");
-  assert.equal(r.stunts[0].sign, -side);
+  assert.equal(r.stunts[0].id, side < 0 ? 24 : 25);
   flight(r, 1.41, true, noop);
   assert.ok(r.height > 1.5, "Boosted roll clears the road");
   flight(r, 1.75, true, noop);
@@ -216,9 +227,9 @@ for (const side of [-1, 1]) {
   assert.equal(r.boost, 2, "A roll cannot refresh itself");
 }
 for (const [move, axis] of [
-  ["360", "y"],
-  ["Flip", "x"],
-  ["Roll", "z"],
+  [0, "y"],
+  [3, "x"],
+  [1, "z"],
 ]) {
   const rig = {
     ...racer(),
@@ -231,15 +242,15 @@ for (const [move, axis] of [
     head: new Group(),
     m: new Group(),
     base: new Group(),
-    arms: [new Group()],
+    arms: [Object.assign(new Group(), { side: 1 })],
     wheels: [new Group()],
   };
   rig.wheels[0].position.y = 0.4;
   takeoff(rig, 1);
+  flight(rig, 1.1);
   assert.ok(perform(rig, 1.1, move));
-  assert.equal(rig.stunts[0].axis, axis);
-  const middle = rig.stunts[0].start + rig.stunts[0].duration / 2;
-  flight(rig, middle, true, noop);
+  const middle = 1.1 + tricks[rig.stunts[0].id].time / 2;
+  while (rig.flown < middle - 1e-9) flight(rig, Math.min(middle, rig.flown + 1 / 60));
   pose(rig, middle, 0.016, 0.2);
   assert.ok(Math.abs(Math.abs(rig.m.rotation[axis]) - Math.PI) < 0.12);
   assert.ok(rig.arms[0].rotation.x < -0.7 && rig.wheels[0].rotation.x > 0);
@@ -248,7 +259,7 @@ for (const [move, axis] of [
   assert.ok(Math.abs(rig.m.rotation[axis]) < 0.05 && rig.stunts === null);
 }
 const amg = { ...racer(), topSpeed: handling[2][0] };
-assert.equal(amg.topSpeed, 186 * 0.44704);
+assert.equal(amg.topSpeed, 196 * 0.44704);
 amg.v = amg.topSpeed;
 boost(amg, 1, 42, 0.66);
 assert.ok(amg.v > amg.topSpeed && amg.boostSpeed > amg.v);
@@ -282,15 +293,14 @@ for (const target of [1, 2, 3, 4]) {
   priorSpeed = r.v;
 }
 prior = 0;
-for (const difficulty of [0, 1, 2, 3]) {
+for (const difficulty of [0, 1, 2]) {
   const r = racer();
   if (!difficulty) hop(r, 1);
   else takeoff(r, 1);
   for (let j = 0; j < Math.max(1, difficulty); j++) {
     const t = 1.08 + j * 0.16;
-    flight(r, t, true, noop);
+    flight(r, t);
     assert.ok(perform(r, t));
-    r.lastTrick = t;
     assert.ok(!perform(r, t + 0.02));
   }
   const landing = difficulty ? 1.84 : 1.28;
@@ -342,9 +352,11 @@ for (let city = 0; city < 4; city++) {
 
 }
 
-for (const car of handling) {
-  if (car === handling[2]) continue;
-  assert.ok(car[0] < handling[2][0] && car[1] > handling[2][1]);
+// The Mercedes tops the field and only the combine is slower off the line.
+for (const [id, car] of handling.entries()) {
+  if (chassisOf(id) === 2) continue;
+  assert.ok(car[0] < handling[2][0]);
+  assert.equal(car[1] > handling[2][1], chassisOf(id) !== 0);
 }
 // A sideways hop near the edge returns to the road without a free boost.
 for (const side of [-1, 1]) {
@@ -397,7 +409,10 @@ const carA = { ...racer(), id: 4, d: 3, x: 0.2, lateral: -2, topSpeed: 80 };
 const carB = { ...racer(), id: 2, d: 2, x: -0.2, lateral: 3, topSpeed: 82 };
 contact(carA, carB, 1 / 60);
 assert.ok(carA.x > 0.2 && carB.x < -0.2);
-assert.ok(Math.abs(carA.lateral + carB.lateral - 1) < 0.00001);
+// Weight counts double when two karts share a bump.
+const massA = weight(4) ** 2, massB = weight(2) ** 2;
+assert.ok(Math.abs(massA * (carA.lateral + 2) + massB * (carB.lateral - 3)) < 0.00001);
+assert.ok(Math.abs(carA.lateral + 2) > 2 * Math.abs(carB.lateral - 3));
 const node = new Group();
 for (const steer of [-0.8, 0, 0.8]) {
   const frame = { grade: 0.11, cross: 0.06, yaw: 0 };

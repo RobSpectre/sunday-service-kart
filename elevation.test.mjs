@@ -4,24 +4,25 @@ import { cloudCarnival, pumpkinParade, isGrandPrix, spa, localCups } from "./cat
 import { bridges } from "./elevation.js";
 import { followRoad } from "./dynamics.js";
 import { hop, takeoff, flight, perform } from "./driving.js";
+import { boostSeconds } from "./tricks.js";
 
 // Probe the approach and departure of every major crest at boost speed.
-// An uphill landing must leave enough time to chain all three stunts,
+// An uphill landing must leave enough time to chain two tricks,
 // while a downhill launch must not keep the kart airborne for a corner.
 function checkFlight(frame, d, short) {
-  const r = { v: 102, lateral: 0, hit: 0, boost: 0, chain: 0 };
+  const r = { v: 102, lateral: 0, boost: 0, chain: 0 };
   followRoad(r, frame(d));
   if (short) hop(r, 0);
   else takeoff(r, 0);
   for (let i = 1; i <= 72; i++) {
     d += (r.v * r.run) / 60;
     followRoad(r, frame(d));
-    if (short ? i === 6 : i === 5 || i === 14 || i === 23)
+    if (short ? i === 6 : i === 5 || i === 14)
       assert.ok(perform(r, i / 60), "Lost trick input over a change of grade");
     flight(r, i / 60, false);
     if (!r.air) {
       assert.ok(short ? i >= 10 && i <= 26 : i >= 34 && i <= 72);
-      assert.ok(Math.abs(r.boost - r.landed - (short ? 0.21 : 0.96)) < 1e-6);
+      assert.ok(Math.abs(r.boost - r.landed - boostSeconds(short ? 100 : 375)) < 1e-6);
       return;
     }
   }

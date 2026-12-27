@@ -109,7 +109,7 @@ export function onlineMenu({show, who, where, raceSetup, cc = defaultCC, image, 
     const url=location.hostname==="localhost" || location.hostname==="127.0.0.1" ?
       (location.protocol==="https:"?"wss://":"ws://")+location.host : "wss://sunday-service-kart.onrender.com";
     try {
-      socket=new WebSocket(url+"/paintball-web-v5");
+      socket=new WebSocket(url+"/paintball-web-v6");
       timer=setTimeout(()=>error("Server unavailable. Try again in a minute."),90000);
       socket.onopen=()=>send(code?"join":"create",{code,drivers:[who],vehicles:[who],where,layout:plan??[],...(code?{}:{cc})});
       socket.onmessage=receive;

@@ -62,7 +62,7 @@ namespace SundayServiceKart
         }
 
         // Use a disposable record and leave the family's profile alone.
-        // Launch on a 1920×1080 (or larger) screen in a 1280×720 window.
+        // Launch on a 1920×1080 (or larger) screen.
         IEnumerator TestReplay(string directory)
         {
             testingPartyViews=testingTurns=true;
@@ -89,6 +89,8 @@ namespace SundayServiceKart
                 Back();Resume();race.Render(0);
                 yield return null;
             }
+            Screen.SetResolution(1280,720,FullScreenMode.Windowed);
+            for(int i=0;i<100 && Screen.width!=1280;i++)yield return null;
             yield return null;
             count=1;course=SimRace.CloudCarnival;
             selectedKarts[0]=starterKarts[picks[0]];

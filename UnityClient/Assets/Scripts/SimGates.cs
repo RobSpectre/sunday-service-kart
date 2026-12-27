@@ -22,6 +22,8 @@ namespace SundayServiceKart
     public sealed partial class SimRace
     {
         public readonly List<SimGate> Gates = new List<SimGate>();
+        // The middle of an air ring, and the highest pass that still counts.
+        public const float HoopHeight = 5, HoopTop = 7;
 
         // Stations are measured on the rounded race spline. The first pair
         // are sprint lanes. Signed stations after that start
@@ -98,7 +100,8 @@ namespace SundayServiceKart
                 bool aligned=Math.Abs(k.Lane-g.Lane)<2.72f;
                 if (g.Kind==SimGate.Air)
                 {
-                    if (!aligned || k.Air<=0 || k.Height<1.25f || k.Height>5.25f) continue;
+                    // The floatiest kart in the slowest class still fits through.
+                    if (!aligned || k.Air<=0 || k.Height<1.25f || k.Height>HoopTop) continue;
                     bool trick=k.Chain>0;
                     Boost(k,trick?56:50,trick?1.65f:1.07f,3);
                     Say(k,trick?"Showstopper!":"Air ring!");

@@ -5,6 +5,19 @@ const presets = {
   classic: ["RT", "LT", "A", "B", "LB", "X / D-pad ↑"],
 };
 export const padKeys = () => presets[getLayout()];
+// Jump, slide and roll while out of the kart. The same in both games.
+export const footKeys = () => ["A", "X", getLayout() === "classic" ? "LT" : "B"];
+
+export function footHelp() {
+  const [jump, slide, roll] = footKeys();
+  return `<p><b>On foot</b> you run faster and faster. Press Space or ${jump} to jump, and hold it to leap over a kart.</p>
+    <p>Press C, or ${slide} on a controller, to slide. You can slide under paint or right into a kart. Press G, or ${roll} on a controller, to roll out of the way.</p>
+    <p>In split play, the arrows seat jumps with right Shift, slides with ' and rolls with [.</p>`;
+}
+
+export const trickHelp = `<p>In the air, tap jump for a flip or hold it for a grab. Let go before you land!
+    Steer or brake to pick another trick. Do tricks one after another for a combo.</p>
+    <p>Land with jump held for a wheelie. When your star is full, press brake and jump in the air.</p>`;
 
 export function pedalHelp() {
   const [gas, brake, , , , rear] = padKeys();
@@ -15,7 +28,7 @@ export function pedalHelp() {
 }
 
 export function pedalHint(r, time, key) {
-  if (r.onFoot || r.finished != null || r.ejection) return "";
+  if (r.onFoot || r.finished != null || r.ejection || r.crash) return "";
   if (time < -2) return r.gasDown ? "Release for boost" : key + " on 2";
   if (time < 0) {
     if (r.armed) return "Ready! Keep holding";
@@ -27,11 +40,14 @@ export function pedalHint(r, time, key) {
 }
 const labels = [
   "Accelerate",
-  "Brake",
-  "Jump · Drift · Trick",
+  "Brake · Fly down",
+  "Jump · Drift · Trick · Fly up",
   "Paint",
-  "Exit · Enter · Take kart",
+  "Exit · Enter · Take kart or plane",
   "Look back",
+  "On foot · Jump",
+  "On foot · Slide",
+  "On foot · Dodge roll",
 ];
 export function refreshController() {
   document.body.classList.toggle("using-pad", padActive());
@@ -52,7 +68,7 @@ export function refreshController() {
   const keys = presets[getLayout()];
   const actions = document.querySelector("#padActions");
   if (actions)
-    actions.innerHTML = keys
+    actions.innerHTML = [...keys, ...footKeys()]
       .map(
         (key, i) =>
           `<div><span>${labels[i]}</span><strong>${key
@@ -65,7 +81,8 @@ export function refreshController() {
   if (short)
     short.textContent = keys
       .map((k, i) => k + " " + ["gas", "brake", "jump", "paint", "kart", "look back"][i])
-      .join(" · ");
+      .join(" · ") + ". On foot " + footKeys()
+      .map((k, i) => k + " " + ["jump", "slide", "roll"][i]).join(" · ");
 }
 
 export function controllerPanel(dialog, full) {
@@ -82,7 +99,9 @@ export function controllerPanel(dialog, full) {
       full
         ? `<div id="padStatus" role="status"></div>
       <div id="padActions"></div>
-      <p>Steer with the left stick or D-pad. Hold jump and steer as you land to drift. Tap jump again in the air for a trick.</p>
+      <p>Steer with the left stick or D-pad. Hold jump and steer as you land to drift.</p>
+      ${trickHelp}
+      <p>On foot, walk with the left stick and aim with the right one.</p>
       <p>Menu pauses. View resets the kart. Click the right stick to cycle cameras.</p>
       <p>Navigate with the left stick or D-pad. B selects, A goes back and Y opens this guide. LB and RB change mode.</p>`
         : '<p id="padGuide"></p>'

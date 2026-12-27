@@ -6,9 +6,9 @@ static partial class SimulationTests
 {
     const int Board = 32 << 5;
 
-    static SimRace ParkedGrid(out int[] keys)
+    static SimRace ParkedGrid(out int[] keys, int seed = 42)
     {
-        var race = new SimRace(Runway(),Everyone,setups:new[] { 1,2,0,0,0,0 });
+        var race = new SimRace(Runway(),Everyone,seed,setups:new[] { 1,2,0,0,0,0 });
         keys = Hold(3);
         for (int i = 0; i < 180; i++) race.Step(keys);
         return race;
@@ -289,8 +289,11 @@ static partial class SimulationTests
                     "Held packets changed aim mode, pitch or strafe");
             }
             var mouse=race.Karts[0];
+            // Ten ticks of strafing. Full pressure picks up speed on the way.
+            float walked=0;
+            for (int n=1;n<=10;n++) walked+=(9+(pressure==255 ? 5*n/30f : 0))/60;
             Check(mouse.LastPulseTick==race.Tick && race.Karts[1].LastPulseTick==race.Tick &&
-                Math.Abs(mouse.X+4-1.5f*(pressure>>1)/127)<.01f,"Held paint or analog strafe lost");
+                Math.Abs(mouse.X+4-walked*(pressure>>2)/63)<.01f,"Held paint or analog strafe lost");
         }
     }
 
@@ -390,7 +393,8 @@ static partial class SimulationTests
         Check(target.Hit > race.Time && target.Speed == 0 && (walking ?
             target.DriverHP == 0 && target.KartHP == 100 : target.KartHP == 0 && target.DriverHP > 0),
             "Wrong paint timeout or parked kart lost HP");
-        float d = target.Distance;
+        // The shots push someone on foot. The kart is what must not move.
+        float d = target.ParkedDistance;
         keys[0] = 3;
         keys[1] = 1 | Paint | Board | (128 << 5);
         float peak=0;

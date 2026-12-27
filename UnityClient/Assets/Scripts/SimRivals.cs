@@ -4,6 +4,17 @@ namespace SundayServiceKart
 {
     public sealed partial class SimRace
     {
+        // Keep it close at the front. A computer kart that is getting away on
+        // its own lets up a little until the others are back in sight.
+        const float LetUp = .05f;
+
+        internal float RivalPace(SimKart r)
+        {
+            float pace = r.Pace*r.SpeedFactor;
+            if (Trial || r != Karts[Order[0]]) return pace;
+            return pace*(1-LetUp*Smooth((r.RaceDistance-Karts[Order[1]].RaceDistance-40)/80));
+        }
+
         // Pick a line through the traffic and steer for a point ahead on it.
         void Guide(SimKart r, SimPose road, out bool brake, out float steer)
         {
@@ -80,11 +91,11 @@ namespace SundayServiceKart
             float desired = Bearing(point.X - r.X, point.Z - r.Z);
             float error = Angle(desired - r.Heading);
             steer = Clamp(4.1f * error - r.SteerRate * .13f, -1, 1);
-            float targetSpeed = BendSpeed(r,1,r.Pace * r.SpeedFactor);
+            float targetSpeed = BendSpeed(r,1,RivalPace(r));
             if (Math.Abs(error) > 0.62f) targetSpeed = Math.Min(targetSpeed, 20);
             // A rival lifts for a bend even with a turbo running. In a full
             // field, one running wide can hold up everyone behind it.
-            brake = speed > targetSpeed + 2 && (r.Boost <= Time || targetSpeed < r.Pace*r.SpeedFactor);
+            brake = speed > targetSpeed + 2 && (r.Boost <= Time || targetSpeed < RivalPace(r));
             // A rival can spin its wheels against the outside of a wall
             // with a healthy speedometer. Measure forward progress along
             // the ribbon so oscillation at a joint cannot defeat recovery.

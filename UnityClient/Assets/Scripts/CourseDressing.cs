@@ -84,6 +84,8 @@ namespace SundayServiceKart
             root.GetChild(root.childCount-1).GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
+        // The last patch would have been free without an aircraft on it.
+        bool besideAircraft;
         // Reserve an empty, level patch beside the road or leave it alone.
         bool Spot(int slot,float d,int side,float lane,float radius,float tall)
         {
@@ -106,6 +108,7 @@ namespace SundayServiceKart
             }
             if(high-low>(radius>4?radius*.42f:1.6f))return false;
             for(float y=p.y;y<p.y+Mathf.Max(2,tall);y+=1.9f)if(sim.SolidAt(p.x,y,p.z,radius*.86f))return false;
+            if(Touches(airfields,p,radius)){besideAircraft=true;return false;}
             origin=p;
             bearing=Quaternion.LookRotation(V(-side*road.DZ,0,side*road.DX));
             Mark(dressed,p.x,p.z,radius);
@@ -142,6 +145,10 @@ namespace SundayServiceKart
                     for(int j=0;j<4;j++)
                     {
                         float at=d+(j+.5f)*step/4;
+                        // Step through the kit as if no aircraft were there, so
+                        // only its own neighbours change.
+                        int taken=0;
+                        besideAircraft=false;
                         for(int k=0;k<6;k++)
                         {
                             var piece=set[(turn+k)%set.Length];
@@ -149,11 +156,12 @@ namespace SundayServiceKart
                             float first=piece.Lane>0?piece.Lane:20.4f+piece.Radius,reach=piece.Reach>0?piece.Reach:26;
                             for(float lane=first;lane<first+reach&&!found;lane+=6.5f)
                                 found=Spot(slot+j,at,side,lane,piece.Radius,piece.Tall);
+                            if(taken==0&&(found||besideAircraft))taken=k+1;
                             if(!found)continue;
                             piece.Draw(slot+j*7+i);
-                            turn+=k+1;
                             break;
                         }
+                        turn+=taken;
                     }
                     for(int j=0;j<12;j++)
                     {
@@ -511,7 +519,7 @@ namespace SundayServiceKart
                 var road=sim.Sample(start+D(0,step),side*D(18.5f,58));
                 var p=V(road.X,sim.Track.Ground(road.X,road.Z),road.Z);
                 int kind=dice.Next(10);float size=D(.7f,1.3f);
-                if(Touches(reserved,p,.6f)||Touches(dressed,p,.7f)||Touches(water,p,1)||!sim.DryLand(p.x,p.z)||sim.SolidAt(p.x,p.y,p.z,1.1f))continue;
+                if(Touches(reserved,p,.6f)||Touches(pads,p,.6f)||Touches(dressed,p,.7f)||Touches(water,p,1)||!sim.DryLand(p.x,p.z)||sim.SolidAt(p.x,p.y,p.z,1.1f))continue;
                 origin=p;bearing=Quaternion.LookRotation(V(-side*road.DZ,0,side*road.DX));
                 if(kind<5)Swaying(0,size,140,()=>
                 {

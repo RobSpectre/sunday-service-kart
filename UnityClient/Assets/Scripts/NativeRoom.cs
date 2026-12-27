@@ -26,6 +26,7 @@ namespace SundayServiceKart
             public string type, code;
             public int[] drivers, inputs, vehicles, layout;
             public int where, cc;
+            public uint seed;
         }
 
         readonly ConcurrentQueue<Message> incoming = new ConcurrentQueue<Message>();
@@ -79,7 +80,9 @@ namespace SundayServiceKart
 
         public void Course(int where, int cc) => Send(new Request {type="course", where=where, cc=cc});
         public void StartRace() => Send(new Request {type="start"});
-        public void Loaded() => Send(new Request {type="loaded"});
+        // The seed tells which race is ready. Somebody may leave while others
+        // still load, and the host may start again before they are done.
+        public void Loaded(uint seed) => Send(new Request {type="loaded", seed=seed});
         public void Back() => Send(new Request {type="back"});
         public void Dispose() => Stop(null);
 
@@ -144,7 +147,7 @@ namespace SundayServiceKart
                 }
                 catch (Exception)
                 {
-                    Stop(writer == null ? "Could not connect to the desktop room server." :
+                    Stop(writer == null ? "No connection to the rooms. Check the internet and try again." :
                         "Connection lost. Please rejoin the room.");
                 }
                 finally

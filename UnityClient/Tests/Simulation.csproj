@@ -22,6 +22,14 @@
     <Compile Include="GridTests.cs" />
     <Compile Include="ReverseTests.cs" />
     <Compile Include="GrandPrixTests.cs" />
+    <Compile Include="RatingsTests.cs" />
+    <Compile Include="FootworkTests.cs" />
+    <Compile Include="ReturnTests.cs" />
+    <Compile Include="TrickTests.cs" />
+    <Compile Include="CrashTests.cs" />
+    <Compile Include="TogetherTests.cs" />
+    <Compile Include="AircraftTests.cs" />
+    <Compile Include="MixedTests.cs" />
     <Compile Include="../Assets/Scripts/NativeRoom.cs" />
     <Compile Include="RoomTests.cs" />
     <Content Include="../Assets/StreamingAssets/KartArt/solids*.json"

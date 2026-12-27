@@ -17,11 +17,6 @@ namespace SundayServiceKart
         }
     }
 
-    public sealed partial class SimKart
-    {
-        public float PeanutSpinUntil = -100;
-    }
-
     public sealed partial class SimRace
     {
         // Clear right verges on Sharon, Times Square and Pumpkin Parade.
@@ -36,7 +31,6 @@ namespace SundayServiceKart
         public readonly SimPeanut[] Peanuts;
 
         const int WindupTicks = 36, FlightTicks = 38;
-        const float PeanutSpinDuration = .6f;
         int launchTick, volleyLap;
         long spunKarts, spunDrivers;
 
@@ -86,16 +80,15 @@ namespace SundayServiceKart
                 nut.Height = .4f + (1-t)*(2.9f + 12*t);
             }
 
-            // Paint, health, steering and the physical heading are independent
-            // of the single presentation turn. Leave both outside lanes open.
+            // A peanut under the front tyres sends the kart round a loop. It
+            // costs no coins, paint or health. Both outside lanes stay open.
             foreach (var k in Karts)
             {
                 // One hit per kart and driver per lap, even with swaps or
                 // a slower racer still approaching the previous volley.
                 int offset = (k.Lap-1)*GridSize;
                 long kartBit = 1L << (offset+k.KartId), driverBit = 1L << (offset+k.Seat);
-                if (k.Finished >= 0 || k.Lap > volleyLap || k.Running || k.Exploring || k.Cut >= 0 ||
-                    k.Air > 0 || k.OnRamp || k.Rail || k.Hit > Time ||
+                if (k.Finished >= 0 || k.Lap > volleyLap || k.Exploring || k.Cut >= 0 || !CanTopple(k) ||
                     (spunKarts & kartBit) != 0 || (spunDrivers & driverBit) != 0) continue;
                 foreach (var nut in Peanuts)
                 {
@@ -103,8 +96,7 @@ namespace SundayServiceKart
                         Math.Abs(k.Lane-nut.Lane) > 1.35f) continue;
                     spunKarts |= kartBit;
                     spunDrivers |= driverBit;
-                    k.Speed *= .68f;
-                    k.PeanutSpinUntil = Time + PeanutSpinDuration;
+                    if (Topple(k,PeanutLoop,-Sin(k.Motion),-Cos(k.Motion))) Say(k,"Loop the loop!",1.1f);
                     break;
                 }
             }

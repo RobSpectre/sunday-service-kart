@@ -385,7 +385,7 @@ namespace SundayServiceKart
             return count==1||input.SharedKeyboard(i)?"STICK  B   /   ENTER":"STICK    B";
         }
 
-        // Both pickers use the same factory launch and full-speed dry steering ratings.
+        // What this driver gets out of this kart in one engine class.
         static (int mph,int launch,int turn,int brake) KartStats(int driver,int kart,int cc)
         {
             var kit=new SimSetup(0);
@@ -393,35 +393,32 @@ namespace SundayServiceKart
             int Rating(float v)=>Mathf.RoundToInt(100*Mathf.Clamp01(v));
             return (
                 Mathf.RoundToInt(kit.TopSpeed(kart)*SimRace.ClassSpeed(cc)/SimRace.MpsPerMph),
-                Rating(SimRace.Accel[kart]*pilot.Launch*SimRace.ClassLaunch(cc)/32.3f),
-                Rating(SimRace.Steering[kart]*pilot.Turn*kit.Corner(1,0)*(cc==200?1.18f:1)/22f),
+                Rating(SimRace.Accel[kart]*pilot.Launch*SimRace.ClassLaunch(cc)/37),
+                Rating(SimRace.Steering[kart]*pilot.Turn*kit.Corner(1,0)*(cc==200?1.18f:1)/25.5f),
                 Rating(SimRace.Brakes[kart]*pilot.Brake*(cc==200?1.16f:1)/61f));
         }
-        void KartRatings(int driver,int kart,float center,float width)
+        static readonly Color[] ratingTints={Sun,Teal,Paint(0x57baff),Paint(0xd9a066),Paint(0xff956a),Paint(0xc9a5ff)};
+        // Six bars from the worst kart to the best, so each kart shows its type at a glance.
+        void KartRatings(int kart,float center,float width)
         {
             bool large=count==1;
-            float x=center-width/2, gap=large?67:42;
-            var stats=KartStats(driver,kart,CanPickClass?engineCC:100);
-            void Row(int index,string label,float value,Color tint)
+            float x=center-width/2, gap=large?49:29;
+            float name=large?172:width*.34f, score=large?119:71;
+            float track=width-name-score, h=large?21:13;
+            for(int row=0;row<SimRace.RatingNames.Length;row++)
             {
-                float y=(large?400:530)+index*gap;
-                float name=large?160:width*.32f;
-                float score=large?119:71;
-                float track=width-name-score;
-                float h=large?21:13;
-                value=Mathf.Clamp01(value);
-                Text(label,new Rect(x,y,name-6,gap),large?25:19,Foam,block,TextAnchor.MiddleLeft);
+                float y=(large?396:524)+row*gap;
+                float value=SimRace.Rating(kart,row);
+                Color tint=ratingTints[row];
+                Text(SimRace.RatingNames[row],new Rect(x,y,name-6,gap),large?25:count==2?19:15,Foam,block,TextAnchor.MiddleLeft);
                 var bar=new Rect(x+name,y+(gap-h)/2,track,h);
                 Box(bar,Tile,h*.5f);
                 bar.width*=value;
                 Box(bar,tint,h*.5f);
-                string rating=index==0?stats.mph+" mph":Mathf.RoundToInt(value*100).ToString();
+                string rating=row==0?Mathf.RoundToInt(SimRace.Mph[kart]*SimRace.ClassSpeed(CanPickClass?engineCC:100))+" mph":
+                    Mathf.RoundToInt(value*10).ToString();
                 Text(rating,new Rect(x+width-score,y,score,gap),large?31:21,tint,body,TextAnchor.MiddleRight);
             }
-            Row(0,"SPEED",stats.mph/230f,Sun);
-            Row(1,"LAUNCH",stats.launch/100f,Teal);
-            Row(2,"HANDLING",stats.turn/100f,Paint(0x57baff));
-            Row(3,"BRAKING",stats.brake/100f,Paint(0xff956a));
         }
 
         void Cards(int step)
@@ -485,9 +482,9 @@ namespace SundayServiceKart
                 }
                 else
                 {
-                    float sy=count==1?335:488;
-                    Text(brands[kart],new Rect(caption-captionW/2,sy,captionW,37),count==1?37:24,Teal,body);
-                    KartRatings(id,kart,caption,Math.Min(550,captionW-16));
+                    float sy=count==1?335:478;
+                    Text(SimRace.Tag(kart)+"   /   "+brands[kart],new Rect(caption-captionW/2,sy,captionW,37),count==1?37:24,Teal,body);
+                    KartRatings(kart,caption,Math.Min(550,captionW-16));
                     if(count==1)
                     {
                         float pitch=624f/KartColumns;
@@ -582,7 +579,7 @@ namespace SundayServiceKart
                     Rect r=new Rect(dx+4,y,tile-8,step-6);
                     Box(r,selected?Sun:Tile,9);
                     CourseArt(new Rect(dx+9,y+5,tile-18,step-44),id);
-                    Text(roster.Courses[id].Name,new Rect(dx+8,y+step-40,tile-16,33),22,selected?Ink:Foam);
+                    Text(roster.Courses[id].Name,new Rect(dx+7,y+step-40,tile-14,33),25,selected?Ink:Foam,body);
                     Hit(10+id,r);
                 }
                 if(c==3)TourTile(dx,tile-8);

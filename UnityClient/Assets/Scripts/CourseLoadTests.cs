@@ -45,9 +45,13 @@ namespace SundayServiceKart
                 throw new System.Exception("Small window retained obsolete scaling steps");
             Debug.Log("PASS graphics presets and dynamic resolution");
             var clips=Resources.LoadAll<AudioClip>("Ported");
-            if(clips.Length!=18 || System.Array.Exists(clips,c=>c.length<1 || c.loadType!=AudioClipLoadType.CompressedInMemory))
+            if(clips.Length!=29 || System.Array.Exists(clips,c=>c.length<1 || c.loadType!=AudioClipLoadType.CompressedInMemory))
                 throw new System.Exception("Missing music or uncompressed race audio");
-            Debug.Log("PASS all 18 compressed music tracks");
+            sound.Victory(SimRace.Monaco,0);
+            if(sound.CurrentMusic?.name!="gp-finish")
+                throw new System.Exception("Grand Prix finish missed its own song");
+            sound.MenuMusic();
+            Debug.Log("PASS all 29 compressed music tracks");
             for (int id = 0; id < SimRace.VehicleCount; id++)
             {
                 int other = OtherKartRow(id);
@@ -121,6 +125,8 @@ namespace SundayServiceKart
                 throw new System.InvalidOperationException($"Wrong engine class for {engineCC}cc grid");
             if(!sound.SongQueued || !sound.CurrentMusic)
                 throw new System.InvalidOperationException("Missing race music on course "+id);
+            if(SimRace.GrandPrix(id) && sound.CurrentMusic.name!="encore-"+id)
+                throw new System.InvalidOperationException("Borrowed music on course "+id);
             int[] paint=new int[count];
             for(int i=0;i<count;i++)
             {

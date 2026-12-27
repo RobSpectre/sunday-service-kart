@@ -11,7 +11,7 @@ import { Vector3 } from "three";
 
 const dt = 1 / 60;
 const kart = (id = 6, extra) => ({ x: 0, d: 200, v: 0, turn: 0, yaw: 0, heading: 0, lateral: 0, slide: 0,
-  level: 0, charge: 0, air: 0, boost: 0, hit: 0, coins: 0, travel: 0, lap: 1, assisted: true,
+  level: 0, charge: 0, air: 0, boost: 0, coins: 0, travel: 0, lap: 1, assisted: true,
   topSpeed: handling[id][0], ...extra });
 
 // Feed the same pedals the race does, on a flat straight.

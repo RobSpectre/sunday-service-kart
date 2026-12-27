@@ -86,7 +86,7 @@ namespace SundayServiceKart
             float age=sim.Time-k.StarAt;
             bool prize=live && age>=0 && age<1.35f && k.StarStation>=0;
             bool prompt=live && !prize && k.UpcomingStation>=0 && k.Cut<0 && k.StationGap<=108 &&
-                (!k.Running || sim.Stations[k.UpcomingStation].Type==SimStation.Pop);
+                (!k.Running || !k.Aloft && sim.Stations[k.UpcomingStation].Type==SimStation.Pop);
             bool fly=prize && age<.73f;
             float y=top+96*s;
             Box(x,y-30*s,346*s,60*s,Ink,22*s);

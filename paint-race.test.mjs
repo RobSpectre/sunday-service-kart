@@ -6,6 +6,7 @@ import { play } from "./race.js";
 import { vehicle, names, classHandling, MPS_PER_MPH } from "./models.js";
 import { drive } from "./dynamics.js";
 import { speedLimit, progressSpeed, turboSpeed } from "./driving.js";
+import { karts, kick } from "./kart-ratings.js";
 import { resetKart, startKart } from "./kart-party.js";
 import { cloudCarnival } from "./catalog.js";
 import { aimBits, readAim, pressureBits, readPressure } from "./foot-aim.js";
@@ -115,9 +116,12 @@ function lap(hz, split) {
 let previous = 0;
 for (const [cc, scale, launch, turn, brake] of [[50,.68,.75,1,1], [100,1,1,1,1], [200,1.2,1.14,1.18,1.16]]) {
   const stats = classHandling(cc);
-  assert.equal(stats[2][0], 186 * MPS_PER_MPH * scale);
+  assert.equal(stats[2][0], karts[2].mph * MPS_PER_MPH * scale);
   const [top, accel, steer, brakes, grass] = stats[6];
-  assert.deepEqual([accel, steer, brakes, grass], [20*launch, 13*turn, 43*brake, 43*scale]);
+  // Racer 6 drives the Pacifica.
+  const own = karts[5];
+  assert.deepEqual([accel, steer, brakes], [own.launch*launch, own.steer*turn, own.brakes*brake]);
+  assert.ok(Math.abs(grass - top*(1 - own.dirt)) < 1e-9);
   const r = { id: 6, v: 0, x: 0, lateral: 0, classScale: scale, topSpeed: top };
   startKart(r);
   let distance = 0;
@@ -128,7 +132,7 @@ for (const [cc, scale, launch, turn, brake] of [[50,.68,.75,1,1], [100,1,1,1,1],
   assert.equal(r.v, top);
   assert.ok(distance > previous);
   previous = distance;
-  assert.equal(turboSpeed(r, 59), top + 20*scale);
+  assert.ok(Math.abs(turboSpeed(r, 59) - top - 20*scale*kick(r)) < 1e-9);
   r.onFoot = true;
   r.kart.id = 2;
   resetKart(r, 12);

@@ -32,11 +32,11 @@ export function courseOptions(where) {
 
 const hint = (id) =>
   id === "wasd"
-    ? "W gas · S brake · A/D steer · Q rear · F item/paint · E kart"
+    ? "W gas · S brake · A/D steer · Q rear · F item/paint · E kart/plane"
     : id === "arrows"
-      ? "↑ gas · ↓ brake · ← → steer · / rear · Enter item/paint · , kart"
+      ? "↑ gas · ↓ brake · ← → steer · / rear · Enter item/paint · , kart/plane"
       : id
-        ? `${padKeys()[0]} gas · ${padKeys()[1]} brake · ${padKeys()[5]} rear · ${padKeys()[3]} item/paint · LB kart`
+        ? `${padKeys()[0]} gas · ${padKeys()[1]} brake · ${padKeys()[5]} rear · ${padKeys()[3]} item/paint · LB kart/plane`
         : "Press a controller button";
 
 function swap(slots, i, value) {

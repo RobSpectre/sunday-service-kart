@@ -15,14 +15,17 @@ import "./minimap.css";
 import "./race-hud.css";
 import "./split-view.css";
 import "./party.css";
+import "./foot-hud.css";
+import "./tricks.css";
 import * as T from "three";
 import { names, colors, vehicle, startingGrid, crew, regulars, cars, classHandling, MPS_PER_MPH } from "./models.js";
+import { ratingNames, ratings } from "./kart-ratings.js";
 import { engineClasses, engineClass } from "./engine-class.js";
 import { localCircuits as circuits, localCups as cups, localVenues as venues,
   cloudCarnival, pumpkinParade, grandPrix } from "./catalog.js";
 import { read, save, clock } from "./championship.js";
 import { getLayout, installGamepad, isControllerEvent } from "./gamepad.js";
-import { pedalHelp } from "./controls.js";
+import { footHelp, pedalHelp } from "./controls.js";
 import { splitSetup } from "./split-setup.js";
 import { createMixer } from "./race-sound.js";
 import { partyMusic } from "./party-music.js";
@@ -254,18 +257,15 @@ modal.addEventListener("keydown", event => {
 // In the browser each driver starts in their signature car. Let players
 // compare rides without losing their chosen driver until they confirm.
 // Keep the same scale across classes, using the strongest kart per stat.
-const statMax = [0,1,2,3,4].map(i => Math.max(...classHandling(200).map(stats => stats[i])));
 function kartStats(id) {
   const stats=classHandling(profile.cc)[id];
-  const mph=Math.round(stats[0]/MPS_PER_MPH);
-  const row=(label,i)=>{
-    const score=Math.round(stats[i]/statMax[i]*100);
-    const unit=i===0 ? mph+" mph" : score;
-    return `<div><span>${label}</span><i><b style="width:${score}%"></b></i><strong>${unit}</strong></div>`;
+  const row=(value,i)=>{
+    const unit=i===0 ? Math.round(stats[0]/MPS_PER_MPH)+" mph" : Math.round(value*10);
+    return `<div><span>${ratingNames[i]}</span><i><b style="width:${Math.round(value*100)}%"></b></i><strong>${unit}</strong></div>`;
   };
   show(cars[id],`<section class="kart-stats">
     <figure><img alt="" src="${image("Car",id)}"><figcaption>${names[id]} · ${stats[5]}<br>${profile.cc}cc ${engineClass(profile.cc).name}</figcaption></figure>
-    <div>${["Speed","Launch","Handling","Braking","Off-road"].map(row).join("")}</div></section>`,{
+    <div>${ratings(id).map(row).join("")}</div></section>`,{
       Back:()=>{}, Previous:()=>kartStats((id+names.length-1)%names.length),
       Next:()=>kartStats((id+1)%names.length),
       Pick:()=>{who=id;lineup=crew.includes(id)?crew:regulars;displayLineup();beep();}
@@ -291,6 +291,7 @@ $("#controller").onclick = () => {
   <p>Choose <b>Kart stats</b> or press K to compare rides.</p>
   <p>Use items or paint with <b>F</b> or ${getLayout() === "classic" ? "B" : "LT"}. Switch steering assist off to explore. Press R to return to the road.</p>
   ${paintHelp}
+  ${footHelp()}
   <p>Press O for Online. Give the code to friends using the same browser edition.</p>
   <p>Use Play together to race side by side or take turns with one controller.</p>
   <p>Tap Space to hop. Hold it through a turn and release for a turbo. Press Esc to pause.</p>

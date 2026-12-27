@@ -32,6 +32,8 @@ New York Cup — Instrumental chiptune arrangements of I’m Not Sick, Heartblee
 
 Kansas courses — Arrangements of Real Small Town, Red Dirt Farm, What’s Wrong with Me and Lonely Misses Me by the Aaron Traffas Band. https://aarontraffas.band/songs/ The Kansas course music and the title theme Honk If You’re Early were created with Suno.
 
+Grand Prix courses — Instrumentals from the score of Snazzikopia, in two takes each: Two Seats on the Same Side (Monaco), Five Boroughs at a Run (Spa), Midnight Freight Elevator (Shanghai), Last Train to the Boardwalk (Suzuka) and Tin Foil Crown (Interlagos). Putter on the Throne plays at the finish. Trimmed and matched in level for this game. https://github.com/RobSpectre/snazzikopia
+
 Air Capitol • Encore arrangements
 
 These four instrumental arrangements for Sunday Service Kart draw on songs

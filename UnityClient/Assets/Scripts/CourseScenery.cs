@@ -25,6 +25,9 @@ namespace SundayServiceKart
         readonly List<Action<float>> animators=new List<Action<float>>();
         readonly Dictionary<Vector2Int,List<Vector3>> reserved=new Dictionary<Vector2Int,List<Vector3>>();
         readonly Dictionary<Vector2Int,List<Vector3>> water=new Dictionary<Vector2Int,List<Vector3>>();
+        // What tall and what low things keep off, for the sake of an aircraft.
+        readonly Dictionary<Vector2Int,List<Vector3>> airfields=new Dictionary<Vector2Int,List<Vector3>>();
+        readonly Dictionary<Vector2Int,List<Vector3>> pads=new Dictionary<Vector2Int,List<Vector3>>();
         List<Vector3> vertices=new List<Vector3>(), normals=new List<Vector3>();
         List<Color32> colors=new List<Color32>();
         List<int> faces=new List<int>();
@@ -134,6 +137,19 @@ namespace SundayServiceKart
         // Local +Z looks back towards the course. Check the entire footprint
         // against all route samples, including the other side of a hairpin.
         bool Frame(float distance,int side,float offset,float radius,bool floating=false)
+        {
+            if(!Stand(distance,side,offset,radius,floating))return false;
+            if(!Touches(airfields,origin,radius))return true;
+            // An aircraft waits here. Go along the kerb or back from the road
+            // to the nearest free place: a piece that stays away would change
+            // every roll of the dice after it, and so the rest of the course.
+            for(int i=3;i<=60;i+=3)
+                foreach(var move in new[]{V(-i,0,0),V(i,0,0),V(0,0,i)})
+                    if(Stand(distance+move.x,side,offset+move.z,radius,floating)&&!Touches(airfields,origin,radius)&&
+                        !sim.SolidAt(origin.x,origin.y,origin.z,radius*.8f))return true;
+            return false;
+        }
+        bool Stand(float distance,int side,float offset,float radius,bool floating)
         {
             var road=sim.Sample(distance,side*offset);
             if(BridgeView(distance,road.Z,radius)||LandmarkView(distance,side))return false;
@@ -385,6 +401,11 @@ namespace SundayServiceKart
             foliage.EnableKeyword("KART_FOLIAGE");
             gardenRandom=new System.Random(id*739+27);
             if(id>=15&&course)AnimateLandmarks(course);
+            foreach(var craft in sim.Aircraft)
+            {
+                foreach(var c in sim.Clearing(craft,true))Mark(airfields,c.X,c.Z,c.Radius);
+                foreach(var c in sim.Clearing(craft,false))Mark(pads,c.X,c.Z,c.Radius);
+            }
             // These venues already have complete hand-placed scenery. Don't
             // build a city below the clouds, over the pumpkin festival or round
             // the Grand Prix circuits.
@@ -424,7 +445,7 @@ namespace SundayServiceKart
             BuildAudience();
             PlantRoadsides();
             Dress();
-            reserved.Clear();water.Clear();
+            reserved.Clear();water.Clear();airfields.Clear();pads.Clear();
             vertices.TrimExcess();normals.TrimExcess();colors.TrimExcess();faces.TrimExcess();
         }
         public void Draw(SimKart[] local,float time)
@@ -826,7 +847,7 @@ namespace SundayServiceKart
             if(id==3 && d>410 && d<1290) return; // Tompkins Square
             foreach(var c in sim.Track.Cuts)if(d>c.Start-40 && d<c.End+40)return;
             foreach(var p in sim.Track.Pads)if(p.Type!=0 && d>p.D-6 && d<p.D+p.Size+40)return;
-            foreach(var s in Both)if(!Frame(d,s,17.44f,1.8f))return;
+            foreach(var s in Both)if(!Stand(d,s,17.44f,1.8f,false)||Touches(airfields,origin,1.8f))return;
             var point=sim.Sample(d);
             origin=V(point.X,point.Y,point.Z);
             bearing=Quaternion.Euler(0,point.Yaw*Mathf.Rad2Deg,0);

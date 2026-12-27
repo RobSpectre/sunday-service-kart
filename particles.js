@@ -5,17 +5,20 @@ import * as T from "three";
 const { clamp, damp } = T.MathUtils;
 const V = T.Vector3;
 const levels = [0xe2e6ff, 0x00cbff, 0xff8726, 0xff36cc, 0xffea21];
+export const smoke = 1;
 const tread = 0,
-  smoke = 1,
   star = 2,
   spark = 3,
   glow = 4,
   wind = 5;
+// Where the metal meets the rail in each grind, as a share of the way out
+// to a back wheel. A minus sign is the front of the kart.
+const scrapes = { 40: [0.6, 1], 41: [0.3, 0], 42: [0.5, -0.9], 43: [0.6, -1] };
 const tail = [1.46, 1.82, 1.81, 1.67, 2.36, 1.93];
 
 // Two streams of instanced quads per vehicle. Tyre marks span actual ground
 // contacts. The other quads face the camera and stretch along their motion.
-function stream(scene, additive, capacity) {
+export function stream(scene, additive, capacity) {
   const geo = new T.InstancedBufferGeometry();
   geo.setAttribute(
     "position",
@@ -510,7 +513,7 @@ export function exhaust(r, scene = r.base.parent, route, local = true) {
       const corner = clamp((Math.abs(r.sideForce || 0) - 10) / 45, 0, 0.68);
       slip = Math.max(
         corner > 0.12 ? corner : 0,
-        r.slide || r.hit > time ? 1 : 0,
+        r.slide ? 1 : 0,
         r.braking ? 0.77 : 0,
         r.v < 17 && r.acceleration > 6 ? 0.68 : 0,
         r.turboEnd > time && r.boost > time ? 0.54 : 0,
@@ -524,7 +527,13 @@ export function exhaust(r, scene = r.base.parent, route, local = true) {
       time - r.landed < 0.12;
     if (ground) landed = r.landed;
     for (const w of wheels) {
-      const p = w.point.copy(w.local).applyMatrix4(model.matrixWorld);
+      const p = w.point.copy(w.local);
+      if (grind) {
+        const [across, along] = scrapes[r.rail.id] ?? scrapes[40];
+        p.x *= across;
+        p.z *= along;
+      }
+      p.applyMatrix4(model.matrixWorld);
       if (ground && (print || landing))
         p.y = (route?.height?.(p.x, p.z) ?? r.base.position.y) + 0.078;
       if (!connected) w.last.copy(p);

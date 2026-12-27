@@ -428,6 +428,7 @@ dialog .assist-switch[aria-pressed="true"], #crew button.assist-switch[aria-pres
   top: calc(3vmin + clamp(146px, min(34vmin, 23vw), 304px));
   z-index: 2;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: 8.6em;
   gap: .35em;
   padding: .5em;
@@ -457,6 +458,7 @@ dialog .assist-switch[aria-pressed="true"], #crew button.assist-switch[aria-pres
 }
 .paint-meter + .paint-meter { --bar: #4fe4ff }
 .paint-meter[aria-valuenow="0"] { color: #ffca48 }
+.paint-meter.low { --bar: #ff8a2b; color: #ffca48 }
 #race .paint-swap {
   display: block;
   text-align: center;
@@ -490,7 +492,7 @@ dialog .assist-switch[aria-pressed="true"], #crew button.assist-switch[aria-pres
   padding: .35em;
 }
 #race .sv-pane .paint-swap { padding: .26em 0 }
-#race .sv-pane .paint-prize { padding-block: .26em }
+#race .sv-pane .paint-prize { padding: .26em .1em .26em 1.5em; background-size: 1.35em; background-position-x: .1em; white-space: nowrap }
 @media (max-aspect-ratio: 1/1) {
   #race > .paint-panel { top: calc(4.5% + clamp(120px, 37vw, 246px)); right: 3% }
 }
@@ -540,8 +542,9 @@ dialog:has(.kart-stats) h2 {
 }
 .kart-stats > div > :nth-child(2) { color: #5bffe1 }
 .kart-stats > div > :nth-child(3) { color: #6ac5ff }
-.kart-stats > div > :nth-child(4) { color: #ff956a }
-.kart-stats > div > :nth-child(5) { color: #b4f976 }
+.kart-stats > div > :nth-child(4) { color: #e0a86c }
+.kart-stats > div > :nth-child(5) { color: #ff956a }
+.kart-stats > div > :nth-child(6) { color: #c9a5ff }
 .kart-stats span { color: white }
 .kart-stats strong { text-align: right }
 .kart-stats i, .kart-stats i b { display: block; height: .65em; border-radius: 1em; background: #07183f }

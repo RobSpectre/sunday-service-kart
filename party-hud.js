@@ -25,9 +25,9 @@ export function starStrip(root, r) {
     let tip = "";
     if (time - r.starAt < 0.88) tip = r.stars === 6 ? "All six stars!" : "+1 star!";
     else if (!rear && s && !r.cut && s.d - r.d < 132 && r.d < s.d)
-      tip = s.type === RAMP ? "Take the ramp!" : s.type === POP
+      tip = r.falling ? "" : r.flying ? s.type === RAMP ? "Fly through the hoop!" : "" : s.type === RAMP ? "Take the ramp!" : s.type === POP
         ? `Hold ${key} to pop!` : "Pick a gate!";
-    const highFive = palTip(r, time, rear);
+    const highFive = r.flying || r.falling ? "" : palTip(r, time, rear);
     if (highFive && (!tip || time - r.fiveAt < 1.12 ||
         (time - r.starAt >= .22 && r.pals[r.palIndex]?.d < (s?.d ?? Infinity)))) tip = highFive;
     if (tip !== hint) {

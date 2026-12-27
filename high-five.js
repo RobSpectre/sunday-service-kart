@@ -52,7 +52,7 @@ export function meetPal(r, old, time) {
   const pal = r.pals[r.palIndex];
   if (!pal || r.d < pal.d || r.finished != null) return;
   r.palIndex++;
-  if (r.cut || old >= pal.d || r.d-old > 4 || Math.abs(r.x-pal.x) > pawRadius || r.height > 4) return;
+  if (r.cut || old >= pal.d || r.d-old > 4 || Math.abs(r.x-pal.x) > pawRadius || r.height > 4 && !r.crash) return;
   const bit = 1 << pal.friend;
   if (!(r.greeted & bit)) r.highFives++;
   r.greeted |= bit;

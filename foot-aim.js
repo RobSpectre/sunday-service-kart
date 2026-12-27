@@ -1,5 +1,5 @@
 import { Raycaster, Vector3 } from "three";
-import { balloonTargets, flightTime, paintHeight } from "./paint-aim.js";
+import { balloonTargets, flightTime, leadFlyer, paintHeight } from "./paint-aim.js";
 
 // Zero points up the road. In v4 rooms, use the three low bits of
 // walking pressure for fine aim. Kart steering keeps all eight bits.
@@ -26,17 +26,28 @@ export function stickAxes(pad) {
 // Intersect the cursor ray with the same terrain-relative arc that paint
 // follows. A flat plane misses badly beside a bank or on a steep ramp.
 const ray = new Raycaster(), point = new Vector3();
-export function pointerAim(camera, r, x, y, route) {
+export function pointerAim(camera, r, x, y, route, racers = []) {
   const { f, side } = r.shown.ground;
   const origin = r.base.position;
   ray.setFromCamera({ x, y }, camera);
-  if (route) for (const { pos, distance } of balloonTargets(route, r)) {
+  if (route && !r.flying) for (const { pos, distance } of balloonTargets(route, r)) {
     if (ray.ray.distanceSqToPoint(pos) > 1.5 ** 2) continue;
     point.copy(pos).sub(origin);
     r.aimDepth = distance;
     return Math.atan2(point.dot(side), point.dot(f));
   }
-  const range = (r.marker?.speed ?? 66) * flightTime;
+  // Point at an aircraft and the paint goes where it will be.
+  if (r.marker && !r.flying) for (const other of racers) {
+    if (!other.flying || other === r) continue;
+    const { craft } = other, from = r.exploring ?? origin;
+    point.set(craft.x, craft.y + 1.9, craft.z);
+    if (ray.ray.distanceSqToPoint(point) > 3.4 ** 2) continue;
+    const lead = leadFlyer(r, { x: from.x, y: origin.y, z: from.z }, other);
+    if (!lead) continue;
+    r.aimDepth = lead.distance;
+    return Math.atan2(lead.x * side.x + lead.z * side.z, lead.x * f.x + lead.z * f.z);
+  }
+  const range = r.flying ? 130 : (r.marker?.speed ?? 66) * flightTime;
   let low = 0, high = range + camera.position.distanceTo(origin);
   for (let i = 0; i < 15; i++) {
     const t = (low + high) / 2;

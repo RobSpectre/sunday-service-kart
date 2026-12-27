@@ -311,7 +311,7 @@ export function streetTraffic(
           r.cut ||
           r.rail ||
           r.height > 1.24 ||
-          r.hit > t ||
+          r.crash ||
           r.shield > t ||
           r.finished != null
         )
@@ -324,7 +324,7 @@ export function streetTraffic(
           continue;
         touching.add(r);
         // A sideswipe pushes the kart clear. A direct rear-end costs more
-        // momentum but never stacks with a spin or pins a slow kart in place.
+        // momentum but never stacks with a crash or pins a slow kart in place.
         const side = Math.sign(dx) || -Math.sign(car.x) || 1;
         const loss =
           Math.max(0, r.v - car.v) *

@@ -1,8 +1,9 @@
+import { canThrow, throwKart } from "./crash.js";
+
 // Authored shoulder positions in course metres. These stretches are clear
 // of forks, ramp lips, block stations and the finish on all six-block layouts.
 const shoulders = new Map([[0, 2514], [10, 1555], [21, 1270]]);
 export const windup = .85;
-export const spinTime = .64;
 export const shout = "Let him have it, boys!";
 
 export function peanutSite(where) {
@@ -43,7 +44,7 @@ export function peanutChallenge(where, network, onShout) {
       }
     }
     if (r.d >= site.d) attempt.passed = true;
-    if (r.air || r.ramp || r.rail || r.height > .3 || r.hit > time) return;
+    if (r.height > .3 || !canThrow(r, time)) return;
     for (const target of site.targets) {
       if (time < attempt.release + target.delay + target.flight) continue;
       // Sweep the whole tick, including steering, against the landed nut.
@@ -53,20 +54,10 @@ export function peanutChallenge(where, network, onShout) {
       const t = Math.min(1, Math.max(0, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
       if ((x - t * dx) ** 2 + (z - t * dz) ** 2 > 1) continue;
       attempt.hit = time;
-      r.v *= .66;
-      if (local) {
-        r.kartNote = "Peanut spin!";
-        r.noteUntil = time + .86;
-      }
+      // Thrown from the right shoulder, and up under the front wheels.
+      throwKart(r, time, "peanut", { side: -1, along: -1 });
       break;
     }
   }
-  function turn(r, time) {
-    if (r.onFoot || r.finished != null) return 0;
-    const hit = attempts.get(r.kart)?.hit;
-    if (hit == null || time > hit + spinTime) return 0;
-    const u = Math.max(0, Math.min(1, (time - hit) / spinTime));
-    return Math.PI * 2 * u * u * (3 - 2 * u);
-  }
-  return { site, step, turn, attempt: r => attempts.get(r.kart) };
+  return { site, step, attempt: r => attempts.get(r.kart) };
 }

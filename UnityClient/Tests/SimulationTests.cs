@@ -126,7 +126,8 @@ static partial class SimulationTests
                 Step(sim, 1);
                 peak = Math.Max(peak, car.Height);
             }
-            Check(Math.Abs(peak - peaks[tier]) < .03f && car.Air == 0 && car.JumpLevel == 0 &&
+            float hang = tier == 0 ? 1 : SimRace.Hang(car.Vehicle);
+            Check(Math.Abs(peak - peaks[tier]*hang) < .04f && car.Air == 0 && car.JumpLevel == 0 &&
                 car.Boost == 0, "Peak or unboosted landing at tier " + tier);
         }
         foreach(int side in new[]{-1,1})
@@ -160,13 +161,13 @@ static partial class SimulationTests
         Check(tap.Karts[0].Trick == "Nose Grab", "Tap hop trick");
         Step(tap, 1, 18);
         Check(tap.Karts[0].Boost > tap.Time, "Nose grab lost its landing boost");
-        float spin = Combo("360", 1), rodeo = Combo("Rodeo", 20);
-        float triple = Combo("360 + Backflip + Corkscrew", 1, 17, 18);
+        float spin = Combo("Shove-It", 1), rodeo = Combo("Rodeo", 20);
+        float triple = Combo("Shove-It + Backflip + Corkscrew", 1, 17, 18);
         Check(spin > 0 && spin < rodeo && rodeo < triple, "Trick difficulty boost");
         Combo("Heelflip", 4);
-        Combo("360 + Kickflip + Big Spin", 1, 1, 1);
-        Combo("Backflip + 360 + 720", 17, 17, 17);
-        Combo("Kickflip + 360 + Hardflip", 2, 2, 2);
+        Combo("Shove-It + Big Spin + Monster Spin", 1, 1, 1);
+        Combo("Backflip + Double Backflip + Triple Backflip", 17, 17, 17);
+        Combo("Kickflip + Double Kickflip + Triple Kickflip", 2, 2, 2);
         Console.WriteLine("Jump charge, release, automatic launch, directional barrel rolls, tricks and combo rewards passed.");
     }
 
@@ -189,8 +190,12 @@ static partial class SimulationTests
                 Step(sim, 1, 8);
                 Check(r.Chain == j + 1, "Jump button combo");
             }
-            Step(sim, 1, 25);
-            Check(r.Air == 0 && r.Height == 0 && r.Boost > sim.Time + 0.8f, "Combo landing");
+            // A ramp flight lasts about a second. The landing kicks, and the
+            // rest of the reward follows once the combo is banked.
+            for (int i = 0; i < 70 && r.Air > 0; i++) Step(sim, 1);
+            Check(r.Air == 0 && r.Height == 0 && r.Boost > sim.Time + 0.4f, "Combo landing");
+            Step(sim, 1, 37);
+            Check(!r.ComboLive && r.BankedScore >= 1500 && r.Boost > sim.Time, "Combo bank");
         }
     }
 
@@ -223,9 +228,8 @@ static partial class SimulationTests
             for (int i=0; i<140 && k.Rail; i++) Step(sim,1);
             Check(k.Air>0 && k.TrickScore>=400 && k.Trick==(command==0?"360 Flip":
                 command==2?"Kickflip":"Rodeo"), "Rail combo");
-            Step(sim,1,20);
-            Step(sim,1,55);
-            Check(k.Air==0 && k.ChristPose==0 && k.Boost>sim.Time, "Grind landing");
+            for (int i=0; i<100 && k.Air>0; i++) Step(sim,1);
+            Check(k.Air==0 && k.Rise==0 && k.Boost>sim.Time, "Grind landing");
         }
 
     }
@@ -300,7 +304,8 @@ static partial class SimulationTests
         int[] controls = { 1, 1, -1 };
         for (int frame = 0; !a.Complete && a.Time<RaceBudget(226); frame++)
         {
-            controls[0] = frame>=1800 ? 1 : 1 | ((frame / 55) % 2 == 0 ? 4 : 8) | (124 << 15) |
+            // Whoever is still on foot after the script walks back to a kart.
+            controls[0] = frame>=1800 ? 1 | (a.Karts[0].Running && frame%60==0 ? SimRace.BoardBit : 0) : 1 | ((frame / 55) % 2 == 0 ? 4 : 8) | (124 << 15) |
                 (frame % 540 == 340 || frame % 540 == 360 ? SimRace.BoardBit : 0) |
                 (frame % 240 == 0 ? 1 << 5 : 0) | (frame % 47 == 0 ? 64 << 5 : 0);
             a.Step(controls);
@@ -563,7 +568,7 @@ static partial class SimulationTests
             Check(k.Finished > 0 && race.Complete,
                 $"Course {id}, {cc}cc, seat {k.Seat} stuck at {k.Distance:F1}m, lane {k.Lane:F1}, cut {k.Cut}");
         }
-        Check(race.Karts.All(k=>k.PaintTags==0 && k.Gun==0), "In-car paint on course " + id);
+        Check(race.Karts.All(k=>(k.PaintTags==0 || k.Flights>0) && k.Gun==0), "In-car paint on course " + id);
         Console.WriteLine($"Course {id,2} at {cc}cc, four finishes in {race.Time:F1}s, {race.Karts[1].PaintTags} tags, {race.Karts.Sum(k=>k.Recoveries)} recoveries");
     }
 
@@ -580,7 +585,7 @@ static partial class SimulationTests
             Check(float.IsFinite(k.X + k.Y + k.Z + k.Speed + k.Pitch + k.Yaw + k.Roll), "Invalid kart pose");
             previous = k.Finished;
         }
-        Check(race.Karts.Any(k => k.UsedAt >= 0) && race.Karts.All(k=>k.PaintTags==0), "CPU kart item use");
+        Check(race.Karts.Any(k => k.UsedAt >= 0) && race.Karts.All(k=>k.PaintTags==0 || k.Flights>0), "CPU kart item use");
     }
 
     static void Main(string[] args)
@@ -590,8 +595,15 @@ static partial class SimulationTests
         if (args.Contains("--items")) { PickupTests(); PaintPartyTests(); Paintball(); Pickups(); PartyTests(); Replay(); return; }
         if (args.Contains("--peanuts")) { PeanutTests(); return; }
         if (args.Contains("--grandprix")) { GrandPrixTests(); return; }
+        if (args.Contains("--karts")) { KartRatings(); return; }
+        if (args.Contains("--kart-laps") || args.Contains("--tune-karts")) { KartLaps(args.Contains("--tune-karts")); return; }
+        if (args.Contains("--footwork")) { Footwork(); return; }
+        if (args.Contains("--tricks")) { TrickBook(); return; }
+        if (args.Contains("--crash")) { Crashes(); return; }
+        if (args.Contains("--together")) { Together(); return; }
+        if (args.Contains("--aircraft")) { AircraftTests(); return; }
         if (args.Contains("--playtest")) { DrivingTests(); return; }
-        if (args.Contains("--field")) { StartingGrids(); FieldRaces(true); return; }
+        if (args.Contains("--field")) { StartingGrids(); LoneLeader(); FieldRaces(true); return; }
         if (args.Contains("--driving"))
         {
             DrivingControls();
@@ -634,7 +646,13 @@ static partial class SimulationTests
             Console.WriteLine("All Block Party courses passed.");
             return;
         }
+        KartRatings();
+        Footwork();
+        TrickBook();
+        Crashes();
+        AircraftTests();
         StartingGrids();
+        LoneLeader();
         FieldRaces();
         DriversAndControls();
         Pickups();

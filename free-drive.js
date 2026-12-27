@@ -25,13 +25,13 @@ export function leaveRoad(route, r) {
 
 // Steering help keeps a kart pointing along the road, but at a crawl the
 // wheel is all the driver's. Keep it held and the kart comes right round.
-// A normal start, a spin or backing out of trouble is never that slow for
-// that long. As in the desktop game, the help then follows the new way.
+// A normal start or backing out of trouble is never that slow for that
+// long. As in the desktop game, the help then follows the new way.
 const crawl = 9, halfTurn = 2.75;
 const turnBetween = (a, b) => MathUtils.euclideanModulo(b - a + Math.PI, 2 * Math.PI) - Math.PI;
 export function turnRound(route, r, input, time, dt) {
   const slow = input && r.assisted !== false && !r.reverse && !r.cut && !r.rail && !r.ramp && !r.air &&
-    r.hit <= time && r.v > .5 && r.v < crawl && !r.exploring?.turning;
+    r.v > .5 && r.v < crawl && !r.exploring?.turning;
   r.wheelHeld = slow && r.wheelSide === Math.sign(input) ? (r.wheelHeld || 0) + dt : 0;
   r.wheelSide = Math.sign(input);
   if (r.wheelHeld < .8) return;
@@ -60,10 +60,11 @@ function guide(route, r, input, lock) {
 
 export function drivingFrame(route, r, shown = r) {
   if (!r.exploring) return route.frame(shown.d, shown.x, r.cut);
-  const { x, z, yaw } = shown.exploring ?? r.exploring;
+  const { x, y, z, yaw } = shown.exploring ?? r.exploring;
   const f = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
   const ground = { f, side: new Vector3(-f.z, 0, f.x), yaw, grade: 0, cross: 0 };
-  ground.pos = new Vector3(x, route.height(x, z, ground), z);
+  // Pilots bring their own height.
+  ground.pos = new Vector3(x, y ?? route.height(x, z, ground), z);
   return ground;
 }
 
@@ -74,7 +75,7 @@ export function returnToRoad(r) {
 }
 
 const bounds = new WeakMap();
-function onMap(route, x, z) {
+export function onMap(route, x, z) {
   if (!bounds.has(route)) {
     const tiles = new Set();
     terrainTiles(route, (a, b) => tiles.add(a + "/" + b));

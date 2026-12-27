@@ -16,7 +16,7 @@ const route = { length: 2400, height: () => 0, cuts: [], stations: [],
 function setup() {
   const racers = [6,7,8,9].map((id, count) => {
     const r = { id, count, d: 200 - 30 * count, x: 0, cut: null, base: new Group(), coins: 5, v: 20,
-      height: 0, hit: 0, boost: 0, travel: 0, aim: 0, m: null };
+      height: 0, boost: 0, travel: 0, aim: 0, m: null };
     startKart(r);
     return r;
   });
@@ -74,7 +74,7 @@ for (const type of items.keys()) for (const back of [false, true]) {
   const shoes = [3,5,9,10].includes(type);
   const start = me.d;
   for (let i = 0; i < 30; i++) walk(me, route, 1/60, 0, 1);
-  assert.equal(me.d - start > 5.5, shoes, items[type] + " speed shoes");
+  assert.equal(me.d - start > 6.2, shoes, items[type] + " speed shoes");
   assert.equal(me.shield > 5, type === 5);
   assert.equal(me.boost, 0);
   for (let i = 1; i <= 240; i++) game.step(1 + i / 60, 1 / 60);
@@ -86,7 +86,7 @@ for (const type of items.keys()) for (const back of [false, true]) {
 
 // Coins by touch, or from further away with a magnet. No kart boost.
 {
-  const me = { onFoot: true, d: 50, x: 9, cut: null, coins: 0, hit: 0, v: 0, boost: 0 };
+  const me = { onFoot: true, d: 50, x: 9, cut: null, coins: 0, v: 0, boost: 0 };
   const token = { d: 47, x: 0, cut: null, next: 0 };
   assert.ok(!collect(me, [token], route, 50, 1));
   me.magnet = 5;
