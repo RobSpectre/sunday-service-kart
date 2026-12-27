@@ -8,7 +8,9 @@ import { randomBytes, randomInt } from "node:crypto";
 // v5 races a field of twelve. Ada and Zelda take the last two seats.
 // v6 adds dodging, sliding, trick combos, tumbling crashes and aircraft.
 // v7 counts a lap over the grass beside the arch, on desktop.
-export const partyRoutes = new Set([1,2,3,4,5,6,7].flatMap(v => [`/paintball-v${v}`, `/paintball-web-v${v}`]));
+// v8 retunes the handling and adds coins to lose, paint that slows, crawling
+// back to the kart and animals on the road, on desktop.
+export const partyRoutes = new Set([1,2,3,4,5,6,7,8].flatMap(v => [`/paintball-v${v}`, `/paintball-web-v${v}`]));
 const validClass = cc => cc === 50 || cc === 100 || cc === 200;
 // v5 adds the Grand Prix, courses 22 to 26.
 const venues = route => Number(route.split("-v").pop()) >= 5 ? 27 : 22;
