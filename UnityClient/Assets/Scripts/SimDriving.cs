@@ -14,30 +14,70 @@ namespace SundayServiceKart
         public float ResultsAt { get; private set; } = float.PositiveInfinity;
         public bool WaitingForDrivers { get; private set; }
 
+        // How far to either side of the arch the finish line still counts.
+        // No other stretch of road comes this close on any course.
+        const float FinishReach = 60;
+        // Leave the road this close to the line and going over it is a lap at
+        // once. On some courses an earlier stretch runs by just beyond the
+        // grass, and a driver from there may only be turning round.
+        const float LastStretch = 450;
+        // Leave the road this soon after the line, come back this close before
+        // it, and you have only been around the arch. Coming back this far
+        // behind the place you left is no way round either.
+        const float Doorstep = 150;
+
         // The nearest segment can round to the start before the kart has
-        // passed the arch. Sweep the actual motion across its finite width.
+        // passed the arch. Sweep the actual motion across the whole line, over
+        // the grass beside the arch as well.
         bool CrossFlag(SimKart k,float old,float x,float z,bool rejoining)
         {
             float finish = Length;
+            bool grass = k.Exploring;
             // Negative stations belong to the grid. A driver may also come
-            // straight in from the grass, or loop around after passing wide.
-            if (rejoining ? old <= 0 : old < finish-5) return false;
-            if (Math.Abs(Gap(k.Distance)) > 5) return false;
+            // straight in from the grass. Out there the station waits where
+            // the road was left, so circling the arch never adds up to a lap.
+            if (old < (grass ? finish/4 : rejoining ? Doorstep : finish-5)) return false;
             var flag = Sample(0);
             float before = (x-flag.X)*flag.DX + (z-flag.Z)*flag.DZ;
             float after = (k.X-flag.X)*flag.DX + (k.Z-flag.Z)*flag.DZ;
-            if (before < 0 && after >= 0)
+            float t = 1, lane = 0;
+            bool near = !grass && k.Cut < 0 && Math.Abs(Gap(k.Distance)) <= 5;
+            bool crossed = before < 0 && after >= 0 && after-before <= 4 && (grass || near);
+            if (crossed)
             {
-                float t = -before/(after-before);
-                float lane = (x+t*(k.X-x)-flag.X)*flag.DZ - (z+t*(k.Z-z)-flag.Z)*flag.DX;
-                if (Math.Abs(lane) > Pavement || after-before > 4) return false;
+                t = -before/(after-before);
+                lane = (x+t*(k.X-x)-flag.X)*flag.DZ - (z+t*(k.Z-z)-flag.Z)*flag.DX;
+                crossed = Math.Abs(lane) <= FinishReach;
+            }
+            bool close = old >= finish-LastStretch;
+            if (grass)
+            {
+                if (crossed && !close) { k.PastLine = true; crossed = false; }
+                else if (before >= 0 && after < 0) k.PastLine = false;
+            }
+            // Even farther out, the lap counts on the way back to the road, if
+            // the line is on the shorter way round to there. So does a line
+            // crossed on the grass from far back.
+            else if (!crossed && rejoining && (close ? k.Distance < old-finish/2
+                : k.PastLine && k.Distance < Math.Min(old-finish/4,finish/4)))
+            {
+                crossed = true;
+                after = k.Distance;
+            }
+            if (crossed)
+            {
                 float crossing = Math.Max(0,Time-Dt*(1-t));
                 if (crossing > Deadline) return true;
                 if (k.Lap < Laps)
                 {
-                    NextLap(k,crossing,after);
+                    // On the grass the place on the road stays where it was
+                    // left, now so far before the line. Going back there gains
+                    // nothing, and the road ahead starts the new lap.
+                    NextLap(k,crossing,grass ? old-finish : after);
                     return true;
                 }
+                // Off the main road there is no lane to roll out in.
+                if (k.Cut >= 0) { k.Exploring = true; k.Cut = -1; }
                 k.LastLapTime = crossing-k.LapStartedAt;
                 k.Finished = crossing;
                 k.Distance = finish+after;
@@ -48,7 +88,7 @@ namespace SundayServiceKart
                 Say(k,"Finish!",2);
                 return true;
             }
-            if (after < 0 && (k.Distance >= finish || k.Distance == 0)) k.Distance = finish-.001f;
+            if (near && after < 0 && (k.Distance >= finish || k.Distance == 0)) k.Distance = finish-.001f;
             return false;
         }
 
@@ -78,6 +118,7 @@ namespace SundayServiceKart
         // without re-entering the item, ramp, steering or contact loops.
         void RollOut(SimKart k)
         {
+            if (k.Exploring) { Coast(k); return; }
             float lane = SimGrid.FinishLane(k.Seat);
             k.Speed = Ease(k.Speed,k.Running ? 9/PaceScale : 32,1.6f);
             k.Distance += k.GroundSpeed*Dt;
@@ -89,6 +130,42 @@ namespace SundayServiceKart
             k.X = p.X; k.Z = p.Z;
             k.RoadYaw = p.Yaw; k.RoadRoll = p.Roll; k.Pitch = p.Pitch;
             k.Motion = k.Heading = Angle(p.Yaw+Ease(Angle(k.Heading-p.Yaw),0,9));
+            if (k.Running) FinishOnFoot(k,p);
+            else if (k.Air > 0) Flight(k,p);
+            k.Y = p.Y+k.Height;
+        }
+
+        // Finished on the grass. Roll to a stop there instead of sliding
+        // sideways through the scenery to the road.
+        void Coast(SimKart k)
+        {
+            // A leap on foot carries on to where it comes down.
+            if (k.Running && Length2(k.WalkVX,k.WalkVZ) > .5f) k.Motion = Bearing(k.WalkVX,k.WalkVZ);
+            k.Speed = Ease(k.Speed,0,!k.Running ? 1.3f : k.Air > 0 ? .5f : 7);
+            if (k.Speed < .3f) k.Speed = 0;
+            float x = k.X, z = k.Z, travel = k.GroundSpeed*Dt;
+            float dx = Sin(k.Motion)*travel, dz = Cos(k.Motion)*travel;
+            bool stuck = false;
+            if (k.Running)
+            {
+                float level = Level(k);
+                k.X += dx; k.Z += dz;
+                stuck = !ClearStep(FootGround(x,z,k.RoadYaw,level),FootGround(k.X,k.Z,k.RoadYaw,level));
+            }
+            else
+            {
+                if (travel > 0) MoveBody(k,dx,dz);
+                stuck = !OnMap(k.X,k.Z) || (k.Air <= 0 && !DryLand(k.X,k.Z));
+            }
+            if (stuck) { k.X = x; k.Z = z; k.Speed = 0; }
+            // Down in the water, with no recall button left to press.
+            if (!k.Running && k.Air <= 0 && !DryLand(k.X,k.Z)) { Reset(k); return; }
+            k.Travel += k.Gait*k.GroundSpeed*Dt;
+            k.DriftYaw = Ease(k.DriftYaw,0,8);
+            k.Turn = Ease(k.Turn,0,8);
+            var p = TerrainPose(k.X,k.Z,k.Heading,Level(k));
+            if (!k.Running) SurfaceContact(k,ref p);
+            k.RoadYaw = p.Yaw; k.RoadRoll = p.Roll; k.Pitch = p.Pitch;
             if (k.Running) FinishOnFoot(k,p);
             else if (k.Air > 0) Flight(k,p);
             k.Y = p.Y+k.Height;

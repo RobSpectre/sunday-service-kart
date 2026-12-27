@@ -17,7 +17,7 @@ The standalone HTML and generated Unity imports are ignored by Git. When switchi
 
 - In the browser, `main.js` handles the picker and local setup, `race.js` runs the race and `paintballs.js` handles splashes and boosts. Use the checks in the [browser guide](README.md).
 - On desktop, `SimRace.cs` advances at 60 Hz. `SimRounds.cs` handles paint trajectories and tags. `RacePaint.cs` draws the result for each camera. See the [desktop guide](UnityClient/README.md) for build and test commands.
-- The shared Render host uses the server from main. `paintball-rooms.mjs` runs code-only races on versioned desktop and browser routes, v1 to v6. Keep the server module in sync across branches. Use a new route when incompatible input or simulation changes ship.
+- The shared Render host uses the server from main. `paintball-rooms.mjs` runs code-only races on versioned desktop and browser routes, v1 to v7. Keep the server module in sync across branches. Use a new route when incompatible input or simulation changes ship.
 - Both games use twelve karts and three laps. Size per-seat arrays and masks from `SimRace.GridSize`. Start without a marker. Every marker fires paint. Kart HP moves with the chassis and driver HP stays with the driver. Both recover automatically.
 - `party-music.js` and `tools/unity-routes.mjs` load the original title, twelve themes, New York finish, four instrumental encores and eleven instrumentals from Snazzikopia. The Grand Prix files carry their course number: the first take is `soundtrack/22.mp3` to `26.mp3`, the second is under `UnityClient/LegacyAudio/Encores/`. They are trimmed to the music and set to -16.5 LUFS at 128 kbps to match the other songs. Leave the original voice recordings and installers outside the playable builds. Verify the offline file with `npm run test:music`.
 - Edit Zelda in `sharon-animals.js`. The desktop exporter in `tools/unity-zelda.mjs` samples her joints and exports a single mesh set for all seats. Rebuild with `npm run unity:prepare` before running the player tests.
@@ -52,9 +52,21 @@ See [playtest results and family session notes](docs/playtest-0.18.0.md) for the
 - **Together.** A throw calls `loseCombo`, which also clears every trick. `pose` in `motion.js` draws tricks only for somebody in a seat with the wheels under control. Anything new that takes a racer out of the seat has to call `dropTricks`. Hands and feet carry their own `side`, because a trick can swing a hand across the kart.
 - **Saves.** Jump within a quarter of a second of touchdown saves a crash. One early press is forgiven. `catchLanding` and `SimCrash.cs` have to agree on both.
 
+## New in 0.25.1
+
+Only the desktop simulation changed, so desktop races use `/paintball-v7` and 0.25.0 keeps `/paintball-v6`. The browser game is the same as in 0.25.0 and stays on `/paintball-web-v6`. The v7 rooms are on main and deployed.
+
+- **Laps on the grass.** `CrossFlag` counts the finish line for 60 m to either side of the arch, in a kart or on foot. The browser game still wants the kart under the arch.
+  - Someone who left the road in the last 450 m gets the lap as they cross. If they go even wider, they get it back on the road. The place on the road stays where they left it, now that far before the line, so turning back gains nothing.
+  - Someone who left the road earlier gets the lap on the road past the line (`PastLine`). At Monaco a lower stretch runs by just beyond the grass, and a driver from there may only be turning round. Going back over the line or a recall cancels it.
+  - Do not loosen this to "left late, came back early". At Suzuka two stretches are 63 m apart, and that version gave laps and finishes for hopping between them.
+  - Leaving the road within 150 m after the line and coming back within 150 m before it is only a loop around the arch, so it earns nothing.
+  - Leaving more than 450 m before the line and passing more than 60 m wide still loses the lap, as before.
+- **Finishing on the grass.** `Coast` rolls a kart to a stop where it is and lands one that crossed in the air. A runner finishes the leap. A kart that comes down in water goes back to the road.
+
 ## New in 0.25.0
 
-Both editions changed their simulation, so the clients use `/paintball-v6` and `/paintball-web-v6`. Edition 0.24.0 stays on the v5 rooms, because the two versions would drift apart in one race. Both sets of rooms are already on main and deployed. A later room change needs its `paintball-rooms.mjs` on main and then a manual deploy in Render, which does not deploy by itself.
+Both editions changed their simulation, so the 0.25.0 clients use `/paintball-v6` and `/paintball-web-v6`. Edition 0.24.0 stays on the v5 rooms, because the two versions would drift apart in one race. Both sets of rooms are already on main and deployed. A later room change needs its `paintball-rooms.mjs` on main and then a manual deploy in Render, which does not deploy by itself.
 
 - **Desktop first.** The family plays the desktop game. The browser file ships with the same karts, tricks, crashes and aircraft and passes its tests, but this version was only reviewed and played through on desktop.
 - **Seats.** A desktop brings one to four drivers into a room and a browser brings one. A room holds twelve.

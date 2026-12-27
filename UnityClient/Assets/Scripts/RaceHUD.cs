@@ -741,7 +741,7 @@ namespace SundayServiceKart
                 Label(race,"Pad offline",pane.center.x,y-17*s,41*s,Gold);
                 Label(condensed,"Reconnect or press Start on a new pad",pane.center.x,y+22*s,28*s,White);
             }
-            if(!waiting && sim.Time>=0 && k.Exploring && !k.MustReturn)
+            if(!waiting && sim.Time>=0 && k.Exploring && !k.MustReturn && k.Finished<0)
             {
                 int device=Device(index);
                 string key=device>0?"View":device==Controls.Arrows?"Backspace":"R";

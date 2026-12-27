@@ -45,7 +45,7 @@ Every hit shoves the target the way the shot was going, and people on foot lose 
 
 ## Online rooms
 
-1. Use Paintball Party 0.25.0 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
+1. Use Paintball Party 0.25.1 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
 2. Choose **Create room** and select drivers, karts, engine and course. Give the six digits to your friends. Only share them with people you want in the room.
 3. Other players choose **Join room**, enter those digits, then pick their drivers and karts. If two players choose the same driver the newcomer gets an available one.
 4. Check the roster before choosing **Start race**. A room supports up to twelve drivers. If there are fewer open seats than local drivers, the game says how many are left. Go back, choose fewer drivers and join again with the same code. The host's course and Clubhouse layout apply to everyone. Choose **Back to room** on every device to play again.
@@ -87,7 +87,7 @@ Link tricks, grinds, manuals and slides to build a combo. Your points are multip
 
 Banked points fill the star meter. When it says "Star move ready", take a ramp. Press brake and Jump together as soon as it says "Star move!". Each of the twelve drivers has a move of their own. The results page shows your best combo of the race.
 
-Shortcuts are legal. Take one and rejoin the road to keep racing. Turn off **Steering assist** to explore beyond the shoulder. Use the reset control to return if you get lost. The third crossing under the arch locks in your place. After the first human finishes, the other drivers get a countdown of 20 to 80 seconds, depending on class and final-lap progress. On the results screen, choose **Race again** for a rematch or **Next course** to keep your drivers and karts. In solo races, watch for time comparisons with your best three-lap time at a quarter, halfway and three quarters. Records stay separate for each engine class, course and block layout.
+Shortcuts are legal. Take one and rejoin the road to keep racing. Turn off **Steering assist** to explore beyond the shoulder. Use the reset control to return if you get lost. The third time over the finish line locks in your place. Crossing on the grass beside the arch counts too. After the first human finishes, the other drivers get a countdown of 20 to 80 seconds, depending on class and final-lap progress. On the results screen, choose **Race again** for a rematch or **Next course** to keep your drivers and karts. In solo races, watch for time comparisons with your best three-lap time at a quarter, halfway and three quarters. Records stay separate for each engine class, course and block layout.
 
 ## Steering assist and Clubhouse
 

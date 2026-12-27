@@ -25,6 +25,9 @@ namespace SundayServiceKart
         // Absolute race-clock times. Air, unlike these timers, is remaining flight time.
         public float Boost, Hit, Shield, Finished = -1, Magnet, Turbo, MessageUntil;
         public bool Exploring;
+        // Went over the line on the grass from far back in the lap. It counts
+        // once the road past the line is reached.
+        internal bool PastLine;
         // Distance stays in course coordinates for terrain, branches, pickups
         // and cameras. Only an actual stripe crossing changes the lap offset.
         internal float CircuitLength;
@@ -295,6 +298,7 @@ namespace SundayServiceKart
                 if (r.Hit > Time) continue;
                 float old = r.Distance, startX = r.X, startZ = r.Z;
                 bool rejoining = r.Exploring;
+                if (!rejoining) r.PastLine = false;
                 int branch = r.Cut, recoveries = r.Recoveries;
                 if (r.Running)
                 {
@@ -303,8 +307,9 @@ namespace SundayServiceKart
                     if (r.MustReturn) continue;
                 }
                 else Drive(r,bits);
-                if (r.Exploring || recoveries != r.Recoveries) continue;
-                if (r.Cut < 0 && (branch < 0 || rejoining) && CrossFlag(r,old,startX,startZ,rejoining)) continue;
+                if (recoveries != r.Recoveries) continue;
+                if (r.Exploring) { CrossFlag(r,old,startX,startZ,rejoining); continue; }
+                if ((rejoining || (r.Cut < 0 && branch < 0)) && CrossFlag(r,old,startX,startZ,rejoining)) continue;
                 // A rejoin changes the standing immediately. Only actual
                 // road travel can collect anything between two stations.
                 bool sameRoad = !rejoining && branch == r.Cut && r.Distance-old <= 4*Ratio(r.Cut);

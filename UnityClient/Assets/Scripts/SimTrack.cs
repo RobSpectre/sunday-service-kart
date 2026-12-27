@@ -299,7 +299,9 @@ namespace SundayServiceKart
             // Use the absolute station, even for a shortcut spanning more
             // than half a lap. Only the grid straddles zero, and a kart which
             // has backed over the line. It rejoins as far behind as it went.
-            if (old <= 0 && station-Length >= Math.Min(-SimGrid.Depth,old-2*Shoulder)) station -= Length;
+            // So does a driver who turns back for the arch with the lap already
+            // counted.
+            if (old < Doorstep && station-Length >= Math.Min(0,old)-Doorstep) station -= Length;
             k.Distance = station;
             k.Cut = cut;
             k.GuideLane = k.Lane = lane;

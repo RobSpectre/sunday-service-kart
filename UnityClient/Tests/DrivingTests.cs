@@ -133,6 +133,7 @@ static partial class SimulationTests
         Check(driver.Distance>0 && driver.Finished<0,"Finished at launch "+track.Id);
         for (int n=1;n<=SimRace.Laps;n++)
         {
+            Warp(lap,driver,lap.Length*.5f,0);
             RejoinAt(lap,driver,lap.Length-12);
             Check(driver.Finished<0 && driver.Lap==n && driver.RaceDistance>n*lap.Length-13,
                 "Projection scored a finish or lost a lap "+track.Id);
@@ -218,7 +219,8 @@ static partial class SimulationTests
 
         Warp(solo,k,solo.Length-.1f,11,40);
         Step(solo,1);
-        Check(k.Finished < 0 && k.Distance > solo.Length,"Passing beside the arch counted or reset");
+        Check(k.Lap==2 && k.Finished < 0 && k.Distance < 2 && k.Recoveries==1,"Passing beside the arch lost a lap or reset");
+        k.Lap = 1;
         Warp(solo,k,solo.Length+.1f,0,40);
         Step(solo,1);
         Check(k.Finished < 0,"Movement already past the line counted");
@@ -234,7 +236,7 @@ static partial class SimulationTests
         RejoinAt(launch,starter,-2);
         Step(launch,1,15);
         Check(starter.Distance>0 && starter.Finished<0,"Off-road launch scored a phantom finish");
-        Warp(launch,starter,100,0);
+        Warp(launch,starter,400,0);
         RejoinAt(launch,starter,launch.Length-.1f);
         Check(starter.Lap==2 && starter.Finished<0,"Physical crossing on the rejoin tick did not count");
 
@@ -290,7 +292,260 @@ static partial class SimulationTests
         Check(!child.Complete && child.Karts[0].Finished > 0,"Skipped the finish celebration");
         Step(child,3,155);
         Check(child.Complete && child.Time-child.Karts[0].Finished < 2.53f,"Waited for CPUs");
+        LapsOnTheGrass();
+        FinishInTheAir();
         Console.WriteLine("Free driving, legal shortcuts, finish sweep, places, rollout and grace period passed.");
+    }
+
+    // A driver who misses the arch still gets the lap, once, and turning back
+    // for the arch or circling on the grass never adds another.
+    static void LapsOnTheGrass()
+    {
+        int beside = 0, wandered = 0, stopped = 0, wide = 0;
+        // No course depends on another, so take them side by side.
+        System.Threading.Tasks.Parallel.For(0,SimRace.CourseCount,new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 },id =>
+        {
+            foreach (bool foot in new[] { false,true })
+            foreach (float lane in new[] { -45f,-30,-16,-11,11,16,30,45 })
+            {
+                var race = Trial(Track(id));
+                var k = race.Karts[0];
+                float length = race.Length;
+                k.SteeringAssist = false;
+                string where = $" at lane {lane} on course {id}"+(foot ? " on foot" : "");
+                Warp(race,k,length-20,0,0);
+                if (foot) { Step(race,SimRace.BoardBit); Check(k.Running,"Did not hop out"+where); }
+                if (!OnGrass(race,k,-3,lane,false)) continue;
+                System.Threading.Interlocked.Increment(ref beside);
+                Check(k.Lap == 2 && k.Finished < 0 && k.LastLapTime > 0 && k.RaceDistance > length-25 && k.RaceDistance < length+5,$"Lap {k.Lap}, {k.RaceDistance:F1} m"+where);
+                // Around again on the grass, then back through the arch.
+                float counted = k.LastLapTime;
+                OnGrass(race,k,-3,lane,false);
+                Check(k.Lap == 2 && k.LastLapTime == counted,"Circling earned a lap"+where);
+                foreach (float back in new[] { .1f,20,60,140 })
+                {
+                    ToRoad(race,k,length-back);
+                    Check(k.Lap == 2 && k.Distance < 1.5f && Math.Abs(k.RaceDistance-(length-back)) < 2,$"Turning back {back:F0} m became {k.RaceDistance:F1}"+where);
+                    Warp(race,k,-.2f,0,20);
+                    Step(race,1,12);
+                    Check(k.Lap == 2 && k.Distance > 0,"The arch counted the same lap again"+where);
+                    // Off the road again, just past the line.
+                    OnGrass(race,k,-3,lane,false);
+                    Check(k.Lap == 2,"Leaving after the arch earned a lap"+where);
+                }
+                // Leaving the road on the way there is still a lap, however
+                // wide the driver goes round. So is a shortcut home.
+                foreach (float home in new[] { 5f,length*.2f })
+                {
+                    ToRoad(race,k,length*.6f);
+                    ToRoad(race,k,length-30);
+                    ToRoad(race,k,home);
+                    Check(k.Lap == 3 && Math.Abs(k.Distance-home) < 2,$"Lap {k.Lap} after going far round"+where);
+                    k.Lap = 2;
+                }
+                // Over the line and back to where the road was left, or a
+                // little before it, is no way round. From the last stretch it
+                // is a lap on the clock, from farther back it is not even that.
+                float grassLane = Math.Abs(lane) > SimRace.Shoulder ? lane : 22;
+                foreach (float left in new[] { length*.3f,length*.5f,length*.78f,length-460,length-440,length-70 })
+                foreach (float back in new[] { 0f,60,140 })
+                {
+                    ToRoad(race,k,length*.2f);
+                    k.Lap = 2;
+                    ToRoad(race,k,left);
+                    float before = k.RaceDistance;
+                    if (!OnGrass(race,k,-3,grassLane,false)) break;
+                    int laps = left > length-450 ? 3 : 2;
+                    Check(k.Lap == laps && k.RaceDistance < before+1,$"Left at {left}: lap {k.Lap}, {before:F0} m became {k.RaceDistance:F0}"+where);
+                    ToRoad(race,k,left-back);
+                    Check(k.Lap == laps && Math.Abs(k.RaceDistance-before+back) < 2,$"Back {back:F0} m before {left}: {before:F0} m became {k.RaceDistance:F0}"+where);
+                    if (laps == 2) continue;
+                    Warp(race,k,-.2f,0,20);
+                    Step(race,1,12);
+                    Check(k.Lap == 3 && k.Finished < 0 && k.Distance > 0,"The arch counted that lap again"+where);
+                    k.Lap = 2;
+                }
+                // A shortcut from far back counts on the road past the line,
+                // once, unless the driver turned back over the line or was
+                // put back on the road first.
+                foreach (float left in new[] { length*.5f,length*.7f,length-460 })
+                foreach (int turn in new[] { 0,1,2 })
+                {
+                    ToRoad(race,k,length*.2f);
+                    k.Lap = 2;
+                    ToRoad(race,k,left);
+                    if (!OnGrass(race,k,-3,grassLane,false)) break;
+                    if (turn == 1 && !OnGrass(race,k,3,grassLane,true)) continue;
+                    if (turn == 2) { Step(race,128<<5); Check(!k.Exploring && Math.Abs(k.Distance-left) < 2,"Not put back"+where); Step(race,0); }
+                    Check(k.Lap == 2,"Counted on the grass"+where);
+                    ToRoad(race,k,40);
+                    int laps = turn == 0 ? 3 : 2;
+                    Check(k.Lap == laps && Math.Abs(k.Distance-40) < 2,$"Lap {k.Lap} at {k.Distance:F0} m after a shortcut from {left:F0}, turn {turn}"+where);
+                    ToRoad(race,k,60);
+                    Check(k.Lap == laps && k.Finished < 0,"A shortcut counted twice"+where);
+                }
+                // Two stretches side by side far from the line are no lap.
+                ToRoad(race,k,length*.2f);
+                // The recall brought the kart along.
+                if (foot && !k.Running) Step(race,SimRace.BoardBit);
+                Check(k.Running == foot,"Did not hop out again"+where);
+                k.Lap = 2;
+                ToRoad(race,k,length*.86f);
+                if (length*.14f > 450)
+                {
+                    ToRoad(race,k,length*.32f);
+                    Check(k.Lap == 2,"Hopped to another stretch for a lap"+where);
+                }
+                // Driving the wrong way over the line is worth nothing.
+                ToRoad(race,k,length*.2f);
+                k.Lap = 2;
+                ToRoad(race,k,length*.6f);
+                OnGrass(race,k,3,lane,true);
+                Check(k.Lap == 2,"Backwards over the line became a lap"+where);
+                ToRoad(race,k,length*.6f);
+                Check(k.Lap == 2 && Math.Abs(k.Distance-length*.6f) < 2,"Lost the way round"+where);
+                ToRoad(race,k,length-100);
+                Check(OnGrass(race,k,-3,lane,false) && k.Lap == 3,"The next lap did not count"+where);
+                ToRoad(race,k,length*.2f);
+                ToRoad(race,k,length*.6f);
+                ToRoad(race,k,length-100);
+                OnGrass(race,k,-3,lane,false);
+                Check(k.Finished > 0 && k.Lap == SimRace.Laps && k.LastLapTime > 0,"No finish"+where);
+                // From the shoulder a kart rolls on along the road. Farther
+                // out it comes to rest where it is, on dry ground.
+                float stamp = k.Finished, x = k.X, z = k.Z;
+                for (int i = 0; i < 148; i++)
+                {
+                    float fromX = k.X, fromZ = k.Z;
+                    Step(race,1|4|SimRace.BoardBit|(128<<5));
+                    Check(Math.Abs(k.X-fromX)+Math.Abs(k.Z-fromZ) < 1.6f && !float.IsNaN(k.Y) && race.DryLand(k.X,k.Z),"Jumped after the finish"+where);
+                }
+                float rolled = (float)Math.Sqrt((k.X-x)*(k.X-x)+(k.Z-z)*(k.Z-z));
+                bool road = Math.Abs(lane) <= SimRace.Shoulder;
+                Check(k.Finished == stamp && k.Running == foot && (road ? k.OnRoad && rolled > 5 : k.Exploring && k.Speed < 8 && rolled < 45),
+                    $"Finished, then rolled {rolled:F1} m at {k.Speed:F1}"+where);
+                if (!road) System.Threading.Interlocked.Increment(ref stopped);
+                Step(race,1,10);
+                Check(race.Complete,"The race went on"+where);
+            }
+
+            // Wander about the line with the gas down. However it goes, one
+            // trip over the line is one lap and the rest are none, until the
+            // driver gets well on their way.
+            for (int seed = 0; seed < 12; seed++)
+            {
+                var race = Trial(Track(id));
+                var k = race.Karts[0];
+                var random = new Random(97*id+seed);
+                k.SteeringAssist = false;
+                Warp(race,k,race.Length-25-random.Next(40),0,14);
+                k.Motion = k.Heading += (float)(random.NextDouble()-.5)*1.4f;
+                if (seed%4 == 3) Step(race,SimRace.BoardBit);
+                bool over = false, past = false;
+                int keys = 1;
+                for (int i = 0; i < 2400; i++)
+                {
+                    if (i%24 == 0) keys = random.Next(8) == 0 ? 2 : 1 | new[] { 0,4,8,8 }[random.Next(4)];
+                    if (seed%2 == 1 && i%24 == 0 && i > 200) keys = 1 | (seed%4 == 1 ? 4 : 8);
+                    if (over && k.Distance > 145) break;
+                    float before = Along(race,k,out _);
+                    int recoveries = k.Recoveries;
+                    bool away = k.Exploring, close = k.Distance >= race.Length-450;
+                    Step(race,keys);
+                    float after = Along(race,k,out float across);
+                    if (before < 0 && after >= 0 && after < 3 && Math.Abs(across) < (k.Lap == 2 ? 61 : 59) && k.Recoveries == recoveries)
+                    {
+                        if (close || !k.Exploring) over = true;
+                        else past = true;
+                    }
+                    else if (before >= 0 && after < 0) past = false;
+                    // More than sixty metres wide, or from far back in the
+                    // lap, it counts back on the road.
+                    if (!over && away && !k.Exploring && (close || past) && k.Distance > 0 && k.Distance < race.Length*(close ? .45f : .25f) && k.Recoveries == recoveries) { over = true; System.Threading.Interlocked.Increment(ref wide); }
+                    if (!k.Exploring) past = false;
+                    Check(k.Lap == (over ? 2 : 1),$"Lap {k.Lap} after {i} ticks of wandering, seed {seed}, course {id}, lane {across:F1}, {k.Distance:F1} m, exploring {k.Exploring}");
+                }
+                if (over) System.Threading.Interlocked.Increment(ref wandered);
+            }
+        });
+        Check(beside > 200 && wandered > 100 && stopped > 100,$"Too few tries: {beside}, {wandered}, {stopped}");
+        Console.WriteLine($"Crossed the line beside the arch {beside} times and wandered over it {wandered} times, {wide} of them far out: one lap each.");
+    }
+
+    // Over the line in mid-leap, a kart and a runner come down farther on.
+    static void FinishInTheAir()
+    {
+        foreach (bool foot in new[] { false,true })
+        {
+            var race = Trial(Runway());
+            var k = race.Karts[0];
+            k.SteeringAssist = false;
+            Warp(race,k,race.Length-60,0,0);
+            if (foot) Step(race,SimRace.BoardBit);
+            var start = race.Sample(race.Length-(foot ? 12 : 6));
+            k.X = start.X+start.DZ*25; k.Z = start.Z-start.DX*25; k.Y = start.Y;
+            k.Heading = k.Motion = start.Yaw;
+            k.Exploring = true;
+            k.Lap = SimRace.Laps;
+            if (!foot) k.Speed = 40;
+            while (foot && Along(race,k,out _) < -2) Step(race,1);
+            Step(race,foot ? 1|(1<<5) : 1|16|(1<<5));
+            for (int i = 0; i < 60 && k.Finished < 0; i++) Step(race,1);
+            Check(k.Finished > 0 && k.Air > 0 && k.Exploring,$"No finish in the air, foot {foot}, {k.Finished}, air {k.Air}, {Along(race,k,out _):F1} m");
+            float from = Along(race,k,out _);
+            for (int air = 0; k.Air > 0; air++)
+            {
+                float was = Along(race,k,out _);
+                Step(race,0);
+                Check(air < 120 && Along(race,k,out _)-was > .02f,$"Hung in the air at the finish, foot {foot}, tick {air}");
+            }
+            Check(k.Height == 0 && Along(race,k,out _)-from > .5f,$"Never came down after the finish, foot {foot}, height {k.Height}");
+        }
+    }
+
+    static float Along(SimRace race, SimKart k, out float across)
+    {
+        var flag = race.Sample(0);
+        across = (k.X-flag.X)*flag.DZ-(k.Z-flag.Z)*flag.DX;
+        return (k.X-flag.X)*flag.DX+(k.Z-flag.Z)*flag.DZ;
+    }
+
+    // Put a driver down on the grass and take them over the line, or say that
+    // a wall or water is in the way there.
+    static bool OnGrass(SimRace race, SimKart k, float along, float lane, bool backwards)
+    {
+        var flag = race.Sample(0);
+        k.X = flag.X+flag.DX*along+flag.DZ*lane;
+        k.Z = flag.Z+flag.DZ*along-flag.DX*lane;
+        k.Heading = k.Motion = flag.Yaw+(backwards ? (float)Math.PI : 0);
+        k.Speed = 24;
+        k.Exploring = Math.Abs(lane) > SimRace.Shoulder;
+        if (!k.Exploring && k.Distance > race.Length*.25f) k.Distance = race.Length+along;
+        if (!k.Exploring && k.Distance < 60) k.Distance = along;
+        if (!k.Exploring) k.Lane = k.GuideLane = lane;
+        k.Air = k.Height = k.Hit = 0;
+        k.Y = race.TerrainPose(k.X,k.Z,flag.Yaw).Y;
+        if (!race.DryLand(k.X,k.Z) || race.SolidAt(k.X,k.Y+1,k.Z,1.5f)) return false;
+        float from = Along(race,k,out _);
+        for (int i = 0; i < 90; i++)
+        {
+            Step(race,1);
+            float now = Along(race,k,out _);
+            if (from < 0 != now < 0) return true;
+        }
+        return false;
+    }
+
+    static void ToRoad(SimRace race, SimKart k, float station)
+    {
+        var p = race.Sample(station);
+        k.X = p.X; k.Y = p.Y; k.Z = p.Z;
+        k.Heading = k.Motion = p.Yaw;
+        k.Speed = 0;
+        k.Air = k.Height = k.Hit = 0;
+        k.Exploring = true;
+        Step(race,0);
+        Check(!k.Exploring,"Did not get back on the road");
     }
 
     // Replay the same starting grids for each driving style. Count how much

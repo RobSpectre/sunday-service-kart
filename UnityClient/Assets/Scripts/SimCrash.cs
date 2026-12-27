@@ -362,14 +362,14 @@ namespace SundayServiceKart
             return Math.Max(0,reach);
         }
 
-        // Passing wide of the arch would lose a lap, so the line of the
-        // stripe holds a tumbling kart on the grass as well.
+        // Only a drive or a walk over the line is timed, so it holds a
+        // tumbling kart, on the grass as well.
         bool OverStripe(float x, float z, float toX, float toZ)
         {
             var flag = Sample(0);
             float before = (x-flag.X)*flag.DX+(z-flag.Z)*flag.DZ, after = (toX-flag.X)*flag.DX+(toZ-flag.Z)*flag.DZ;
             if (before < 0 == after < 0) return false;
-            return Math.Abs((toX-flag.X)*flag.DZ-(toZ-flag.Z)*flag.DX) < 60;
+            return Math.Abs((toX-flag.X)*flag.DZ-(toZ-flag.Z)*flag.DX) < FinishReach;
         }
 
         bool ClearFlight(SimKart k, SimPose spot, float up, float time)
