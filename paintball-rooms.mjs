@@ -80,8 +80,9 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
         } else {
           const match = rooms.get(m.code);
           if (!match || match.route !== route) return reject("Check the code and use the same edition.");
-          if (match.phase !== "lobby") return reject("Race underway. Join after this lap.");
-          if (field(match).length + m.drivers.length > capacity(version)) return reject("There are not enough open seats.");
+          if (match.phase !== "lobby") return reject("Race underway. Join when it is over.");
+          const open = capacity(version)-field(match).length;
+          if (m.drivers.length > open) return reject(open ? `Only ${open} open seat${open === 1 ? "" : "s"} in this room. Choose fewer drivers.` : "This room is full.");
           room = match;
         }
         clearTimeout(joinTimer);
@@ -106,13 +107,15 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
         room.grid = field(room);
         room.frame = 0;
         for (const seat of room.grid) seat.held = seat.taps = 0;
-        const seed = randomBytes(4).readUInt32LE();
+        const seed = room.seed = randomBytes(4).readUInt32LE();
         for (const q of room.people) send(q, {type:"start",seed,grid:ids(room.grid),...role(room,q),
           localIds:ids(q.seats),vehicles:room.grid.map(s => s.vehicle),where:room.where,layout:room.layout,cc:room.cc});
         return;
       }
       if (room.phase === "loading") {
-        if (m.type !== "loaded") return;
+        // A slow computer may still report the race that somebody's leaving
+        // called off. Editions without the seed can only be believed.
+        if (m.type !== "loaded" || (m.seed ?? room.seed) !== room.seed) return;
         p.loaded = true;
         if (room.people.every(q => q.loaded)) {
           room.phase = "race";
