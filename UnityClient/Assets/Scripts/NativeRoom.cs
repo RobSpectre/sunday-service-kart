@@ -16,7 +16,7 @@ namespace SundayServiceKart
         {
             public string type, code, message;
             public int[] drivers, localIds, grid, inputs, vehicles, layout;
-            public int where, cc, frame, devices, hostId;
+            public int where, mode, arena, cc, frame, devices, hostId;
             public uint seed;
             public bool host;
         }
@@ -25,7 +25,7 @@ namespace SundayServiceKart
         {
             public string type, code;
             public int[] drivers, inputs, vehicles, layout;
-            public int where, cc;
+            public int where, mode, arena, cc;
             public uint seed;
         }
 
@@ -37,7 +37,7 @@ namespace SundayServiceKart
         int[] held;
         bool stopped;
 
-        public void Connect(string url, string code, int[] drivers, int where, int cc, int[] vehicles, int[] layout)
+        public void Connect(string url, string code, int[] drivers, int where, int cc, int[] vehicles, int[] layout, int mode=0, int arena=0)
         {
             if (stopped || held != null) throw new InvalidOperationException("Create a new room connection.");
             if (drivers == null || drivers.Length < 1 || drivers.Length > 4)
@@ -64,7 +64,7 @@ namespace SundayServiceKart
             {
                 type = code.Length == 0 ? "create" : "join",
                 code = code, drivers = drivers, where = where, cc = code.Length == 0 ? cc : 0,
-                vehicles = vehicles, layout = layout
+                vehicles = vehicles, layout = layout, mode = mode, arena = arena
             });
             // Socket I/O must continue answering pings and receiving ordered
             // ticks even while Unity is paused or the window is unfocused.
@@ -78,7 +78,7 @@ namespace SundayServiceKart
             return true;
         }
 
-        public void Course(int where, int cc) => Send(new Request {type="course", where=where, cc=cc});
+        public void Course(int where, int cc, int arena=0) => Send(new Request {type="course", where=where, cc=cc, arena=arena});
         public void StartRace() => Send(new Request {type="start"});
         // The seed tells which race is ready. Somebody may leave while others
         // still load, and the host may start again before they are done.

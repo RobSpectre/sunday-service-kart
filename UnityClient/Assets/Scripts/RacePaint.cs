@@ -104,7 +104,8 @@ namespace SundayServiceKart
             }
             // Let both arms do the trick and the victory wave. The prop is
             // under props so it also disappears on the first parade frame.
-            bool visible=k.Running && !k.Flying && !k.Aloft && gun>0 && k.Finished<0 && k.Hit<=sim.Time;
+            bool mounted=sim.Battle && !k.Running;
+            bool visible=(k.Running || mounted && k.Ride!=BattleRide.Tank) && !k.Flying && !k.Aloft && gun>0 && k.Finished<0 && k.Respawn==0 && k.Hit<=sim.Time;
             if(prop && prop.gameObject.activeSelf!=visible)prop.gameObject.SetActive(visible);
             if(gun<=0 || k.Aloft)return;
             int age=sim.Tick-k.LastPulseTick;
@@ -112,11 +113,23 @@ namespace SundayServiceKart
             {
                 float pop=1-Mathf.Clamp01(age/7f);
                 prop.transform.localScale=Vector3.one*.78f;
-                if(k.Rolling)riders[i].HugPaint(prop.transform);
+                if(mounted)
+                {
+                    var kart=vehicles[i].transform;
+                    prop.transform.SetPositionAndRotation(kart.TransformPoint(0,1.58f,1.32f-.12f*pop),
+                        kart.rotation*Quaternion.Euler(0,-90,0));
+                }
+                else if(k.Rolling)riders[i].HugPaint(prop.transform);
                 else riders[i].CarryPaint(prop.transform,pop*pop,k.AimPitch);
                 tips[i]=prop.transform.TransformPoint(PaintMarkerArt.Muzzle(gun));
             }
-            else tips[i]=shown[i]+Vector3.up*1.4f+Rotation(k.Motion)*Vector3.forward*1.3f;
+            else tips[i]=shown[i]+Vector3.up*1.4f+Rotation(k.Heading)*Vector3.forward*1.3f;
+            if(mounted && k.Ride==BattleRide.Tank && k.Respawn==0)
+            {
+                tips[i]=vehicles[i].transform.TransformPoint(0,1.68f,3.11f);
+                visible=true;
+            }
+            if(sim.Crown && k.Respawn==0)visible=true;
             // Three paintballs from one pump action share a single pop.
             if(!visible || k.LastPulseTick<=paintTick)return;
             if(seat>=0)audio.JumpTone(0);
@@ -147,8 +160,9 @@ namespace SundayServiceKart
                 if(!kart.Running)drift=forward*(kart.GroundSpeed*.78f);
             }
             float size=direct && sim.Karts[ball.Target].Running?1.91f:big?4:direct?3.2f:2.3f;
-            Fleck(splashes,at,drift,tint,size,.58f,ball.Fired);
+            Fleck(splashes,at,drift,tint,sim.Arena!=null?size*.60f:size,.58f,ball.Fired);
             int count=ball.Gun==SimRace.Shotgun?6:RaceGraphics.Fast?10:18;
+            if(sim.Arena!=null)count/=2;
             for(int i=0;i<count;i++)
             {
                 float a=ball.Fired+i*2.39996f;
@@ -228,7 +242,7 @@ namespace SundayServiceKart
                 // Ease the visible bead from the glove to the authoritative
                 // path. Never bend a shot toward a newly equipped marker.
                 float age=sim.Tick-ball.Fired+fraction;
-                if(age<2 && (ball.Gun==equipped[ball.Seat] || sim.Karts[ball.Seat].Piloting))
+                if(!ball.Defence && age<2 && (ball.Gun==equipped[ball.Seat] || sim.Karts[ball.Seat].Piloting))
                     at=Vector3.Lerp(tips[ball.Seat],at,Mathf.Clamp01(age*.5f));
                 // Seen from behind an aircraft a ball starts twenty metres away.
                 bool plane=sim.Karts[ball.Seat].Piloting;

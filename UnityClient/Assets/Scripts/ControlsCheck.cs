@@ -190,6 +190,10 @@ namespace SundayServiceKart
                 yield return null;
                 if(keys.Read(0,false)!=0 || keys.Read(1,false)!=SimRace.GasBit || !keys.Rear[0] || keys.Rear[1])
                     throw new InvalidOperationException("Up or look-back crossed keyboard seats");
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Q,Key.F,Key.Slash,Key.Enter));
+                yield return null;
+                if(keys.Read(0,false)!=(SimRace.RearThrow|(64<<5)) || keys.Read(1,false)!=(SimRace.RearThrow|(64<<5)))
+                    throw new InvalidOperationException("Rear throws must follow each keyboard seat");
                 InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.E));
                 yield return null;
                 if(keys.Read(0,false)!=SimRace.BoardBit || keys.Read(1,false)!=0)
@@ -310,6 +314,10 @@ namespace SundayServiceKart
                     yield return Send(neutral);
                     if(controls.Read(1,false)!=0 || controls.Rear[1])
                         throw new InvalidOperationException($"Gas or look-back stayed on in layout {layout}");
+                    yield return Send(layout==2?new GamepadState().WithButton(GamepadButton.East):new GamepadState{leftTrigger=1},GamepadButton.DpadUp);
+                    if(controls.Read(1,false)!=(SimRace.RearThrow|(64<<5)))
+                        throw new InvalidOperationException($"Rear throw failed in layout {layout}");
+                    yield return Send(neutral);
                     yield return Send(neutral,GamepadButton.DpadLeft,GamepadButton.LeftShoulder);
                     int bits=controls.Read(1,false);
                     if((bits & (4 | (64<<5)))!=(4 | (64<<5)) || controls.Read(0,false)!=0)

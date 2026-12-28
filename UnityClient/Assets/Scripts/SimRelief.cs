@@ -197,6 +197,9 @@ namespace SundayServiceKart
 
         float ClearBank(SimPose from,SimPose to,float radius,float limit)
         {
+            // For matches Trace has already checked the arena's walls and
+            // decks. Its sky course can have hills at unrelated elevations.
+            if (Arena!=null) return limit;
             from.Y-=radius; to.Y-=radius;
             float nx=0,nz=0;
             limit=SweepBank(from,to,limit,false,ref nx,ref nz);

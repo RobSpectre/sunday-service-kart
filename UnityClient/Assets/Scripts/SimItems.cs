@@ -193,7 +193,7 @@ namespace SundayServiceKart
             // the prize. Until there's a blaster, either one does.
             if (k.Running)
             {
-                if (k.CPU ? AutoUse(k) : drop || (tap && k.Gun == 0)) Use(k);
+                if (k.CPU ? AutoUse(k) : drop || (tap && k.Gun == 0)) Use(k,!k.CPU && (bits & RearThrow) != 0);
             }
             else if (drop)
             {
@@ -202,7 +202,7 @@ namespace SundayServiceKart
                 Say(k,"Dropped " + ItemNames[k.Item]);
                 k.AdvancePrize();
             }
-            else if (k.CPU ? AutoUse(k) : tap) Use(k);
+            else if (k.CPU ? AutoUse(k) : tap) Use(k,!k.CPU && (bits & RearThrow) != 0);
         }
 
         bool AutoUse(SimKart k)
@@ -239,7 +239,7 @@ namespace SundayServiceKart
             return false;
         }
 
-        void Use(SimKart r)
+        void Use(SimKart r, bool backwards)
         {
             int type = r.Item;
             // Protect against duplicate activation independently of distribution.
@@ -248,7 +248,7 @@ namespace SundayServiceKart
             r.UsedAt = Time;
             if ((!Trial && type != 9) || --r.Peppers <= 0) r.AdvancePrize();
             Say(r, ItemNames[type] + "!");
-            if (type >= Mallet) { Special(r,type); return; }
+            if (type >= Mallet) { Special(r,type,backwards); return; }
             if (r.Running && SpeedShoes(r,type)) return;
             switch (type)
             {
@@ -279,7 +279,7 @@ namespace SundayServiceKart
             int count = type == 7 ? 1 : 0;
             for (int side = -count; side <= count; side++)
             {
-                bool rear = type == 11 || type == 12;
+                bool rear = backwards || type == 11 || type == 12;
                 float yaw = r.Heading + (rear ? Pi : 0) + side * .11f;
                 float speed = PaceScale * (type == 0 ? 101 : type == 4 ? 114 : type == 7 ? 117 :
                     type == 8 ? 108 : type == 11 ? 47 : type == 12 ? 36 : 94);
@@ -372,6 +372,8 @@ namespace SundayServiceKart
             item.VZ = speed*Cos(yaw);
         }
 
+        // Sent with the throw edge so a quick glance survives input buffering.
+        public const int RearThrow = 1 << 13;
         public const int DiscardBit = 8 << 5;
         const int StormLimit = 2;
         const float BarrelRadius = 14;
@@ -380,7 +382,7 @@ namespace SundayServiceKart
         bool DrawStorm(SimKart k)
         {
             // Only for the last 40% of the field.
-            if (StormsIssued >= StormLimit || Tick < nextStorm || 5*(k.Place-1) < 3*(Karts.Length-1) ||
+            if (StormsIssued >= StormLimit || Tick < nextStorm || 5*(k.Place-1) < 3*((Teams ? Karts.Length/2 : Karts.Length)-1) ||
                 Array.IndexOf(k.Recent,Chaser) >= 0 ||
                 k.DrawCount % 3 != (int)(PrizeKey(k,-1) % 3)) return false;
             foreach (var other in Karts)
@@ -392,7 +394,7 @@ namespace SundayServiceKart
         }
 
         static SimPose PulseOrigin(SimKart k) => new SimPose { X=k.X, Y=k.Y+1, Z=k.Z };
-        bool Reachable(SimKart k,float x,float y,float z) =>
+        internal bool Reachable(SimKart k,float x,float y,float z) =>
             ClearFraction(PulseOrigin(k),new SimPose { X=x, Y=y+1, Z=z }) >= 1;
         bool CanTag(SimKart k,SimKart other) => k != other && !other.Running && other.Finished < 0 &&
             other.Shield <= Time && other.Hit <= Time && other.Air <= 0 && !other.Rail && !other.OnRamp;
@@ -408,7 +410,7 @@ namespace SundayServiceKart
             return true;
         }
 
-        void Special(SimKart k, int type)
+        void Special(SimKart k, int type, bool backwards)
         {
             switch (type)
             {
@@ -422,10 +424,11 @@ namespace SundayServiceKart
                     break;
                 case Barrel:
                 case Splash:
-                    float speed = k.GroundSpeed + (type == Barrel ? 25 : 19);
+                    float speed = (backwards ? 0 : k.GroundSpeed) + (type == Barrel ? 25 : 19);
+                    float yaw = k.Heading + (backwards ? Pi : 0);
                     Items.Add(new SimItem {
                         Type = type, Owner = k.Seat, Life = type == Barrel ? 1.04f : .92f, X = k.X, Y = k.Y + 1.25f, Z = k.Z,
-                        VX = Sin(k.Heading)*speed, VZ = Cos(k.Heading)*speed, VY = 6.1f
+                        Yaw = yaw, VX = Sin(yaw)*speed, VZ = Cos(yaw)*speed, VY = 6.1f
                     });
                     break;
                 case Chaser:

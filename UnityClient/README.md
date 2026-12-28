@@ -1,5 +1,37 @@
 # Sunday Service Kart · Paintball Party
 
+## Choose a game
+
+Choose **Play solo**, **Play together → Split screen** or **Online → Create room**. Choose a game before you pick your driver. Take turns still uses the regular race.
+
+- **Race** is the three-lap game described below. For a backward throw, hold **Q** and press **F**, hold **/** and press **Enter**, or hold **D-pad up** and press **LT** on the default controller layout. On foot, hold Look back and throw with **X**, **Delete** or **LB**. Boosts, shields and automatic prizes keep their usual effects. A moving kart can tumble a runner forward or to the side. Jump or roll clear. After a hit, you bounce and get up with your remaining HP.
+- **Team race** pairs seats in order, P1 with P2 and P3 with P4. In an online room the lobby marks drivers **D** and gunners **G**. The driver picks the kart, races and uses items. The gunner stands on the rear deck, aims with the mouse or right stick and holds Paint to fire. Without a pointer, turn with **A / D** or the left and right arrows. **E**, **Right Ctrl** or **R3** turns the gunner back to face the rear. Each crew stays together for three laps. No friendly fire. Emptying the team's health bar spins the kart out. Computer players fill open seats.
+- **Crown chase** starts all twelve karts around the arena. Find the gold dot, drive through the crown and keep it for **30 seconds in total**. Steer to aim, then fire paint at the carrier to make them drop it. The crown slows its holder. A loose crown returns to the centre after ten seconds.
+- **Paint battle** starts on foot. Aim with the mouse or right stick, or turn with left and right. Hold **F**, **Enter**, **left click** or **LT** to fire. Cycle through five blasters with **X**, **Delete** or **LB**. First to **10 knockouts** wins.
+- **Team battle** pairs seats just like Team race. The driver steers, the rear gunner aims and fires, and a bot fills any empty seat. Pick a kart as a starting ride. During the countdown or within five seconds of spawning, the driver can tap **E**, **Right Ctrl** or **R3** to cycle vehicles. Accelerating or reversing after GO locks in the choice until the next spawn. Gunners use that same button to face the rear. Turn freely with the mouse or right stick. Each pair shares vehicle health, a KO score and a respawn. First crew to **10 knockouts** wins.
+
+### Battle vehicles
+
+In Paint battle, the four gold squares on the map mark karts. The four white squares mark a tank, an APC, a motorcycle and a chopper. All eight are shared. Approach a vehicle and press **E**, **Right Ctrl** or **R3** to board. Steer to aim and keep firing as you drive. Press the same button to get out. On foot away from a vehicle it also cycles blasters.
+
+| Ride | Handling | Paint |
+| --- | --- | --- |
+| Kart | All-rounder | Current blaster in Paint battle, Fizz Pop in Team battle |
+| Tank | Heaviest armor, slowest turns | Berry Punch cannon |
+| APC | Armored six-wheeler | Bubble Burst triples |
+| Motorcycle | Fastest, tightest turns, light armor | Triple Scoop spread |
+| Chopper | Lifts automatically and flies over cover | Twirl Pop |
+
+In Paint battle, press the boarding button over a clear spot to land the chopper and hop out. Tap again on the way down to cancel. Your original handheld blaster comes back when you leave a vehicle.
+
+Anyone can take a parked vehicle in Paint battle. Its remaining HP goes with it. A moving ground vehicle can toss runners into the air, but the tumble alone earns no points. Empty either the driver's HP or the occupied vehicle's HP with paint to score one knockout. The driver returns on foot after 1.5 seconds. A fresh vehicle returns to its original pad after five seconds.
+
+### Anti-air paint
+
+In either battle mode, press **R**, **Backspace** or the controller's **View / Select** button on foot or as a ground driver. The first press plants a SAM that fires guided paint pods. After eight seconds you can replace it with a shorter-range ack-ack gun firing six-bead bursts. Keep alternating as needed. You can have one launcher at a time. It lasts 16 seconds and targets enemy choppers above the ground with a clear line of sight. KOs count for the player or crew who placed it.
+
+All three arena games end after three minutes if nobody reaches the goal. Higher score wins, then more paint hits. Try the high walkways and pit in **Switchback Foundry**, the hill between the trees in **Cider Orchard**, the container lanes in **Neon Freight** or the raised islands of **Tidal Courtyard**.
+
 ## Start a race
 
 Close the game before installing. The installers are unsigned. You can install a new version over an earlier installer release.
@@ -9,7 +41,7 @@ Close the game before installing. The installers are unsigned. You can install a
 - On Linux x86-64, in the download folder, run `chmod +x Sunday-Service-Kart-Paintball-Linux.run && ./Sunday-Service-Kart-Paintball-Linux.run`. Open Paintball Party from your applications menu.
 
 1. Choose **Play solo** or **Play together**. For a shared game, select two to four players. Use the **Mode** row to switch between **Split screen** and **Take turns**.
-2. In split screen, assign a keyboard layout or a controller for each player. Pick a driver and a kart. The costume racers are Callan, Gavin, Brian and Nolan. Ada and Zelda, the family dogs, sit next to them. All twelve drivers can use any of the 25 karts. Twelve karts line up for every race. Compare speed, launch, handling, dirt, weight and air as you browse. The engine screen adds braking.
+2. In split screen, assign a keyboard layout or a controller for each player. Pick a driver and a kart. The costume racers are Callan, Gavin, Brian and Nolan. Ada and Zelda, the family dogs, sit next to them. All twelve drivers can use any of the 25 karts. Twelve karts line up for a standard race. Compare speed, launch, handling, dirt, weight and air as you browse. The engine screen adds braking.
 3. Choose **50cc Cruise**, **100cc Sport** or **200cc Expert** on the engine screen. Click a class or use the arrows or stick and confirm with **Enter** or **B**. The first race defaults to 50cc. The host sets the class for the room.
 4. Choose one of the 27 courses in five cups. The **Grand Prix** cup has Monaco, Spa-Francorchamps, Shanghai, Suzuka and Interlagos. Each race lasts **three laps**. Use **Back to engine** to change speeds.
 
@@ -50,10 +82,10 @@ You can carry 20 coins. Each of the first ten adds 1% to your top speed and each
 
 ## Online rooms
 
-1. Use Paintball Party 0.26.0 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
-2. Choose **Create room** and select drivers, karts, engine and course. Give the six digits to your friends. Only share them with people you want in the room.
+1. Use Paintball Party 0.28.0 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
+2. Choose **Create room** and choose a game, drivers and course or arena. Give the six digits to your friends. Only share them with people you want in the room.
 3. Other players choose **Join room**, enter those digits, then pick their drivers and karts. If two players choose the same driver the newcomer gets an available one.
-4. Check the roster before choosing **Start race**. A room supports up to twelve drivers. If there are fewer open seats than local drivers, the game says how many are left. Go back, choose fewer drivers and join again with the same code. The host's course and Clubhouse layout apply to everyone. Choose **Back to room** on every device to play again.
+4. Check the roster before choosing **Start race** or **Start match**. A room supports up to twelve drivers. If there are fewer open seats than local drivers, the game says how many are left. Go back, choose fewer drivers and join again with the same code. The host chooses the course or arena. Clubhouse layouts apply to Race. Choose **Back to room** on every device to play again.
 
 The first remaining device in join order takes over if the host leaves. Even the last player can start the next race. Online races continue when someone pauses. Only the device that paused moves the menu, and Start on any other closes it. A computer driver takes over for disconnected seats. Rooms have no chat or public directory. The browser edition and original game use separate rooms on the same server.
 
@@ -72,7 +104,7 @@ Each course has three **dares**, listed as you start. They are small goals like 
 
 Look for **Ada** just past the starting arch on the right in East Village, Battery Park, Times Square, Williamsburg Waterfront and Two Bridges.
 
-Look for **Zelda**, the chocolate Labrador with the teal collar, running a loop near the finish line on the last stretch of every course.
+Look for **Zelda**, the golden Labrador with the teal collar, running a loop near the finish line on the last stretch of every course.
 
 ## Music
 
@@ -247,6 +279,7 @@ These player flags save pictures of one feature each and then exit. Give each on
 | `--test-paint-coat` | Paint landing on karts and drivers, then dripping off |
 | `--test-roster` | Every driver, kart livery and portrait |
 | `--test-kart-picker` | The kart page with its rating bars for one to four players |
+| `--test-matches <directory>` | Check mode selection and capture all four arenas, Crown chase, both crew modes, vehicle changes and results |
 | `--test-dogs` | Zelda and Ada beside a driver and a kart |
 | `--test-aircraft` | Taking, flying and losing an aircraft. Add course numbers to pick some, `split` for two players, `attack` for a computer pilot and the last lap, or `spots` for every parking spot. |
 | `--test-aircraft-art` | Both aircraft parked, flown, painted and far away, and the parachute |

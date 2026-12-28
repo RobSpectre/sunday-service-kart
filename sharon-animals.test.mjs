@@ -26,6 +26,9 @@ zelda.root.traverse((m) => {
     assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));
 });
 assert.equal(feet.length, 4);
+const coat = zelda.root.getObjectByName("Chest").geometry.attributes.color;
+const gold = new T.Color().fromBufferAttribute(coat, 0);
+assert.equal(gold.getHex(), 0xf3bf65, "Zelda has a golden coat");
 assert.ok(zelda.root.getObjectByName("Teal collar"));
 assert.equal(zelda.root.getObjectByName("Zelda's brass tag"), undefined);
 

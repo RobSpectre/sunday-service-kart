@@ -1,3 +1,4 @@
+import { labCoat } from "./lab-coat.js";
 import * as T from "three";
 import { group, part, box, ball, cyl, ring, line, patch } from "./model-parts.js";
 import { coiffure, lock, band, frames } from "./driver-details.js";
@@ -24,7 +25,7 @@ export const costumes = [
   { name: "Ada", kart: 4, color: 0xff5fe0, paint: 0xd92fb8, make: ada, dog: true, sign: "ADA",
     top: 0xe9e2d8, pants: 0x4a4753, glove: 0xfffaf1, trim: 0xff5fa8, shoe: 0xfffaf1 },
   { name: "Zelda", kart: 0, color: 0x08808c, paint: 0x0c9384, make: zelda, dog: true, sign: "GOOD DOG",
-    top: 0x854125, pants: 0x854125, glove: 0x632817, trim: 0x08d1c0, shoe: 0x632817 },
+    top: labCoat.fur, pants: labCoat.fur, glove: labCoat.cream, trim: 0x08d1c0, shoe: labCoat.cream },
 ];
 export const costume = id => costumes[id - 6];
 // The browser gives each driver one kart. Costumes share six chassis.

@@ -17,7 +17,7 @@ namespace SundayServiceKart
         public float Scramble { get; internal set; }
         // How long a press on the run back that came too early still counts,
         // and how long one that came too late does not.
-        internal int BoardUntil, HurryUntil;
+        internal int BoardUntil, HurryUntil, SteppedOut;
     }
 
     public sealed partial class SimRace
@@ -199,6 +199,7 @@ namespace SundayServiceKart
         void LeaveKart(SimKart k)
         {
             StopKart(k);
+            k.SteppedOut = Tick;
             k.Running = true;
             float side = k.Lane > 0 ? -1.85f : 1.85f;
             for (int i = 0; i < 2; i++, side = -side)
@@ -254,6 +255,16 @@ namespace SundayServiceKart
             other.ParkedCut = k.ParkedCut;
             other.ParkedPose = k.ParkedPose;
             other.ParkedOffTrack = k.ParkedOffTrack;
+            if (Battle)
+            {
+                var ride=k.Ride;
+                k.Ride=other.Ride;
+                other.Ride=ride;
+                float damage=k.KartScratch;
+                k.KartScratch=other.KartScratch;
+                other.KartScratch=damage;
+                return;
+            }
             // Prevent a chain of steals within one tick. A player who was
             // already exploring may stay on foot as long as they like.
             k.BoardLock = other.BoardLock = Tick + 120;
@@ -311,6 +322,7 @@ namespace SundayServiceKart
 
         bool ClearStep(SimPose from,SimPose to)
         {
+            if (Arena!=null) return Arena.Fits(to.X,to.Z,from.Y,.55f,from.X,from.Z);
             if (Math.Abs(from.Y-to.Y)>1.1f || !DryLand(to.X,to.Z) || SolidAt(to.X,to.Y,to.Z)) return false;
             from.Y++; to.Y++;
             return ClearFraction(from,to,.33f) >= 1;
@@ -513,6 +525,7 @@ namespace SundayServiceKart
 
         public SimPose TerrainPose(float x, float z, float heading, float level = float.NaN)
         {
+            if (Arena != null) return new SimPose { X=x, Z=z, Y=Arena.Floor(x,z), Yaw=heading };
             float dx = Sin(heading), dz = Cos(heading);
             var bridge = BridgeStation >= 0 ? Sample(BridgeStation) : default(SimPose);
             float gx = (GroundY(x+1,z,bridge)-GroundY(x-1,z,bridge))*.5f;

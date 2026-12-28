@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../Assets/Scripts/Sim*.cs" />
     <Compile Include="SimulationTests.cs" />
+    <Compile Include="MatchTests.cs" />
     <Compile Include="SceneryTests.cs" />
     <Compile Include="SetupTests.cs" />
     <Compile Include="EngineTests.cs" />

@@ -151,7 +151,7 @@ namespace SundayServiceKart
             Label(race,Number(k.Place),x+(k.Place>9?75:49)*s,bottom-68*s,153*s,place,7*s);
             float beside=x+(k.Place>9?194:141)*s;
             Label(race,Ordinal(k.Place),beside,bottom-103*s,48*s,place,4*s);
-            Label(condensed,FieldOf,beside,bottom-48*s,34*s,White,3*s);
+            Label(condensed,sim.Teams?"/6":FieldOf,beside,bottom-48*s,34*s,White,3*s);
             GUI.matrix=old;
         }
 

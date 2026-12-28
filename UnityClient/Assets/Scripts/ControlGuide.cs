@@ -64,7 +64,7 @@ namespace SundayServiceKart
             int p=input.Layout;
             Banner("How to race","Xbox   /   "+Pads[p]);
             Text(SimRace.Laps+" laps   /   "+GasHint,new Rect(left+45,139,1308,58),40,Sun);
-            Text("Collect two items from ? blocks. Tap Item to use one. On foot, grab a blaster and more ? boxes from the roadside. Aim with the mouse or right stick.",
+            Text("Hold Look back and use Item to throw behind you. In battle, Take enters or exits a kart. On foot, press X, Delete or LB to switch blasters.",
                 new Rect(left+45,191,1308,48),30,Foam,body);
             float x=left+58;
             Text("ACTION",new Rect(x,245,335,46),23,Sun,block,TextAnchor.MiddleLeft);

@@ -22,7 +22,7 @@ namespace UnityEngine
 namespace SundayServiceKart
 {
     static class ServiceKart { internal const string RoomPath = "/room"; }
-    static class Controls { public const int Edges = 255 << 5; }
+    static class Controls { public const int Edges = (255 << 5) | SimRace.RearThrow; }
 }
 
 static partial class SimulationTests

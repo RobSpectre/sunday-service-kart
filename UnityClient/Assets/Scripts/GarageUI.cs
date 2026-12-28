@@ -28,11 +28,12 @@ namespace SundayServiceKart
             {
                 case Page.Title:return Titles.Length;
                 case Page.TurnReady:return 3;
+                case Page.Match:return MatchNames.Length;
                 case Page.Garage:return LaunchButton+1;
                 case Page.Settings:return 10;
                 case Page.Pause:return LeaveRow+1;
                 case Page.Online:return 4+count;
-                case Page.Lobby:return lobby.host?4:1;
+                case Page.Lobby:return lobby.host?(ArenaGame?3:4):1;
                 case Page.Finish:return TakingTurns||room!=null?2:3;
                 default:return 1;
             }
@@ -42,6 +43,7 @@ namespace SundayServiceKart
             sound.Tone(1);
             switch(page)
             {
+                case Page.Match:Go(online?Page.Online:count==1?Page.Title:Page.Garage);break;
                 case Page.Pause: Resume();break;
                 case Page.Settings: PlayerPrefs.Save();Go(optionsFrom,optionsFrom==Page.Title?3:1+count);break;
                 case Page.Credits:Go(Page.Settings,8);break;
@@ -73,7 +75,8 @@ namespace SundayServiceKart
                 stages[i]=turnSetup?1:0;
                 selectedKarts[i]=starterKarts[picks[i]];
             }
-            Go(turnSetup?Page.Karts:Page.Drivers);
+            match=MatchMode.Race;
+            Go(turnSetup?Page.Karts:CanPickClass?Page.Match:Page.Drivers);
         }
         void Choose(int dir,bool press)
         {
@@ -97,6 +100,9 @@ namespace SundayServiceKart
                     else if(focus==3)OpenSettings();
                     else if(focus==4)OpenOnline();
                     else Application.Quit();
+                    break;
+                case Page.Match:
+                    if(press){match=(MatchMode)focus;Go(Page.Drivers);}
                     break;
                 case Page.Online:case Page.Lobby:RoomChoice(dir,press);break;
                 case Page.Connecting:if(press)Leave(Page.Title);break;
@@ -155,6 +161,7 @@ namespace SundayServiceKart
                     else if(focus==0)Load();
                     else if(focus==1 && !TakingTurns)
                     {
+                        if(ArenaGame){arena=Mod(arena+1,SimArena.Names.Length);Load();break;}
                         int cup=Cup;
                         var tracks=roster.Cups[cup].Tracks;
                         int next=Array.IndexOf(tracks,course)+1;
@@ -353,6 +360,7 @@ namespace SundayServiceKart
         }
         void Results()
         {
+            if(sim.Mode!=MatchMode.Race){MatchResults();return;}
             if(TakingTurns && LastTurn){DrawTurnResults();return;}
             float x=width-600+600*(1-Mathf.SmoothStep(0,1,Age*1.6f));
             Box(new Rect(x-15,40,590,808),Panel,24);
@@ -409,7 +417,7 @@ namespace SundayServiceKart
             {
                 Text("Pit stop",new Rect(x,175,680,74),62,Sun);
                 string help=input.MissingSeat>0 ? "P"+input.MissingSeat+" pad offline. Reconnect or press Start on a new pad." :
-                    room!=null?HostStatus()+" The race keeps going.":GasHint;
+                    room!=null?HostStatus()+" The game keeps going.":ArenaGame?Rules[(int)match]:GasHint;
                 Text(help,new Rect(x,244,680,39),26,Teal,body);
                 float step=Mathf.Min(81,359f/(LeaveRow+1));
                 float y=286+(359-step*(LeaveRow+1))/2;
@@ -424,6 +432,13 @@ namespace SundayServiceKart
             }
             if(page==Page.Loading)
             {
+                if(ArenaGame)
+                {
+                    Plan(arena,x+170,197,340);
+                    Text(Venue,new Rect(x,540,680,76),52,Sun);
+                    Text(Rules[(int)match],new Rect(x,625,680,60),29,Teal,body);
+                    return;
+                }
                 CourseArt(new Rect(x,197,680,340),course);
                 var info=roster.Courses[course];
                 Text(info.Name,new Rect(x,545,680,84),54,Sun);
@@ -477,6 +492,7 @@ namespace SundayServiceKart
                 case Page.Online:case Page.Join:case Page.Connecting:case Page.Lobby:OnlineScreen();break;
                 case Page.Clubhouse:DrawClub();break;
                 case Page.TurnReady:DrawTurnReady();break;
+                case Page.Match:ChooseMatch();break;
                 case Page.Garage:Garage();break;
                 case Page.Drivers:case Page.Karts:case Page.Engine:case Page.Courses:SelectionScreen();break;
                 case Page.Settings:Options();break;

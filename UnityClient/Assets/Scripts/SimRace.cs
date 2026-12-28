@@ -97,15 +97,21 @@ namespace SundayServiceKart
         readonly uint seed;
 
         public SimRace(SimTrack track, int[] humanDriverIds, uint seed, bool trial = false,
-            int[] vehicles = null, int[] setups = null, int engineCC = 100, int[] partyLayout = null)
-            : this(track, humanDriverIds, unchecked((int)seed), trial, vehicles, setups, engineCC, partyLayout) { }
+            int[] vehicles = null, int[] setups = null, int engineCC = 100, int[] partyLayout = null,
+            MatchMode mode = MatchMode.Race, int arena = 0)
+            : this(track, humanDriverIds, unchecked((int)seed), trial, vehicles, setups, engineCC, partyLayout, mode, arena) { }
 
         public SimRace(SimTrack track, int[] humanDriverIds, int seed = 42, bool trial = false,
-            int[] vehicles = null, int[] setups = null, int engineCC = 100, int[] partyLayout = null)
+            int[] vehicles = null, int[] setups = null, int engineCC = 100, int[] partyLayout = null,
+            MatchMode mode = MatchMode.Race, int arena = 0)
         {
             if (track == null) throw new ArgumentNullException("track");
             if (humanDriverIds == null || humanDriverIds.Length > GridSize || (trial && humanDriverIds.Length != 1))
                 throw new ArgumentException("Provide one driver for a trial, or up to twelve distinct drivers for a race.");
+            if (trial && mode != MatchMode.Race) throw new ArgumentException("Select a race for a time trial.");
+            Mode = mode;
+            if (Crown || Battle || CrewBattle) Arena = new SimArena(arena);
+            if (Battle) repairUntil = new int[BattleModels.Length];
             Track = track;
             Trial = trial;
             EngineCC = NormalizeClass(engineCC);
@@ -152,9 +158,10 @@ namespace SundayServiceKart
                 // the race RNG or changing the driver and seat assignments.
                 if (!trial && i >= Humans && i >= 4 && track.CrossSlope)
                     vehicle = 6 + (int)((this.seed % (VehicleCount-6) + (uint)(track.Id*3 + (i-4)*5)) % (VehicleCount-6));
+                if (Battle && i<BattleModels.Length) vehicle=BattleModels[i<4 ? (i+arena)%4 : i];
                 if (vehicle < 0 || vehicle >= Mph.Length) throw new ArgumentException("Invalid vehicle ID.");
                 var setup = new SimSetup(i < Humans && setups != null && i < setups.Length ? setups[i] : 0);
-                SimGrid.Slot(i,Karts.Length,out float start,out float lane);
+                SimGrid.Slot(Teams ? i/2 : i, Teams ? Karts.Length/2 : Karts.Length,out float start,out float lane);
                 if (trial) { start = -15; lane = 0; }
                 var r = new SimKart {
                     Id = id, Vehicle = vehicle, Seat = i, KartId = i, ClassScale = ClassSpeed(EngineCC),
@@ -175,14 +182,23 @@ namespace SundayServiceKart
                 Karts[i] = r;
                 Order[i] = i;
             }
+            if (Mode==MatchMode.Teams) SeatGunners(null);
+            if (Arena != null)
+            {
+                Coins = Array.Empty<SimCoin>();
+                crateReady = Array.Empty<int>();
+                Peanuts = Array.Empty<SimPeanut>();
+                StartArena();
+                Rank();
+                return;
+            }
             Rank();
             BuildCoins();
             crateReady = new int[track.Pads.Length * 3];
             LoadSolids();
             if (partyLayout == null) BuildGates();
             else { BuildStations(partyLayout); BuildPals(); }
-            BuildGunPickups();
-            BuildAircraft();
+            if (!Teams) { BuildGunPickups(); BuildAircraft(); }
             Peanuts = HasPeanuts ? new[] {
                 new SimPeanut(PeanutDistance - 19,-2.55f),
                 new SimPeanut(PeanutDistance - 15,0),
@@ -201,6 +217,18 @@ namespace SundayServiceKart
 
         bool Ahead(SimKart a, SimKart b)
         {
+            if (Arena != null)
+            {
+                if (a.Score != b.Score) return a.Score > b.Score;
+                int hitsA=a.PaintTags, hitsB=b.PaintTags;
+                if (CrewBattle)
+                {
+                    hitsA+=Karts[a.Seat^1].PaintTags;
+                    hitsB+=Karts[b.Seat^1].PaintTags;
+                }
+                if (hitsA!=hitsB) return hitsA>hitsB;
+                return a.Seat < b.Seat;
+            }
             if (a.Finished == b.Finished)
                 return a.Finished < 0 && a.RaceDistance != b.RaceDistance
                     ? a.RaceDistance > b.RaceDistance : a.Seat < b.Seat;
@@ -219,7 +247,7 @@ namespace SundayServiceKart
                 }
                 Order[j] = seat;
             }
-            for (int i = 0; i < Order.Length; i++) Karts[Order[i]].Place = i + 1;
+            for (int i = 0; i < Order.Length; i++) Karts[Order[i]].Place = Teams ? i/2+1 : i+1;
         }
 
         int Read(int[] controls, int seat)
@@ -236,6 +264,7 @@ namespace SundayServiceKart
             if (Complete) return;
             Tick++;
             Time = (Tick - 180) / 60f;
+            if (Arena != null) { ArenaStep(controls); return; }
             if (Time <= 0)
             {
                 // Read held input on simulation ticks so split and network
@@ -243,6 +272,7 @@ namespace SundayServiceKart
                 for (int i = 0; i < Humans; i++)
                 {
                     SimKart r = Karts[i];
+                    if (r.Gunner) continue;
                     int bits = Read(controls,i);
                     bool gas = bits >= 0 && (bits & GasBit) != 0;
                     if (!gas || (bits & 2) != 0) r.RocketReady = false;
@@ -261,16 +291,17 @@ namespace SundayServiceKart
             {
                 int bits = Read(controls,r.Seat);
                 r.CPU = bits < 0 || r.Finished >= 0;
+                if (r.Gunner) continue;
                 if (r.Boosts.Count > 1 && r.Boost > Time) RefreshBoost(r);
                 if (r.MessageUntil <= Time) r.Message = "";
                 Drip(r);
                 UpdateHealth(r);
             }
-            UpdateAircraft();
-            VehicleActions(controls);
+            if (!Teams) { UpdateAircraft(); VehicleActions(controls); }
             foreach (SimKart r in Karts)
             {
                 int bits = Read(controls,r.Seat);
+                if (r.Gunner) continue;
                 if (r.WreckFlying)
                 {
                     Tumble(r.Wreck,-1);
@@ -327,6 +358,7 @@ namespace SundayServiceKart
                 if (sameRoad && !r.Running) Collect(r,old);
             }
             UpdateItems();
+            if (Teams) SeatGunners(controls);
             UpdatePaint(controls);
             if (Spills.Count > 0) UpdateSpills();
             if (herds.Length > 0) UpdateCritters();
@@ -338,6 +370,7 @@ namespace SundayServiceKart
             }
             foreach (var a in Karts)
             {
+                if (a.Gunner) continue;
                 if (a.Aloft) { AnimateAircraft(a); continue; }
                 UpdateTricks(a);
                 Draft(a);
@@ -378,6 +411,11 @@ namespace SundayServiceKart
 
         void Contact(SimKart a, SimKart b)
         {
+            if (a.Running != b.Running)
+            {
+                RunOver(a.Running ? b : a, a.Running ? a : b);
+                return;
+            }
             if (Bowl(a,b)) return;
             if (a.Exploring || b.Exploring || a.Running || b.Running || a.Hit > Time || b.Hit > Time ||
                 a.Cut != b.Cut || a.Shield > Time || b.Shield > Time || a.Rail || b.Rail ||

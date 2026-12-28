@@ -1,15 +1,15 @@
 import * as T from "three";
 import { raceLaps } from "./race-finish.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { labCoat } from "./lab-coat.js";
 import { alignKart } from "./dynamics.js";
 
 const tau = Math.PI * 2,
   { sin, cos } = Math;
 const { smoothstep } = T.MathUtils;
 const sides = [-1, 1];
-const fur = 0x854125,
-  walnut = 0x632817,
-  cocoa = 0x512112,
+const { fur, cream } = labCoat;
+const cocoa = 0x512112,
   ink = 0x211424,
   ivory = 0xfff8df,
   gold = 0xffbd25;
@@ -223,7 +223,7 @@ export function makeZelda() {
   oval(fur, 0, -0.025, 0.469, 0.446, 0.515, 0.523, 0, 0, 20);
   oval(fur, 0, 0.009, -0.543, 0.412, 0.397, 0.439, 0, 0, 20);
   oval(fur, 0, 0.255, 0.694, 0.361, 0.596, 0.35, 0.51, 0, 20);
-  oval(0x9f542c, 0, -0.077, 0.803, 0.272, 0.343, 0.201, -0.17, 0, 16);
+  oval(cream, 0, -0.077, 0.803, 0.272, 0.343, 0.201, -0.17, 0, 16);
   const body = segment(root, "Chest");
   // Collar slopes toward the sternum. Keep just the brass studs.
   rod(0x086071, [0, 0.091, 0.64], [0, 0.331, 0.79], 0.428, 0.432, 32);
@@ -241,12 +241,12 @@ export function makeZelda() {
   segment(body, "Teal collar");
   // Rounded cranium, wide cheeks, soft muzzle, mouth and raised nose.
   oval(fur, 0, 0.05, 0, 0.551, 0.507, 0.506, 0, 0, 26);
-  oval(walnut, 0, -0.113, 0.187, 0.494, 0.344, 0.391, 0, 0, 24);
+  oval(0xeaa84c, 0, -0.113, 0.187, 0.494, 0.344, 0.391, 0, 0, 24);
   oval(ink, 0, -0.241, 0.417, 0.315, 0.19, 0.282, -0.193, 0, 20);
-  oval(cocoa, 0, -0.358, 0.412, 0.279, 0.122, 0.249, 0, 0, 20);
-  oval(0x974f2a, 0, 0.026, 0.417, 0.26, 0.235, 0.264, 0, 0, 20);
+  oval(0xeaa84c, 0, -0.358, 0.412, 0.279, 0.122, 0.249, 0, 0, 20);
+  oval(0xffd586, 0, 0.026, 0.417, 0.26, 0.235, 0.264, 0, 0, 20);
   for (const s of sides) {
-    oval(0xa65b33, s * 0.147, -0.092, 0.531, 0.239, 0.173, 0.205, 0, 0, 20);
+    oval(cream, s * 0.147, -0.092, 0.531, 0.239, 0.173, 0.205, 0, 0, 20);
     for (const [x, y, z] of [
       [0.255, -0.086, 0.713],
       [0.224, -0.144, 0.717],
@@ -264,7 +264,7 @@ export function makeZelda() {
       0.023,
     );
     oval(
-      0xba6834,
+      cream,
       s * 0.278,
       0.341,
       0.313,
@@ -284,7 +284,7 @@ export function makeZelda() {
   const ears = [];
   for (const s of sides) {
     oval(
-      walnut,
+      labCoat.ears,
       s * 0.056,
       -0.19,
       -0.057,
@@ -296,7 +296,7 @@ export function makeZelda() {
       18,
     );
     oval(
-      cocoa,
+      0xbb702c,
       s * 0.087,
       -0.401,
       -0.136,
@@ -308,7 +308,7 @@ export function makeZelda() {
       16,
     );
     curve(
-      0x78301c,
+      0xe9a34a,
       [
         [s * 0.09, -0.015, 0.137],
         [s * 0.154, -0.17, 0.135],
@@ -353,7 +353,7 @@ export function makeZelda() {
 // The two coats use the same planted-paw solver, blink and ear joints.
 function dogStride(draw,{body,head,ears,eyes,tongue,tail,tip},ada) {
   const {root,oval,rod,segment,dispose}=draw;
-  const socks=ada?0xfffaf1:0x7e3920;
+  const socks=ada?0xfffaf1:0xfad183;
   const legs = [];
   for (const front of [true, false])
     for (const side of sides) {
@@ -373,9 +373,9 @@ function dogStride(draw,{body,head,ears,eyes,tongue,tail,tip},ada) {
         rod(socks, [0, 0, 0], [0, -1, 0], 0.086, 0.079);
         hock = segment(root, word + "hock");
       }
-      oval(ada?socks:0x77371f, 0, 0, 0.047, 0.141, 0.121, 0.193);
+      oval(ada?socks:cream, 0, 0, 0.047, 0.141, 0.121, 0.193);
       for (const x of [-1, 0, 1]) {
-        oval(ada?0xe0dcd7:0x914522, x * 0.084, -0.034, 0.158, 0.062, 0.076, 0.089);
+        oval(ada?0xe0dcd7:0xffedbc, x * 0.084, -0.034, 0.158, 0.062, 0.076, 0.089);
         oval(ada?ink:cocoa, x * 0.084, -0.058, 0.228, 0.024, 0.024, 0.034, 0, 0, 7);
       }
       const paw = segment(root, word + "paw");

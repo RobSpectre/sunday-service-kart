@@ -6,7 +6,7 @@ namespace SundayServiceKart
 {
     public sealed partial class ServiceKart
     {
-        internal const string RoomPath="/paintball-v8";
+        internal const string RoomPath="/paintball-v11";
         const int ManualSteering=1<<23;
         // Bit 14 is a reserved one-tick action ignored by older players.
         const int ReadySignal=1<<14;
@@ -53,7 +53,7 @@ namespace SundayServiceKart
             room=new NativeRoom();
             Go(Page.Connecting);
             room.Connect(server,joinCode,new ArraySegment<int>(picks,0,count).ToArray(),course,engineCC,
-                new ArraySegment<int>(selectedKarts,0,count).ToArray(),partyEnabled?blocks:Array.Empty<int>());
+                new ArraySegment<int>(selectedKarts,0,count).ToArray(),partyEnabled && match==MatchMode.Race?blocks:Array.Empty<int>(),(int)match,arena);
         }
 
         void ReturnToRoom()
@@ -82,9 +82,9 @@ namespace SundayServiceKart
                     if(lobby!=null && lobby.host!=m.host)focus=0;
                     // A host can make several changes before the first echo returns.
                     // Keep the latest pair together until the relay catches up.
-                    if(!awaitingSettings || !m.host || (m.where==course && m.cc==roomCC))
+                    if(!awaitingSettings || !m.host || (m.where==course && m.cc==roomCC && m.arena==arena))
                     {
-                        course=m.where;roomCC=m.cc;awaitingSettings=false;
+                        match=(MatchMode)m.mode;arena=m.arena;course=m.where;roomCC=m.cc;awaitingSettings=false;
                     }
                     lobby=m;
                     Array.Copy(m.localIds,picks,count);
@@ -102,7 +102,7 @@ namespace SundayServiceKart
                     awaitingSettings=false;
                     onlineRace=m;
                     compatibleSeats=0;
-                    course=m.where;
+                    course=m.where;match=(MatchMode)m.mode;arena=m.arena;
                     frames=new SimInputBuffer();
                     Load(unchecked((int)m.seed));
                 }
@@ -154,12 +154,13 @@ namespace SundayServiceKart
         {
             if(page==Page.Lobby)
             {
-                if(!lobby.host || focus==3){if(press)Leave(Page.Title);return;}
+                if(!lobby.host || focus==(ArenaGame?2:3)){if(press)Leave(Page.Title);return;}
                 if(focus==0){if(press)room.StartRace();return;}
-                if(focus==1)course=Mod(course+dir,SimRace.CourseCount);
+                if(ArenaGame)arena=Mod(arena+dir,SimArena.Names.Length);
+                else if(focus==1)course=Mod(course+dir,SimRace.CourseCount);
                 else SetClass(CycleClass(dir));
                 awaitingSettings=true;
-                room?.Course(course,engineCC);
+                room?.Course(course,engineCC,arena);
                 return;
             }
             if(focus==2){ChangeSeats(1+Mod(count-1+dir,4));return;}
@@ -196,7 +197,7 @@ namespace SundayServiceKart
         void OnlineScreen()
         {
             float x=width/2-358;
-            Banner("Online","ONE COURSE   /   "+SimRace.Laps+" LAPS");
+            Banner("Online",page==Page.Lobby?MatchNames[(int)match]:"PRIVATE ROOM");
             Box(new Rect(x-32,143,780,670),Panel,24);
             if(page==Page.Online)
             {
@@ -235,22 +236,23 @@ namespace SundayServiceKart
                 bool mine=Array.IndexOf(lobby.localIds,id)>=0;
                 float center=x+cell*(i%across+.5f), y=296+i/across*tall;
                 Picture(portraits[id],center,y+(rows==1?54:23),rows==1?104:52);
-                Text(roster.Drivers[id].Name,new Rect(center-cell/2+3,y+(rows==1?103:47),cell-6,rows==1?45:26),rows==1?30:23,mine?Teal:Foam);
+                Text(roster.Drivers[id].Name+(Paired?(i%2==0?" • D":" • G"):""),new Rect(center-cell/2+3,y+(rows==1?103:47),cell-6,rows==1?45:26),rows==1?30:23,mine?Teal:Foam);
             }
-            Text(HostStatus()+(lobby.host?" Start when everyone is here.":" Your drivers are in teal."),
+            Text(Paired?"D drives, G shoots. Pairs follow the order above.":HostStatus()+(lobby.host?" Start when everyone is here.":" Your drivers are in teal."),
                 new Rect(x,451,716,56),30,Frost,body);
             if(lobby.host)
             {
-                Bar(0,new Rect(x,514,716,62),"Start race",null,true);
-                Bar(1,new Rect(x,585,716,60),"Course",roster.Courses[course].Name);
-                Bar(2,new Rect(x,654,716,60),"Engine",engineCC+"cc   /   "+ClassName(engineCC));
+                Bar(0,new Rect(x,514,716,62),ArenaGame?"Start match":"Start race",null,true);
+                Bar(1,new Rect(x,585,716,60),ArenaGame?"Arena":"Course",Venue);
+                if(ArenaGame)Text(Rules[(int)match],new Rect(x,654,716,60),29,Teal,body);
+                else Bar(2,new Rect(x,654,716,60),"Engine",engineCC+"cc   /   "+ClassName(engineCC));
             }
             else
             {
-                Text(roster.Courses[course].Name,new Rect(x,517,716,90),52,Sun);
-                Text(engineCC+"cc   /   "+ClassName(engineCC),new Rect(x,609,716,65),37,Teal);
+                Text(Venue,new Rect(x,517,716,90),52,Sun);
+                Text(ArenaGame?Rules[(int)match]:engineCC+"cc   /   "+ClassName(engineCC),new Rect(x,609,716,65),37,Teal);
             }
-            Bar(lobby.host?3:0,new Rect(x+140,726,436,60),"Leave room");
+            Bar(lobby.host?(ArenaGame?2:3):0,new Rect(x+140,726,436,60),"Leave room");
             Footer(lobby.drivers.Length+" / "+SimRace.GridSize+" drivers   •   "+lobby.devices+(lobby.devices==1?" device":" devices"));
         }
         string HostStatus()=>lobby.host?"You're the host.":roster.Drivers[lobby.hostId].Name+" is hosting.";

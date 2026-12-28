@@ -32,7 +32,7 @@ namespace SundayServiceKart
             new SimDriver("Forest scout", .82f, .85f, .85f, -.5f),
             new SimDriver("Neon pilot",   .98f, 1.02f, .98f, -.5f),
             new SimDriver("Fluffy pup",    .86f, .86f, .88f, -.8f),
-            new SimDriver("Chocolate Lab", .97f, .91f, .96f, -.2f)
+            new SimDriver("Golden Lab",    .97f, .91f, .96f, -.2f)
         };
         public const int Ada = 10, Zelda = 11;
         public static SimDriver For(int id) => Profiles[id];

@@ -10,7 +10,7 @@ namespace SundayServiceKart
     sealed class Controls
     {
         public const int Wasd = -1, Arrows = -2;
-        public const int Edges = 255 << 5;
+        public const int Edges = (255 << 5) | SimRace.RearThrow;
         public readonly int[] Devices = new int[4];
         public readonly List<int> Sources = new List<int>();
         public readonly bool[] Rear = new bool[4];
@@ -203,11 +203,12 @@ namespace SundayServiceKart
         }
 
         // Both local play and room play call this once before polling the seats.
-        // Only the primary keyboard gets the pointer in split screen.
+        // The shared pointer follows a keyboard gunner, otherwise the primary keyboard.
         public void ReadMouse(SimKart[] local)
         {
             int owner=Array.IndexOf(Devices,Wasd,0,local.Length);
             if(owner<0)owner=Array.IndexOf(Devices,Arrows,0,local.Length);
+            for(int i=0;i<local.Length;i++)if(local[i].Gunner && Devices[i]<0)owner=i;
             if(owner<0 && (local.Length==1 || SharedKeyboard(0)))owner=0;
             players=local;
             mouseDriver=Application.isFocused?owner:-1;
@@ -398,7 +399,8 @@ namespace SundayServiceKart
                 }
             }
             int pressure=side==0?0:Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(steer))*255);
-            return aim|fineLift|(discard?SimRace.DiscardBit:0)|(gas?SimRace.GasBit:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold&&!feet?16:0)|
+            int behind=Rear[i] && (item || discard) ? SimRace.RearThrow : 0;
+            return behind|aim|fineLift|(discard?SimRace.DiscardBit:0)|(gas?SimRace.GasBit:0)|(brake?2:0)|(side<0?4:side>0?8:0)|(hold&&!feet?16:0)|
                 (actions<<5)|SimRace.PackSteering(pressure,walk,hold&&feet);
         }
         void StopMotors(int seat)

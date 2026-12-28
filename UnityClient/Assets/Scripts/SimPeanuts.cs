@@ -22,7 +22,7 @@ namespace SundayServiceKart
         // Clear right verges on Sharon, Times Square and Pumpkin Parade.
         // Use the same road coordinates in every party layout and room.
         public bool PeanutEnabled = true;
-        public bool HasPeanuts => PeanutEnabled && !Trial && PeanutDistance > 0;
+        public bool HasPeanuts => PeanutEnabled && Arena == null && !Trial && PeanutDistance > 0;
         public float PeanutDistance => Track.Id == 0 ? 2524 : Track.Id == 10 ? 1696 :
             Track.Id == PumpkinParade ? 1250 : 0;
         public float PeanutShoulder => 11.3f;

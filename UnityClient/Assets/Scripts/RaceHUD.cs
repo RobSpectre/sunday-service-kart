@@ -355,7 +355,8 @@ namespace SundayServiceKart
             float period = 120*s;
             GUI.DrawTextureWithTexCoords(pane,checks,
                 new Rect(0,1-pane.height/period,pane.width/period,pane.height/period),false);
-            Map(sim,null,3,pane.x+pane.width*.26f-size/2,pane.center.y-size/2,size);
+            if(sim.Arena!=null)ArenaMap(sim,null,pane.x+pane.width*.26f-size/2,pane.center.y-size/2,size);
+            else Map(sim,null,3,pane.x+pane.width*.26f-size/2,pane.center.y-size/2,size);
             float width = pane.width*.43f;
             float left = pane.x + .54f*pane.width;
             float step = Mathf.Min(60*s,(pane.height-16*s)/sim.Order.Length), half = step*.45f;
@@ -366,7 +367,7 @@ namespace SundayServiceKart
                 int p = Array.IndexOf(local,k);
                 Tag(left,y-half,width,2*half,p >= 0 ? RGB(0x24508f) : Navy);
                 Tag(left,y-half,62*s,2*half,paint[k.Id]);
-                Label(race,Number(i+1),left+30*s,y,Mathf.Min(39*s,1.6f*half),White,2*s);
+                Label(race,Number(k.Place),left+30*s,y,Mathf.Min(39*s,1.6f*half),White,2*s);
                 Badge(k.Id,new Vector2(left+88*s,y),half*.96f,false);
                 Label(condensed,roster.Drivers[k.Id].Name,left+width*.59f,y,Mathf.Min(31*s,1.7f*half),White);
                 if (p >= 0) Label(block,Players[p],left+width-42*s,y,Mathf.Min(22*s,1.3f*half),Gold);
@@ -408,6 +409,7 @@ namespace SundayServiceKart
                 float punch = Mathf.Exp(-6*Mathf.Repeat(time,1));
                 string number = time < 0 ? Number(Mathf.CeilToInt(-time)) : "GO!";
                 Label(race,number,x,y,(155+35*punch)*s,Gold,9*s);
+                if (sim.Arena!=null || k.Gunner) return;
                 if (time < 0 && k.RocketReady)
                     Label(race,"HOLD GAS!",x,y+120*s,36*s,Mint,4*s);
                 else if (sim.RocketWindow && !k.GasDown)
@@ -461,7 +463,8 @@ namespace SundayServiceKart
             var camera=world.View(index);
             foreach(var k in sim.Karts)
             {
-                if(k==player || k.Finished>=0 || sim.Time-k.TaggedAt>1.25f)continue;
+                if(k==player || sim.CrewBattle && k.Seat/2==player.Seat/2 || k.Finished>=0 || k.Respawn!=0 || sim.Time-k.TaggedAt>1.25f)continue;
+                if(sim.Arena!=null && !sim.Reachable(player,k.X,k.Y,k.Z))continue;
                 var at=camera.WorldToViewportPoint(world.MeterPosition(k));
                 if(at.z<3 || at.z>62)continue;
                 float x=pane.x+at.x*pane.width,y=pane.yMax-at.y*pane.height;
@@ -682,6 +685,7 @@ namespace SundayServiceKart
         void Panel(SimRace sim,SimKart k,int index,int seats,bool rear,bool waiting,Rect pane)
         {
             float s=Mathf.Min(pane.height/900,pane.width/1120);
+            if(sim.Arena!=null){ArenaPanel(sim,k,index,waiting,rear,pane,s);return;}
             if(!waiting && k.Finished<0 && sim.Time>.8f)TaggedRacers(sim,k,index,pane,s);
             if(!rear)Suds(sim,k,pane,s);
             if(!waiting && !rear)ComicWords(sim,index,pane,s);
@@ -697,7 +701,13 @@ namespace SundayServiceKart
             }
             else DrawClock(k.Finished>=0?k.Finished:sim.Time,x+113*s,top+28*s,42*s);
             float coin=x+236*s;
-            Purse(sim,k,index,coin,top,s);
+            if(sim.Teams)
+            {
+                var mate=sim.Karts[k.Seat^1];
+                Tag(coin,top,272*s,59*s,Ink);
+                Label(condensed,(k.Gunner?"GUNNER  +  ":"DRIVER  +  ")+driverNames[mate.Id],coin+136*s,top+29*s,30*s,Mint,0,251*s);
+            }
+            else Purse(sim,k,index,coin,top,s);
 
             if(seats!=3)Map(sim,k,index,right-260*s,top-8*s,260*s);
             Position(sim,k,index,x,bottom,s);
@@ -718,7 +728,7 @@ namespace SundayServiceKart
             if(k.Piloting)FlightHealth(sim,k,x,healthY,s);
             else Health(sim,k,x,healthY,s,PaintRow(sim,k,index));
             healthY+=smeared[index]*35*s;
-            if(k.Finished<0 && !k.Aloft)StarMeter(sim,k,x,healthY+88*s,s);
+            if(!sim.Teams && k.Finished<0 && !k.Aloft)StarMeter(sim,k,x,healthY+88*s,s);
             if(!waiting && !k.Running && sim.Time>0)Combo(sim,k,index,pane.center.x,right,bottom,s);
             if(!prompt && !waiting)prompt=AboveCue(sim,k,pane.center.x,coin+122*s,top,s);
             if(seats==1 && !rear && Pace?.Cue(sim.Time) is string gap)
@@ -742,11 +752,11 @@ namespace SundayServiceKart
                     {
                         PaintButton(sim,k,index,right,bottom,s);
                         FootPrize(sim,k,index,right,bottom,s);
-                        FootMoves(sim,k,index,right,bottom,s);
+                        if(!k.Gunner)FootMoves(sim,k,index,right,bottom,s);
                     }
                     if(!rear && !k.Crawling)PaintSight(k,index,pane,s);
                 }
-                if(sim.Time>=0 && !k.Aloft && !k.Crawling)RideHint(sim,k,index,right,bottom,pane.center.x,s);
+                if(!sim.Teams && sim.Time>=0 && !k.Aloft && !k.Crawling)RideHint(sim,k,index,right,bottom,pane.center.x,s);
                 if(!prompt && sim.Time>=.8f && k.Hit<=sim.Time && k.MessageUntil<=sim.Time)
                     prompt=Guide(sim,k,rear,pane.center.x,top,s);
             }

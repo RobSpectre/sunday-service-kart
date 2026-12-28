@@ -611,6 +611,7 @@ static partial class SimulationTests
 
     static void Main(string[] args)
     {
+        if (args.Contains("--matches")) { MatchTests(); return; }
         if (args.Contains("--controls")) { DrivingControls(); DriversAndControls(); SteeringModes(); Replay(); RoomTests(); return; }
         if (args.Contains("--pickups")) { PickupTests(); return; }
         if (args.Contains("--items")) { PickupTests(); PaintPartyTests(); Paintball(); Pickups(); PartyTests(); Replay(); return; }
@@ -668,6 +669,7 @@ static partial class SimulationTests
             return;
         }
         DrivingControls();
+        MatchTests();
         FreeDrivingAndFinish();
         SteeringModes();
         PartyTests();

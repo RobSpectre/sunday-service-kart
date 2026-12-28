@@ -11,6 +11,12 @@ import { randomBytes, randomInt } from "node:crypto";
 // v8 retunes the handling and adds coins to lose, paint that slows, crawling
 // back to the kart and animals on the road, on desktop.
 export const partyRoutes = new Set([1,2,3,4,5,6,7,8].flatMap(v => [`/paintball-v${v}`, `/paintball-web-v${v}`]));
+// v9 is desktop only. It adds crews, arenas, directional throws and run-overs.
+partyRoutes.add("/paintball-v9");
+// Battle karts change movement and hit detection in desktop 0.27.1.
+partyRoutes.add("/paintball-v10");
+// Desktop 0.28.0 adds crew battles, more vehicles and paint launchers.
+partyRoutes.add("/paintball-v11");
 const validClass = cc => cc === 50 || cc === 100 || cc === 200;
 // v5 adds the Grand Prix, courses 22 to 26.
 const venues = route => Number(route.split("-v").pop()) >= 5 ? 27 : 22;
@@ -19,6 +25,7 @@ const drivers = [6,7,8,9,0,1,2,3,4,5];
 const roster = version => version >= 5 ? [...drivers,10,11] : drivers;
 const capacity = version => version >= 5 ? 12 : 6;
 const field = room => room.people.flatMap(p => p.seats);
+const matchSettings = room => room.version >= 9 ? {mode:room.mode,arena:room.arena} : {};
 const ids = seats => seats.map(s => s.id);
 const edges = 1023 << 5;
 const paint = 64 << 5;
@@ -36,7 +43,7 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
     const seats = field(room);
     for (const p of room.people) {
       p.back = p.loaded = false;
-      send(p, { type: "lobby", code: room.code, ...role(room,p),
+      send(p, { type: "lobby", code: room.code, ...role(room,p), ...matchSettings(room),
         devices: room.people.length, drivers: ids(seats), vehicles: seats.map(s => s.vehicle),
         localIds: ids(p.seats), where: room.where, layout: room.layout, cc: room.cc });
     }
@@ -78,6 +85,14 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
           let code;
           do { code = String(randomInt(1000000)).padStart(6,"0"); } while (rooms.has(code));
           room = {code, route, version, people:[], where:m.where, layout:m.layout};
+          if (version >= 9) {
+            if (!valid(m.mode,version >= 11 ? 5 : 4) || !valid(m.arena,4) || (m.mode && m.layout.length)) {
+              room = null;
+              return reject("Check your mode and arena.");
+            }
+            room.mode = m.mode;
+            room.arena = m.arena;
+          }
           if (version >= 3) room.cc = validClass(m.cc) ? m.cc : 50;
           rooms.set(code,room);
         } else {
@@ -100,6 +115,10 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
       if (room.phase === "lobby") {
         if (p !== room.people[0]) return;
         if (m.type === "course" && valid(m.where,venues(route))) {
+          if (room.version >= 9) {
+            if (!valid(m.arena,4)) return;
+            room.arena = m.arena;
+          }
           room.where = m.where;
           if (room.version >= 3 && validClass(m.cc)) room.cc = m.cc;
           return lobby(room);
@@ -111,7 +130,7 @@ export function partyRelay({ send, joinTimeout, lobbyTimeout, loadingTimeout, ma
         room.frame = 0;
         for (const seat of room.grid) seat.held = seat.taps = 0;
         const seed = room.seed = randomBytes(4).readUInt32LE();
-        for (const q of room.people) send(q, {type:"start",seed,grid:ids(room.grid),...role(room,q),
+        for (const q of room.people) send(q, {type:"start",seed,grid:ids(room.grid),...role(room,q), ...matchSettings(room),
           localIds:ids(q.seats),vehicles:room.grid.map(s => s.vehicle),where:room.where,layout:room.layout,cc:room.cc});
         return;
       }

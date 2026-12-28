@@ -1,9 +1,9 @@
 # Sunday Service Kart · Paintball Party
 
 <!-- paintball-downloads -->
-## [Download Paintball Party 0.26.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.26.0)
+## [Download Paintball Party 0.28.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.28.0)
 
-[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.26.0/SHA256SUMS.txt)
+[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
 Close the game before installing. Run Setup on Windows or open the package on macOS. On Linux x86-64, in your download folder, run `chmod +x Sunday-Service-Kart-Paintball-Linux.run && ./Sunday-Service-Kart-Paintball-Linux.run`. The installers are unsigned and updates are manual. The [desktop guide](UnityClient/README.md) covers setup and controls. For the browser game, save the offline HTML and open it locally.
@@ -12,15 +12,30 @@ Close the game before installing. Run Setup on Windows or open the package on ma
 
 Watch the opening ride or press a key to skip. Pick a driver, choose your engine and race three laps on a course. Play solo, share a screen with up to three friends or race online. Steering corrections are 70% lighter than in 0.18.1. You can turn them off per player.
 
-Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a green explorer outfit and Nolan wears a black flight suit with a red visor ring. Ada and Zelda, the family dogs, race too. Ada flies a pink rocket and Zelda drives a teal combine. Choose **More drivers** in the browser to find the original six racers. Twelve karts line up for every race.
+Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a green explorer outfit and Nolan wears a black flight suit with a red visor ring. Ada and Zelda, the family dogs, race too. Ada flies a pink rocket and Zelda drives a teal combine. Choose **More drivers** in the browser to find the original six racers. Twelve karts line up for a standard race.
+
+## Desktop games in 0.28.0
+
+Choose **Play solo**, **Play together → Split screen** or **Online → Create room**. Pick **Race** for the usual three laps, or choose a new game.
+
+- **Team race** puts two players on each kart. The driver races and uses items. The rear gunner can turn all the way around and fire paint. Each pair shares a place.
+- **Crown chase** is a race to hold the crown for 30 seconds in total. Drive through the crown, then keep moving. A paint hit knocks it loose. You keep the seconds you've earned.
+- **Paint battle** starts everyone on foot with a blaster. Gold squares mark four karts. White squares mark the tank, APC, motorcycle and chopper. Press **E**, **Right Ctrl** or **R3** nearby to climb in, then steer to aim and shoot on the move. Press the same button to get out. First to 10 knockouts wins.
+- **Team battle** puts six crews into the arenas. The driver picks a ride by tapping **E**, **Right Ctrl** or **R3** at spawn. The rear player aims and shoots. A bot fills an open seat. First pair to 10 knockouts wins.
+
+Ground drivers and runners can press **R**, **Backspace** or **View** to deploy a SAM or ack-ack gun against enemy choppers. All three arena games have four maps and a three-minute limit.
+
+Hold Look back as you use a throwable item to send it behind you. On foot, a moving kart can send you flying. Jump or dodge to avoid the hit.
+
+The [desktop guide](UnityClient/README.md) covers the arenas and controls. The browser edition keeps its existing games and gets Zelda's golden coat.
 
 ## Race online
 
-Use version 0.26.0 on all desktop computers. Windows, Mac and Linux players can race together. Older desktop releases and the browser game have separate rooms.
+Use version 0.28.0 on all desktop computers. Windows, Mac and Linux players can race together. Older desktop releases and the browser game have separate rooms.
 
-1. On desktop, choose **Online → Create room**, select your driver, kart, engine and course, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
+1. On desktop, choose **Online → Create room**, select the game, drivers and course or arena, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
 2. On the other devices, choose **Online → Join room**, enter the code and pick your drivers and karts.
-3. Check who's on the grid and choose **Start race** on the host. Up to twelve drivers can race. **Back to room** brings everyone together for another race.
+3. Check who's on the grid and choose **Start race** or **Start match** on the host. Up to twelve drivers can race. **Back to room** brings everyone together for another race.
 
 In the browser, pick a driver, then choose **Online** or press **O**. Each browser brings one driver. Create a room to choose an engine and course, or enter the code and choose **Join**.
 
@@ -82,7 +97,7 @@ Watch for **Ada** on the right just past the starting arch in East Village, Batt
 
 ![Zelda beside Callan near the Traffas Farm finish line](docs/zelda.png)
 
-Watch the right side of the finish line on the last stretch of lap three. One chocolate Labrador runs a loop there, shared across the split-screen views.
+Watch the right side of the finish line on the last stretch of lap three. One golden Labrador runs a loop there, shared across the split-screen views.
 
 ## Music
 

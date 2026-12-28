@@ -12,7 +12,7 @@ namespace SundayServiceKart
         {
             float pace = r.Pace*r.SpeedFactor*Tune[Knob.TopSpeed]*r.PaintDrag;
             if (Trial || r != Karts[Order[0]]) return pace;
-            return pace*(1-LetUp*Smooth((r.RaceDistance-Karts[Order[1]].RaceDistance-40)/80));
+            return pace*(1-LetUp*Smooth((r.RaceDistance-Karts[Order[Teams ? 2 : 1]].RaceDistance-40)/80));
         }
 
         // Pick a line through the traffic and steer for a point ahead on it.
@@ -59,7 +59,7 @@ namespace SundayServiceKart
                     float gap = Gap(other.Distance - r.Distance);
                     // Someone coming the other way arrives much sooner.
                     if (other.Speed > 5 && Way(other) < 0) gap *= .25f;
-                    if (other.Exploring || other.Cut>=0 || other.Finished>=0 || gap<=0 || gap>nearest ||
+                    if (other.Gunner || other.Exploring || other.Cut>=0 || other.Finished>=0 || gap<=0 || gap>nearest ||
                         other.Speed*Way(other)>=speed || Math.Abs(r.Lane-other.Lane)>2.9f) continue;
                     nearest=gap;
                     obstacle=other;

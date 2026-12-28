@@ -17,7 +17,7 @@ The standalone HTML and generated Unity imports are ignored by Git. When switchi
 
 - In the browser, `main.js` handles the picker and local setup, `race.js` runs the race and `paintballs.js` handles splashes and boosts. Use the checks in the [browser guide](README.md).
 - On desktop, `SimRace.cs` advances at 60 Hz. `SimRounds.cs` handles paint trajectories and tags. `RacePaint.cs` draws the result for each camera. See the [desktop guide](UnityClient/README.md) for build and test commands.
-- The shared Render host uses the server from main. `paintball-rooms.mjs` runs code-only races on versioned desktop and browser routes, v1 to v8. Keep the server module in sync across branches. Use a new route when incompatible input or simulation changes ship.
+- The shared Render host uses the server from main. `paintball-rooms.mjs` runs code-only races on versioned desktop and browser routes, v1 to v11. Keep the server module in sync across branches. Use a new route when incompatible input or simulation changes ship.
 - Both games use twelve karts and three laps. Size per-seat arrays and masks from `SimRace.GridSize`. Start without a marker. Every marker fires paint. Kart HP moves with the chassis and driver HP stays with the driver. Both recover automatically.
 - `party-music.js` and `tools/unity-routes.mjs` load the original title, twelve themes, New York finish, four instrumental encores and eleven instrumentals from Snazzikopia. The Grand Prix files carry their course number: the first take is `soundtrack/22.mp3` to `26.mp3`, the second is under `UnityClient/LegacyAudio/Encores/`. They are trimmed to the music and set to -16.5 LUFS at 128 kbps to match the other songs. Leave the original voice recordings and installers outside the playable builds. Verify the offline file with `npm run test:music`.
 - Edit Zelda in `sharon-animals.js`. The desktop exporter in `tools/unity-zelda.mjs` samples her joints and exports a single mesh set for all seats. Rebuild with `npm run unity:prepare` before running the player tests.
@@ -51,6 +51,24 @@ See [playtest results and family session notes](docs/playtest-0.18.0.md) for the
 - **Crashes.** `throwKart` throws a kart. Ask `canThrow` first. While `r.crash` is set, `crashStep` moves the kart and nobody steers it. `throwShell` is the empty kart after a knockout and `throwDriver` the driver. `crash-view.js` draws all three and never writes to the race.
 - **Together.** A throw calls `loseCombo`, which also clears every trick. `pose` in `motion.js` draws tricks only for somebody in a seat with the wheels under control. Anything new that takes a racer out of the seat has to call `dropTricks`. Hands and feet carry their own `side`, because a trick can swing a hand across the kart.
 - **Saves.** Jump within a quarter of a second of touchdown saves a crash. One early press is forgiven. `catchLanding` and `SimCrash.cs` have to agree on both.
+
+## New in 0.28.0
+
+Team battle uses the race crew slots and the battle arenas. In the simulation, `Teams` covers both crew modes, `Battle` is the on-foot free-for-all, and `CrewBattle` is the paired arena game. Chassis IDs 4–7 add a tank, APC, motorcycle and chopper to the four kart pads. `SimBattleFleet.cs` handles vehicle selection and flight. `SimAirDefence.cs` owns deployable paint launchers. Art and seat binding live in `BattleArt.cs` and `RaceFleet.cs`.
+
+Use `/paintball-v11` for this desktop release. Leave older room routes in place. Sync the relay and tests to main before deploying the public server. Run the simulation with `--matches`, then run the player with `--test-matches <directory>` to capture the split-screen controls and all five vehicles.
+
+## New in 0.27.1
+
+Paint Battle adds four shared karts on every map. `SimBattleKarts.cs` manages the first four chassis by kart ID. The player holding a reference to an empty kart may be anywhere on the map. Refer to `ParkedPose` and `ParkedInBattle` for its location and availability. Resolve boarding before movement, and runovers before paint. The desktop route is now `/paintball-v10`. Keep v9 for the previous builds and sync the relay to main before deployment.
+
+## New in 0.27.0
+
+Desktop uses `/paintball-v9`. The browser still uses `/paintball-web-v6`. Before opening public rooms, sync the relay and its tests to main and deploy the server. Keep all older routes. The new mode and arena numbers travel in the lobby and start messages. Bit 13 marks a rear throw on the same tick as the item action.
+
+- `SimMatches.cs` pairs adjacent seats for Team race and runs the two arena games. `SimArena.cs` defines the layouts shared by movement, bots, the camera, art and minimaps. `SimRounds.RunOver` uses the tumble animation with a separate recovery for glancing impacts.
+- Run `npm run test:unity -- --matches` and `npm run test:rooms`. Use `--test-matches <directory>` on a built desktop player to check menus, split screens and results.
+- `lab-coat.js` supplies Zelda's colours to both editions. Regenerate the trackside rig, driver mesh and portraits together.
 
 ## New in 0.26.0
 

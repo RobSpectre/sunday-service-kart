@@ -11,7 +11,8 @@ namespace SundayServiceKart
         public int Seat, Gun, Fired, Ended, Target, Station, Slot;
         public bool Hit, Contact;
         // From a computer pilot. It never takes the last of anyone's health.
-        internal bool Gentle;
+        internal bool Gentle, Defence;
+        internal int GuidedSeat;
         internal int AimStation, Passed;
         internal float VX, VY, VZ, Remaining;
     }
@@ -28,6 +29,7 @@ namespace SundayServiceKart
         public float AimPitch, LaunchedAt = -100;
         internal float ThrowX, ThrowZ, Tumble, SpinSpeed;
         internal int Bounces;
+        internal bool KnockedAside;
     }
 
     public sealed partial class SimRace
@@ -102,14 +104,14 @@ namespace SundayServiceKart
             foreach (var k in Karts)
             {
                 if (k.Piloting) AirFire(k);
-                if (!k.Running || k.MustReturn || k.Aloft || k.Finished >= 0 || k.Hit > Time || GunSpec(k.Gun) == null)
+                if ((!k.Running && Arena==null) || k.Respawn!=0 || k.MustReturn || k.Aloft || k.Finished >= 0 || k.Hit > Time || GunSpec(k.Gun) == null)
                 {
                     k.LockSeat = -1;
                     continue;
                 }
                 // Space out computer throws. A held player button repeats
                 // at a comfortable pace without requiring precise timing.
-                bool paint = k.CPU ? (Tick + 21*k.Seat)%153 == 0 || NearBalloons(k) :
+                bool paint = Arena != null ? k.Firing : k.Gunner && k.CPU ? Time>3 && (Tick+17*k.Seat)%100<15 : k.CPU ? (Tick + 21*k.Seat)%153 == 0 || NearBalloons(k) :
                     (Read(controls,k.Seat) & (64 << 5)) != 0;
                 bool burst = k.Gun == Carbine && k.BurstLeft > 0;
                 bool fire = (paint || burst) && !k.Rolling && Tick - k.LastPulseTick >= (burst ? 3 : GunCooldown(k.Gun));
@@ -168,6 +170,7 @@ namespace SundayServiceKart
         {
             var spec = Markers[k.Gun];
             float speed = spec.Speed, sx = Sin(k.Heading), sz = Cos(k.Heading);
+            if (CrewBattle && k.Gunner) Karts[k.Seat-1].Shield=k.Shield=0;
             k.LastPulseTick = Tick;
             if (k.Gun == Carbine) k.BurstLeft = burst ? k.BurstLeft - 1 : 2;
 
@@ -244,9 +247,11 @@ namespace SundayServiceKart
         {
             PaintVelocity(k,out float vx,out float vz);
             float x = k.X+vx*seconds, z = k.Z+vz*seconds, y = k.Y;
-            if (k.Piloting) y += k.VerticalSpeed*seconds;
+            if (k.Chopper) y=Clamp(y+k.VerticalSpeed*seconds,0,CruiseHeight);
+            else if (k.Piloting) y += k.VerticalSpeed*seconds;
             else if (k.Air > 0)
                 y += Math.Max(-k.Height,seconds*(k.VerticalSpeed-.5f*Gravity(k)*seconds));
+            else if (Arena!=null) y=Arena.Floor(x,z);
             else if (Track.Terrain != null && !OnDeck(k.Distance))
                 y += Track.Ground(x,z)-Track.Ground(k.X,k.Z);
             return new SimPose { X=x, Y=y, Z=z };
@@ -283,8 +288,8 @@ namespace SundayServiceKart
             {
                 if (i == locked) continue;
                 var other = Karts[i < 0 ? locked : i];
-                if (k == other || other.Finished >= 0 || other.Shield > Time || other.Hit > Time || other.Dodging || other.Falling ||
-                    HoopApproach(other)) continue;
+                if (!Opponent(k,other) || other.Shield > Time || other.Hit > Time || other.Dodging || other.Falling ||
+                    (Arena==null && HoopApproach(other))) continue;
                 float x = other.X-from.X, z = other.Z-from.Z, y = other.Y+1.1f-from.Y;
                 float along = x*sx + z*sz;
                 float d2 = x*x+y*y+z*z;
@@ -300,7 +305,7 @@ namespace SundayServiceKart
                     float gap = Math.Max(0,miss-BodyRadius(other))/radius;
                     score = gap*gap+.16f*range/ball.Remaining;
                 }
-                else if (Math.Abs(x*sz-z*sx) > 2.8f+.44f*along || Math.Abs(y)>4+.12f*along) continue;
+                else if (Math.Abs(x*sz-z*sx) > 2.8f+.44f*along || Math.Abs(y)>(Arena!=null ? 13 : 4)+.12f*along) continue;
                 var body = new SimPose { X=other.X, Y=other.Y+1.1f, Z=other.Z };
                 if (score >= best || ClearFraction(from,body,PaintRadius) < 1 ||
                     !Intercept(ball,other,speed,out var to)) continue;
@@ -353,6 +358,10 @@ namespace SundayServiceKart
             };
             ball.VY -= 2*drop;
             float limit = ClearFraction(a,b,PaintRadius);
+            if (Battle)
+                foreach (var slot in Karts)
+                    if (ParkedInBattle(slot))
+                        limit=Math.Min(limit,Entry(a,b,slot.ParkedPose,slot.ParkedPose,1.45f+PaintRadius));
             float floor = TerrainPose(b.X,b.Z,0,a.Y).Y + PaintRadius;
             if (b.Y < floor && a.Y > b.Y) limit = Math.Min(limit,Clamp((a.Y-floor)/(a.Y-b.Y),0,1));
             return limit;
@@ -402,6 +411,12 @@ namespace SundayServiceKart
 
         void AdvancePaint(ref SimRound ball)
         {
+            if (ball.Defence && ball.Gun==RPG)
+            {
+                var air=Karts[ball.GuidedSeat];
+                if (!air.Chopper || air.Height<1.5f || air.Respawn!=0) { ball.Ended=Tick; return; }
+                Direct(ref ball,PulseOrigin(air),Markers[RPG].Speed);
+            }
             float limit = PaintSegment(ref ball,out var b);
             var a = ball.From;
             var owner = Karts[ball.Seat];
@@ -440,7 +455,11 @@ namespace SundayServiceKart
             ball.Ended = Tick;
             ball.Contact = limit < 1;
             if (ball.AimStation >= 0) return;
-            if (ball.Gun == RPG || ball.Gun == Plasma)
+            if (ball.Defence)
+            {
+                if (ball.Target>=0) Tag(ref ball,Karts[ball.Target],1,a);
+            }
+            else if (ball.Gun == RPG || ball.Gun == Plasma)
             {
                 float radius = ball.Gun == Plasma ? 4 : 6;
                 int direct = ball.Target;
@@ -468,7 +487,8 @@ namespace SundayServiceKart
             int target = -1;
             foreach (var k in Karts)
             {
-                if (k.Seat == ball.Seat || k.Seat == ball.Passed || k.Finished >= 0 || k.Hit > Time ||
+                if (ball.Defence && (!k.Chopper || k.Height<1.5f)) continue;
+                if (!Opponent(Karts[ball.Seat],k) || k.Seat == ball.Passed || k.Hit > Time ||
                     k.Falling || AirDodging(k)) continue;
                 var body = prediction > 0 ? FutureBody(k,prediction) : new SimPose { X=k.X, Y=k.Y, Z=k.Z };
                 var prev = prediction > 0 ? FutureBody(k,prediction-Dt) :
@@ -491,11 +511,11 @@ namespace SundayServiceKart
         // A share of one means a direct hit. The push points from there.
         internal bool Tag(ref SimRound ball, SimKart target, float share, SimPose from)
         {
-            if (target.Finished >= 0 || target.Hit > Time || target.Shield > Time || target.Dodging || target.Falling) return false;
+            if (!Opponent(Karts[ball.Seat],target) || target.Hit > Time || target.Shield > Time || target.Dodging || target.Falling) return false;
             if (target.Piloting) return TagAircraft(ref ball,target,share);
             // Don't stop a racer in the run-up or flight through a hoop.
             // A standing start on the ramp cannot reach the scoring plane.
-            if (HoopApproach(target)) return false;
+            if (Arena==null && HoopApproach(target)) return false;
             var owner = Karts[ball.Seat];
             var spec = Markers[ball.Gun];
             ball.Hit = true;
@@ -505,7 +525,7 @@ namespace SundayServiceKart
             Stain(target,owner,ball.At,(int)Math.Ceiling(spec.Marks*share));
             // Light washes off sooner than paint.
             Soak(target,spec.Marks*share*(IsLaser(ball.Gun) ? .4f : 1));
-            float bite = Bite(ball.Gun)*share;
+            float bite = Bite(ball.Gun)*share*(Arena != null ? (CrewBattle ? .4f : .6f)*target.Vulnerability : Teams ? .45f : 1);
             int spare = ball.Gentle ? SparedHP : 0;
             target.DriverHP = Wear(target.DriverHP,bite*(target.Running ? OnFootBite : InSeatBite),ref target.DriverScratch,spare);
             if (!target.Running) target.KartHP = Wear(target.KartHP,bite,ref target.KartScratch,spare);
@@ -519,7 +539,20 @@ namespace SundayServiceKart
             float push = Shove(ball.Gun)*(share < 1 ? .4f+share : 1);
             bool finished = target.DriverHP == 0 || target.KartHP == 0;
             LoseCoins(target,CoinCost(ball.Gun)+(finished ? 4 : 0),x,z);
-            if (finished) Eject(target,x,z);
+            if (Arena != null)
+            {
+                ArenaHit(owner,target);
+                if (!finished && !Crown) Stagger(target,x*push,z*push);
+            }
+            else if (finished && Teams)
+            {
+                // Stay aboard. A knockout spins the crew out together.
+                target.KartHP = target.DriverHP = 100;
+                if (!CanTopple(target) || !Topple(target,Shot,x,z)) target.Speed *= .45f;
+                target.Shield = Time+2;
+                Wash(target);
+            }
+            else if (finished) Eject(target,x,z);
             else if (target.Running) Stagger(target,x*push,z*push);
             else if ((blast || push > ToppleForce*Weight(target.Vehicle)) && CanTopple(target))
             {
@@ -578,9 +611,32 @@ namespace SundayServiceKart
             k.Y = p.Y+k.RampHeight+k.Height;
         }
 
+        // Only the leading face of a moving kart can launch a runner. Motion
+        // follows the tyres even in reverse. A glancing hit also kicks sideways.
+        internal void RunOver(SimKart car, SimKart feet)
+        {
+            if (car.Finished >= 0 || feet.Finished >= 0 || car.Crashing || car.Rail || car.Air > 0 ||
+                car.GroundSpeed < 5 || feet.Flying || feet.MustReturn || feet.Dodging || feet.Aloft ||
+                // Give a new runner a quarter second to clear their door.
+                feet.Gunner || Tick-feet.SteppedOut<15 || feet.Shield > Time || feet.Hit > Time || Math.Abs(feet.Y-car.Y) > 1.25f) return;
+            float x = feet.X-car.X, z = feet.Z-car.Z, fx = Sin(car.Motion), fz = Cos(car.Motion);
+            float along = x*fx+z*fz, side = x*fz-z*fx;
+            if (along < 0 || along > 2.1f || Math.Abs(side) > 1.45f ||
+                car.GroundSpeed-feet.WalkVX*fx-feet.WalkVZ*fz < 4 || !Reachable(car,feet.X,feet.Y,feet.Z)) return;
+            float dx = fx+side*fz*.65f, dz = fz-side*fx*.65f;
+            float speed = Clamp(car.GroundSpeed*.48f,6,21)/feet.Driver.Inertia;
+            LoseCoins(feet,3,dx,dz);
+            Eject(feet,dx,dz,true);
+            feet.ThrowX = dx*speed/Length2(dx,dz);
+            feet.ThrowZ = dz*speed/Length2(dx,dz);
+            feet.VerticalSpeed = 7+.48f*speed;
+            feet.BumpedAt = Time;
+            feet.BumpForce = Math.Min(1,speed/16);
+        }
+
         // Out of paint. The driver goes one way over the bonnet while the
         // empty kart cartwheels along the same shot.
-        internal void Eject(SimKart k, float shotX = 0, float shotZ = 0)
+        internal void Eject(SimKart k, float shotX = 0, float shotZ = 0, bool knockedAside = false)
         {
             bool seated = !k.Running;
             if (seated)
@@ -595,7 +651,9 @@ namespace SundayServiceKart
             LoseCombo(k);
             float speed = Math.Min(4,k.GroundSpeed*.1f);
             StopKart(k);
-            k.Running = k.MustReturn = k.Flying = true;
+            k.Running = k.Flying = true;
+            k.KnockedAside = knockedAside;
+            k.MustReturn = !knockedAside;
             k.ManualAim = k.Hopping = k.Rail = k.OnRamp = false;
             k.AimPitch = k.Magnet = k.Tumble = k.Ceiling = 0;
             k.AirGoal = -1;
@@ -611,6 +669,7 @@ namespace SundayServiceKart
             uint toss = Next(seed ^ unchecked((uint)Tick*0x9e3779b9u) ^ (uint)(k.Seat*7919+17));
             float wild = (toss >> 8)/16777216f;
             k.SpinSpeed = ((toss & 64) == 0 ? 1 : -1)*(7.2f+3.6f*wild);
+            if (knockedAside) { Say(k,"Bonk!"); return; }
             // Pick a clear landing corridor, along the shot if there is
             // room and otherwise towards the track. Checking the ground
             // route too means a CPU can run the same path back.
@@ -678,6 +737,13 @@ namespace SundayServiceKart
                 return;
             }
             k.Landed = Time;
+            if (k.KnockedAside)
+            {
+                k.Flying = k.KnockedAside = false;
+                k.Air = k.Height = k.VerticalSpeed = k.Hit = 0;
+                k.Shield = Time + 1.6f;
+                return;
+            }
             // Even a short bounce under cover needs a real step before
             // boarding. The flight itself never adds walking distance.
             k.ReturnStartTravel = k.Travel;

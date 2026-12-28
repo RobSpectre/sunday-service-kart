@@ -1,3 +1,4 @@
+import { labCoat } from "./lab-coat.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { group, part, ball, box, cyl, ring, line } from "./model-parts.js";
@@ -6,7 +7,8 @@ import { makeAda, makeZelda } from "./sharon-animals.js";
 
 const { sin, cos, PI } = Math, sides = [-1, 1];
 const cream = 0xfffaf1, shade = 0xe2dad0, charcoal = 0x393743, slate = 0x575467;
-const fur = 0x854125, walnut = 0x632817, tan = 0xa65b33, pad = 0xff9db4;
+const { fur, cream: tan } = labCoat;
+const pad = 0xff9db4;
 const pink = 0xff5fa8, teal = 0x08d1c0, deepTeal = 0x086071, gold = 0xffbd25, white = 0xfff9e9;
 
 // Ada and Zelda race with the faces they wear beside the road. Take the head,

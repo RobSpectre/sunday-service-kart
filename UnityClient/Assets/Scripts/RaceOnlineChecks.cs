@@ -125,6 +125,7 @@ namespace SundayServiceKart
                     if(joinCode!=code)Quit("typed "+joinCode+" for "+code);
                     yield return Press(0,GamepadButton.East);
                 }
+                if(code==null)yield return Press(0,GamepadButton.East);
                 foreach(var step in new[]{Page.Drivers,Page.Karts})
                 {
                     yield return Until(()=>page==step,5,step.ToString());

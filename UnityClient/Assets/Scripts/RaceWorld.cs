@@ -110,8 +110,8 @@ namespace SundayServiceKart
             RaceGraphics.SetViews(n);
             bool lightModels=RaceGraphics.Fast || (RaceGraphics.Auto && n>1);
             var info=roster.Courses[id];
-            scene=Parent(KartArt.Course(id),world.transform);
-            breakables=new BreakawayScenery(scene,sim,local,audio);
+            scene=Parent(sim.Arena==null?KartArt.Course(id):new GameObject(sim.Arena.Name),world.transform);
+            if(sim.Arena==null)breakables=new BreakawayScenery(scene,sim,local,audio);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             var bounds=new Bounds(Position(local[0]),Vector3.zero);
             int close=0,tiles=0;
@@ -125,13 +125,13 @@ namespace SundayServiceKart
 #endif
             props=Parent(new GameObject("Pickups"),world.transform);
             sky=new KartSky(world.transform,id,info.Sky,info.Zenith,info.Sun,info.Night);
-            scenery=CourseScenery.ForRace(world.transform,sim,scene);
+            if(sim.Arena==null)scenery=CourseScenery.ForRace(world.transform,sim,scene);
             glow=new Material(Resources.Load<Shader>("RaceGlow"));
             // Show each player's exit markers through their own tire smoke.
             guidePaint=new Material(glow){renderQueue=3003};
             ellipse=ContactShadow();
-            zelda=new TrackDog(n,props,ellipse,glow);
-            if(id==3 || id==9 || id==10 || id==11 || id==14)
+            if(sim.Arena==null)zelda=new TrackDog(n,props,ellipse,glow);
+            if(sim.Arena==null && (id==3 || id==9 || id==10 || id==11 || id==14))
                 ada=new TrackDog(n,props,ellipse,glow,true);
             BuildSigns();
             prints=new TirePrints(props,glow);
@@ -155,6 +155,7 @@ namespace SundayServiceKart
                 Parent(car,kart.transform);
                 var body=bodies[seat.KartId]=car.GetComponent<KartArtInstance>();
                 body.Fit(seat.Vehicle,seat.Setup);
+                if(sim.Battle || sim.CrewBattle)CaptureChassis(i,body);
                 var runner=KartArt.BuildRunner(seat.Id,lightModels);
                 Parent(runner,kart.transform);
                 riders[i]=runner.GetComponent<KartArtInstance>();
@@ -175,6 +176,7 @@ namespace SundayServiceKart
                 sparks[i]=Particles(kart.transform,false);
                 AssignRide(seat);
             }
+            if(sim.Arena!=null || sim.Teams)BuildMatch();
             PrepareCoats();
             PrepareCrashes();
             PrepareAircraft();
@@ -201,7 +203,7 @@ namespace SundayServiceKart
                 var c=sim.Coins[i];coins[i]=KartArt.Item(15);
                 var t=Parent(coins[i],props);t.position=new Vector3(c.X,c.Y,c.Z);
             }
-            if(!sim.Trial)for(int i=0;i<sim.Track.Pads.Length;i++)
+            if(!sim.Trial && sim.Arena==null)for(int i=0;i<sim.Track.Pads.Length;i++)
             {
                 var pad=sim.Track.Pads[i];
                 if(pad.Type!=0)continue;
@@ -342,16 +344,27 @@ namespace SundayServiceKart
                     attitude=Quaternion.Slerp(priorRotation[i],attitude,fraction);
                 }
                 bool teleport=changed || (shown[i]-pos).sqrMagnitude>225;
-                if(k.Running && !teleport && !k.Aloft)StepRunner(i,k,pos-shown[i],dt);
+                if(k.Running && !k.Gunner && !teleport && !k.Aloft)StepRunner(i,k,pos-shown[i],dt);
                 shown[i]=pos;
                 if(!k.Running)pos=k.Crashing?Hub(pos,attitude):
                     pos+TrickOffset(k,attitude)+Vector3.up*TippedUp(k,(1-fraction)*SimRace.Dt);
+                if(k.Gunner)
+                {
+                    var deck=vehicles[i-1].transform;
+                    pos=shown[i]=deck.TransformPoint(new Vector3(0,1.35f,-1.68f));
+                    attitude=deck.rotation*Rotation(k.RearYaw);
+                }
                 vehicle.transform.SetPositionAndRotation(pos,attitude);
                 pos=shown[i];
-                float grade=k.Exploring || k.Piloting?sim.TerrainPose(k.X,k.Z,k.Heading,k.Y-k.Height).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
+                float grade=sim.Arena!=null?0:k.Exploring || k.Piloting?sim.TerrainPose(k.X,k.Z,k.Heading,k.Y-k.Height).Grade:sim.Sample(k.Distance,k.Lane,k.Cut).Grade;
                 var ground=Quaternion.Euler(-Mathf.Atan(grade)*Rad,
                     k.RoadYaw*Rad,k.RoadRoll*Rad);
                 shadow[i].transform.SetPositionAndRotation(pos+Vector3.up*(.094f-k.Height),ground);
+                if(sim.Arena!=null)
+                {
+                    bool visible=k.Respawn==0;
+                    if(vehicle.activeSelf!=visible){vehicle.SetActive(visible);shadow[i].SetActive(visible && !k.Gunner);}
+                }
                 Dress(i,k,dt);
                 if(k.Running)DrawWreck(i,k,fraction,dt);
                 else
@@ -362,9 +375,9 @@ namespace SundayServiceKart
                     var footprints=ground*Rotation(k.Yaw-k.RoadYaw);
                     // A kart in the air clears the previous tire wake.
                     // Smoke from the far side of the course is never seen.
-                    if((k.Crashing && k.Air>0) || !NearPlayer(pos,130))wakes[i]=default;
+                    if(k.Chopper || (k.Crashing && k.Air>0) || !NearPlayer(pos,130))wakes[i]=default;
                     else SmokeTires(k,pos,footprints,axle,dt);
-                    prints.Trace(k,pos,footprints,axle,t,wakes[i].pressure);
+                    if(!k.Chopper)prints.Trace(k,pos,footprints,axle,t,wakes[i].pressure);
                     body.Perform(k,t);
                 }
                 EquipPaint(k);
@@ -419,16 +432,18 @@ namespace SundayServiceKart
             DrawPrizes(dt);
             DrawRoadLife(dt,fraction);
             DrawSpills(fraction);
-            breakables.Draw();
-            scenery.Draw(local,t);
+            if(crown)ShowCrown(t);
+            if(sim.Battle || sim.CrewBattle)ShowFleet(t);
+            breakables?.Draw();
+            scenery?.Draw(local,t);
             for(int i=0;i<local.Length;i++)
             {
                 var k=local[i];Follow(i,k,dt);EaseView(i,k,dt);KickFive(i,k);
-                zelda.Draw(sim,k,i,cameras[i]);
+                zelda?.Draw(sim,k,i,cameras[i]);
                 ada?.Draw(sim,k,i,cameras[i]);
                 companions[i]?.Update(vehicles[k.Seat].transform,k,t,k.Stars,false,cameras[i]);
                 int pickups=sim.Trial?k.Coins:k.CollectedCoins;
-                guides[i].Draw(sim,k,k.Running || k.Exploring || controls.Rear[i]);
+                guides[i].Draw(sim,k,sim.Arena!=null || k.Running || k.Exploring || controls.Rear[i]);
                 if(t>=0)
                 {
                     if(onDirt[k.Seat]&&t>=nextRattle[i]&&k.Hit<=t)
@@ -493,6 +508,19 @@ namespace SundayServiceKart
         void Follow(int i,SimKart k,float dt)
         {
             var camera=cameras[i];
+            if(sim.Arena!=null && !k.Running)
+            {
+                var turn=Rotation(k.Heading+(controls.Rear[i]?Mathf.PI:0));
+                var anchorPos=shown[k.Seat]+Vector3.up*(sim.CrewBattle?4.2f:3.1f);
+                var eye=anchorPos+turn*new Vector3(sim.CrewBattle?1.9f:0,k.Chopper?5.4f:3.4f,-10);
+                var chase=CameraEye(i,anchorPos,eye,dt);
+                // Lift over the gunner when the wall shortens the boom.
+                chase.y+=Mathf.Max(0,(sim.CrewBattle?3:1.9f)-5*cameraReach[i]);
+                camera.transform.position=chase;
+                camera.transform.LookAt(anchorPos+turn*new Vector3(0,k.Chopper?-6:sim.CrewBattle?-2.65f:-1.65f,11));
+                camera.fieldOfView=72;
+                return;
+            }
             if(k.Aloft){FollowFlight(i,k,dt);return;}
             if(k.Running && !k.Crawling && (k.ManualAim || k.Gun>0) && !k.Flying && !controls.Rear[i])
             {
@@ -504,7 +532,19 @@ namespace SundayServiceKart
                 float arm=controls.Zoom[i]==1?11.11f:controls.Zoom[i]==2?7.88f:8.95f;
                 var offset=view*new Vector3(3.04f,2.63f,-arm-(camera.aspect<1?1.1f:0));
                 offset.y=Mathf.Max(offset.y,-.61f);
-                camera.transform.position=CameraEye(i,sight,sight+offset,dt);
+                var boom=CameraEye(i,sight,sight+offset,dt);
+                // When backed up to cover, lift the lens clear of the head.
+                if(sim.Arena!=null)
+                {
+                    boom.y+=Mathf.Max(0,1.55f-5*cameraReach[i]);
+                    // Look down over the deck lip just after a drop.
+                    if(sim.Battle || sim.CrewBattle)
+                    {
+                        float top=sim.Arena.Floor(boom.x,boom.z);
+                        if(top<7)boom.y=Mathf.Max(boom.y,top+2.15f);
+                    }
+                }
+                camera.transform.position=boom;
                 bool longRange=k.Gun==SimRace.Sniper;
                 camera.transform.LookAt(sight+view*Vector3.forward*(longRange?230:65));
                 camera.fieldOfView=longRange && controls.Zoom[i]==2 ? (camera.aspect<1?22:16) : (camera.aspect<1?69:61)+3.5f*feet[k.Seat].sprint;
@@ -542,6 +582,7 @@ namespace SundayServiceKart
             Vector3 pos=shown[k.Seat]+Vector3.up*Mathf.Max(-.45f,rise[i]*CrashFollow(i)-k.Height);
             camera.transform.position=pos-f*(back*sign)+Vector3.up*((5.35f*tune[Knob.CameraHigh]-1.75f*down+tall*1.55f)-speed*.62f+.35f*zoom-slope*sign*back-bob)
                 -right*(lens.Lean*.5f*sign);
+            if(sim.Teams && !k.Gunner)camera.transform.position+=Vector3.up*1.25f-f*sign;
             var anchor=shown[k.Seat]+Vector3.up*(3.45f+tall+k.Rise);
             const float look=6;
             float skyline=sim.Track.Id>=15 && sign>0 ? .84f : 0;
@@ -563,8 +604,11 @@ namespace SundayServiceKart
             foreach(var k in sim.Karts)
             {
                 if(RideChanged(k))AssignRide(k);
+                vehicles[k.Seat].SetActive(true);
+                shadow[k.Seat].SetActive(!k.Gunner);
                 StandUp(k);
             }
+            if(sim.Arena!=null)Toy(scene,PartyArt.WinnerStage(prizeModels),deckPaint,0);
             props.gameObject.SetActive(false);
             foreach(var s in sparks)s.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             foreach(var pair in trails)foreach(var t in pair){t.emitting=false;t.Clear();}
@@ -595,15 +639,22 @@ namespace SundayServiceKart
             for(int j=0;j<sim.Order.Length;j++)
             {
                 int i=sim.Order[j];var v=vehicles[i];
-                var slot=ParadeSlot(j);
+                int place=sim.Teams?j/2:j;
+                var slot=ParadeSlot(place);
                 CastShadows(i,true);
                 Simplify(i,0);
-                var p=sim.Sample(d-slot.y,slot.x+.24f*Mathf.Sin(age*2+j));
+                var p=sim.Arena==null?sim.Sample(d-slot.y,slot.x+.24f*Mathf.Sin(age*2+j)):
+                    new SimPose{X=slot.x,Y=12,Z=-slot.y};
                 var rot=Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,0);
                 v.transform.SetPositionAndRotation(Point(p),rot);
                 shadow[i].transform.SetPositionAndRotation(Point(p)+Vector3.up*.1f,rot);
                 var k=sim.Karts[i];
-                float cheer=j==0?1:.33f;
+                if(k.Gunner)
+                {
+                    var deck=vehicles[i-1].transform;
+                    v.transform.SetPositionAndRotation(deck.TransformPoint(new Vector3(0,1.35f,-1.68f)),deck.rotation);
+                }
+                float cheer=place==0?1:.33f;
                 if(k.Running)riders[i].Pose(0,age*355,cheer,.81f);
                 else
                 {
@@ -620,7 +671,7 @@ namespace SundayServiceKart
             ParadePals(age);
             // The podium drips on where the race left off.
             DrawCoats(coatsAt+age);
-            var lead=sim.Sample(d);var here=Point(lead);
+            var lead=sim.Arena==null?sim.Sample(d):new SimPose{Y=12};var here=Point(lead);
             var camera=cameras[0];
             // Centre the formation in the space left by the results board,
             // without swinging the lens away from the racers.
@@ -655,6 +706,7 @@ namespace SundayServiceKart
             if(chipPaint)Object.Destroy(chipPaint);
             if(prizeMesh)Object.Destroy(prizeMesh);
             foreach(var model in prizeModels)Object.Destroy(model);
+            if(deckPaint)Object.Destroy(deckPaint);
             if(toyPaint)Object.Destroy(toyPaint);
             if(smokePaint)Object.Destroy(smokePaint);
             if(plume)Object.Destroy(plume);

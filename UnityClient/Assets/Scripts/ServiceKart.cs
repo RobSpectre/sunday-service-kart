@@ -12,7 +12,7 @@ namespace SundayServiceKart
 
     public sealed partial class ServiceKart : MonoBehaviour
     {
-        enum Page { Title, Clubhouse, Garage, Drivers, Karts, Engine, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour, Opening, Online, Join, Connecting, Lobby, Tune }
+        enum Page { Title, Clubhouse, Garage, Match, Drivers, Karts, Engine, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour, Opening, Online, Join, Connecting, Lobby, Tune }
         Page page, optionsFrom;
         int focus, count=1, course=SimRace.CloudCarnival, holdFrames;
         const string EngineKey="paintball-engine-cc";
@@ -93,6 +93,8 @@ namespace SundayServiceKart
             roster=JsonUtility.FromJson<Roster>(data.text);
             if(roster?.Drivers?.Length!=SimRace.DriverCount || roster.Courses?.Length!=SimRace.CourseCount)
             {Fail("Rebuild the course and driver catalog with npm run unity:prepare.");return;}
+            int matches=Array.IndexOf(args,"--test-matches");
+            if(matches>=0 && matches+1<args.Length){StartCoroutine(CheckMatches(args[matches+1]));return;}
             if(Array.IndexOf(args,"--test-controls")>=0)
             {
                 enabled=false; // Keep virtual pad input out of the menus.
@@ -228,6 +230,7 @@ namespace SundayServiceKart
         }
         void Go(Page next,int select=0)
         {
+            if(next==Page.Title)match=MatchMode.Race;
             if(next==Page.Title || next==Page.TurnReady || (next==Page.Garage && race==null))
                 sound.MenuMusic();
             if(page==Page.Karts&&next!=Page.Karts)CloseGarage();
@@ -308,18 +311,18 @@ namespace SundayServiceKart
             try
             {
                 RaceWorld.PrepareRaceCode();
-                var track=ReadCourse(course);
+                var track=ReadCourse(ArenaGame?ArenaSkies[arena]:course);
                 var grid=new int[count];
                 var vehicles=new int[count];
                 Array.Copy(picks,grid,count);
                 Array.Copy(selectedKarts,vehicles,count);
-                int[] layout=partyEnabled?blocks:null;
+                int[] layout=partyEnabled && match==MatchMode.Race?blocks:null;
                 if(onlineRace!=null)
                 {
                     grid=onlineRace.grid;vehicles=onlineRace.vehicles;
                     layout=onlineRace.layout.Length==0?null:onlineRace.layout;
                 }
-                sim=new SimRace(track,grid,seed,vehicles:vehicles,engineCC:engineCC,partyLayout:layout);
+                sim=new SimRace(track,grid,seed,vehicles:vehicles,engineCC:engineCC,partyLayout:layout,mode:match,arena:arena);
                 packet=new int[count];
                 locals=new SimKart[count];
                 for(int i=0;i<count;i++)
@@ -334,11 +337,11 @@ namespace SundayServiceKart
                 ApplyTuning();
 #endif
                 race=new RaceWorld();
-                race.Open(sim,locals,roster,input,sound,Array.ConvertAll(locals,k=>pets[k.Id]),courseCrowns[course]);
-                sound.QueueRace(course);
+                race.Open(sim,locals,roster,input,sound,match==MatchMode.Race?Array.ConvertAll(locals,k=>pets[k.Id]):null,courseCrowns[course]);
+                sound.QueueRace(track.Id);
                 MapBuild(track);
-                if(count==1 && !testingTurns && room==null)raceHUD.Pace=new LapPace(RecordKey(course));
-                dares=new SimDares(sim,locals);
+                if(match==MatchMode.Race && count==1 && !testingTurns && room==null)raceHUD.Pace=new LapPace(RecordKey(course));
+                dares=match==MatchMode.Race?new SimDares(sim,locals):null;
                 awards=null;newDares=0;
                 raceHUD.Dares=dares;raceHUD.DaresWon=courseDares[course];raceHUD.Engine=engineCC;
                 race.Render(0);
@@ -391,7 +394,8 @@ namespace SundayServiceKart
         void Finish()
         {
             sound.Stop();input.Quiet();
-            sound.Victory(course,roster.Courses[course].Cup);
+            sound.Victory(sim.Track.Id,roster.Courses[sim.Track.Id].Cup);
+            if(match!=MatchMode.Race){race.Finish();Go(Page.Finish);return;}
             if(TakingTurns)RecordTurn();
             if(raceHUD.Pace!=null)pb=raceHUD.Pace.Finish(locals[0].Finished);
             if(!testingTurns)RememberStars();
@@ -459,7 +463,7 @@ namespace SundayServiceKart
             bool late=room!=null && Age<1.5f && (page==Page.Finish || page==Page.Connecting || page==Page.Lobby);
             bool press=input.Accept && !late;int direction=input.X;
             int vertical=input.Y;
-            if(page==Page.Pause||page==Page.Finish||page==Page.TurnReady||page==Page.Title||page==Page.Connecting)
+            if(page==Page.Match||page==Page.Pause||page==Page.Finish||page==Page.TurnReady||page==Page.Title||page==Page.Connecting)
             {
                 if(vertical==0)vertical=direction;
                 direction=0;

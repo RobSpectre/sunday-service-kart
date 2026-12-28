@@ -42,10 +42,11 @@ namespace SundayServiceKart
             var racer=vehicles[i].transform;
             var body=bodies[id];
             body.transform.SetParent(k.Running?ParkingSpot(id):racer,false);
-            if(parking[id])parking[id].gameObject.SetActive(k.Running);
+            if(parking[id])parking[id].gameObject.SetActive(k.Running && sim.Arena==null && !k.Gunner);
             bool flown=LeaveCockpit(i,k,racer);
             body.SetRider(riders[i],racer,k.Running,k.Vehicle==0);
             EnterCockpit(i,k);
+            shadow[i].SetActive(!k.Gunner);
             shadow[i].transform.localScale=Vector3.one*(k.Piloting?2.2f:k.Running?.46f:1);
             rideId[i]=id;
             onFoot[i]=k.Running;
@@ -92,14 +93,22 @@ namespace SundayServiceKart
                 MoveFeet(i,k,dt);
             }
 
+            if(k.Gunner || sim.Crown)return;
             int id=k.KartId;
+            if(sim.Battle)
+            {
+                bool ready=sim.ParkedInBattle(k);
+                if(parking[id].gameObject.activeSelf!=ready)parking[id].gameObject.SetActive(ready);
+                if(!ready)return;
+            }
             var p=k.ParkedPose;
             var at=Point(p);
             parking[id].SetPositionAndRotation(at,Quaternion.Euler(p.Pitch*Rad,p.Yaw*Rad,p.Roll*Rad));
             var ring=parkingRing[id];
             ring.widthMultiplier=.13f+.038f*Mathf.Sin(sim.Time*5);
-            ring.startColor=ring.endColor=k.KartHP>0?Lime:charges[2];
+            ring.startColor=ring.endColor=sim.Battle?Color.yellow:k.KartHP>0?Lime:charges[2];
             Twinkle(at+Vector3.up*.23f,ring.startColor,1.93f,id);
+            if(sim.Battle)Twinkle(at+Vector3.up*3.4f,Color.yellow,.67f,id);
         }
     }
 }
