@@ -199,7 +199,9 @@ namespace SundayServiceKart
                 // fixed clock at the first human finish, long enough for the
                 // rest of the family on every course.
                 float grace = EngineCC==50 ? 30 : 20;
-                if (racingFinalLap) grace = Clamp(first*.22f,grace+20,80);
+                // At 50cc the longest courses can spread moving finishers by over 90 seconds.
+                if (racingFinalLap)
+                    grace = EngineCC==50 ? Clamp(first*.25f,50,100) : Clamp(first*.22f,40,80);
                 Deadline = first+grace;
             }
             WaitingForDrivers = pending > 0 && !float.IsInfinity(Deadline);

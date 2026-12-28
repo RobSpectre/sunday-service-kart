@@ -101,7 +101,10 @@ export function finishClock() {
         // stops, changes vehicles or disconnects before the results.
         const base = racers[0].cc === 50 ? 30 : 20;
         const moving = racers.some(r => !r.cpu && r.finished == null && r.lap === raceLaps && r.v > 0);
-        deadline = first + (moving ? MathUtils.clamp(first * .22, base + 20, 80) : base);
+        const grace = racers[0].cc === 50
+          ? MathUtils.clamp(first * .25, 50, 100)
+          : MathUtils.clamp(first * .22, 40, 80);
+        deadline = first + (moving ? grace : base);
       }
       if (humans && !pending) end = last + celebration;
       else if (!humans && racers.every(r => r.finished != null)) end = time;
