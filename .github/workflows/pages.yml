@@ -28,6 +28,17 @@ jobs:
       - run: npm run build:pages
         env:
           VITE_MULTIPLAYER_URL: ${{ vars.MULTIPLAYER_URL }}
+      - name: Add the Paintball Party crossplay client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          web="Sunday-Service-Kart-Paintball-Web.zip"
+          gh release download paintball-v0.28.0 --repo "$GITHUB_REPOSITORY" --pattern "$web" --dir "$RUNNER_TEMP"
+          echo "455875a70c044a437fe999151652cda6c9518d3e551e74f8b4ae6accd061f462  $RUNNER_TEMP/$web" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/$web" -d dist-pages/paintball
+          chmod -R a+rX dist-pages/paintball
+          test -s dist-pages/paintball/index.html
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist-pages

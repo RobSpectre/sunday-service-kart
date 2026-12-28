@@ -2,6 +2,8 @@
 
 [**Play Sunday Service Kart**](https://robspectre.github.io/sunday-service-kart/) · [**Create or join a room**](https://sunday-service-kart.onrender.com/?online) · [Music credits](#music-credits) · [Course maps](MAPS.md)
 
+Playing **Paintball Party 0.28.0**? [Join a desktop room in your browser](https://robspectre.github.io/sunday-service-kart/paintball/) with the host’s six-digit code.
+
 Six friends from a Sunday call race through Kansas and New York. Take the farm combine over a creek, drift a matte gray AMG through Old Town or barrel-roll a rocket over the Williamsburg waterfront. All twelve tracks use Three.js and work in a WebGL 2 browser.
 
 [![Rob and Jess lead the field in Sharon](docs/grid.jpg)](https://robspectre.github.io/sunday-service-kart/)
