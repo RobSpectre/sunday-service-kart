@@ -36,6 +36,43 @@ try {
   await assert.rejects(open(web,"https://other.example"),/403/);
   await assert.rejects(open(desktop,"null"),/403/);
   await assert.rejects(open("/race","null"),/403/);
+  const invalid = await open("/paintball-v10");
+  invalid.send("create",{...spec,mode:3,arena:4,layout:[]});
+  await invalid.read("error");
+  const previous = await open("/paintball-v10");
+  previous.send("create",{...spec,mode:4,arena:2,layout:[]});
+  await previous.read("error");
+  const latest = await open("/paintball-v11");
+  latest.send("create",{...spec,mode:5,arena:0,layout:[]});
+  await latest.read("error");
+  for (const version of [9,10,11]) for (let mode=0; mode<=(version===11 ? 4 : 3); mode++) {
+    const leader=await open("/paintball-v"+version);
+    leader.send("create",{...spec,mode,arena:0,layout:[]});
+    const room=await leader.read("lobby");
+    const old=await open("/paintball-v"+(version-1));
+    old.send("join",{...spec,code:room.code});
+    await old.read("error");
+    const friend=await open("/paintball-v"+version);
+    friend.send("join",{...spec,code:room.code});
+    assert.equal((await friend.read("lobby")).mode,mode);
+    leader.send("course",{where:0,arena:3,cc:100});
+    assert.equal((await friend.read("lobby")).arena,3);
+    leader.send("start");
+    for (const client of [leader,friend]) {
+      const start=await client.read("start");
+      assert.equal(start.mode,mode);
+      assert.equal(start.arena,3);
+      client.send("loaded",{seed:start.seed});
+    }
+    await friend.read("tick");
+    const tap = mode===4 ? (128|32)<<5 : 1<<13;
+    leader.send("input",{inputs:[tap|(64<<5),0]});
+    let tick;
+    do { tick=await friend.read("tick"); } while (!tick.inputs[0] && tick.frame<30);
+    assert.equal(tick.inputs[0],tap|(64<<5));
+    assert.equal((await friend.read("tick")).inputs[0],64<<5);
+    leader.close();friend.close();
+  }
   const bad=await open();
   bad.send("create",{...spec,where:22});
   await bad.read("error");
