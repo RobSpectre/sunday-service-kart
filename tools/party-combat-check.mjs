@@ -48,8 +48,9 @@ try {
     if (shot && process.env.SSK_SHOTS)
       await page.screenshot({path: process.env.SSK_SHOTS + "/" + shot + ".png"});
   }
+  const previewFrames = await page.evaluate(async () => (await import("/race.js")).previewFrames);
   await page.keyboard.down("w");
-  await run(3100);
+  await run(previewFrames * 1000 / 60 + 3100);
   assert.ok(await page.evaluate(() => window.racers[0].v > 0 && window.racers[0].launch == null),
     "Holding through all three lights gives an ordinary start");
   await page.evaluate(() => {

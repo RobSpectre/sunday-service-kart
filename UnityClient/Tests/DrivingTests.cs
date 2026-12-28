@@ -292,6 +292,27 @@ static partial class SimulationTests
         Check(!child.Complete && child.Karts[0].Finished > 0,"Skipped the finish celebration");
         Step(child,3,155);
         Check(child.Complete && child.Time-child.Karts[0].Finished < 2.53f,"Waited for CPUs");
+        // The first finish fixes the countdown. A slower class needs time to catch up.
+        void CheckClock(int cc, int first, float speed, float grace)
+        {
+            var family = new SimRace(Runway(),new[]{6,7},engineCC:cc,playersOnly:true);
+            var held = new[]{0,0};
+            family.Step(held,180+60*first);
+            family.Karts[0].Lap = family.Karts[1].Lap = SimRace.Laps;
+            Warp(family,family.Karts[0],family.Length-.1f,0,40);
+            Warp(family,family.Karts[1],300,0,speed);
+            family.Step(held);
+            float deadline = family.Deadline;
+            Check(Math.Abs(deadline-first-grace)<.02f,$"{cc}cc deadline at {first}s: {deadline}");
+            Warp(family,family.Karts[1],300,0,0);
+            family.Step(held);
+            Check(family.Deadline==deadline,"Stopping a driver changed the clock");
+        }
+        CheckClock(50,260,35,65);
+        CheckClock(50,420,35,100);
+        CheckClock(50,420,0,30);
+        CheckClock(100,260,35,57.2f);
+        CheckClock(200,420,35,80);
         LapsOnTheGrass();
         FinishInTheAir();
         Console.WriteLine("Free driving, legal shortcuts, finish sweep, places, rollout and grace period passed.");

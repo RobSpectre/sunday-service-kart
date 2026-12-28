@@ -608,13 +608,20 @@ for (const id of localVenues.keys()) {
   assert.ok(first.d > length+40 && first.finished === stamp && !cross(first,length-.1));
   const field = [late, second, first, missed, { ...car(4), d:120 }];
   assert.deepEqual(field.sort(ranking).map(r => r.count), [2,3,1,0,4]);
-  const chasing = { ...missed, v:35 };
-  const family = finishClock();
-  family.update([{ ...first, cc:50, finished:400 },chasing],400);
-  assert.equal(family.deadline,480);
-  chasing.v=0;
-  assert.ok(!family.update([{ ...first, cc:50, finished:400 },chasing],430));
-  assert.equal(family.deadline,480);
+  // Keep the same countdown cases as the desktop simulation.
+  for (const [cc, finished, v, grace] of [
+    [50,260,35,65], [50,420,35,100], [50,420,0,30],
+    [100,260,35,57.2], [200,420,35,80],
+  ]) {
+    const chasing = { ...missed, v };
+    const family = finishClock();
+    const pair = [{ ...first, cc, finished },chasing];
+    family.update(pair,finished);
+    assert.equal(family.deadline,finished + grace);
+    chasing.v = 0;
+    assert.ok(!family.update(pair,finished + 29));
+    assert.equal(family.deadline,finished + grace);
+  }
   missed.v = field[4].v = 0;
   const timer = finishClock();
   assert.ok(!timer.update(field,stamp+19.9) && first.secondsLeft === 1);
