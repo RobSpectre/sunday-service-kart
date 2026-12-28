@@ -34,8 +34,8 @@ jobs:
         run: |
           set -euo pipefail
           web="Sunday-Service-Kart-Paintball-Web.zip"
-          gh release download paintball-v0.28.0 --repo "$GITHUB_REPOSITORY" --pattern "$web" --dir "$RUNNER_TEMP"
-          echo "455875a70c044a437fe999151652cda6c9518d3e551e74f8b4ae6accd061f462  $RUNNER_TEMP/$web" | sha256sum -c -
+          gh release download paintball-v0.29.0 --repo "$GITHUB_REPOSITORY" --pattern "$web" --dir "$RUNNER_TEMP"
+          echo "18b007087b95f47e67060dd8df06cf03ab9ed4b45f420494001a486f38cad055  $RUNNER_TEMP/$web" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/$web" -d dist-pages/paintball
           chmod -R a+rX dist-pages/paintball
           test -s dist-pages/paintball/index.html
