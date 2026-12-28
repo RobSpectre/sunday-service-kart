@@ -48,7 +48,10 @@ try {
   assert.equal(await pixels(), 390 * 844);
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForFunction(() => document.querySelector("#race canvas:not(#map)").width === 844);
-  const gas = await page.locator('#touch [data-key="ArrowUp"]').boundingBox();
+  // The flyover hides the touch controls until the starting lights.
+  const pedal = page.locator('#touch [data-key="ArrowUp"]');
+  await pedal.waitFor({state:"visible"});
+  const gas = await pedal.boundingBox();
   await page.mouse.move(gas.x + gas.width/2, gas.y + gas.height/2);
   await page.mouse.down();
   await page.waitForFunction(() => parseInt(document.querySelector("#speed").textContent) > 40);
