@@ -62,6 +62,17 @@ function listCircuits(names, groups) {
 export const circuits = listCircuits(venues, cups);
 export const desktopCircuits = listCircuits(desktopVenues, desktopCups);
 
+// Paintball room schedules. Preserve the course IDs used by earlier rooms.
+export const cloudCarnival = 20;
+export const pumpkinParade = 21;
+export const playground = { name: "Playground", state: "Bonus courses", color: "#76d9ff", tracks: [cloudCarnival, pumpkinParade] };
+export const grandPrix = { name: "Grand Prix", state: "World tour", color: "#ff5a4e", tracks: [22, 23, 24, 25, 26] };
+export const localCups = [...cups, playground, grandPrix];
+// The new rounds are in Barber County and Air Capitol respectively.
+const extraRounds = [pumpkinParade, cloudCarnival];
+export const localDesktopCups = [...desktopCups.map((cup, i) =>
+  i < extraRounds.length ? { ...cup, tracks: [...cup.tracks, extraRounds[i]] } : cup), grandPrix];
+
 // Leave 15 metres clear for a shortcut entrance. Keep the shorter grind
 // on approaches such as Sharon's opening straight.
 export function padLength(d, rail, cuts, course, street) {
