@@ -34,11 +34,11 @@ All three arena games end after three minutes if nobody reaches the goal. Higher
 
 ## Start a race
 
-Close the game before installing. The installers are unsigned. You can install a new version over an earlier installer release.
+Close the game before installing. The installers are unsigned. The Mac disk image is not notarized.
 
 - On Windows, run Setup and open Paintball Party from the Start menu.
-- On macOS, open the package and find Sunday Service Kart Paintball in Applications.
-- On Linux x86-64, in the download folder, run `chmod +x Sunday-Service-Kart-Paintball-Linux.run && ./Sunday-Service-Kart-Paintball-Linux.run`. Open Paintball Party from your applications menu.
+- On macOS, open the DMG, drag Sunday Service Kart Paintball to Applications and eject the disk image. Copy Extras separately to keep the tickets and guide.
+- On Debian or Ubuntu x86-64, run `sudo apt install ./Sunday-Service-Kart-Paintball-Linux.deb` from the download folder. Open Paintball Party from your applications menu.
 
 1. Choose **Play solo** or **Play together**. For a shared game, select two to four players. Use the **Mode** row to switch between **Split screen** and **Take turns**.
 2. In split screen, assign a keyboard layout or a controller for each player. Pick a driver and a kart. The costume racers are Callan, Gavin, Brian and Nolan. Ada and Zelda, the family dogs, sit next to them. All twelve drivers can use any of the 25 karts. Twelve karts line up for a standard race. Compare speed, launch, handling, dirt, weight and air as you browse. The engine screen adds braking.
@@ -82,12 +82,12 @@ You can carry 20 coins. Each of the first ten adds 1% to your top speed and each
 
 ## Online rooms
 
-1. Use Paintball Party 0.28.0 on all computers. Windows, macOS and Linux can share a room. Choose **Online** and set the number of local drivers and their controls.
+1. Use Paintball Party 0.28.0 on all computers. Windows, macOS, Linux and the [online web player](https://robspectre.github.io/sunday-service-kart/paintball/) can share a room. Choose **Online** and set the number of local drivers and their controls.
 2. Choose **Create room** and choose a game, drivers and course or arena. Give the six digits to your friends. Only share them with people you want in the room.
 3. Other players choose **Join room**, enter those digits, then pick their drivers and karts. If two players choose the same driver the newcomer gets an available one.
 4. Check the roster before choosing **Start race** or **Start match**. A room supports up to twelve drivers. If there are fewer open seats than local drivers, the game says how many are left. Go back, choose fewer drivers and join again with the same code. The host chooses the course or arena. Clubhouse layouts apply to Race. Choose **Back to room** on every device to play again.
 
-The first remaining device in join order takes over if the host leaves. Even the last player can start the next race. Online races continue when someone pauses. Only the device that paused moves the menu, and Start on any other closes it. A computer driver takes over for disconnected seats. Rooms have no chat or public directory. The browser edition and original game use separate rooms on the same server.
+The first remaining device in join order takes over if the host leaves. Even the last player can start the next race. Online races continue when someone pauses. Only the device that paused moves the menu, and Start on any other closes it. A computer driver takes over for disconnected seats. Rooms have no chat or public directory. The downloadable HTML game has a **Join desktop** button for these rooms. Its regular **Join** button stays in browser-only races. The original game also uses separate rooms.
 
 ## On the course
 
@@ -236,7 +236,7 @@ The first line only lists what would change. Afterwards run `npm run test:unity`
 
 ## Installers
 
-Run `npm run build:party` from a clean commit after following the [installer tool setup](../tools/INSTALLERS.md). This produces a Windows Setup executable, a macOS package and a Linux executable, plus the offline browser game, tickets and checksums.
+Run `npm run build:party` from a clean commit after following the [installer tool setup](../tools/INSTALLERS.md). This produces a Windows Setup executable, a macOS disk image and a Debian package, plus the offline browser game, tickets and checksums.
 
 ## Local game set
 

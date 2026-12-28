@@ -33,7 +33,48 @@ namespace SundayServiceKart
             finally { PlayerSettings.productName = name; }
         }
 
+        // StreamingAssets are URLs on the web. Store each file as a binary
+        // resource so course loading stays synchronous on every platform.
+        const string WebFiles = "Assets/Resources/WebFiles";
+        static void PrepareWebFiles()
+        {
+            foreach (string file in Directory.EnumerateFiles("Assets/StreamingAssets", "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".meta")) continue;
+                string dest = WebFiles + file.Substring("Assets/StreamingAssets".Length) + ".bytes";
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                File.Copy(file, dest, true);
+            }
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        }
+
         static void Make(bool tuning)
+        {
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
+            {
+                MakePlayer(tuning);
+                return;
+            }
+            if (tuning) throw new BuildFailedException("Tuning requires a desktop target.");
+            if (Directory.Exists(WebFiles)) throw new BuildFailedException("WebFiles must be absent before building.");
+            var format = PlayerSettings.WebGL.compressionFormat;
+            bool fallback = PlayerSettings.WebGL.decompressionFallback;
+            try
+            {
+                PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+                PlayerSettings.WebGL.decompressionFallback = true;
+                PrepareWebFiles();
+                MakePlayer(false);
+            }
+            finally
+            {
+                PlayerSettings.WebGL.compressionFormat = format;
+                PlayerSettings.WebGL.decompressionFallback = fallback;
+                AssetDatabase.DeleteAsset(WebFiles);
+            }
+        }
+
+        static void MakePlayer(bool tuning)
         {
             var target = EditorUserBuildSettings.activeBuildTarget;
             string file;
@@ -42,7 +83,8 @@ namespace SundayServiceKart
                 case BuildTarget.StandaloneLinux64: file = "Linux/SundayServiceKart.x86_64"; break;
                 case BuildTarget.StandaloneWindows64: file = "Windows/SundayServiceKart.exe"; break;
                 case BuildTarget.StandaloneOSX: file = "Mac/Sunday Service Kart.app"; break;
-                default: throw new BuildFailedException("Select a desktop build target.");
+                case BuildTarget.WebGL: file = "WebGL"; break;
+                default: throw new BuildFailedException("Select a desktop or web build target.");
             }
             Validate();
             var destination = Path.GetFullPath(Path.Combine("Builds", tuning ? "Tuning" : "Paintball", file));
@@ -53,8 +95,8 @@ namespace SundayServiceKart
                 extraScriptingDefines = tuning ? new [] { "SSK_TUNING" } : new string[0]
             });
             if (result.summary.result != BuildResult.Succeeded)
-                throw new BuildFailedException("Desktop build failed. See the Editor log.");
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(destination), "version.txt"),
+                throw new BuildFailedException("Player build failed. See the Editor log.");
+            File.WriteAllText(Path.Combine(target == BuildTarget.WebGL ? destination : Path.GetDirectoryName(destination), "version.txt"),
                 PlayerSettings.bundleVersion + "\n");
             Debug.Log("Built " + destination);
         }

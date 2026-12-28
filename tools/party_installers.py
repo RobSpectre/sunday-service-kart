@@ -11,7 +11,7 @@ import struct
 import subprocess
 import tempfile
 import zipfile
-from xml.sax.saxutils import quoteattr
+import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".unity-local/paintball-tools/usr"
@@ -21,13 +21,13 @@ ICON_SMALL = "UnityClient/Assets/Icon/AppIconSmall.png"
 BUNDLE = "com.sundayservice.kart.paintball"
 BASE = "Sunday-Service-Kart-Paintball-"
 WINDOWS = BASE + "Setup.exe"
-MAC = BASE + "macOS.pkg"
-LINUX = BASE + "Linux.run"
-INSTALLERS = {"Windows setup (.exe)": WINDOWS, "macOS installer (.pkg)": MAC, "Linux installer (.run)": LINUX}
+MAC = BASE + "macOS.dmg"
+LINUX = BASE + "Linux.deb"
+INSTALLERS = {"Windows setup (.exe)": WINDOWS, "macOS (.dmg)": MAC, "Linux (.deb)": LINUX}
 
 
 def program(name):
-    path = LOCAL / {"7z": "lib/7zip/7z", "go": "lib/go-1.22/bin/go"}.get(name, "bin/" + name)
+    path = LOCAL / {"7z": "lib/7zip/7z", "mkfs.hfsplus": "../sbin/mkfs.hfsplus"}.get(name, "bin/" + name)
     if os.access(path, os.X_OK):
         return str(path)
     tool = shutil.which(name) or (name == "7z" and shutil.which("7zz"))
@@ -37,7 +37,7 @@ def program(name):
 
 
 def check_tools():
-    for name in ("makensis", "ffmpeg", "7z", "bsdtar", "mkbom", "lsbom", "go"):
+    for name in ("makensis", "ffmpeg", "7z", "mkfs.hfsplus", "hfsplus", "dmg", "dpkg-deb", "desktop-file-validate"):
         program(name)
 
 
@@ -117,20 +117,6 @@ def windows(source, work, version, root):
     return work / WINDOWS
 
 
-def trim_xar_padding(path, flat):
-    # libarchive 3.7.2 appends the first 20 bytes of the compressed TOC again
-    # after the last uncompressed member. Only strip this exact duplicate.
-    with path.open("r+b") as pkg:
-        magic, header, _, compressed, _, algorithm = struct.unpack(">4sHHQQI", pkg.read(28))
-        size = header + compressed + 20 + sum(p.stat().st_size for p in flat.rglob("*") if p.is_file())
-        if magic == b"xar!" and algorithm == 1 and path.stat().st_size == size + 20:
-            pkg.seek(header)
-            prefix = pkg.read(20)
-            pkg.seek(size)
-            if pkg.read() == prefix:
-                pkg.truncate(size)
-
-
 def verify_mac_resources(contents):
     """Catch resources lost during packaging before the native codesign check."""
     seal = plistlib.loads((contents / "_CodeSignature/CodeResources").read_bytes())
@@ -147,7 +133,7 @@ def verify_mac_resources(contents):
             raise ValueError(f"Missing or changed sealed macOS resource: {name}")
 
 
-def mac(source, work, version, _root):
+def mac(source, work, version, root):
     payload = work / "root"
     payload.mkdir()
     payload.chmod(0o755)
@@ -171,72 +157,109 @@ def mac(source, work, version, _root):
         if magic != 0xCAFEBABE or count != 2 or cpus != {0x01000007, 0x0100000C}:
             raise ValueError("Expected a universal x86-64 and arm64 macOS player")
 
-    flat = work / "flat"
-    component = flat / "Paintball.pkg"
-    component.mkdir(parents=True)
-    paths = [payload, *payload.rglob("*")]
-    size = sum((p.stat().st_size + 1023) // 1024 for p in paths if p.is_file())
-    package_id = BUNDLE + ".pkg"
-    bundle = (f'<bundle id="{BUNDLE}" CFBundleIdentifier="{BUNDLE}" path="./{GAME}/{app.name}" '
-              f'CFBundleShortVersionString="{version}" CFBundleVersion={quoteattr(info["CFBundleVersion"])}/>')
-    (component / "PackageInfo").write_text(f"""<?xml version="1.0" encoding="utf-8"?>
-<pkg-info format-version="2" identifier="{package_id}" version="{version}" install-location="/Applications" auth="root">
-  <payload numberOfFiles="{len(paths)}" installKBytes="{size}"/>
-  <bundle-version>{bundle}</bundle-version>
-  <upgrade-bundle><bundle id="{BUNDLE}"/></upgrade-bundle>
-</pkg-info>
-""")
-    (flat / "Distribution").write_text(f"""<?xml version="1.0" encoding="utf-8"?>
-<installer-gui-script minSpecVersion="2">
-  <title>Sunday Service Kart - Paintball Party {version}</title>
-  <options customize="never" require-scripts="false" hostArchitectures="x86_64,arm64"/>
-  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
-  <volume-check><allowed-os-versions><os-version min={quoteattr(info["LSMinimumSystemVersion"])}/></allowed-os-versions></volume-check>
-  <choices-outline><line choice="paintball"/></choices-outline>
-  <choice id="paintball" visible="false"><pkg-ref id="{package_id}"/></choice>
-  <pkg-ref id="{package_id}" version="{version}" installKBytes="{size}">#Paintball.pkg</pkg-ref>
-</installer-gui-script>
-""")
-    # Flat distribution package. Keep the app's signed contents intact.
-    tar = program("bsdtar")
-    owners = ["--uid", "0", "--gid", "80", "--uname", "root", "--gname", "admin"]
-    subprocess.run([program("mkbom"), "-u", "0", "-g", "80", payload, component / "Bom"], check=True)
-    subprocess.run([tar, "--format=odc", *owners, "-czf", component / "Payload", "."], cwd=payload, check=True)
-    subprocess.run([tar, "--format=xar", "--options=xar:compression=none", *owners,
-                    "-cf", work / MAC, "Distribution", component.name], cwd=flat, check=True)
-    trim_xar_padding(work / MAC, flat)
-    subprocess.run([program("7z"), "t", "-txar", work / MAC], check=True, stdout=subprocess.DEVNULL)
+    # Only extras change when repackaging an existing player.
+    app = app.rename(payload / app.name)
+    extras = folder.rename(payload / "Extras")
+    shutil.copyfile(root / "UnityClient/README.md", extras / "README.md")
+    (payload / "Applications").symlink_to("/Applications")
+    image = work / "disk.hfs"
+    blocks = sum((p.stat().st_size + 4095) // 4096 for p in payload.rglob("*") if p.is_file())
+    with image.open("wb") as disk:
+        disk.truncate((64 + (blocks + 255) // 256) * 1024 * 1024)
+    def run(*args, cwd=work):
+        subprocess.run(list(args), cwd=cwd, stdout=subprocess.DEVNULL, check=True)
+    run(program("mkfs.hfsplus"), "-v", "Paintball Party", image)
+    run(program("hfsplus"), "-s", "clone_link", "-m", "no", image, "addall", payload, "/")
+    run(program("dmg"), "build", image, work / MAC)
+    run(program("7z"), "t", work / MAC)
     check = work / "check"
     check.mkdir()
-    subprocess.run([tar, "-xf", work / MAC], cwd=check, check=True)
-    compare_files(flat, check)
-    receipt = subprocess.check_output([program("lsbom"), check / component.name / "Bom"], text=True)
-    expected = {p.relative_to(payload): (p.stat().st_mode, "0/80") for p in paths}
-    actual = {}
-    for line in receipt.splitlines():
-        name, mode, owner, *_ = line.split("\t")
-        actual[Path(name)] = int(mode, 8), owner
-    if actual != expected:
-        raise ValueError("macOS bill of materials differs from the player")
-    unpacked = work / "unpacked"
-    unpacked.mkdir()
-    subprocess.run([tar, "-xpf", check / component.name / "Payload"], cwd=unpacked, check=True)
-    compare_files(payload, unpacked)
-    if any((unpacked / p).stat().st_mode != mode for p, (mode, _) in expected.items()):
-        raise ValueError("Wrong macOS payload permissions")
+    run(program("dmg"), "extract", work / MAC, work / "check.hfs")
+    run(program("hfsplus"), work / "check.hfs", "extractall", cwd=check)
+    if os.readlink(check / "Applications") != "/Applications":
+        raise ValueError("Broken Applications shortcut")
+    compare_files(app, check / app.name)
+    compare_files(extras, check / extras.name)
+    for path in app.rglob("*"):
+        if path.is_file() and stat.S_IMODE(path.stat().st_mode) != stat.S_IMODE((check / path.relative_to(payload)).stat().st_mode):
+            raise ValueError(f"Changed macOS permissions: {path}")
     return work / MAC
 
 
+PACKAGE = "sunday-service-kart-paintball"
+
+
+def unpack_linux(source, work, version):
+    seen = set()
+    with tarfile.open(source, "r:gz") as archive:
+        for member in archive:
+            path = PurePosixPath(member.name)
+            if (not path.parts or path.parts[0] != GAME or ".." in path.parts or
+                    path in seen or not (member.isdir() or member.isfile()) or
+                    path.name.lower() in {"linux-launcher.py", "sundayservicekartlauncher.exe", "uninstall.exe"}):
+                raise ValueError(f"Unexpected Linux member: {path}")
+            seen.add(path)
+            archive.extract(member, work, filter="data")
+    folder = work / GAME
+    exe = folder / "SundayServiceKart.x86_64"
+    if (folder / "version.txt").read_text().strip() != version or (
+            folder / "SundayServiceKart_Data/app.info").read_text().splitlines() != ["Sunday Service", GAME]:
+        raise ValueError("Wrong Linux game or version")
+    with exe.open("rb") as binary:
+        header = binary.read(20)
+    if not os.access(exe, os.X_OK) or header[:6] != b"\x7fELF\x02\x01" or header[18:] != b"\x3e\x00":
+        raise ValueError("Expected an amd64 Linux game")
+    for name in ("UnityPlayer.so", "SundayServiceKart_Data/Managed/Assembly-CSharp.dll", "race-tickets.pdf"):
+        if not (folder / name).stat().st_size:
+            raise ValueError(f"Empty Linux player file: {name}")
+    return folder
+
+
 def linux(source, work, version, root):
-    shutil.copyfile(root / "tools/paintball-linux.go", work / "main.go")
-    shutil.copyfile(root / ICON, work / "Kart.png")
-    shutil.copyfile(source, work / "player.tar.gz")
-    env = dict(os.environ, CGO_ENABLED="0", GOOS="linux", GOARCH="amd64", GOTOOLCHAIN="local",
-               GOCACHE=str(LOCAL.parent / "go-cache"))
-    flags = f"-s -w -X main.version={version} -X main.checksum={digest(source)}"
-    subprocess.run([program("go"), "build", "-trimpath", "-buildvcs=false", "-ldflags", flags,
-                    "-o", LINUX, "main.go"], env=env, cwd=work, check=True)
-    subprocess.run([work / LINUX, "--check"], cwd=work, check=True)
+    stage = work / "package"
+    (stage / "opt").mkdir(parents=True)
+    folder = unpack_linux(source, work, version).rename(stage / "opt" / PACKAGE)
+    shutil.copyfile(root / "UnityClient/README.md", folder / "README.md")
+    menu = stage / f"usr/share/applications/{PACKAGE}.desktop"
+    menu.parent.mkdir(parents=True)
+    menu.write_text(f"""[Desktop Entry]
+Type=Application
+Name={GAME}
+Comment=Race karts and play paintball with friends
+Exec=/opt/{PACKAGE}/SundayServiceKart.x86_64
+Path=/opt/{PACKAGE}
+Icon={PACKAGE}
+Terminal=false
+Categories=Game;ArcadeGame;
+""")
+    subprocess.run([program("desktop-file-validate"), menu], check=True)
+    icon = stage / f"usr/share/icons/hicolor/256x256/apps/{PACKAGE}.png"
+    icon.parent.mkdir(parents=True)
+    subprocess.run([program("ffmpeg"), "-loglevel", "error", "-i", root / ICON,
+                    "-vf", "scale=256:256", "-frames:v", "1", icon], check=True)
+    size = sum((p.stat().st_size + 1023) // 1024 for p in stage.rglob("*") if p.is_file())
+    (stage / "DEBIAN").mkdir()
+    (stage / "DEBIAN/control").write_text(f"""Package: {PACKAGE}
+Version: {version}
+Section: games
+Priority: optional
+Architecture: amd64
+Maintainer: Sunday Service Kart <RobSpectre@users.noreply.github.com>
+Installed-Size: {size}
+Depends: libc6, libgcc-s1, libstdc++6, libx11-6, libxrandr2, libxi6, libxcursor1, libgl1 | libvulkan1
+Homepage: https://github.com/RobSpectre/sunday-service-kart
+Description: Sunday Service Kart Paintball Party
+ Race karts, chase the crown and play paintball in local and online matches.
+""")
+    for path in (stage, *stage.rglob("*")):
+        path.chmod(0o755 if path.is_dir() or path.stat().st_mode & 0o111 else 0o644)
+    dpkg = program("dpkg-deb")
+    subprocess.run([dpkg, "--build", "--root-owner-group", "-Zgzip", "-z6", stage, work / LINUX], check=True)
+    check = work / "check"
+    subprocess.run([dpkg, "--raw-extract", work / LINUX, check], check=True)
+    compare_files(stage, check)
+    if not os.access(check / "opt" / PACKAGE / "SundayServiceKart.x86_64", os.X_OK):
+        raise ValueError("Linux game is not executable")
     return work / LINUX
 
 

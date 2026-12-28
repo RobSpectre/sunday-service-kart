@@ -76,10 +76,14 @@ namespace SundayServiceKart
             listener.transform.SetParent(transform,false);
             listener.AddComponent<AudioListener>();
             audioOutput=listener.AddComponent<AudioOutput>();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            server="wss://sunday-service-kart.onrender.com";
+#else
             var args=Environment.GetCommandLineArgs();
             server=Environment.GetEnvironmentVariable("SSK_SERVER")??"wss://sunday-service-kart.onrender.com";
             int host=Array.IndexOf(args,"--server");
             if(host>=0 && host+1<args.Length)server=args[host+1];
+#endif
             sound=new KartSound(gameObject);
             input.Reset();
             LoadUI();
@@ -93,6 +97,9 @@ namespace SundayServiceKart
             roster=JsonUtility.FromJson<Roster>(data.text);
             if(roster?.Drivers?.Length!=SimRace.DriverCount || roster.Courses?.Length!=SimRace.CourseCount)
             {Fail("Rebuild the course and driver catalog with npm run unity:prepare.");return;}
+#if UNITY_WEBGL && !UNITY_EDITOR
+            OpenWebRoom();
+#else
             int matches=Array.IndexOf(args,"--test-matches");
             if(matches>=0 && matches+1<args.Length){StartCoroutine(CheckMatches(args[matches+1]));return;}
             if(Array.IndexOf(args,"--test-controls")>=0)
@@ -227,6 +234,7 @@ namespace SundayServiceKart
             displayOutput.Restore(args);
             if(Array.IndexOf(args,"--skip-intro")>=0)Go(Page.Title);
             else StartOpening();
+#endif
         }
         void Go(Page next,int select=0)
         {
@@ -297,10 +305,10 @@ namespace SundayServiceKart
         }
         static SimTrack ReadCourse(int id)
         {
-            var path=Path.Combine(Application.streamingAssetsPath,"Routes",id+".json");
-            var track=JsonUtility.FromJson<SimTrack>(File.ReadAllText(path));
-            var solids=Path.Combine(Application.streamingAssetsPath,"KartArt","solids"+id+".json");
-            track.Scenery=JsonUtility.FromJson<SimScenery>(File.ReadAllText(solids));
+            var path=Path.Combine(KartFiles.Root,"Routes",id+".json");
+            var track=JsonUtility.FromJson<SimTrack>(KartFiles.ReadAllText(path));
+            var solids=Path.Combine(KartFiles.Root,"KartArt","solids"+id+".json");
+            track.Scenery=JsonUtility.FromJson<SimScenery>(KartFiles.ReadAllText(solids));
             if(track.Scenery?.boxes==null || track.Scenery.boxes.Length==0)
                 throw new InvalidDataException("Missing course collision data.");
             return track;

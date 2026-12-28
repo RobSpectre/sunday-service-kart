@@ -57,6 +57,9 @@ namespace SundayServiceKart
             detected = Detect(SystemInfo.graphicsDeviceName, SystemInfo.systemMemorySize,
                 SystemInfo.graphicsMemorySize, SystemInfo.processorCount);
             selected = Mathf.Clamp(PlayerPrefs.GetInt(SaveKey,0),0,Names.Length-1);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            detected = 1;
+#else
             var args = Environment.GetCommandLineArgs();
             Stats = Array.IndexOf(args,"--race-stats") >= 0;
             CustomWorkers = Array.IndexOf(args,"-job-worker-count") >= 0;
@@ -67,6 +70,7 @@ namespace SundayServiceKart
             if (flag >= 0 && flag + 1 < args.Length)
                 for (int i = 0; i < Names.Length; ++i)
                     if (string.Equals(args[flag+1],Names[i],StringComparison.OrdinalIgnoreCase)) selected = i;
+#endif
             Apply();
         }
 

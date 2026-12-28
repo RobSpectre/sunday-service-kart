@@ -17,6 +17,9 @@ partyRoutes.add("/paintball-v9");
 partyRoutes.add("/paintball-v10");
 // Desktop 0.28.0 adds crew battles, more vehicles and paint launchers.
 partyRoutes.add("/paintball-v11");
+// The WebGL build runs the same Unity simulation as desktop 0.28.
+export const crossplayRoute = "/paintball-web-v11";
+partyRoutes.add(crossplayRoute);
 const validClass = cc => cc === 50 || cc === 100 || cc === 200;
 // v5 adds the Grand Prix, courses 22 to 26.
 const venues = route => Number(route.split("-v").pop()) >= 5 ? 27 : 22;

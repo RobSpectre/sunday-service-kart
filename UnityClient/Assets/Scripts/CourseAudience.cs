@@ -41,8 +41,8 @@ namespace SundayServiceKart
 
         void BuildAudience()
         {
-            var path=Path.Combine(Application.streamingAssetsPath,"KartArt","audience"+id+".json");
-            var map=JsonUtility.FromJson<AudienceMap>(File.ReadAllText(path));
+            var path=Path.Combine(KartFiles.Root,"KartArt","audience"+id+".json");
+            var map=JsonUtility.FromJson<AudienceMap>(KartFiles.ReadAllText(path));
             var costumes=new Dictionary<int,Costume>();
             origin=Vector3.zero;
             bearing=Quaternion.identity;

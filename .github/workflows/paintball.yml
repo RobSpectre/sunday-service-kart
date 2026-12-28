@@ -57,8 +57,8 @@ jobs:
           name: Paintball-Party-Installers
           path: |
             UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/*.exe
-            UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/*.pkg
-            UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/*.run
+            UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/*.dmg
+            UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/*.deb
             UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/*.html
             UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/race-tickets.pdf
             UnityClient/Builds/Paintball/Distribute/${{ github.sha }}/SHA256SUMS.txt

@@ -6,7 +6,33 @@ namespace SundayServiceKart
 {
     public sealed partial class ServiceKart
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        internal const string RoomPath="/paintball-web-v11";
+
+        void OpenWebRoom()
+        {
+            var pageUrl=new Uri(Application.absoluteURL);
+            // Same-origin local development. Never accept a relay from an invitation.
+            if(pageUrl.IsLoopback)server=pageUrl.GetLeftPart(UriPartial.Authority);
+            OpenOnline();
+            var invite=System.Text.RegularExpressions.Regex.Match(pageUrl.Fragment,
+                @"^#join=([0-9]{6})(?:&driver=([0-9]{1,2}))?$");
+            if(invite.Success)
+            {
+                joinCode=invite.Groups[1].Value;
+                if(int.TryParse(invite.Groups[2].Value,out int driver) && driver<SimRace.DriverCount)
+                {
+                    picks[0]=driver;
+                    selectedKarts[0]=starterKarts[driver];
+                    Connect();
+                    return;
+                }
+            }
+            Go(Page.Join,joinCode.Length==6?11:0);
+        }
+#else
         internal const string RoomPath="/paintball-v11";
+#endif
         const int ManualSteering=1<<23;
         // Bit 14 is a reserved one-tick action ignored by older players.
         const int ReadySignal=1<<14;

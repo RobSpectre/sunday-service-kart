@@ -1,6 +1,6 @@
 # Sharing Paintball Party
 
-For a family, send the [download page](https://github.com/RobSpectre/sunday-service-kart/tree/kid-friendly#readme) or copy the link for their platform. Choose Windows Setup, the macOS package or the Linux executable. The installers are unsigned and have no automatic updater. See the [platform instructions](../tools/INSTALLERS.md) for installation and removal.
+For a family, send the [download page](https://github.com/RobSpectre/sunday-service-kart/tree/kid-friendly#readme) or copy the link for their platform. Choose Windows Setup, the macOS disk image or the Debian package. The installers are unsigned and have no automatic updater. See the [platform instructions](../tools/INSTALLERS.md) for installation and removal.
 
 ## Make a release
 
@@ -21,3 +21,16 @@ Publishing checks the remote branch, creates a draft and verifies the uploaded f
 The [branch workflow](../.github/workflows/paintball.yml) checks the README download links against the version, runs the installer tests that need no players and builds the offline game on every push. The optional desktop job uses the same build command and uploads the verified public files together as **Paintball-Party-Installers**. CI artifacts last 14 days. Use the published release for distribution.
 
 To enable the desktop job, provide a dedicated, isolated Linux x64 runner labeled `paintball-unity` with the prerequisites above and set the repository variable `PAINTBALL_UNITY_RUNNER` to `enabled`. The workflow accepts pushes to `kid-friendly` only and has read-only repository access. Keep the editor license on the build host. Publishing remains an explicit command.
+
+## Online web player
+
+Use the same prepared project and matching Unity Web build module as the desktop release. Run the following commands with UNITY_EDITOR set to the editor executable.
+
+```sh
+"$UNITY_EDITOR" -batchmode -nographics -quit -projectPath "$PWD/UnityClient" -buildTarget WebGL -executeMethod SundayServiceKart.BuildClient.Build -logFile -
+python3 tools/package-crossplay.py
+unzip UnityClient/Builds/Paintball/Sunday-Service-Kart-Paintball-Web.zip -d UnityClient/Builds/WebTest
+node tools/check-crossplay.mjs UnityClient/Builds/WebTest
+```
+
+The ZIP contains the hosted build. Its game data already includes course files. Upload the ZIP as an additional release asset and pin its tag and SHA-256 in the main branch Pages workflow. The download links in the offline game point to the hosted player. Keep the web and desktop room versions paired only while their simulations match. Deploy the matching relay, then run `node tools/check-crossplay.mjs --live`. On Linux with Xvfb set SSK_DESKTOP to the actual Linux game executable to test a native host.

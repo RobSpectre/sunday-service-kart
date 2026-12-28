@@ -3,10 +3,10 @@
 <!-- paintball-downloads -->
 ## [Download Paintball Party 0.28.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.28.0)
 
-[Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS installer (.pkg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-macOS.pkg) · [Linux installer (.run)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Linux.run) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Party.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/SHA256SUMS.txt)
+[Play online](https://robspectre.github.io/sunday-service-kart/paintball/) · [Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS (.dmg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-macOS.dmg) · [Linux (.deb)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Linux.deb) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Crossplay.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
-Close the game before installing. Run Setup on Windows or open the package on macOS. On Linux x86-64, in your download folder, run `chmod +x Sunday-Service-Kart-Paintball-Linux.run && ./Sunday-Service-Kart-Paintball-Linux.run`. The installers are unsigned and updates are manual. The [desktop guide](UnityClient/README.md) covers setup and controls. For the browser game, save the offline HTML and open it locally.
+Close the game before installing. Run Setup on Windows. On macOS, open the DMG and drag the app to Applications. On Debian or Ubuntu x86-64, run `sudo apt install ./Sunday-Service-Kart-Paintball-Linux.deb` in your download folder. The installers are unsigned and updates are manual. See the [installation guide](tools/INSTALLERS.md) for older installs.
 
 ![Callan, Gavin, Brian and Nolan in their Halloween costumes](docs/costume-drivers.png)
 
@@ -31,13 +31,13 @@ The [desktop guide](UnityClient/README.md) covers the arenas and controls. The b
 
 ## Race online
 
-Use version 0.28.0 on all desktop computers. Windows, Mac and Linux players can race together. Older desktop releases and the browser game have separate rooms.
+Use version 0.28.0 on all desktop computers. Windows, Mac and Linux players can race together. Friends can [join the same room in a WebGL 2 browser](https://robspectre.github.io/sunday-service-kart/paintball/). Allow about 300 MB for the first load. Older desktop releases use separate rooms.
 
 1. On desktop, choose **Online → Create room**, select the game, drivers and course or arena, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
 2. On the other devices, choose **Online → Join room**, enter the code and pick your drivers and karts.
 3. Check who's on the grid and choose **Start race** or **Start match** on the host. Up to twelve drivers can race. **Back to room** brings everyone together for another race.
 
-In the browser, pick a driver, then choose **Online** or press **O**. Each browser brings one driver. Create a room to choose an engine and course, or enter the code and choose **Join**.
+In the updated offline HTML game, pick a driver, then choose **Online** or press **O**. Enter the six-digit code and choose **Join desktop** to play online with 0.28.0. **Create room** and **Join** still use browser-only races.
 
 Both editions use the original game's room server. Paintball Party rooms have no public directory or chat. Anyone with the code and matching edition can join before the start, so give it only to friends. Opening the pause menu leaves the online race running. If a player disconnects, a computer driver takes over. If the host leaves, the longest-connected remaining device becomes host. The new host can start a rematch even if everyone else has left.
 

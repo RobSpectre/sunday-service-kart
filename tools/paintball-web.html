@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Paintball Party · Sunday Service Kart</title>
+<link rel="icon" href="kart.png">
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; background:#0c1e45; color:white; font:17px/1.45 system-ui,sans-serif; text-align:center }
+  main { position:fixed; inset:0; display:grid; place-content:center; padding:24px; background:radial-gradient(ellipse at top,#194983,transparent 75%),#0c1e45 }
+  img { width:min(22vh,140px); margin:auto; border-radius:24%; box-shadow:0 6px #061333 }
+  h1 { font-size:clamp(34px,6vw,62px); margin:20px 0 0; letter-spacing:-.05em; font-weight:950; font-style:italic; line-height:1.1 }
+  p { margin:.6em auto; max-width:30em; text-wrap:balance }
+  #status { color:#7df4d7; font-weight:700 }
+  progress { margin:12px auto; width:min(330px,90%); height:18px; accent-color:#ffce3f }
+  button { margin:12px auto; font:inherit; font-weight:bold; background:#ffce3f; color:#0c1e45; border:0; border-radius:1em; padding:.6em 1.2em; cursor:pointer }
+  canvas { display:block; width:100vw; height:100dvh; outline:0 }
+  [hidden] { display:none }
+</style>
+<canvas id="unity-canvas" tabindex="0" aria-label="Sunday Service Kart Paintball Party"></canvas>
+<main>
+  <img src="kart.png" alt="">
+  <h1>Paintball Party</h1>
+  <p id="status" role="status">Loading the online game…</p>
+  <progress aria-label="Game download" max="1" value="0"></progress>
+  <p>Join friends on desktop with their six-digit room code. Keep this tab open and active while you play.</p>
+  <button hidden onclick="location.reload()">Try again</button>
+</main>
+<script>
+  const canvas = document.querySelector("canvas");
+  const message = document.querySelector("#status");
+  const progress = document.querySelector("progress");
+  function failed(error) {
+    console.error(error);
+    message.textContent = "Unable to load. Check your connection and use a WebGL 2 browser with hardware acceleration.";
+    progress.hidden = true;
+    document.querySelector("button").hidden = false;
+  }
+  const script = document.createElement("script");
+  script.src = "Build/WebGL.loader.js";
+  script.onerror = failed;
+  script.onload = () => createUnityInstance(canvas, {
+    dataUrl: "Build/WebGL.data.unityweb",
+    frameworkUrl: "Build/WebGL.framework.js.unityweb",
+    codeUrl: "Build/WebGL.wasm.unityweb",
+    companyName: "Sunday Service",
+    productName: "Sunday Service Kart Paintball",
+    productVersion: "VERSION",
+    devicePixelRatio: 1
+  }, amount => {
+    progress.value = amount;
+    message.textContent = amount < .9 ? "Loading game · " + Math.floor(amount*100) + "%" : "Starting the game…";
+  }).then(() => {
+    document.querySelector("main").hidden = true;
+    canvas.focus();
+  }).catch(failed);
+  document.body.append(script);
+</script>
+</html>

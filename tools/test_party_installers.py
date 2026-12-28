@@ -10,7 +10,6 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
-import xml.etree.ElementTree as ET
 import zipfile
 
 import party_installers as installers
@@ -45,7 +44,7 @@ class PublicFiles(unittest.TestCase):
     def test_only_installers_and_extras(self):
         urls = release["links"]()
         expected = {"Sunday-Service-Kart-Paintball-" + suffix
-                    for suffix in ("Setup.exe", "macOS.pkg", "Linux.run", "Party.html")}
+                    for suffix in ("Setup.exe", "macOS.dmg", "Linux.deb", "Crossplay.html")}
         expected.add("race-tickets.pdf")
         self.assertEqual(set(release["FILES"].values()), expected)
         for name in expected | {"SHA256SUMS.txt"}:
@@ -56,7 +55,7 @@ class PublicFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             stage = Path(tmp)
             for name in release["FILES"].values():
-                (stage / name).write_bytes({".exe": b"MZ", ".pkg": b"xar!", ".run": b"\x7fELF"}
+                (stage / name).write_bytes({".exe": b"MZ", ".dmg": b"koly"+bytes(508), ".deb": b"!<arch>\n"}
                                            .get(Path(name).suffix, b"extra"))
             sums = stage / release["SUMS"]
             sums.write_text(release["checksums"](stage))
@@ -92,6 +91,17 @@ class PublicFiles(unittest.TestCase):
                     installers.unpack_zip(archive, Path(temp) / "unpacked", "0.21.0")
                 self.assertFalse((Path(temp) / "unpacked/escape").exists())
 
+    def test_linux_rejects_links_and_parent_traversal(self):
+        for name, kind in (("link", tarfile.SYMTYPE), ("../escape", tarfile.REGTYPE)):
+            with tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / "portable.tar.gz"
+                with tarfile.open(path, "w:gz") as archive:
+                    item = tarfile.TarInfo(installers.GAME + "/" + name)
+                    item.type = kind
+                    archive.addfile(item)
+                with self.assertRaisesRegex(ValueError, "Unexpected Linux"):
+                    installers.unpack_linux(path, Path(temp), "0.28.0")
+
     def test_bad_archive_digest_stops_before_compilation(self):
         with tempfile.TemporaryDirectory() as tmp:
             portable = Path(tmp)
@@ -103,69 +113,28 @@ class PublicFiles(unittest.TestCase):
 
 @unittest.skipUnless(VERSION, "set PAINTBALL_TEST_VERSION to the version in local portable archives")
 class BuiltPlayers(unittest.TestCase):
-    def test_public_stage_and_linux_lifecycle(self):
+    def test_public_stage_and_linux_installation_files(self):
         installers.check_tools()
         portable = release["DIST"].parent / "Release"
         with tempfile.TemporaryDirectory(prefix="paintball-test-") as tmp:
             # Match build:party's separate source export without invoking Git or Unity.
             src = Path(tmp) / "export"
-            for name in ("tools/paintball-linux.go", "tools/paintball.nsi", *map(str, (installers.ICON, installers.ICON_SMALL))):
+            for name in ("UnityClient/README.md", "tools/paintball.nsi", *map(str, (installers.ICON, installers.ICON_SMALL))):
                 (src / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(installers.ROOT / name, src / name)
             stage = Path(tmp) / "public"
             stage.mkdir()
             release["stage_public"](portable, stage, src, VERSION)
             subprocess.run(["sha256sum", "-c", release["SUMS"]], cwd=stage, check=True)
-
-            # Use an independent XAR reader for the distribution and receipt XML.
-            def xml(path):
-                return ET.fromstring(subprocess.check_output(
-                    [installers.program("7z"), "x", "-txar", "-so", stage / installers.MAC, path]))
-            dist = xml("Distribution")
-            package = xml("Paintball.pkg/PackageInfo")
-            self.assertEqual(dist.find("pkg-ref").text, "#Paintball.pkg")
-            self.assertEqual(package.get("identifier"), dist.find("pkg-ref").get("id"))
-            self.assertEqual(package.get("install-location"), "/Applications")
-            self.assertEqual(package.get("version"), VERSION)
-            self.assertEqual(package.find("bundle-version/bundle").get("CFBundleIdentifier"), installers.BUNDLE)
-            self.assertIsNone(package.find("scripts"))
-
-            home = Path(tmp) / "test user"
-            data = home / "data"
-            env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(data))
-            installer = stage / installers.LINUX
-            game = data / "sunday-service-kart-paintball"
-            menu = data / "applications" / (game.name + ".desktop")
-            player = game / "SundayServiceKart.x86_64"
-            subprocess.run([installer], env=env, check=True)
-            self.assertTrue(os.access(player, os.X_OK))
-            self.assertIn(f'Exec="{player}"', menu.read_text())
-            if shutil.which("desktop-file-validate"):
-                subprocess.run(["desktop-file-validate", menu], check=True)
-            self.assertEqual((game / "version.txt").read_text().strip(), VERSION)
-            self.assertFalse((game / "linux-launcher.py").exists())
-            self.assertEqual((game / "race-tickets.pdf").read_bytes(), (stage / "race-tickets.pdf").read_bytes())
-            with tarfile.open(portable / (installers.BASE + "Linux.tar.gz"), "r:gz") as archive:
-                for member in archive:
-                    if member.isfile():
-                        path = game / Path(member.name).relative_to(installers.GAME)
-                        with archive.extractfile(member) as stream:
-                            self.assertEqual(installers.digest(path), hashlib.file_digest(stream, "sha256").hexdigest(),
-                                             member.name)
-                        self.assertEqual(path.stat().st_mode & 0o700, member.mode & 0o700)
-            player.unlink()
-            subprocess.run([installer], env=env, check=True)
-            self.assertTrue(os.access(player, os.X_OK))
-            unrelated = game / "family.txt"
-            unrelated.write_text("Keep me")
-            for args in ([], ["--uninstall"]):
-                result = subprocess.run([installer, *args], env=env, capture_output=True)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(unrelated.read_text(), "Keep me")
-            unrelated.unlink()
-            subprocess.run([installer, "--uninstall"], env=env, check=True)
-            self.assertFalse(game.exists())
-            self.assertFalse(menu.exists())
+            deb = stage / installers.LINUX
+            for field, expected in (("Package", installers.PACKAGE), ("Architecture", "amd64"), ("Version", VERSION)):
+                self.assertEqual(subprocess.check_output(["dpkg-deb", "-f", deb, field], text=True).strip(), expected)
+            dest = Path(tmp) / "extract"
+            subprocess.run(["dpkg-deb", "-x", deb, dest], check=True)
+            menu = dest / f"usr/share/applications/{installers.PACKAGE}.desktop"
+            self.assertIn(f"Exec=/opt/{installers.PACKAGE}/SundayServiceKart.x86_64", menu.read_text())
+            self.assertTrue(os.access(dest / "opt" / installers.PACKAGE / "SundayServiceKart.x86_64", os.X_OK))
+            self.assertTrue((dest / f"usr/share/icons/hicolor/256x256/apps/{installers.PACKAGE}.png").is_file())
 
 
 if __name__ == "__main__":

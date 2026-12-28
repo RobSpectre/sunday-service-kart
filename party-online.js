@@ -10,19 +10,22 @@ const readySignal = 1<<14;
 export function onlineMenu({show, who, where, raceSetup, cc = defaultCC, image, plan, start, clear}) {
   const dialog = $("dialog");
   function menu() {
-    show("Online", `<p>Race as <b>${names[who]}</b> with up to eleven friends. Everyone needs the browser edition.</p>
-      <p>Choose an engine and course for your room or join a friend’s three-lap race.</p>
+    show("Online", `<p>Race as <b>${names[who]}</b>. Create a browser room or enter a friend’s code.</p>
+      <p>Use Join for browser races. Join desktop loads the full 0.28.0 game online (about 300 MB).</p>
       <input class="room-code" aria-label="Room code" inputmode="numeric" maxlength="6" placeholder="6 digits" autocomplete="off">`,
       {Back:()=>{}, "Create room":()=>raceSetup((course, speed)=>{
         where = course;
         cc = speed;
         connect("");
-      }, "Open room", menu), Join:()=>connect(code.value)});
+      }, "Open room", menu), "Join desktop":()=>{
+        location.assign("https://robspectre.github.io/sunday-service-kart/paintball/#join="+code.value+"&driver="+who);
+      }, Join:()=>connect(code.value)});
     const code = $(".room-code"), join = $("dialog footer").lastChild;
-    join.disabled = true;
+    const desktop = join.previousElementSibling;
+    desktop.disabled = join.disabled = true;
     code.oninput = () => {
       code.value = code.value.replace(/[^0-9]/g,"");
-      join.disabled = code.value.length !== 6;
+      desktop.disabled = join.disabled = code.value.length !== 6;
     };
     code.onkeydown = e => { if (e.key==="Enter") {e.preventDefault();join.click();} };
   }

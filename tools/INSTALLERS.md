@@ -6,17 +6,17 @@ Use the [Paintball release guide](../docs/paintball-releases.md) for the version
 
 ## Prepare the Linux builder
 
-On Ubuntu 24.04 x86-64 with FFmpeg, curl, make and g++ available, run this once from the repository root.
+On Ubuntu 24.04 x86-64 with FFmpeg, curl, CMake, make, g++, zlib1g-dev and libbz2-dev available, run this once from the repository root.
 
 ```sh
 bash tools/prepare-party-tools.sh
 ```
 
-The script downloads Ubuntu packages with APT and extracts them under the ignored `.unity-local/paintball-tools`. It also builds [bomutils](https://github.com/hogliux/bomutils) from a checksum-pinned source archive with a fix for its `lsbom` reader. No root access is needed. The Go cache stays in that directory. The build checks for tools before starting Unity.
+The script downloads Ubuntu packages with APT and extracts them under the ignored `.unity-local/paintball-tools`. It builds [Mozilla’s libdmg-hfsplus](https://github.com/mozilla/libdmg-hfsplus) from a pinned archive with a checked SHA-256. No root access is needed on the builder.
 
-For a pre-provisioned runner, put NSIS 3 with the amd64 Unicode stubs, FFmpeg, 7-Zip (`7z` or `7zz`), libarchive's `bsdtar` with XAR and odc support, working `mkbom` and `lsbom`, and Go 1.22+ on PATH. A clean CI checkout can remove ignored directories.
+For a pre-provisioned runner, put NSIS 3 with amd64 Unicode stubs, FFmpeg, 7-Zip, mkfs.hfsplus, hfsplus, dmg, dpkg-deb and desktop-file-validate on PATH.
 
-Close the game before installing a newer release. The installers are unsigned. Windows or macOS may warn or block opening them. The Mac package has no Developer ID signature or notarization.
+Close the game before updating. The installers are unsigned. The Mac app has a local signature and has no Developer ID or notarization.
 
 ## Windows
 
@@ -26,34 +26,18 @@ The builder makes the icon from `UnityClient/Assets/Icon` (`AppIconSmall.png` up
 
 ## macOS
 
-Open `Sunday-Service-Kart-Paintball-macOS.pkg` in Installer. The game, tickets, credits and guide go in `/Applications/Sunday Service Kart Paintball/`. Open `Sunday Service Kart Paintball.app` there. To remove the game, move the installed folder to the Trash.
+Open `Sunday-Service-Kart-Paintball-macOS.dmg`. Drag the app to Applications. Copy Extras separately if you want the tickets, guide and credits. Eject the image. Move the app to the Trash to uninstall. Older PKG installs kept a separate folder inside Applications.
 
-The Linux builder checks the Paintball bundle ID, version and both Intel and Apple silicon slices. It preserves the contents of the Unity app, creates a gzip-compressed cpio payload with matching bill of materials and wraps it in a flat XAR distribution. It reads the result back and checks files, permissions and receipt entries. The package uses no install scripts.
+The builder checks the bundle identifier, version, resource seal and Intel and Apple silicon slices. It creates an HFS+ disk image with an Applications shortcut, then extracts and compares the files and executable permissions.
 
-## Linux
+## Debian and Ubuntu (amd64)
 
-From the download folder, run the following commands as the player.
+From your download folder, run `sudo apt install ./Sunday-Service-Kart-Paintball-Linux.deb`. Open **Sunday Service Kart Paintball** from the applications menu. Run `sudo apt remove sunday-service-kart-paintball` to remove the package.
 
-```sh
-chmod +x Sunday-Service-Kart-Paintball-Linux.run
-./Sunday-Service-Kart-Paintball-Linux.run
-```
+The game installs in `/opt/sunday-service-kart-paintball` for all users. A previous per-user .run installation can override the new launcher. If migrating, move any personal files out of that old installation folder and use `./Sunday-Service-Kart-Paintball-Linux.run --uninstall` as that user. The DEB leaves per-user files alone.
 
-The static x86-64 executable contains the compressed player and icon. It verifies the embedded checksum and extracts to a staging folder before replacing an existing installation. Start **Sunday Service Kart - Paintball Party** from the applications menu. The default location is `~/.local/share/sunday-service-kart-paintball`. A configured absolute `XDG_DATA_HOME` replaces `~/.local/share`.
+## Checks
 
-Run the same installer with `--check` to verify the payload in a temporary directory or `--uninstall` to remove the game and its menu entry. Move added files out of the installation folder before reinstalling or removing it. Player settings stay separate.
+Run `python3 tools/test_party_installers.py`. Set `PAINTBALL_TEST_VERSION` to the version in the local Release archives to build and extract all three installers and verify the public checksums.
 
-## Test without Unity or publishing
-
-```sh
-python3 tools/test_party_installers.py
-PAINTBALL_TEST_VERSION=0.24.0 python3 tools/test_party_installers.py -v
-```
-
-Set the version in the second command to the version inside the local `Release` archives. It builds all three installers in temporary storage, verifies the public checksums, reads the Mac package metadata and exercises Linux install, repair and removal in a disposable profile. It leaves the archives and public distribution folders alone.
-
-Before distributing, test Windows install, both shortcuts, reinstall and removal on a Windows machine. On a Mac, check the package in Installer, open the installed app and verify the app signature with `codesign --verify --deep --strict`. Linux extraction tests cannot exercise those platform checks.
-
-### Hosted installation checks
-
-On the published prerelease, dispatch `installers.yml` on **kid-friendly** with the bare version (for example `0.24.0`), `mac_sha256` and `setup_sha256` from the local verified checksums. This uses disposable Windows and macOS runners and a read-only token. The Windows job checks both shortcuts, repair and uninstall. The Mac job runs Installer and checks the receipt, both architectures and the app's local signature.
+Dispatch `installers.yml` on **kid-friendly** with the version and the verified `mac_sha256`, `deb_sha256` and `setup_sha256` values. Disposable runners mount and copy the Mac app, verify its local signature and both architectures, and exercise installation, repair and removal on Linux and Windows.

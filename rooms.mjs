@@ -1,4 +1,4 @@
-import { partyRoutes, partyRelay } from "./paintball-rooms.mjs";
+import { partyRoutes, partyRelay, crossplayRoute } from "./paintball-rooms.mjs";
 import { venues, cups, desktopVenues, desktopCups } from "./catalog.js";
 import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer } from "ws";
@@ -180,14 +180,20 @@ export function attachRooms(
       );
     }
     if (partyRoutes.has(request.url)) {
-      // File downloads send Origin: null. Never relax origin checks on
-      // the existing game or allow browser connections to desktop rooms.
       const origin = request.headers.origin;
-      if (request.url.startsWith("/paintball-v") ? origin !== undefined :
-          origin !== "null" && origin !== "https://robspectre.github.io" && !allowed(request, gameOrigin))
+      const crossplay = request.url === crossplayRoute;
+      // Only the hosted Unity build shares the native v11 grid. A local
+      // HTML download (opaque origin) still uses its browser-only protocol.
+      if (request.url.startsWith("/paintball-v")) {
+        if (origin !== undefined) return reject("403 Forbidden");
+      } else if (crossplay && (!origin || origin === "null")) {
         return reject("403 Forbidden");
+      } else if (origin !== "null" && origin !== "https://robspectre.github.io" && !allowed(request, gameOrigin)) {
+        return reject("403 Forbidden");
+      }
       if (wss.clients.size >= maxClients) return reject("503 Service Unavailable");
-      return wss.handleUpgrade(request, socket, head, client => party.connect(client, request.url));
+      const route = crossplay ? "/paintball-v11" : request.url;
+      return wss.handleUpgrade(request, socket, head, client => party.connect(client, route));
     }
     if (partyOnly) return reject("404 Not Found");
     const garage = garageRoutes.has(request.url);

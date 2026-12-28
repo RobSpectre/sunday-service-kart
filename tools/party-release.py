@@ -21,7 +21,7 @@ VERSION = re.search(r"^  bundleVersion: (\d+\.\d+\.\d+)$",
                     (PROJECT / "ProjectSettings/ProjectSettings.asset").read_text(), re.M)[1]
 TAG = "paintball-v" + VERSION
 URL = f"https://github.com/{REPO}/releases"
-HTML = BASE + "Party.html"
+HTML = BASE + "Crossplay.html"
 FILES = {
     **INSTALLERS,
     "Offline HTML": HTML,
@@ -36,6 +36,7 @@ def output(*args):
 
 def links():
     links = [f"[{label}]({URL}/download/{TAG}/{name})" for label, name in FILES.items()]
+    links.insert(0, "[Play online](https://robspectre.github.io/sunday-service-kart/paintball/)")
     links.append(f"[Checksums]({URL}/download/{TAG}/{SUMS})")
     return f"## [Download Paintball Party {VERSION}]({URL}/tag/{TAG})\n\n" + " · ".join(links)
 
@@ -62,8 +63,12 @@ def verify(folder):
     if ({p.name for p in files} != {*FILES.values(), SUMS}
             or any(p.is_symlink() or not p.is_file() for p in files)):
         raise ValueError("Unexpected or missing public release files")
-    for name, magic in ((WINDOWS, b"MZ"), (MAC, b"xar!"), (LINUX, b"\x7fELF")):
+    for name, magic in ((WINDOWS, b"MZ"), (MAC, b"koly"), (LINUX, b"!<arch>\n")):
         with (folder / name).open("rb") as stream:
+            if name == MAC:
+                if (folder / name).stat().st_size < 512:
+                    raise ValueError(f"Invalid installer format: {name}")
+                stream.seek(-512, os.SEEK_END)
             if stream.read(len(magic)) != magic:
                 raise ValueError(f"Invalid installer format: {name}")
     if checksums(folder) != (folder / SUMS).read_text():
@@ -136,9 +141,9 @@ def publish(sha, folder):
     require_branch()
     notes = links() + "\n\nClose the game before installing. These installers are unsigned and have no automatic updater.\n\n" \
         "- On Windows, run Setup and start Paintball Party from the Start menu.\n" \
-        "- On macOS, open the package and look in Applications → Sunday Service Kart Paintball.\n" \
-        f"- On Linux x86-64, run `chmod +x {LINUX} && ./{LINUX}` in the download folder, then open the game from your applications menu.\n" \
-        "- For the browser, save the HTML and open it locally.\n\n" \
+        "- On macOS, open the DMG and drag the app to Applications.\n" \
+        f"- On Debian or Ubuntu x86-64, run `sudo apt install ./{LINUX}` in the download folder, then open the game from your applications menu.\n" \
+        "- In the HTML game choose Online and enter the code. Use Join desktop for desktop rooms.\n\n" \
         f"[Playing and controls](https://github.com/{REPO}/blob/{TAG}/UnityClient/README.md)"
     title = "Sunday Service Kart · Paintball Party " + VERSION
     # Never overwrite a published download. Resume an interrupted draft only for this commit.

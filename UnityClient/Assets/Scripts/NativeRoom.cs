@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Concurrent;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System.Runtime.InteropServices;
+#else
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+#endif
 using UnityEngine;
 
 namespace SundayServiceKart
@@ -30,9 +34,17 @@ namespace SundayServiceKart
         }
 
         readonly ConcurrentQueue<Message> incoming = new ConcurrentQueue<Message>();
+        int nextFrame, racers;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] static extern int KartConnect(string address);
+        [DllImport("__Internal")] static extern int KartSend(string data);
+        [DllImport("__Internal")] static extern string KartReceive();
+        [DllImport("__Internal")] static extern void KartDisconnect();
+#else
         readonly ConcurrentQueue<byte[]> outgoing = new ConcurrentQueue<byte[]>();
         readonly SemaphoreSlim ready = new SemaphoreSlim(0);
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+#endif
         readonly object gate = new object();
         int[] held;
         bool stopped;
@@ -58,6 +70,13 @@ namespace SundayServiceKart
                 Scheme = address.Scheme == "https" || address.Scheme == "wss" ? "wss" : "ws",
                 Path = ServiceKart.RoomPath, Query = "", Fragment = ""
             };
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (KartConnect(endpoint.Uri.AbsoluteUri) == 0)
+            {
+                Stop("Could not connect to the room server.");
+                return;
+            }
+#endif
             held = new int[drivers.Length];
             code = (code ?? "").Trim().ToUpperInvariant();
             Send(new Request
@@ -66,13 +85,26 @@ namespace SundayServiceKart
                 code = code, drivers = drivers, where = where, cc = code.Length == 0 ? cc : 0,
                 vehicles = vehicles, layout = layout, mode = mode, arena = arena
             });
+#if !UNITY_WEBGL || UNITY_EDITOR
             // Socket I/O must continue answering pings and receiving ordered
             // ticks even while Unity is paused or the window is unfocused.
             _ = Task.Run(() => Run(endpoint.Uri));
+#endif
         }
 
         public bool TryRead(out Message message)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (!stopped)
+            {
+                string json = KartReceive();
+                if (json != null)
+                {
+                    try { Receive(json); }
+                    catch (Exception) { Stop("Invalid room message. Please rejoin."); }
+                }
+            }
+#endif
             if (!incoming.TryDequeue(out message)) return false;
             if (message.type == "start") Array.Clear(held, 0, held.Length);
             return true;
@@ -109,6 +141,9 @@ namespace SundayServiceKart
             lock (gate)
             {
                 if (stopped) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                if (KartSend(JsonUtility.ToJson(request)) == 0) Stop("Connection lost. Please rejoin the room.");
+#else
                 if (outgoing.Count >= 256)
                 {
                     Stop("The connection fell behind. Please rejoin the room.");
@@ -116,6 +151,7 @@ namespace SundayServiceKart
                 }
                 outgoing.Enqueue(Encoding.UTF8.GetBytes(JsonUtility.ToJson(request)));
                 ready.Release();
+#endif
             }
         }
 
@@ -126,10 +162,15 @@ namespace SundayServiceKart
                 if (stopped) return;
                 stopped = true;
                 if (reason != null) incoming.Enqueue(new Message { type = "error", message = reason });
+#if UNITY_WEBGL && !UNITY_EDITOR
+                KartDisconnect();
+#else
                 lifetime.Cancel();
+#endif
             }
         }
 
+#if !UNITY_WEBGL || UNITY_EDITOR
         async Task Run(Uri address)
         {
             using (var socket = new ClientWebSocket())
@@ -180,7 +221,6 @@ namespace SundayServiceKart
         async Task Read(ClientWebSocket socket)
         {
             byte[] buffer = new byte[4096];
-            int nextFrame = 0, racers = 0;
             while (!lifetime.IsCancellationRequested)
             {
                 int length = 0;
@@ -194,36 +234,41 @@ namespace SundayServiceKart
                     length += result.Count;
                 } while (!result.EndOfMessage);
 
-                var packet = JsonUtility.FromJson<Message>(Encoding.UTF8.GetString(buffer, 0, length));
-                if (packet.type == "error")
-                {
-                    Stop(packet.message ?? "Unable to join the room.");
-                    return;
-                }
-                if (packet.type == "lobby") racers = 0;
-                else if (packet.type == "start")
-                {
-                    racers = packet.grid.Length;
-                    nextFrame = 0;
-                }
-                else if (packet.type == "tick")
-                {
-                    if (racers == 0 || packet.frame != nextFrame++ || packet.inputs.Length != racers)
-                    {
-                        Stop("The race went out of sync. Please rejoin the room.");
-                        return;
-                    }
-                }
-                else if (packet.type != "host") return;
-
-                // Bound the queue if the device sleeps during a race.
-                if (incoming.Count >= 3600)
-                {
-                    Stop("The race queue filled. Please rejoin the room.");
-                    return;
-                }
-                incoming.Enqueue(packet);
+                Receive(Encoding.UTF8.GetString(buffer, 0, length));
             }
+        }
+#endif
+        void Receive(string json)
+        {
+            var packet = JsonUtility.FromJson<Message>(json);
+            if (packet.type == "error")
+            {
+                Stop(packet.message ?? "Unable to join the room.");
+                return;
+            }
+            if (packet.type == "lobby") racers = 0;
+            else if (packet.type == "start")
+            {
+                racers = packet.grid.Length;
+                nextFrame = 0;
+            }
+            else if (packet.type == "tick")
+            {
+                if (racers == 0 || packet.frame != nextFrame++ || packet.inputs.Length != racers)
+                {
+                    Stop("The race went out of sync. Please rejoin the room.");
+                    return;
+                }
+            }
+            else if (packet.type != "host") return;
+
+            // Bound the queue if the device sleeps during a race.
+            if (incoming.Count >= 3600)
+            {
+                Stop("The race queue filled. Please rejoin the room.");
+                return;
+            }
+            incoming.Enqueue(packet);
         }
     }
 }

@@ -78,7 +78,7 @@ namespace SundayServiceKart
         }
 
         static readonly Dictionary<(string, bool), Model> Models = new Dictionary<(string, bool), Model>();
-        static string Folder => Path.Combine(Application.streamingAssetsPath, "KartArt");
+        static string Folder => Path.Combine(KartFiles.Root, "KartArt");
 
         static GameObject Load(string key, bool light = false)
         {
@@ -745,7 +745,7 @@ namespace SundayServiceKart
                     // Archives are strictly sequential. Feeding the reader
                     // in chunks avoids keeping the entire decompressed city
                     // alongside its expanded meshes during course changes.
-                    using (var file = File.OpenRead(Path.Combine(Folder, key + ".kart")))
+                    using (var file = KartFiles.OpenRead(Path.Combine(Folder, key + ".kart")))
                     using (var zip = new GZipStream(file, CompressionMode.Decompress))
                     using (var stream = new BufferedStream(zip, 65536))
                     {
@@ -887,7 +887,7 @@ namespace SundayServiceKart
                     bool linear = (flags & 16) != 0;
                     var image = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear) { name = texture };
                     resources.Add(image);
-                    if (!image.LoadImage(File.ReadAllBytes(Path.Combine(Folder, texture)), true))
+                    if (!image.LoadImage(KartFiles.ReadAllBytes(Path.Combine(Folder, texture)), true))
                         throw new InvalidDataException("Failed to decode " + texture);
                     image.filterMode = FilterMode.Trilinear;
                     image.anisoLevel = 8;

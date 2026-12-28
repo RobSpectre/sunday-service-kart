@@ -7,7 +7,11 @@ on:
         required: true
         type: string
       mac_sha256:
-        description: SHA-256 of the macOS package
+        description: SHA-256 of the macOS disk image
+        required: true
+        type: string
+      deb_sha256:
+        description: SHA-256 of the Linux Debian package
         required: true
         type: string
       setup_sha256:
@@ -24,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     env:
@@ -36,14 +40,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MAC_SHA: ${{ inputs.mac_sha256 }}
+          DEB_SHA: ${{ inputs.deb_sha256 }}
           SETUP_SHA: ${{ inputs.setup_sha256 }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           prefix=Sunday-Service-Kart-Paintball
           if [[ "$RUNNER_OS" == macOS ]]; then
-            file=$prefix-macOS.pkg
+            file=$prefix-macOS.dmg
             expected=$MAC_SHA
+          elif [[ "$RUNNER_OS" == Linux ]]; then
+            file=$prefix-Linux.deb
+            expected=$DEB_SHA
           else
             file=$prefix-Setup.exe
             expected=$SETUP_SHA
@@ -51,22 +59,45 @@ jobs:
           [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
           gh release download "paintball-v$VERSION" --pattern "$file" --repo "$GITHUB_REPOSITORY"
           node -e 'const [file,expected]=process.argv.slice(1); require("assert").strictEqual(require("crypto").createHash("sha256").update(require("fs").readFileSync(file)).digest("hex"),expected)' "$file" "$expected"
-      - name: Check macOS receipt, installed files and universal game
+      - name: Mount the disk image and check the copied universal app
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
-          pkg="$PWD/Sunday-Service-Kart-Paintball-macOS.pkg"
-          sudo installer -pkg "$pkg" -target /
-          folder="/Applications/$GAME"
-          app="$folder/$GAME.app"
-          pkgutil --pkg-info com.sundayservice.kart.paintball.pkg
-          test "$(tr -d '\r\n' < "$folder/version.txt")" = "$VERSION"
-          test -s "$folder/race-tickets.pdf"
+          dmg="$PWD/Sunday-Service-Kart-Paintball-macOS.dmg"
+          mount="$RUNNER_TEMP/paintball"
+          mkdir "$mount"
+          hdiutil verify "$dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          test "$(readlink "$mount/Applications")" = /Applications
+          test "$(tr -d '\r\n' < "$mount/Extras/version.txt")" = "$VERSION"
+          test -s "$mount/Extras/race-tickets.pdf"
+          app="/Applications/$GAME.app"
+          sudo ditto "$mount/$GAME.app" "$app"
           test -s "$app/Contents/Resources/Data/Managed/Assembly-CSharp.dll"
           test -x "$app/Contents/MacOS/$GAME"
           lipo "$app/Contents/MacOS/$GAME" -verify_arch x86_64 arm64
           codesign --verify --deep --strict "$app"
+      - name: Install, reinstall and remove the Debian package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=./Sunday-Service-Kart-Paintball-Linux.deb
+          package=sunday-service-kart-paintball
+          test "$(dpkg-deb -f "$file" Package)" = "$package"
+          test "$(dpkg-deb -f "$file" Version)" = "$VERSION"
+          test "$(dpkg-deb -f "$file" Architecture)" = amd64
+          sudo apt-get update -qq
+          sudo apt-get install -y desktop-file-utils "$file"
+          sudo dpkg -i "$file"
+          test -x "/opt/$package/SundayServiceKart.x86_64"
+          test "$(stat -c %U /opt/$package/SundayServiceKart.x86_64)" = root
+          desktop-file-validate "/usr/share/applications/$package.desktop"
+          sudo dpkg -r "$package"
+          test ! -e "/opt/$package/SundayServiceKart.x86_64"
+          test ! -e "/usr/share/applications/$package.desktop"
       - name: Check Windows installation, shortcuts, repair and removal
         if: runner.os == 'Windows'
         shell: pwsh

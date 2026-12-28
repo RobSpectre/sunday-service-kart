@@ -31,8 +31,8 @@ namespace SundayServiceKart
 
         public void Open(TrackInfo prairie)
         {
-            var path=Path.Combine(Application.streamingAssetsPath,"Routes","0.json");
-            var track=JsonUtility.FromJson<SimTrack>(File.ReadAllText(path));
+            var path=Path.Combine(KartFiles.Root,"Routes","0.json");
+            var track=JsonUtility.FromJson<SimTrack>(KartFiles.ReadAllText(path));
             road=new SimRace(track,new[]{7,1,6,8,9,0},vehicles:new[]{1,9,5,3,4,22});
             KartArt.Course(0).transform.SetParent(root,false);
             sky=new KartSky(root,0,prairie.Sky,prairie.Zenith,prairie.Sun,false);
