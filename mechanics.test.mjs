@@ -176,7 +176,8 @@ for (const dir of [-1, 1])
 // forgotten input, a released button or a slow landing cannot start a drift.
 for (const [lastSteer, held, speed, expected] of [
   [1.24, true, 29, -1],
-  [1.11, true, 29, 0],
+  [1.11, true, 29, -1],
+  [1.06, true, 29, 0],
   [1.24, false, 29, 0],
   [1.24, true, 5, 0],
 ]) {

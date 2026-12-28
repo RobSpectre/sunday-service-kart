@@ -326,9 +326,14 @@ namespace SundayServiceKart
                 if (along < 2.5f) EndMove(k);
             }
             if (k.Air <= 0) return;
-            float gravity = k.VerticalSpeed <= 0 ? FootGravity : k.LeapHeld ? LeapRise : LeapCut;
+            float gravity = Arena!=null || k.VerticalSpeed <= 0 ? FootGravity : k.LeapHeld ? LeapRise : LeapCut;
             float y = k.Y+(k.VerticalSpeed-.5f*gravity*Dt)*Dt;
             k.VerticalSpeed -= gravity*Dt;
+            if(Arena!=null && Arena.Roof(Arena.Cell(ground.X,ground.Z)))
+            {
+                float ceiling=SimArena.RoofY-(k.Running?2.2f:CrewBattle?3.8f:3);
+                if(y>ceiling){y=ceiling;k.VerticalSpeed=Math.Min(0,k.VerticalSpeed);}
+            }
             // Mind your head under a bridge or an awning.
             if (k.VerticalSpeed > 0 && y > ground.Y+.1f && SolidAt(ground.X,y,ground.Z,.4f))
             {

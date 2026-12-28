@@ -4,7 +4,7 @@ import { BIPLANE, aircraftNames } from "./aircraft-spots.js";
 import { balloonTime, fullFuel } from "./aircraft.js";
 
 export const flightHelp = `<p><b>Fly!</b> A biplane or a gyrocopter waits beside most courses. Hop out, walk up to it and press E or LB. Hold gas and it follows the road by itself.
-  Jump goes up and brake goes down. Use the item button to paint and G or the left stick click to drop a paint balloon.</p>
+  Jump goes up and brake goes down. Use the item button to paint and X or the left stick click to drop a paint balloon.</p>
   <p>Steer and tap jump to dodge paint. Hold brake and tap jump for a loop in the biplane. Press E or LB again to float down to your kart.</p>`;
 
 // What the buttons do, one thing at a time, while the first flight is new.

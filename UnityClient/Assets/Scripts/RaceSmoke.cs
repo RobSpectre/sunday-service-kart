@@ -92,6 +92,7 @@ namespace SundayServiceKart
             float slip=Mathf.InverseLerp(.85f,6,lateral)*.78f;
             float corner=Mathf.InverseLerp(7,38,speed*Mathf.Abs(k.SteerRate))*.66f;
             float load=Mathf.Max(slip,corner);
+            if(k.Burnout)load=1;
             if(k.Slide!=0)load=Mathf.Max(load,.78f+.055f*k.Level);
             if(k.Braking)load=Mathf.Max(load,Mathf.InverseLerp(4,21,speed)*.8f);
             if(k.Hit>sim.Time)load=Mathf.Max(load,.78f);
@@ -158,7 +159,7 @@ namespace SundayServiceKart
             // Keep low frame rates and split screen connected by interpolating
             // along the swept axle. Never bridge a recovery.
             bool fast=RaceGraphics.Fast;
-            float pairsPerSecond=38*wake.pressure;
+            float pairsPerSecond=(sim.Arena!=null && (k.Slide!=0 || k.Burnout)?56:38)*wake.pressure;
             float byTravel=continuous ? travel*Mathf.Lerp(.22f,.94f,wake.pressure) : 0;
             wake.pairs+=Mathf.Max(dt*pairsPerSecond,byTravel)*(fast?.66f:1)*(1-.2f*haze);
             if(!continuous)wake.pairs=Mathf.Max(1,wake.pairs);
@@ -183,6 +184,7 @@ namespace SundayServiceKart
                     // frame the car instead of lingering over the bodywork.
                     var outflow=body*new Vector3(hand*(2.38f+1.27f*swirl),0,-1.75f+.93f*variance);
                     float volume=(Mathf.Lerp(1.95f,4.15f,wake.pressure)+.59f*variance)*(1-.18f*haze);
+                    if(sim.Arena!=null && (k.Slide!=0 || k.Burnout))volume*=1.25f;
                     tint.a=(.26f+.43f*wake.pressure)*(fast?1.11f:1)*(1-.36f*haze);
                     tireSmoke.Emit(new ParticleSystem.EmitParams {
                         position=foot+outflow*.13f+Vector3.up*(volume*.091f),

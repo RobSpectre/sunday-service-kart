@@ -90,10 +90,12 @@ globalThis.document = {
 const emitted = [];
 window.addEventListener("keydown", (e) => emitted.push(e.code));
 const stop = installGamepad();
+let pauseSeat;
 let pauses = 0,
   music = 0;
 const game = createSplitInput(["wasd", "arrows", "pad:2", "pad:0"], {
-  pause() {
+  pause(seat) {
+    pauseSeat = seat;
     pauses++;
     game.suspend(true);
   },
@@ -179,12 +181,13 @@ assert.deepEqual(game.poll().slice(2), [
   input({aim: Math.PI, walk: 0}),
 ]);
 for (const pad of [primary, second]) pad.axes = [0, 0, 0, 0];
-key("KeyF");
+assert.ok(!key("KeyF"));
+key("ControlLeft");
 key("Comma");
 second.press(6);
 assert.deepEqual(game.poll().map((s) => s.actions), [64, 32, 64, 0]);
 assert.deepEqual(game.poll().map((s) => s.actions), [64, 0, 64, 0], "Held paint repeats independently on keyboard and pad");
-up("KeyF");
+up("ControlLeft");
 up("Comma");
 second.press();
 key("KeyM");
@@ -197,6 +200,7 @@ primary.press(1, 15);
 second.press(1, 9);
 assert.deepEqual(game.poll(), idle);
 assert.equal(pauses, 1);
+assert.equal(pauseSeat, 2, "The second controller belongs to the third seat");
 let resumes = 0;
 const resume = {
   getClientRects: () => [1],
@@ -227,8 +231,10 @@ game.poll();
 primary.press(1);
 assert.equal(game.poll()[3].mask, 1);
 
+key("ArrowRight");
 key("KeyP");
 assert.equal(pauses, 2);
+assert.equal(pauseSeat, 1, "Shared pause follows the latest keyboard seat");
 assert.deepEqual(game.poll(), idle);
 setLayout("classic");
 game.suspend(false);

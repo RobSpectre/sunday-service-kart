@@ -1,3 +1,4 @@
+import { keyName } from "./keyboard.js";
 import { padKeys } from "./controls.js";
 import { availableDevices, defaultDevices } from "./split-input.js";
 import { names, colors, cars } from "./models.js";
@@ -32,9 +33,9 @@ export function courseOptions(where) {
 
 const hint = (id) =>
   id === "wasd"
-    ? "W gas · S brake · A/D steer · Q rear · F item/paint · E kart/plane"
+    ? `${keyName("KeyW")} gas · ${keyName("KeyS")} brake · ${keyName("KeyA")}/${keyName("KeyD")} steer · ${keyName("KeyQ")} rear · ${keyName("ControlLeft")} item/paint · ${keyName("KeyX")} drop`
     : id === "arrows"
-      ? "↑ gas · ↓ brake · ← → steer · / rear · Enter item/paint · , kart/plane"
+      ? `${keyName("ArrowUp")} gas · ${keyName("ArrowDown")} brake · ${keyName("ArrowLeft")}/${keyName("ArrowRight")} steer · ${keyName("Slash")} rear · ${keyName("Enter")} item/paint · ${keyName("Semicolon")} drop`
       : id
         ? `${padKeys()[0]} gas · ${padKeys()[1]} brake · ${padKeys()[5]} rear · ${padKeys()[3]} item/paint · LB kart/plane`
         : "Press a controller button";

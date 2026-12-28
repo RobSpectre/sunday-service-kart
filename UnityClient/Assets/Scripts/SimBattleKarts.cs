@@ -7,6 +7,7 @@ namespace SundayServiceKart
         // The first eight chassis are neutral pickups. The ID follows the
         // physical kart through swaps, so damage and cooldown stay with it.
         static readonly int[] BattleModels = { 7, 10, 22, 9, 7, 7, 7, 7 };
+        public readonly SimKart[] Fleet;
         readonly int[] repairUntil;
         public bool Battle => Mode == MatchMode.Battle;
 
@@ -14,6 +15,8 @@ namespace SundayServiceKart
         {
             int pad=Arena.KartPad(k.KartId);
             float x=Arena.X(pad), z=Arena.Z(pad);
+            // Keep the four opening runs seven metres long as the map grows.
+            if(k.KartId<4){x+=Math.Sign(x)*2.5f; z+=Math.Sign(z)*2.5f;}
             k.Landing=false;
             k.ParkedPose=TerrainPose(x,z,Bearing(-x,-z));
             k.KartHP=100;
@@ -28,7 +31,7 @@ namespace SundayServiceKart
             if (!Battle || !k.Running || k.Respawn!=0 || k.Flying || k.Air>0 || k.Rolling) return null;
             SimKart nearest=null;
             float best=3.8f;
-            foreach (var slot in Karts)
+            foreach (var slot in Fleet)
             {
                 if (!ParkedInBattle(slot)) continue;
                 var p=slot.ParkedPose;
@@ -51,6 +54,7 @@ namespace SundayServiceKart
             k.X=p.X; k.Y=p.Y; k.Z=p.Z;
             k.Heading=k.Motion=k.Yaw=k.RoadYaw=p.Yaw;
             k.FootGun=k.Gun;
+            k.BackupGun=0;
             if (k.Ride!=BattleRide.Kart) k.Gun=MountedGun(k.Ride);
             Say(k,RideName(k.Ride)+"   •   Steer to aim!");
         }
@@ -76,6 +80,7 @@ namespace SundayServiceKart
                 StopKart(k);
                 k.Running=true;
                 k.Gun=k.FootGun;
+                k.BackupGun=0;
                 k.X=x; k.Y=y; k.Z=z;
                 k.SteppedOut=Tick;
                 Say(k,"On foot!");
@@ -92,23 +97,17 @@ namespace SundayServiceKart
             {
                 if (k.Respawn!=0 || k.Flying) continue;
                 int bits=Read(controls,k.Seat);
-                bool bot=bits<0;
-                bool take=!bot && (bits & BoardBit)!=0;
+                if (bits<0) continue;
+                bool take=(bits & BoardBit)!=0;
                 if (!k.Running)
                 {
                     if (take && k.Chopper) RequestLanding(k);
                     else if (take) ExitBattleKart(k);
                     continue;
                 }
-                if (!bot && !take && (bits & DiscardBit)==0) continue;
+                if (!take) continue;
                 var slot=NearbyBattleKart(k);
-                if (slot!=null && (bot || take)) TakeBattleKart(k,slot);
-                else if (!bot)
-                {
-                    k.Gun=BattleGuns[(Array.IndexOf(BattleGuns,k.Gun)+1)%BattleGuns.Length];
-                    k.BurstLeft=0;
-                    Say(k,GunName(k.Gun));
-                }
+                if (slot!=null) TakeBattleKart(k,slot);
             }
         }
 
@@ -116,7 +115,7 @@ namespace SundayServiceKart
         // already on the pad move away when a repaired vehicle appears.
         bool HitsParkedKart(SimKart k,float x,float z,float radius)
         {
-            foreach (var slot in Karts)
+            foreach (var slot in Fleet)
             {
                 if (!ParkedInBattle(slot)) continue;
                 var p=slot.ParkedPose;

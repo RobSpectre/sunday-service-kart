@@ -59,7 +59,7 @@ namespace SundayServiceKart
         string PaintKey(int index)
         {
             int device=Device(index);
-            return device>0?(controls.Layout==2?"B":"LT"):device==Controls.Arrows?"ENTER":"F";
+            return device>0?(controls.Layout==2?"B":"LT"):KeyBindings.Label(device,DriveKey.Paint);
         }
 
         string PartyTip(int type,int index,SimKart k)
@@ -73,7 +73,7 @@ namespace SundayServiceKart
                 case "B":return "Hold B to pop!";
                 case "LT":return "Hold LT to pop!";
                 case "ENTER":return "Hold Enter to pop!";
-                default:return "Hold F to pop!";
+                default:return "Hold "+PaintKey(index)+" to pop!";
             }
         }
 

@@ -1,3 +1,4 @@
+import { physicalKey } from "./keyboard.js";
 import { afoot, JUMP, ROLL_PRESS, SLIDE_PRESS } from "./footwork.js";
 import {
   connectedPads,
@@ -82,7 +83,7 @@ function press(seat, code, keys) {
   else if (code === "KeyF") seat.actions |= 64;
   else if (code === "KeyE") seat.actions |= 32;
   else if (code === "KeyR") seat.actions |= 128;
-  else if (code === "KeyG" || code === "KeyX") seat.actions |= 256;
+  else if ((code === "KeyG" && !seat.layout) || code === "KeyX") seat.actions |= 256;
   else if (code === "KeyV") seat.view = true;
 }
 
@@ -124,6 +125,8 @@ export function createSplitInput(deviceIds, { pause, music, disconnect, rebind }
   }));
   const controllers = seats.filter((s) => s.index != null);
   const keyboards = seats.filter((s) => s.layout);
+  // P and Escape are shared. Use the keyboard seat that most recently acted.
+  let activeKeyboard = keyboards[0];
   let suspended = false,
     disposed = false;
 
@@ -144,8 +147,8 @@ export function createSplitInput(deviceIds, { pause, music, disconnect, rebind }
   function key(event) {
     if (suspended || disposed || isControllerEvent(event)) return;
     const down = event.type === "keydown";
-    if (down && (event.ctrlKey || event.altKey || event.metaKey)) return;
-    const code = event.code;
+    if (down && (event.altKey || event.metaKey)) return;
+    const code = physicalKey(event.code,true) || (["Escape","KeyP","KeyM"].includes(event.code) ? event.code : "");
     if (code === "KeyP" || code === "Escape" || code === "KeyM") {
       event.preventDefault();
       // The regular race listener uses P to resume in the pause dialog.
@@ -153,7 +156,7 @@ export function createSplitInput(deviceIds, { pause, music, disconnect, rebind }
       event.stopImmediatePropagation();
       if (down && !event.repeat) {
         if (code === "KeyM") music?.();
-        else pause?.();
+        else pause?.(seats.indexOf(activeKeyboard));
       }
       return;
     }
@@ -163,6 +166,7 @@ export function createSplitInput(deviceIds, { pause, music, disconnect, rebind }
       event.preventDefault();
       if (!down) seat.keys.delete(action);
       else if (!event.repeat && !seat.keys.has(action)) {
+        activeKeyboard = seat;
         seat.keys.add(action);
         press(seat, action, seat.keys);
       }
@@ -212,7 +216,7 @@ export function createSplitInput(deviceIds, { pause, music, disconnect, rebind }
         disconnect();
         return seats.map(take);
       }
-      let pausing = false;
+      let pausing;
       for (const seat of controllers) {
         // Use the browser port, never the position in a filtered list. When
         // a pad disconnects the remaining players stay in their own karts.
@@ -232,14 +236,14 @@ export function createSplitInput(deviceIds, { pause, music, disconnect, rebind }
           if (!keys.delete(code)) seat.blocked.delete(code);
         for (const code of keys) {
           if (seat.keys.has(code)) continue;
-          if (code === "KeyP") pausing = true;
+          if (code === "KeyP") pausing ??= seat;
           else press(seat, code, keys);
         }
         seat.keys = keys;
         seat.pressure = pressure;
         seat.axes = stickAxes(pad);
       }
-      if (pausing) pause?.();
+      if (pausing) pause?.(seats.indexOf(pausing));
     }
     return seats.map(take);
   }

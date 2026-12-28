@@ -185,9 +185,11 @@ namespace SundayServiceKart
             var s=o.AddComponent<AudioSource>();s.loop=loop;s.playOnAwake=false;s.spatialBlend=0;
             return s;
         }
+        bool titleMusic;
+        void MusicGain() => song.volume=Music*(titleMusic?.4f:1f);
         public void Apply()
         {
-            song.volume=Music;
+            MusicGain();
             PlayerPrefs.SetFloat("music",Music);
             if(Music>0)PlayerPrefs.SetFloat("last-music",Music);
             fx.volume=Effects;
@@ -205,6 +207,8 @@ namespace SundayServiceKart
             queued=false;
             alternate=null;
             song.loop=true;
+            titleMusic=path=="intro";
+            MusicGain();
             song.clip=Resources.Load<AudioClip>("Ported/"+path);
             if(song.clip)song.Play();
         }
@@ -217,6 +221,8 @@ namespace SundayServiceKart
             int id=track[course];
             song.Stop();
             queued=true;
+            titleMusic=false;
+            MusicGain();
             var main=Resources.Load<AudioClip>("Ported/soundtrack/"+id);
             var encore=id==2||id==6||id==7||id==8||SimRace.GrandPrix(id)
                 ? Resources.Load<AudioClip>("Ported/soundtrack/encore-"+id) : null;

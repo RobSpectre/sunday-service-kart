@@ -24,7 +24,11 @@ static partial class SimulationTests
             double previous = -1;
             for (int place = 1; place <= racers; place++)
             {
-                var weights = SimRace.Deck.Select((_,i) => SimRace.PrizeWeight(i,place,racers)).ToArray();
+                var weights = SimRace.Deck.Select((_,i) => SimRace.PrizeWeight(i,place,racers,1)).ToArray();
+                Check(weights[SimRace.Cowbell] == 0,"Cowbell before lap two");
+                foreach (int lap in new[] { 2,3 })
+                    Check(2*SimRace.PrizeWeight(SimRace.Cowbell,place,racers,lap) == weights[3],
+                        "Cowbell must have half the weight of Hot cider");
                 double total = weights.Sum();
                 double Share(Func<int,bool> match) => weights.Where((_,i) => match(SimRace.Power[i])).Sum()/total;
                 double power = weights.Select((w,i) => w*SimRace.Power[i]).Sum()/total;
@@ -67,15 +71,36 @@ static partial class SimulationTests
             double power = all.Average(Strength);
             Check(power > previous,"Average prize got weaker in place " + place);
             previous = power;
-            Check(all.Distinct().Count() >= 7,"No variety in place " + place);
+            Check(!all.Contains(SimRace.Cowbell),"Cowbell rolled on lap one");
+            Check(all.Distinct().Count() >= 6,"No variety in place " + place);
             if (place == 1) Check(all.Max(Strength) == 1,"Leader drew a strong prize");
             if (place == last)
                 Check(all.Count(n => Strength(n) == 0) < all.Count*.08 && all.Count(n => Strength(n) > 2) > all.Count*.6,
                     "Last place drew weak prizes");
         }
+        // The same second roll must unlock the reserve bell only across the finish line.
+        foreach (int lap in new[] { 1, 2 })
+        {
+            var race = Grid(30);
+            var k = race.Karts[0];
+            k.Place = 1;
+            race.RollItem(k);
+            k.Lap = lap;
+            race.RollItem(k,true);
+            Check(k.Item == 11 && (k.ReserveItem == SimRace.Cowbell) == (lap == 2),
+                "Reserve Cowbell checked the wrong lap");
+        }
         // items.test.mjs has the same hands, from the browser's table.
-        string Hand(int place) => string.Join(",",Draws(Grid(42),0,place,12).Select(n => Array.IndexOf(SimRace.Deck,n)));
-        Check(Hand(1) == "3,12,1,6,10,12,1,3,0,12,6,11" && Hand(last) == "6,16,4,5,9,14,4,5,3,15,8,9",
+        string Hand(int place,int lap)
+        {
+            var race = Grid(42);
+            race.Karts[0].Lap = lap;
+            return string.Join(",",Draws(race,0,place,12).Select(n => Array.IndexOf(SimRace.Deck,n)));
+        }
+        Check(Enumerable.Range(0,SimRace.Deck.Length-1).Select(i=>SimRace.ReelFace(i,1))
+            .SequenceEqual(SimRace.Deck.Where(id=>id!=SimRace.Cowbell)), "Lap one reel");
+        Check(Hand(1,1) == "3,12,0,1,10,12,3,1,0,12,10,11" && Hand(last,1) == "7,16,4,5,9,14,4,5,3,15,8,9" &&
+            Hand(1,2) == "3,12,1,6,10,12,1,3,0,12,10,11" && Hand(last,2) == "6,16,4,5,9,14,4,5,3,15,8,9",
             "The two games deal different prizes");
     }
 

@@ -37,6 +37,8 @@ static partial class SimulationTests
         var k = race.Karts[seat];
         var a = race.Aircraft[index];
         Warp(race,k,a.Distance,Math.Sign(a.Lane)*8,0);
+        // The preceding lap can now end mid-jump at the slower class speed.
+        k.Air=k.Height=k.VerticalSpeed=0;
         race.Step(Keys(race.Humans,seat,Leave));
         Check(k.Running && !k.Piloting,"Did not hop out first");
         k.X = a.Spot.X+3; k.Y = a.Spot.Y; k.Z = a.Spot.Z+3;

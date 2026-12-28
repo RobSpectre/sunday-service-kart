@@ -64,9 +64,9 @@ try {
       await button("Resume").click();
       await page.keyboard.down("w");
     }
-    if (i%2===0) await page.keyboard.down("f");
+    if (i%2===0) await page.keyboard.down("ControlLeft");
     await page.waitForSelector("#rematch",{timeout:1800000});
-    await page.keyboard.up("f");
+    await page.keyboard.up("ControlLeft");
     await page.keyboard.up("w");
     assert.equal(await page.textContent("#rematch"),i===3?"See results":"Next player");
     const summary = await page.textContent(".result");

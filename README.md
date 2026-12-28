@@ -1,9 +1,11 @@
 # Sunday Service Kart · Paintball Party
 
-<!-- paintball-downloads -->
-## [Download Paintball Party 0.28.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.28.0)
+> **0.29.0 playtest.** Install 0.29.0 or refresh the [online player](https://robspectre.github.io/sunday-service-kart/paintball/) to join the same rooms. Players on 0.28.0 can still play together in separate rooms. The lightweight HTML game has its own rooms. Choose **Join desktop** to open the full online player.
 
-[Play online](https://robspectre.github.io/sunday-service-kart/paintball/) · [Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS (.dmg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-macOS.dmg) · [Linux (.deb)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Linux.deb) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/Sunday-Service-Kart-Paintball-Crossplay.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.28.0/SHA256SUMS.txt)
+<!-- paintball-downloads -->
+## [Download Paintball Party 0.29.0](https://github.com/RobSpectre/sunday-service-kart/releases/tag/paintball-v0.29.0)
+
+[Play online](https://robspectre.github.io/sunday-service-kart/paintball/) · [Windows setup (.exe)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.29.0/Sunday-Service-Kart-Paintball-Setup.exe) · [macOS (.dmg)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.29.0/Sunday-Service-Kart-Paintball-macOS.dmg) · [Linux (.deb)](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.29.0/Sunday-Service-Kart-Paintball-Linux.deb) · [Offline HTML](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.29.0/Sunday-Service-Kart-Paintball-Crossplay.html) · [Race tickets](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.29.0/race-tickets.pdf) · [Checksums](https://github.com/RobSpectre/sunday-service-kart/releases/download/paintball-v0.29.0/SHA256SUMS.txt)
 <!-- /paintball-downloads -->
 
 Close the game before installing. Run Setup on Windows. On macOS, open the DMG and drag the app to Applications. On Debian or Ubuntu x86-64, run `sudo apt install ./Sunday-Service-Kart-Paintball-Linux.deb` in your download folder. The installers are unsigned and updates are manual. See the [installation guide](tools/INSTALLERS.md) for older installs.
@@ -14,32 +16,29 @@ Watch the opening ride or press a key to skip. Pick a driver, choose your engine
 
 Callan wears a blue pixel glider suit, Gavin wears wizard robes, Brian wears a green explorer outfit and Nolan wears a black flight suit with a red visor ring. Ada and Zelda, the family dogs, race too. Ada flies a pink rocket and Zelda drives a teal combine. Choose **More drivers** in the browser to find the original six racers. Twelve karts line up for a standard race.
 
-## Desktop games in 0.28.0
+## Games in the playtest
 
 Choose **Play solo**, **Play together → Split screen** or **Online → Create room**. Pick **Race** for the usual three laps, or choose a new game.
 
 - **Team race** puts two players on each kart. The driver races and uses items. The rear gunner can turn all the way around and fire paint. Each pair shares a place.
-- **Crown chase** is a race to hold the crown for 30 seconds in total. Drive through the crown, then keep moving. A paint hit knocks it loose. You keep the seconds you've earned.
-- **Paint battle** starts everyone on foot with a blaster. Gold squares mark four karts. White squares mark the tank, APC, motorcycle and chopper. Press **E**, **Right Ctrl** or **R3** nearby to climb in, then steer to aim and shoot on the move. Press the same button to get out. First to 10 knockouts wins.
-- **Team battle** puts six crews into the arenas. The driver picks a ride by tapping **E**, **Right Ctrl** or **R3** at spawn. The rear player aims and shoots. A bot fills an open seat. First pair to 10 knockouts wins.
+- **Crown chase** gives you two seconds of protection when you collect the crown. Keep moving to score. A paint hit or two seconds parked will knock it loose. Hold it for 30 seconds in total to win.
+- **Paint battle** starts on foot. Explore the arena for nine blaster upgrades and eight parked vehicles. **E** boards a ride. **X** swaps to your previous blaster. First to 10 knockouts wins.
+- **Team battle** pairs a driver with a rear gunner. Aim independently of the driver. **E** cycles vehicles at spawn. First crew to 10 knockouts wins. All three arena games are players only.
 
 Ground drivers and runners can press **R**, **Backspace** or **View** to deploy a SAM or ack-ack gun against enemy choppers. All three arena games have four maps and a three-minute limit.
 
 Hold Look back as you use a throwable item to send it behind you. On foot, a moving kart can send you flying. Jump or dodge to avoid the hit.
 
-The [desktop guide](UnityClient/README.md) covers the arenas and controls. The browser edition keeps its existing games and gets Zelda's golden coat.
+See the [game guide](UnityClient/README.md) for controls and the [item guide](ITEMS.md) for prizes, blasters and special pickups.
 
 ## Race online
 
-Use version 0.28.0 on all desktop computers. Windows, Mac and Linux players can race together. Friends can [join the same room in a WebGL 2 browser](https://robspectre.github.io/sunday-service-kart/paintball/). Allow about 300 MB for the first load. Older desktop releases use separate rooms.
+1. Choose **Online → Create room** to get the six-digit code. Share it with your group. The host can then choose the game, course or arena and set the race options.
+2. Other players choose **Join room**, enter the code, then pick their drivers and karts. The roster shows drivers and gunners. Up to twelve players can join. You can change your options while waiting.
+3. The host starts the race or match. Online play continues while you pause. If you disconnect, rejoin with the code on the same device. A returning player can reclaim a seat. New players can wait for the next grid.
+4. Race and Team race show shared results for seven seconds and advance automatically. Choose **Circuit** to keep points across the cup. The fastest completed lap earns one extra point. Arena players use **Back to room** after a match.
 
-1. On desktop, choose **Online → Create room**, select the game, drivers and course or arena, and give friends the six-digit code. You can choose up to four local drivers before creating or joining.
-2. On the other devices, choose **Online → Join room**, enter the code and pick your drivers and karts.
-3. Check who's on the grid and choose **Start race** or **Start match** on the host. Up to twelve drivers can race. **Back to room** brings everyone together for another race.
-
-In the updated offline HTML game, pick a driver, then choose **Online** or press **O**. Enter the six-digit code and choose **Join desktop** to play online with 0.28.0. **Create room** and **Join** still use browser-only races.
-
-Both editions use the original game's room server. Paintball Party rooms have no public directory or chat. Anyone with the code and matching edition can join before the start, so give it only to friends. Opening the pause menu leaves the online race running. If a player disconnects, a computer driver takes over. If the host leaves, the longest-connected remaining device becomes host. The new host can start a rematch even if everyone else has left.
+The next connected player takes over if the host leaves. The host sends scores and results to the relay, which checks the sender and forwards a common table. The relay does not independently simulate the race. Rooms have no public directory or chat.
 
 ## Pick a kart and race
 
@@ -61,13 +60,17 @@ Do one trick after another for a combo. Every different trick makes the whole li
 
 ## Question blocks and paint blasters
 
-Drive through a **?** block to roll a kart item. You can carry two. Tap **F** to use the first one, or press **G** to drop it. Fire peppers give you three boosts. The farm magnet attracts coins. A lucky shoe protects you. Look out for the rare Storm chaser when you're near the back.
+Open **Item guide** on the title screen or pause menu, or press **I**. Choose a section to see the race prizes, blasters, special weapons or collectibles. Left and right turn pages, up and down switch sections, and Esc goes back. In the full game you can also open the guide from online rooms. The lightweight HTML guide lists that edition’s own blasters and marks the equipment exclusive to the full game.
+
+During a race or battle, pause and open **Item guide** to see the item or weapon you can use. Look for **HELD** or **EQUIPPED**. The guide keeps a spinning prize and your reserve hidden.
+
+Drive through a **?** block to roll a kart item. You can carry two. Tap **Left Ctrl** to use the first one, or press **X** to drop it. Fire peppers give you three boosts. The farm magnet attracts coins. A lucky shoe protects you. Look out for the rare Storm chaser when you're near the back.
 
 Both games use the original 17 regular prize draws with kid-friendly effects. Alongside the boosts and shields you'll find a puzzle cube, mud pail, tumbleweed, hot cider, rooster, cowbell, corn volley, twister, prickly pear, pumpkin bounce, bouncy mallet, paint balloon, paint barrel and splash pad.
 
 Get hit and your kart goes flying. A mallet squashes it flat, a storm turns it into a helicopter and a barrel sends it end over end. It always comes down on the road and rolls on by itself. Press **Space** just as you touch down for a nice save and a little boost. One early press is fine. After two there's no save.
 
-Press **E** to hop out. Walk up to a blaster stand beside the road to collect a paintball gun. Move with **WASD** or the left stick, aim with the **mouse or right stick**, and hold **F** or the fire control to paint. The sight follows the paintball’s path. Let the right stick rest near a moving kart for help leading it, or move the stick to aim freely. Your gun stays with you when you board a kart. You can only fire it on foot.
+Press **E** to hop out. Walk up to a blaster stand beside the road to collect a paintball gun. Move with **WASD** or the left stick, aim with the **mouse or right stick**, and hold **Left Ctrl** or the fire control to paint. The sight follows the paintball’s path. Let the right stick rest near a moving kart for help leading it, or move the stick to aim freely. Your gun stays with you when you board a kart. You can only fire it on foot.
 
 You start at a jog and build up to a full run in half a second. **Space** jumps. Tap it for a hop, or hold it to leap right over a parked kart. **C** slides feet first. Paint flies over you, and a slide into a kart puts you in the driver's seat. **G** rolls the way you're moving, and nothing can hit you for the first part of the roll. The buttons fill up again when the next slide or roll is ready. Computer drivers on foot sometimes roll away from your paint too.
 
@@ -85,7 +88,7 @@ Hit someone and they wear your paint. Each new hit covers more of the kart and d
 
 Look for the yellow beams beside the road. Two aircraft wait on every course except Towne West Mall. Country courses have biplanes and most city courses have gyrocopters. Stop nearby, press **E** to hop out, walk up to one and press **E** again to take off.
 
-Hold the gas to fly forward, **Space** to climb and the brake to dive. On desktop, you can also tilt the left stick up or down to change height. Center it to hold your height. Hold **F** to spray paint and press **G** to drop a paint balloon. You have fuel for 35 seconds. Press **E** to float back to your kart early. Watch out for computer drivers, who borrow one now and then.
+Hold the gas to fly forward, **Space** to climb and the brake to dive. On desktop, you can also tilt the left stick up or down to change height. Center it to hold your height. Hold **Left Ctrl** to spray paint and press **X** to drop a paint balloon. You have fuel for 35 seconds. Press **E** to float back to your kart early. Watch out for computer drivers, who borrow one now and then.
 
 ## Dodge the peanuts
 
@@ -172,8 +175,8 @@ Open **Sunday Service Kart.html** in a WebGL 2 browser. The standalone file work
 | --- | --- | --- |
 | Accelerate | W | Up |
 | Steer | A / D | Left / Right |
-| Use an item or paint on foot | F | Enter |
-| Drop an item | G | Semicolon |
+| Use an item or paint on foot | Left Ctrl | Enter |
+| Drop an item | X | Semicolon |
 | Get out or take a kart | E | Comma |
 | Call your kart | R | Backspace |
 | Brake, then reverse | S | Down |

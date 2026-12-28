@@ -12,7 +12,7 @@ namespace SundayServiceKart
 
     public sealed partial class ServiceKart : MonoBehaviour
     {
-        enum Page { Title, Clubhouse, Garage, Match, Drivers, Karts, Engine, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Credits, Failure, Tour, Opening, Online, Join, Connecting, Lobby, Tune }
+        enum Page { Title, Clubhouse, Garage, Match, Drivers, Karts, Engine, Courses, TurnReady, Loading, Race, Pause, Finish, Settings, Keys, Credits, Failure, Tour, Opening, Online, Join, Connecting, Lobby, Tune }
         Page page, optionsFrom;
         int focus, count=1, course=SimRace.CloudCarnival, holdFrames;
         const string EngineKey="paintball-engine-cc";
@@ -242,8 +242,8 @@ namespace SundayServiceKart
             if(next==Page.Title || next==Page.TurnReady || (next==Page.Garage && race==null))
                 sound.MenuMusic();
             if(page==Page.Karts&&next!=Page.Karts)CloseGarage();
-            if(next!=Page.Pause && next!=Page.Settings && next!=Page.Credits && next!=Page.Tune)input.OwnMenu(false);
-            if(page!=next)cameFrom=page;
+            if(next!=Page.Pause && next!=Page.Settings && next!=Page.Keys && next!=Page.Credits && next!=Page.Tune)input.OwnMenu(false);
+            if(page!=next){cameFrom=page;itemsOpen=false;}
             page=next;focus=next==Page.Engine?Array.IndexOf(Classes,engineCC):select;
             pendingChoice=-1;opened=Time.unscaledTime;holdFrames=1;
             if(!AllowsHelp)helpOpen=false;
@@ -266,13 +266,15 @@ namespace SundayServiceKart
             rejoin=room!=null && lobby==null;
             error=why;Leave(Page.Failure);
         }
-        void OnDestroy(){openingRide?.Dispose();CloseOnline();CloseTour();CloseGarage();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
+        void OnDestroy(){ReleaseGuide();openingRide?.Dispose();CloseOnline();CloseTour();CloseGarage();raceHUD?.Dispose();race?.Dispose();input.Quiet();}
         void OnApplicationFocus(bool focused)
         {
             if(!focused&&page==Page.Race)Pause();
         }
         void Pause()
         {
+            // Menu inputs can later change PauseDevice, e.g. Escape in Options.
+            pausedGuideSeat=input.Pause?GuideSeat(input.PauseDevice):0;
             input.Quiet();
             Array.Clear(packet,0,packet.Length);
             if(room==null)sound.Pause(true);else SendControls(false);
@@ -330,7 +332,9 @@ namespace SundayServiceKart
                     grid=onlineRace.grid;vehicles=onlineRace.vehicles;
                     layout=onlineRace.layout.Length==0?null:onlineRace.layout;
                 }
-                sim=new SimRace(track,grid,seed,vehicles:vehicles,engineCC:engineCC,partyLayout:layout,mode:match,arena:arena);
+                sim=new SimRace(track,grid,seed,vehicles:vehicles,engineCC:engineCC,partyLayout:layout,mode:match,arena:arena,playersOnly:onlineRace?.playersOnly??playersOnly);
+                sim.FollowHost=ArenaGame && onlineRace!=null && onlineRace.gentleBots && !onlineRace.host;
+                sim.GentleBots = room==null || onlineRace.gentleBots;
                 packet=new int[count];
                 locals=new SimKart[count];
                 for(int i=0;i<count;i++)
@@ -339,7 +343,7 @@ namespace SundayServiceKart
                     if(room==null)locals[i].SteeringAssist=assist[ProfileSeat(i)];
                 }
                 Array.Clear(input.Rear,0,input.Rear.Length);
-                input.BeginRace();
+                input.BeginRace(sim.Teams,ArenaGame);
                 rest=0;pb="";
 #if SSK_TUNING
                 ApplyTuning();
@@ -352,7 +356,8 @@ namespace SundayServiceKart
                 dares=match==MatchMode.Race?new SimDares(sim,locals):null;
                 awards=null;newDares=0;
                 raceHUD.Dares=dares;raceHUD.DaresWon=courseDares[course];raceHUD.Engine=engineCC;
-                race.Render(0);
+                previewLeft=ArenaGame || testingCourseLoads || testingPartyViews?0:PreviewFrames;
+                RenderGrid(0,0);
                 backdrop.enabled=false;
                 room?.Loaded(onlineRace.seed);
                 Go(Page.Race);
@@ -393,7 +398,7 @@ namespace SundayServiceKart
             if(rest<SimRace.Dt)return;
             while(rest>=SimRace.Dt&&!sim.Complete)
             {
-                Step(packet);
+                if(!PreviewFrame())Step(packet);
                 for(int i=0;i<count;i++)packet[i]&=~(Controls.Edges & ~(64<<5));
                 rest-=SimRace.Dt;
             }
@@ -414,7 +419,7 @@ namespace SundayServiceKart
         {
             if(testingPartyViews)return;
             if(benchmark!=null){RunBenchmark();return;}
-            if(Keyboard.current?.mKey.wasPressedThisFrame==true)
+            if(page!=Page.Keys && Keyboard.current?.mKey.wasPressedThisFrame==true)
             {
                 sound.Music=sound.Music>0?0:PlayerPrefs.GetFloat("last-music",.50f);
                 sound.Apply();
@@ -438,7 +443,7 @@ namespace SundayServiceKart
                 if(Tunable)TuningKeys();
 #endif
                 Drive();
-                race.Render(Time.unscaledDeltaTime,rest/SimRace.Dt);
+                RenderGrid(Time.unscaledDeltaTime,rest/SimRace.Dt);
                 if(sim.Complete)Finish();
                 return;
             }
@@ -446,10 +451,11 @@ namespace SundayServiceKart
             if(page==Page.Finish)race.Parade(Age);
             if(holdFrames>0){holdFrames--;return;}
             if(page==Page.Loading)return;
+            if(page==Page.Keys){KeyInput();return;}
             if(page==Page.Join){CodeInput();return;}
             // Online nobody waits for the one who is looking through the options.
             // Escape is the way back there as well.
-            if(input.Pause && (page==Page.Pause || room!=null && !input.Back && (page==Page.Settings || page==Page.Credits)))
+            if(input.Pause && (page==Page.Pause || room!=null && sim!=null && !input.Back && (page==Page.Settings || page==Page.Credits)))
             {Resume();return;}
 #if SSK_TUNING
             if(page==Page.Tune)

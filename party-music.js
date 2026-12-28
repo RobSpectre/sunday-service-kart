@@ -13,12 +13,16 @@ const encores = import.meta.glob("./UnityClient/LegacyAudio/Encores/*.mp3",
 
 export function partyMusic(audio, bus) {
   const visited = new Set();
+  // Keep saved volume, race tracks and effects independent of the title mix.
+  const titleBus = audio.createGain();
+  titleBus.gain.value = .4;
+  titleBus.connect(bus);
   let current, grandPrix = false, menu = false;
   return {
     menu() {
       if (menu) return;
       current?.dispose();
-      current = loopPlayer(audio, bus);
+      current = loopPlayer(audio, titleBus);
       current.cue(title);
       current.play();
       menu = true;

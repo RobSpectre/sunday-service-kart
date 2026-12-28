@@ -12,7 +12,6 @@ namespace SundayServiceKart
         static readonly Color Ink = RGB(0x07152f), Navy = RGB(0x102b59), Gold = RGB(0xffda19);
         static readonly Color White = Color.white, Mint = RGB(0x24ffbc);
         static readonly Color[] Spark = { White, RGB(0x49eaff), RGB(0xff9c1a), RGB(0xff60cc), Gold };
-        static readonly string FieldOf = "/"+SimRace.GridSize;
         static string Ordinal(int n) => n%100 > 10 && n%100 < 14 ? "th" : n%10 == 1 ? "st" : n%10 == 2 ? "nd" : n%10 == 3 ? "rd" : "th";
         // Radii in map pixels. A dozen rivals still leave the road visible.
         const float LocalPin = 38, RivalPin = 23;
@@ -370,7 +369,7 @@ namespace SundayServiceKart
                 Label(race,Number(k.Place),left+30*s,y,Mathf.Min(39*s,1.6f*half),White,2*s);
                 Badge(k.Id,new Vector2(left+88*s,y),half*.96f,false);
                 Label(condensed,roster.Drivers[k.Id].Name,left+width*.59f,y,Mathf.Min(31*s,1.7f*half),White);
-                if (p >= 0) Label(block,Players[p],left+width-42*s,y,Mathf.Min(22*s,1.3f*half),Gold);
+                Label(block,p>=0?Players[p]:sim.IsBot(k)?"BOT":"HUMAN",left+width-42*s,y,Mathf.Min(19*s,1.2f*half),sim.IsBot(k)?Gold:Mint,0,78*s);
             }
         }
 
@@ -463,13 +462,21 @@ namespace SundayServiceKart
             var camera=world.View(index);
             foreach(var k in sim.Karts)
             {
-                if(k==player || sim.CrewBattle && k.Seat/2==player.Seat/2 || k.Finished>=0 || k.Respawn!=0 || sim.Time-k.TaggedAt>1.25f)continue;
+                if(k==player || sim.CrewBattle && k.Seat/2==player.Seat/2 || k.Finished>=0 || k.Respawn!=0)continue;
+                bool recent=sim.Time-k.TaggedAt<=1.25f;
+                if(!recent && (sim.Arena!=null || k.Gunner))continue;
                 if(sim.Arena!=null && !sim.Reachable(player,k.X,k.Y,k.Z))continue;
                 var at=camera.WorldToViewportPoint(world.MeterPosition(k));
                 if(at.z<3 || at.z>62)continue;
                 float x=pane.x+at.x*pane.width,y=pane.yMax-at.y*pane.height;
                 if(x<pane.x+60*s || x>pane.xMax-60*s || y<pane.y+158*s || y>pane.yMax-178*s)continue;
                 if(y<pane.y+285*s && (x<pane.x+442*s || x>pane.xMax-364*s))continue;
+                if(sim.Arena==null && at.z<38 && sim.Reachable(player,k.X,k.Y,k.Z))
+                {
+                    Tag(x-58*s,y-39*s,116*s,27*s,Ink);
+                    Label(block,sim.IsBot(k)?"BOT":"HUMAN",x,y-25*s,18*s,sim.IsBot(k)?Gold:Mint);
+                }
+                if(!recent)continue;
                 Box(x-54*s,y-10*s,108*s,(k.Running?20:31)*s,Ink,8*s);
                 int health=k.Piloting?sim.Aircraft[k.Aircraft].HP:k.DriverHP;
                 if(health>0)Box(x-48*s,y-4*s,.96f*health*s,8*s,Mint,3*s);
@@ -494,7 +501,7 @@ namespace SundayServiceKart
             if(k.ReserveItem<0)return;
             Box(right-320*s,y-102*s,320*s,46*s,Ink,16*s);
             bool rolling=k.ReserveReady>sim.Time;
-            int next=rolling?SimRace.Deck[(sim.Tick/5+5)%SimRace.Deck.Length]:k.ReserveItem;
+            int next=rolling?SimRace.ReelFace(sim.Tick/5+5,k.Lap):k.ReserveItem;
             Label(block,"NEXT",right-281*s,y-79*s,16*s,Mint);
             Picture(next,right-208*s,y-82*s,68*s);
             Label(condensed,rolling?"?":SimRace.ItemNames[k.ReserveItem],right-90*s,y-79*s,26*s,White,0,160*s);
@@ -527,10 +534,10 @@ namespace SundayServiceKart
             if(k.Item<0)return;
             bool rolling=k.Ready>sim.Time;
             int device=Device(index);
-            string key=k.Gun==0?PaintKey(index):device>0?"LB":device==Controls.Arrows?"DEL":"X";
+            string key=k.Gun==0?PaintKey(index):device>0?"LB":KeyBindings.Label(device,DriveKey.Throw);
             float x=right-334*s, y=bottom-256*s;
             Box(x,y,334*s,56*s,Ink,19*s);
-            int face=rolling?SimRace.Deck[(sim.Tick/5)%SimRace.Deck.Length]:k.Item;
+            int face=rolling?SimRace.ReelFace(sim.Tick/5,k.Lap):k.Item;
             Picture(face,x+41*s,y+24*s,76*s,rolling?0:.05f*Mathf.Sin(sim.Time*2.7f));
             float cap=(key.Length>2?58:44)*s;
             Box(x+82*s,y+9*s,cap,38*s,rolling?Navy:Gold,12*s);
@@ -586,7 +593,7 @@ namespace SundayServiceKart
         void RideHint(SimRace sim,SimKart k,int index,float right,float bottom,float center,float s)
         {
             int device=Device(index);
-            string board=device>0?"R3":device==Controls.Arrows?"R CTRL":"E";
+            string board=device>0?"R3":KeyBindings.Label(device,DriveKey.Board);
             float x=right-167*s,y=bottom-113*s;
             bool returning=k.Running && k.ReturnTick>sim.Tick;
             if(k.Hit>sim.Time || returning)
@@ -614,8 +621,8 @@ namespace SundayServiceKart
             Label(condensed,k.MustReturn?(sim.AtKart(k)?"Hop back in!":"Run to your kart"):k.Running?plane ?? "Take nearby kart":action,
                 start+w*.5f+43*s,y,28*s,White);
             if(!k.Running)return;
-            string recall=device>0?"View to call kart":device==Controls.Arrows?"Backspace to call kart":"R to call kart";
-            if(k.MustReturn)recall=device>0?"View to face kart":device==Controls.Arrows?"Backspace to face kart":"R to face kart";
+            string recall=device>0?"View to call kart":KeyBindings.Label(device,DriveKey.Reset)+" to call kart";
+            if(k.MustReturn)recall=device>0?"View to face kart":KeyBindings.Label(device,DriveKey.Reset)+" to face kart";
             else if(k.Gun>0)recall=device>0?"Right stick to aim":device==Controls.Arrows?"Auto aim":"Mouse to aim";
             Box(center-166*s,y-8*s,332*s,52*s,Ink,18*s);
             Label(block,"ON FOOT",center-98*s,y+17*s,20*s,Mint);
@@ -701,7 +708,7 @@ namespace SundayServiceKart
             }
             else DrawClock(k.Finished>=0?k.Finished:sim.Time,x+113*s,top+28*s,42*s);
             float coin=x+236*s;
-            if(sim.Teams)
+            if(sim.Teams && (k.Seat^1)<sim.Karts.Length)
             {
                 var mate=sim.Karts[k.Seat^1];
                 Tag(coin,top,272*s,59*s,Ink);
@@ -776,7 +783,7 @@ namespace SundayServiceKart
             if(!waiting && sim.Time>=0 && k.Exploring && !k.MustReturn && k.Finished<0)
             {
                 int device=Device(index);
-                string key=device>0?"View":device==Controls.Arrows?"Backspace":"R";
+                string key=device>0?"View":KeyBindings.Label(device,DriveKey.Reset);
                 string message="Exploring  "+key+" to return";
                 Label(race,message,pane.center.x,pane.y+175*s,33*s,Gold,3*s,332*s);
             }

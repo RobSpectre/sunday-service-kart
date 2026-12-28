@@ -186,12 +186,14 @@ async function room(wild = false) {
     assert.ok(source.includes(start));
     return { format: "module", shortCircuit: true, source: source.replace(start, start + "    watchRace(Math.round(time * 60), racers, sky);\n") };
   } });
-  const { play } = await import("./race.js"), { names, vehicle } = await import("./models.js");
+  const { play, previewFrames } = await import("./race.js"), { names, vehicle } = await import("./models.js");
   const models = names.map((_, i) => vehicle(i)), logs = [];
   const cast = wild ? [6, 7, 8, 9] : [6, 7], seats = cast.map((_, i) => i), seconds = wild ? 40 : 24;
   const moods = [1, 2, 4, 17, 18, 20, 6, 16, 6, 16, 64, 64, 64, 32, 128, 256], held = new Map();
   for (const [who, frame] of wild ? [[6, 1000 / 24], [7, 1000 / 75]] : [[6, 180], [7, 37]]) {
-    const queue = [], all = [], log = {}, seen = new Set(), heard = new Set();
+    const queue = [], log = {}, seen = new Set(), heard = new Set();
+    // Keep boarding and firing ticks relative to the lights, after the flyover.
+    const all = Array.from({length: previewFrames}, () => names.map((_, i) => i < cast.length ? 0 : -1));
     let state = 21;
     const chance = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
     look = (tick, racers, sky) => {

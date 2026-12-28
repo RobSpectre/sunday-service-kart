@@ -39,9 +39,10 @@ namespace SundayServiceKart
             {
                 var k=Karts[i];
                 int bits=Read(controls,i);
-                if (!ChoosingRide(k) || bits<0 || (bits&BoardBit)==0) continue;
+                if (k.Air>0 || !ChoosingRide(k) || bits<0 || (bits&BoardBit)==0) continue;
                 k.Ride=(BattleRide)(((int)k.Ride+1)%RideCount);
                 k.ChangedAt=Tick;
+                if(i+1==Humans){k.Gun=MountedGun(k.Ride);k.BackupGun=0;}
                 k.Y=Arena.Floor(k.X,k.Z);
                 k.Height=k.VerticalSpeed=0;
                 k.Air=0;
@@ -64,9 +65,12 @@ namespace SundayServiceKart
 
         bool LandingBlocked(SimKart k,float floor)
         {
-            foreach (var slot in Karts)
+            for(int dx=-1;dx<=1;dx++)
+            for(int dz=-1;dz<=1;dz++)
+                if(Arena.Roof(Arena.Cell(k.X+dx*1.25f,k.Z+dz*1.25f)))return true;
+            foreach (var slot in Fleet)
             {
-                if (slot!=k && slot.Respawn==0 && Nearby(slot,k.X,floor,k.Z,2.8f)) return true;
+                if (slot.Seat<Humans && slot!=k && slot.Respawn==0 && Nearby(slot,k.X,floor,k.Z,2.8f)) return true;
                 if (ParkedInBattle(slot) && Length2(slot.ParkedPose.X-k.X,slot.ParkedPose.Z-k.Z)<3) return true;
             }
             return false;

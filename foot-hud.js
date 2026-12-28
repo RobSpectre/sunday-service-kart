@@ -1,7 +1,11 @@
 import { afoot, rollReady, slideReady } from "./footwork.js";
 
 // Jump, slide and roll for each keyboard seat. Controllers follow their layout.
-export const seatMoves = { wasd: ["Space", "C", "G"], arrows: ["⇧", "'", "["] };
+import { keyName } from "./keyboard.js";
+export const seatMoves = {
+  get wasd(){return ["Space","KeyC","KeyG"].map(keyName);},
+  get arrows(){return ["ShiftRight","Quote","BracketLeft"].map(keyName);}
+};
 
 const art = {
   Jump: '<path d="M4 13 12 5l8 8M4 21l8-8 8 8"/>',

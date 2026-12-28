@@ -9,11 +9,11 @@ namespace SundayServiceKart
         void FootMoves(SimRace sim,SimKart k,int index,float right,float bottom,float s)
         {
             int device=Device(index);
-            bool pad=device>0, arrows=device==Controls.Arrows;
+            bool pad=device>0;
             float x=right-334*s, y=bottom-194*s;
-            Move(x,122*s,pad?"A":arrows?"SHIFT":"SPACE","Jump",1,k.Air>0);
-            Move(x+127*s,105*s,pad?"X":arrows?"'":"C","Slide",k.SlideCharge(sim.Tick),k.Sliding);
-            Move(x+237*s,97*s,pad?(controls.Layout==2?"LT":"B"):arrows?"[":"G","Roll",k.DodgeCharge(sim.Tick),k.Rolling);
+            Move(x,122*s,pad?"A":KeyBindings.Label(device,DriveKey.Jump),"Jump",1,k.Air>0);
+            Move(x+127*s,105*s,pad?"X":KeyBindings.Label(device,DriveKey.Slide),"Slide",k.SlideCharge(sim.Tick),k.Sliding);
+            Move(x+237*s,97*s,pad?(controls.Layout==2?"LT":"B"):KeyBindings.Label(device,DriveKey.Roll),"Roll",k.DodgeCharge(sim.Tick),k.Rolling);
 
             void Move(float left,float width,string key,string name,float ready,bool now)
             {

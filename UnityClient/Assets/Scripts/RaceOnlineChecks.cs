@@ -43,6 +43,7 @@ namespace SundayServiceKart
             // Everyone notes the room they got into. The others read the code there.
             string me=Option("name","a"), host=Option("join",null), arrived=Path.Combine(directory,me+"-in.txt");
             int seats=Number("seats",1), people=Number("people",2), cc=Number("cc",100), rematch=Number("rematch",0), fewer=Number("fewer",0);
+            bool boardTest=Number("battle",0)==1;
             var courses=Array.ConvertAll(Option("courses","1").Split(','),int.Parse);
             var random=new System.Random(Number("seed",1));
             bool create=host==null, alike=Number("alike",0)>0;
@@ -125,9 +126,20 @@ namespace SundayServiceKart
                     if(joinCode!=code)Quit("typed "+joinCode+" for "+code);
                     yield return Press(0,GamepadButton.East);
                 }
-                if(code==null)yield return Press(0,GamepadButton.East);
+                if(code==null)
+                {
+                    yield return Until(()=>page==Page.Match,25,"a room code");
+                    if(boardTest)yield return Row((int)MatchMode.Battle);
+                    yield return Press(0,GamepadButton.East);
+                }
+                else
+                {
+                    yield return Until(()=>page==Page.Drivers || page==Page.Failure || page==Page.Lobby,25,"room admission");
+                    if(page!=Page.Drivers)yield break;
+                }
                 foreach(var step in new[]{Page.Drivers,Page.Karts})
                 {
+                    if(boardTest && step==Page.Karts)break;
                     yield return Until(()=>page==step,5,step.ToString());
                     for(int i=0;i<here;i++)
                     {
@@ -136,6 +148,12 @@ namespace SundayServiceKart
                     }
                 }
                 if(code!=null)yield break;
+                if(boardTest)
+                {
+                    yield return Until(()=>page==Page.Courses,10,"the arena picker");
+                    yield return Press(0,GamepadButton.East);
+                    yield break;
+                }
                 yield return Until(()=>page==Page.Engine,5,"the engines");
                 yield return Press(0,GamepadButton.East);
                 yield return Press(0,GamepadButton.East);
@@ -196,7 +214,7 @@ namespace SundayServiceKart
                 string code=lobby.code, leave=Trouble("leave",number);
                 // Whoever has been there longest, once the first host is gone.
                 bool leads=lobby.host;
-                if(leads)
+                if(leads && !boardTest)
                 {
                     int where=courses[number%courses.Length];
                     yield return Row(1);
@@ -204,7 +222,7 @@ namespace SundayServiceKart
                     yield return Row(2);
                     yield return Repeat(GamepadButton.DpadRight,()=>engineCC==cc,cc+"cc");
                 }
-                yield return Until(()=>lobby.drivers.Length==people,240,people+" people");
+                yield return Until(()=>lobby.drivers.Length==people && lobby.pending==0,240,people+" people");
                 if(!leads)yield return Until(()=>page==Page.Race || lobby.where==courses[number%courses.Length] && lobby.cc==cc,60,"the course");
                 yield return new WaitForSecondsRealtime(.5f);
                 if(page==Page.Lobby)yield return Shot("room-"+number);
@@ -216,6 +234,25 @@ namespace SundayServiceKart
                     yield return Press(0,GamepadButton.East);
                 }
                 yield return Until(()=>page==Page.Race,60,"the race");
+                if(boardTest)
+                {
+                    // Deliberately distinct totals, independent of shot RNG.
+                    yield return Until(()=>sim.Tick>260,90,"battle start");
+                    sim.Karts[0].Score=3;sim.Karts[1].Score=1;
+                    yield return Until(()=>sim.Tick>410,40,"shared board");
+                    yield return Shot("board");
+                    yield return Until(()=>sim.Tick>660,40,"browser controls");
+                    sim.Karts[0].Score=10;
+                    yield return Until(()=>page==Page.Finish,30,"shared battle result");
+                    if(onlineRace.rows.Length!=12 || onlineRace.rows[5]!=10 || onlineRace.rows[11]!=1)
+                        Quit("mismatched scores");
+                    yield return new WaitForSecondsRealtime(1.3f);
+                    yield return Shot("scores");
+                    File.WriteAllText(Path.Combine(directory,"scores.txt"),string.Join(",",onlineRace.rows));
+                    yield return new WaitForSecondsRealtime(8);
+                    Application.Quit(0);
+                    yield break;
+                }
                 if(count!=seats || engineCC!=cc || sim.Humans!=people)Quit("a race of "+sim.Humans+" at "+engineCC+"cc");
                 for(int i=1;i<sim.Karts.Length;i++)
                     for(int j=0;j<i;j++)if(sim.Karts[i].Id==sim.Karts[j].Id)Quit(roster.Drivers[sim.Karts[i].Id].Name+" races twice");

@@ -49,7 +49,7 @@ namespace SundayServiceKart
                 bool close=NearPlayer(stand.at,detail);
                 if(stand.root.gameObject.activeSelf!=close)stand.root.gameObject.SetActive(close);
                 if(!close)continue;
-                bool box=stand.source.Gun==0, full=!box || sim.BoxAvailable(stand.source);
+                bool box=stand.source.Gun==0, full=(!box && sim.Arena==null) || sim.BoxAvailable(stand.source);
                 if(stand.full!=full)
                 {
                     stand.full=full;

@@ -11,8 +11,8 @@ output_dir.mkdir(parents=True, exist_ok=True)
 howto = """Sunday Service Kart — Paintball Party
 
 Extract the archive. Open Sunday Service Kart.html in a WebGL 2 browser.
-Play solo or share the screen. The kart goes automatically. Steer with A
-and D or the arrow keys. Hold F to splash paint. Press Esc to pause
+Play solo or share the screen. Hold W or Up for gas. Steer with A
+and D or the arrow keys. Hold left Ctrl to paint. X drops or throws. Press Esc to pause
 or change steering assist for each player. Open the Clubhouse to pick
 a flying buddy or build a race. Try typing 332211 in Build a race.
 Choose Play together and Take turns to share a single controller.

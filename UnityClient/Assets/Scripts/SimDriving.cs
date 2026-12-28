@@ -68,6 +68,8 @@ namespace SundayServiceKart
             {
                 float crossing = Math.Max(0,Time-Dt*(1-t));
                 if (crossing > Deadline) return true;
+                float elapsed=crossing-k.LapStartedAt;
+                if(elapsed>0 && (k.BestLapTime<=0 || elapsed<k.BestLapTime)) k.BestLapTime=elapsed;
                 if (k.Lap < Laps)
                 {
                     // On the grass the place on the road stays where it was
@@ -178,7 +180,7 @@ namespace SundayServiceKart
             bool racingFinalLap = false;
             for (int i = 0; i < Humans; i++)
             {
-                if (Read(controls,i) < 0) continue;
+                if (Read(controls,i) < 0 || (PlayersOnly && controls!=null && i<controls.Length && controls[i]<0)) continue;
                 humans++;
                 float crossed = Karts[i].Finished;
                 if (crossed < 0)
@@ -406,7 +408,11 @@ namespace SundayServiceKart
             bool protectedKart = r.Shield > Time;
             bool boosting = r.Boost > Time;
             float cap = r.TopSpeed + 1.4f * r.Level;
-            if (r.CPU) cap = Math.Min(cap, RivalPace(r) + 1.3f * Sin(Time * 0.66f + r.Seat));
+            if (r.CPU)
+            {
+                cap = Math.Min(cap, RivalPace(r) + 1.3f * Sin(Time * 0.66f + r.Seat));
+                if (GentleBots) cap *= .90f;
+            }
             if (boosting) cap = Math.Max(cap, r.BoostSpeed);
             // A jump from pavement can clear a verge. Hopping in deep grass
             // retains the dirt speed limit until the kart reaches pavement.
@@ -440,7 +446,7 @@ namespace SundayServiceKart
                 if (r.Slide!=0) scrub *= r.OwnSlide ? .28f * tune[Knob.SlideLoss] : .6f;
                 // A small child leans on the wheel all the way round. In the
                 // gentlest class the help forgives most of that.
-                else scrub *= !r.CPU && r.SteeringAssist && EngineCC == 50 ? .27f : .43f;
+                else scrub *= !r.CPU && r.SteeringAssist && EngineCC == 50 ? .23f : .43f;
                 // Balance quicker launches with better corner exit speed for
                 // high-grip drivers, including at the slower assisted pace.
                 float gripWeight = EngineCC == 50 ? 1.3f : EngineCC == 200 ? 1.5f : .95f;
@@ -475,7 +481,7 @@ namespace SundayServiceKart
                 float bite = r.OwnSlide ? 6.4f*tune[Knob.SlideGrip] : (19-5*pace)*tune[Knob.Grip]*
                     (1-Math.Min(.9f,.36f*tune[Knob.Loosen])*Smooth((slip-.09f)/.30f))*(1-.22f*severity);
                 if (r.SudsUntil > Time) bite *= .45f;
-                r.Tread = r.Tread <= 0 ? bite : Ease(r.Tread,bite,r.OwnSlide ? 16 : 7);
+                r.Tread = r.Tread <= 0 ? bite : Ease(r.Tread,bite,r.OwnSlide ? 10 : 7);
                 grip = r.Tread;
             }
             float loaded = brake || slow ? r.CPU ? 1 : tune[Knob.BrakeTurn] : 0;
@@ -590,8 +596,12 @@ namespace SundayServiceKart
             bool grounded = r.OnRoad && r.Air <= 0 && !r.Rail && !r.OnRamp;
             if (!held) r.SlideReady = false;
             int side = 0;
-            if (r.OwnSlide && held && grounded && r.Speed >= 11) side = r.Slide;
-            else if (r.SlideReady && grounded && r.Speed >= 13 && Math.Abs(steer) > .22f)
+            // A kerb or a small bump should not reset a held slide. Keep
+            // its direction without charging sparks away from the pavement.
+            if (grounded) r.LastSlideContact = Tick;
+            bool recover = Tick - r.LastSlideContact <= 12 && !r.Rail && !r.OnRamp && r.Air < .20f;
+            if (r.OwnSlide && held && (grounded || recover) && r.Speed >= 8) side = r.Slide;
+            else if (r.SlideReady && grounded && r.Speed >= 11 && Math.Abs(steer) > .16f)
             {
                 side = Math.Sign(steer);
                 r.OwnSlide = true;
@@ -619,12 +629,12 @@ namespace SundayServiceKart
                 r.Charge = 0;
                 r.OwnSlide = own;
             }
-            if (side != 0)
+            if (side != 0 && grounded)
             {
                 r.Charge += own ? Dt*(.78f + .3f*steer*side)*Tune[Knob.SlideCharge] : Dt;
                 while (r.Level < 4 && r.Charge >= SparkThreshold(r.Level + 1)) r.Level++;
             }
-            r.DriftYaw = Ease(r.DriftYaw, side * (own ? .30f + .1f*steer*side : r.CPU ? .24f : .12f), own ? 9 : 7);
+            r.DriftYaw = Ease(r.DriftYaw, side * (own ? .38f + .12f*r.Turn*side : r.CPU ? .24f : .12f), own ? 9 : 7);
         }
     }
 }

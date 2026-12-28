@@ -35,7 +35,7 @@ try {
   const stars = page.locator("#partyStars");
   await page.waitForSelector("#race canvas:not(#map)");
   await page.keyboard.down("w");
-  await page.keyboard.down("f");
+  await page.keyboard.down("ControlLeft");
   for (let i=1;i<=3;i++) {
     await page.waitForFunction(()=>document.querySelector("#rematch") ||
       document.querySelector("#partyStars").dataset.tip?.includes("High five"));
@@ -59,7 +59,7 @@ try {
   }
   await page.waitForSelector("#rematch",{timeout:1200000});
   await page.keyboard.up("w");
-  await page.keyboard.up("f");
+  await page.keyboard.up("ControlLeft");
   const summary = await page.textContent(".result");
   console.log(summary);
   await page.waitForTimeout(900);

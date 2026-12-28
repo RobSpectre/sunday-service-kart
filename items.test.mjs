@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { Group, Vector3 } from "three";
+import { guideEntry } from "./item-guide.js";
+import { markers } from "./paint-markers.js";
+import { BIPLANE, GYROCOPTER } from "./aircraft-spots.js";
 import { collect } from "./rewards.js";
 import { itemEffects, moveProp } from "./item-effects.js";
 import { crateEffects } from "./crate-effects.js";
@@ -7,6 +10,34 @@ import { drawItem, takeItem, items, itemIcons, itemReel, power, prizeWeight, spi
 import { crateReach, kartItems } from "./kart-items.js";
 import { startKart } from "./kart-party.js";
 
+// Paused guide tracks the current tool, including sprite indices that differ from Unity.
+{
+  assert.equal(guideEntry(), undefined);
+  const player = { ready: 8, reserve: { item: 6, ready: 1 } };
+  const current = (time = 8) => guideEntry({ player, time });
+  assert.equal(current(), undefined);
+  for (const [id, name] of items.entries()) {
+    player.item = id;
+    assert.equal(current(7.99), undefined, "Spinning prize stays private");
+    assert.equal(current().entry.name.toLowerCase(), name.toLowerCase());
+    assert.equal(current().status, "HELD");
+  }
+  player.onFoot = true;
+  assert.equal(current().entry.name, "Storm Chaser");
+  for (const marker of markers) {
+    player.marker = marker;
+    assert.equal(current().entry.name, marker.name);
+    assert.equal(current().status, "EQUIPPED");
+  }
+  player.onFoot = false;
+  assert.equal(current().entry.name, "Storm Chaser");
+  player.flying = true;
+  for (const [kind, name] of [[BIPLANE, "Wing guns"], [GYROCOPTER, "Air cannon"]]) {
+    player.craft = { kind };
+    assert.equal(current().entry.name, name);
+    assert.equal(current().status, "EQUIPPED");
+  }
+}
 const strength = item => item === STORM ? 4 : power[item];
 function roll(seed, place, racers = 12, count = 20) {
   const r = { count: 0, id: seed % 12 };
@@ -29,6 +60,8 @@ for (let racers = 2; racers <= 12; racers++) {
   let previous = -1;
   for (let place = 1; place <= racers; place++) {
     const weights = power.map((_, i) => prizeWeight(i, place, racers));
+    assert.equal(weights[6], 0, "Cowbell before lap two");
+    for (const lap of [2, 3]) assert.equal(2 * prizeWeight(6, place, racers, lap), weights[3]);
     const total = weights.reduce((a, b) => a + b);
     const share = match => weights.reduce((sum, w, i) => sum + (match(power[i]) ? w : 0), 0) / total;
     const average = weights.reduce((sum, w, i) => sum + w * power[i], 0) / total;
@@ -49,14 +82,15 @@ for (let place = 1; place <= 12; place++) {
   const average = mean(all.map(strength));
   assert.ok(average > weakest, "Average prize got weaker in place " + place);
   weakest = average;
-  assert.ok(new Set(all).size >= 7);
+  assert.ok(!all.includes(6), "Cowbell rolled on lap one");
+  assert.ok(new Set(all).size >= 6);
   if (place === 1) assert.ok(all.every(item => strength(item) < 2));
   if (place === 12) assert.ok(all.filter(item => strength(item) === 0).length < all.length * .08);
 }
 // PickupTests.cs has the same hands, from the desktop game's table.
 {
-  const hand = place => {
-    const r = { id: 6 };
+  const hand = (place, lap) => {
+    const r = { id: 6, lap };
     return Array.from({length: 12}, (_, i) => {
       drawItem(r, 42, i, { place, racers: 12 });
       const { item } = r;
@@ -64,8 +98,20 @@ for (let place = 1; place <= 12; place++) {
       return item;
     });
   };
-  assert.deepEqual(hand(1), [3,12,1,6,10,12,1,3,0,12,6,11]);
-  assert.deepEqual(hand(12), [6,16,4,5,9,14,4,5,3,15,8,9]);
+  assert.deepEqual(hand(1, 1), [3,12,0,1,10,12,3,1,0,12,10,11]);
+  assert.deepEqual(hand(12, 1), [7,16,4,5,9,14,4,5,3,15,8,9]);
+  assert.deepEqual(hand(1, 2), [3,12,1,6,10,12,1,3,0,12,10,11]);
+  assert.deepEqual(hand(12, 2), [6,16,4,5,9,14,4,5,3,15,8,9]);
+}
+
+// The reserve uses the driver's lap at pickup, even when the first slot is still rolling.
+for (const lap of [1, 2]) {
+  const r = { id: 6, lap: 1 };
+  drawItem(r, 30, 0, { place: 1, racers: 12 });
+  r.lap = lap;
+  drawItem(r, 30, .1, { place: 1, racers: 12 });
+  assert.equal(r.item, 11);
+  assert.equal(r.reserve.item === 6, lap === 2);
 }
 
 // Double crates preserve both spin clocks and consume a single RNG draw each.

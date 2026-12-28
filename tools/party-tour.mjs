@@ -54,10 +54,10 @@ try {
     await page.waitForSelector("#race canvas:not(#map)");
     await page.keyboard.down("w");
     await page.waitForFunction(()=>parseInt(document.querySelector("#speed").textContent)>10);
-    await page.keyboard.down("f");
+    await page.keyboard.down("ControlLeft");
     await snap("grid-"+id);
     await page.waitForSelector("#rematch",{timeout:1500000});
-    await page.keyboard.up("f");
+    await page.keyboard.up("ControlLeft");
     await page.keyboard.up("w");
     const summary=await page.textContent(".result");
     const stars=Number(/★ (\d)\/6/.exec(summary)?.[1]);

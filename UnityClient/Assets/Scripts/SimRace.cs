@@ -35,6 +35,7 @@ namespace SundayServiceKart
         public float RaceDistance => (Lap-1)*CircuitLength + Math.Min(Distance,CircuitLength);
         public float LapStartedAt { get; internal set; }
         public float LastLapTime { get; internal set; }
+        public float BestLapTime { get; internal set; }
         public bool OnRoad => !Exploring && Math.Abs(Lane) <= (Cut < 0 ? SimRace.Pavement : SimRace.CutPavement);
         public float BumpedAt = -100, BumpForce;
         public float TaggedAt = -100;
@@ -56,6 +57,7 @@ namespace SundayServiceKart
         internal float BoostSpeed, Motion, SteerRate, Shove, DriftYaw, Pace, Tread, KeyWheel;
         // Held after a hop to start a slide, and a slide the driver began.
         internal bool SlideReady, OwnSlide;
+        internal int LastSlideContact;
         internal readonly List<(float Speed, float Until)> Boosts = new List<(float, float)>(4);
         internal float NextJumpReward;
         internal bool JumpReward, JumpFromDirt;
@@ -78,6 +80,8 @@ namespace SundayServiceKart
         public readonly SimKart[] Karts;
         public readonly int[] Order;
         public readonly int Humans;
+        public readonly bool PlayersOnly;
+        public bool IsBot(SimKart k)=>k.Seat>=Humans || (!PlayersOnly && k.CPU && k.Finished<0);
         public readonly bool Trial;
         public int Tick { get; private set; }
         public float Time { get; private set; }
@@ -92,18 +96,18 @@ namespace SundayServiceKart
         public const int NewGlenn = 6, FunkWagon = 22, Granada = 23, Delta88 = 24, VehicleCount = 25;
         public readonly int EngineCC;
         public static int NormalizeClass(int cc) => cc == 50 || cc == 200 ? cc : 100;
-        public static float ClassSpeed(int cc) => cc == 50 ? .68f : cc == 200 ? 1.20f : 1;
+        public static float ClassSpeed(int cc) => cc == 50 ? .578f : cc == 200 ? 1.02f : .85f;
         public static float ClassLaunch(int cc) => cc == 50 ? .75f : cc == 200 ? 1.14f : 1;
         readonly uint seed;
 
         public SimRace(SimTrack track, int[] humanDriverIds, uint seed, bool trial = false,
             int[] vehicles = null, int[] setups = null, int engineCC = 100, int[] partyLayout = null,
-            MatchMode mode = MatchMode.Race, int arena = 0)
-            : this(track, humanDriverIds, unchecked((int)seed), trial, vehicles, setups, engineCC, partyLayout, mode, arena) { }
+            MatchMode mode = MatchMode.Race, int arena = 0, bool playersOnly = false)
+            : this(track, humanDriverIds, unchecked((int)seed), trial, vehicles, setups, engineCC, partyLayout, mode, arena, playersOnly) { }
 
         public SimRace(SimTrack track, int[] humanDriverIds, int seed = 42, bool trial = false,
             int[] vehicles = null, int[] setups = null, int engineCC = 100, int[] partyLayout = null,
-            MatchMode mode = MatchMode.Race, int arena = 0)
+            MatchMode mode = MatchMode.Race, int arena = 0, bool playersOnly = false)
         {
             if (track == null) throw new ArgumentNullException("track");
             if (humanDriverIds == null || humanDriverIds.Length > GridSize || (trial && humanDriverIds.Length != 1))
@@ -129,7 +133,11 @@ namespace SundayServiceKart
                 SimCut c = track.Cuts[k];
                 lines[k + 1] = new Line(c.Path, c.Start, c.End - c.Start, false);
             }
-            Karts = new SimKart[trial ? 1 : GridSize];
+            PlayersOnly=Arena!=null || playersOnly;
+            if (PlayersOnly && Humans==0) throw new ArgumentException("Add at least one human driver.");
+            Karts = new SimKart[PlayersOnly ? Humans : trial ? 1 : GridSize];
+            // Empty vehicle pads are separate from players, scores and targeting.
+            Fleet=Battle && Humans<PadCount ? new SimKart[PadCount] : Karts;
             Order = new int[Karts.Length];
             // Keep the costume friends together near the back row. Rotate the
             // visiting racers and their preferred lines with the race seed,
@@ -161,7 +169,7 @@ namespace SundayServiceKart
                 if (Battle && i<BattleModels.Length) vehicle=BattleModels[i<4 ? (i+arena)%4 : i];
                 if (vehicle < 0 || vehicle >= Mph.Length) throw new ArgumentException("Invalid vehicle ID.");
                 var setup = new SimSetup(i < Humans && setups != null && i < setups.Length ? setups[i] : 0);
-                SimGrid.Slot(Teams ? i/2 : i, Teams ? Karts.Length/2 : Karts.Length,out float start,out float lane);
+                SimGrid.Slot(Teams ? i/2 : i, Teams ? (Karts.Length+1)/2 : Karts.Length,out float start,out float lane);
                 if (trial) { start = -15; lane = 0; }
                 var r = new SimKart {
                     Id = id, Vehicle = vehicle, Seat = i, KartId = i, ClassScale = ClassSpeed(EngineCC),
@@ -179,7 +187,7 @@ namespace SundayServiceKart
                 r.Roll = r.RoadRoll = road.Roll;
                 r.Pitch = road.Pitch;
                 r.Y = road.Y;
-                Karts[i] = r;
+                Fleet[i]=Karts[i] = r;
                 Order[i] = i;
             }
             if (Mode==MatchMode.Teams) SeatGunners(null);
@@ -223,8 +231,8 @@ namespace SundayServiceKart
                 int hitsA=a.PaintTags, hitsB=b.PaintTags;
                 if (CrewBattle)
                 {
-                    hitsA+=Karts[a.Seat^1].PaintTags;
-                    hitsB+=Karts[b.Seat^1].PaintTags;
+                    if((a.Seat^1)<Humans)hitsA+=Karts[a.Seat^1].PaintTags;
+                    if((b.Seat^1)<Humans)hitsB+=Karts[b.Seat^1].PaintTags;
                 }
                 if (hitsA!=hitsB) return hitsA>hitsB;
                 return a.Seat < b.Seat;
@@ -248,11 +256,21 @@ namespace SundayServiceKart
                 Order[j] = seat;
             }
             for (int i = 0; i < Order.Length; i++) Karts[Order[i]].Place = Teams ? i/2+1 : i+1;
+            if(CrewBattle)
+            {
+                int place=0;
+                foreach(int seat in Order)
+                {
+                    if(!Karts[seat].Gunner)place++;
+                    Karts[seat].Place=place;
+                }
+            }
         }
 
         int Read(int[] controls, int seat)
         {
-            return seat < Humans && controls != null && seat < controls.Length ? controls[seat] : -1;
+            int bits=seat < Humans && controls != null && seat < controls.Length ? controls[seat] : -1;
+            return PlayersOnly && Arena==null ? Math.Max(0,bits) : bits;
         }
 
         internal bool RocketWindow => Time >= -2 && Time < -1;

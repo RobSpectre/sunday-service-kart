@@ -18,6 +18,7 @@
 !melodies.json
 !circuit-art.webp
 !sunset.webp
+!UnityClient/Assets/Icon/AppIconSmall.png
 !UnityClient/Assets/Resources/UI/Logo.png
 !UnityClient/Assets/Resources/UI/Build*.png
 !UnityClient/Assets/Resources/UI/Car*.png
@@ -32,6 +33,7 @@
 !UnityClient/Assets/Resources/UI/Shanghai.png
 !UnityClient/Assets/Resources/UI/Suzuka.png
 !UnityClient/Assets/Resources/UI/Interlagos.png
+!UnityClient/Assets/Resources/ItemGuide.json
 !UnityClient/Assets/Resources/PawPals.json
 !UnityClient/Assets/Resources/Toasty.mp3
 !UnityClient/Assets/Resources/VictoryMoves.json

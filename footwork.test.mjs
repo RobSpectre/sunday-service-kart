@@ -14,7 +14,7 @@ import { crossFlag, raceLaps, rollOut } from "./race-finish.js";
 import { circuit } from "./courses.js";
 import { bridges } from "./elevation.js";
 import { cloudCarnival, suzuka } from "./catalog.js";
-import { play } from "./race.js";
+import { play, previewFrames } from "./race.js";
 import { vehicle, names } from "./models.js";
 
 // Just enough of a page to build courses and run the race loop.
@@ -496,7 +496,9 @@ function sameOnBoth(cc, queue, see) {
   for (const [who, step] of [[6, 1000 / 75], [7, 1000 / 24]]) {
     let scene;
     // The room sends sixty ticks a second. The first few wait in the buffer.
-    const room = queue(), q = room.splice(0, 5);
+    // Keep scripted inputs relative to the start lights after the flyover.
+    const room = Array.from({length: previewFrames}, () => [0, 0]).concat(queue());
+    const q = room.splice(0, 5);
     const game = play({
       renderer: { shadowMap: { enabled: false }, setViewport() {}, setScissor() {}, setScissorTest() {}, getViewport() {},
         getScissor() {}, getScissorTest: () => false, getSize(out) { out.set(1000, 640); },

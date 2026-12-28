@@ -54,12 +54,16 @@ export const odds = [
   [ 1, 1, 4, 9, 16],
 ];
 // Whole numbers only, so both games and every machine agree.
-export function prizeWeight(item, place, racers) {
+const COWBELL = 6;
+export function prizeWeight(item, place, racers, lap = 1) {
   let span = racers - 1, at = 2 * (place - 1);
   if (span <= 0) span = at = 1;
   const [lead, middle, last] = odds.map(row => row[power[item]]);
-  return at <= span ? lead * (span - at) + middle * at
+  const weight = at <= span ? lead * (span - at) + middle * at
     : middle * (2 * span - at) + last * (at - span);
+  // Keep the half-weight bell exact, including in two-player races.
+  if (item === COWBELL) return lap >= 2 ? weight : 0;
+  return weight * 2;
 }
 
 // Mix the seed, driver and draw number. Only advancing the simulation draws
@@ -77,7 +81,7 @@ export function drawItem(r, seed, time, { place = 1, racers = 1, storm = false }
   const draw = r.drawCount ?? 0, recent = (r.recent ??= []);
   let item = STORM;
   if (!storm) {
-    const weights = power.map((_, i) => recent.includes(i) ? 0 : prizeWeight(i, place, racers));
+    const weights = power.map((_, i) => recent.includes(i) ? 0 : prizeWeight(i, place, racers, r.lap));
     let roll = Math.floor(prizeKey(seed, r.id, -2 - draw) * weights.reduce((a, b) => a + b) / 4294967296);
     item = weights.findIndex(weight => (roll -= weight) < 0);
   }
@@ -187,12 +191,13 @@ export function itemReel(button, cue) {
       if (r.rolled !== lastRoll) {
         lastRoll = r.rolled;
         stage = -1;
+        const face = i => art(i === COWBELL && !(r.lap >= 2) ? i + 1 : i);
         strip.innerHTML =
           Array.from({ length: 14 }, (_, k) =>
-            art((id + 5 * k + 2) % items.length),
+            face((id + 5 * k + 2) % items.length),
           ).join("") +
           art(id) +
-          art((id + 1) % items.length);
+          face((id + 1) % items.length);
       }
       // Progress follows the race clock, so pausing also stops the reel.
       const t = Math.max(0, 1 - (r.ready - time) / spinTime);

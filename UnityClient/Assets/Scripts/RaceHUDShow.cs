@@ -151,7 +151,7 @@ namespace SundayServiceKart
             Label(race,Number(k.Place),x+(k.Place>9?75:49)*s,bottom-68*s,153*s,place,7*s);
             float beside=x+(k.Place>9?194:141)*s;
             Label(race,Ordinal(k.Place),beside,bottom-103*s,48*s,place,4*s);
-            Label(condensed,sim.Teams?"/6":FieldOf,beside,bottom-48*s,34*s,White,3*s);
+            Label(condensed,"/"+Number(sim.Teams?(sim.Karts.Length+1)/2:sim.Karts.Length),beside,bottom-48*s,34*s,White,3*s);
             GUI.matrix=old;
         }
 
@@ -181,7 +181,7 @@ namespace SundayServiceKart
         void PrizeFace(SimRace sim, SimKart k, int index, float x, float y, float s, string key, string sub)
         {
             bool rolling=k.Ready>sim.Time;
-            int face=rolling?SimRace.Deck[(sim.Tick/5)%SimRace.Deck.Length]:k.Item;
+            int face=rolling?SimRace.ReelFace(sim.Tick/5,k.Lap):k.Item;
             int shown=rolling?-2:k.Item;
             if(shown!=seenItem[index]){seenItem[index]=shown;itemAt[index]=sim.Time;}
             float age=sim.Time-itemAt[index];

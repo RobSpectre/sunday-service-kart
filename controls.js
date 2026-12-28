@@ -1,3 +1,4 @@
+import { keyName } from "./keyboard.js";
 import { getLayout, setLayout, padConnected, padActive } from "./gamepad.js";
 const presets = {
   position: ["B / X", "A", "RB / RT", "LT", "LB", "Y / D-pad ↑"],
@@ -10,9 +11,9 @@ export const footKeys = () => ["A", "X", getLayout() === "classic" ? "LT" : "B"]
 
 export function footHelp() {
   const [jump, slide, roll] = footKeys();
-  return `<p><b>On foot</b> you run faster and faster. Press Space or ${jump} to jump, and hold it to leap over a kart.</p>
-    <p>Press C, or ${slide} on a controller, to slide. You can slide under paint or right into a kart. Press G, or ${roll} on a controller, to roll out of the way.</p>
-    <p>In split play, the arrows seat jumps with right Shift, slides with ' and rolls with [.</p>`;
+  return `<p><b>On foot</b> you run faster and faster. Press ${keyName("Space")} or ${jump} to jump, and hold it to leap over a kart.</p>
+    <p>Press ${keyName("KeyC")}, or ${slide} on a controller, to slide. You can slide under paint or right into a kart. Press ${keyName("KeyG")}, or ${roll} on a controller, to roll out of the way.</p>
+    <p>In split play, the arrows seat jumps with ${keyName("ShiftRight")}, slides with ${keyName("Quote")} and rolls with ${keyName("BracketLeft")}.</p>`;
 }
 
 export const trickHelp = `<p>In the air, tap jump for a flip or hold it for a grab. Let go before you land!
@@ -21,10 +22,10 @@ export const trickHelp = `<p>In the air, tap jump for a flip or hold it for a gr
 
 export function pedalHelp() {
   const [gas, brake, , , , rear] = padKeys();
-  return `<p><b>Gas</b> · Hold W, ↑, ${gas} on a pad or Gas on screen.
+  return `<p><b>Gas</b> · Hold ${keyName("KeyW")}, ${keyName("ArrowUp")}, ${gas} on a pad or Gas on screen.
     Press when <b>2</b> appears and hold through GO for a rocket start!</p>
-    <p><b>Brake</b> · S, ↓, ${brake} on a pad or Brake. Release gas to coast.
-    Hold Q, ${rear} on a pad or Rear to look back.</p>`;
+    <p><b>Brake</b> · ${keyName("KeyS")}, ${keyName("ArrowDown")}, ${brake} on a pad or Brake. Release gas to coast.
+    Hold ${keyName("KeyQ")}, ${rear} on a pad or Rear to look back.</p>`;
 }
 
 export function pedalHint(r, time, key) {

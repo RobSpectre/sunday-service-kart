@@ -1,14 +1,22 @@
 # Sunday Service Kart · Paintball Party
 
+> **0.29.0 playtest.** Install 0.29.0 or refresh the [online player](https://robspectre.github.io/sunday-service-kart/paintball/) to join the same rooms. Players on 0.28.0 can still play together in separate rooms. The lightweight HTML game has its own rooms. Choose **Join desktop** to open the full online player.
+
 ## Choose a game
 
 Choose **Play solo**, **Play together → Split screen** or **Online → Create room**. Choose a game before you pick your driver. Take turns still uses the regular race.
 
-- **Race** is the three-lap game described below. For a backward throw, hold **Q** and press **F**, hold **/** and press **Enter**, or hold **D-pad up** and press **LT** on the default controller layout. On foot, hold Look back and throw with **X**, **Delete** or **LB**. Boosts, shields and automatic prizes keep their usual effects. A moving kart can tumble a runner forward or to the side. Jump or roll clear. After a hit, you bounce and get up with your remaining HP.
-- **Team race** pairs seats in order, P1 with P2 and P3 with P4. In an online room the lobby marks drivers **D** and gunners **G**. The driver picks the kart, races and uses items. The gunner stands on the rear deck, aims with the mouse or right stick and holds Paint to fire. Without a pointer, turn with **A / D** or the left and right arrows. **E**, **Right Ctrl** or **R3** turns the gunner back to face the rear. Each crew stays together for three laps. No friendly fire. Emptying the team's health bar spins the kart out. Computer players fill open seats.
-- **Crown chase** starts all twelve karts around the arena. Find the gold dot, drive through the crown and keep it for **30 seconds in total**. Steer to aim, then fire paint at the carrier to make them drop it. The crown slows its holder. A loose crown returns to the centre after ten seconds.
-- **Paint battle** starts on foot. Aim with the mouse or right stick, or turn with left and right. Hold **F**, **Enter**, **left click** or **LT** to fire. Cycle through five blasters with **X**, **Delete** or **LB**. First to **10 knockouts** wins.
-- **Team battle** pairs seats just like Team race. The driver steers, the rear gunner aims and fires, and a bot fills any empty seat. Pick a kart as a starting ride. During the countdown or within five seconds of spawning, the driver can tap **E**, **Right Ctrl** or **R3** to cycle vehicles. Accelerating or reversing after GO locks in the choice until the next spawn. Gunners use that same button to face the rear. Turn freely with the mouse or right stick. Each pair shares vehicle health, a KO score and a respawn. First crew to **10 knockouts** wins.
+- **Race** is the three-lap game described below. For a backward throw, hold **Q** and press **Left Ctrl**, hold **/** and press **Enter**, or hold **D-pad up** and press **LT** on the default controller layout. On foot, hold Look back and throw with **X**, **Delete** or **LB**. Boosts, shields and automatic prizes keep their usual effects. A moving kart can tumble a runner forward or to the side. Jump or roll clear. After a hit, you bounce and get up with your remaining HP.
+- **Team race** pairs a driver and a gunner. The driver races and uses items. The gunner fires independently of the kart. Each crew shares a place. Choose whether to include bots in either race mode.
+- **Crown chase** uses manual aim. Drive through the gold crown for two seconds of protection. Move at least 6 m/s to bank time. A hit after protection ends or two seconds below that speed drops the crown. The first player to bank 30 seconds wins.
+- **Paint battle** starts on foot. Walk or drive through a blaster stand to equip its weapon. **X** swaps to the backup. Stands refill after 12 seconds. **E** boards a vehicle. First to 10 knockouts wins.
+- **Team battle** pairs a driver and rear gunner. Tap **E** at spawn to choose a vehicle. The driver collects weapons and the gunner fires them. First crew to 10 knockouts wins.
+
+All three arena games are players only. Play alone to practise. Tap **Space** to jump on foot or in a ground vehicle, or hold and release for a power jump. On foot, **A / D** strafe. In a ground vehicle, use **W + S** for a burnout and steer into a drift to leave smoke.
+
+In both team games, aim stays fixed in the world while the driver turns. The gunner uses the mouse, right stick, or **A / D** and **W / S**. Hold **Space** for fine aim. **E**, **Right Ctrl** or **R3** faces the rear again. The driver can look around independently with the right stick, middle mouse drag or **J / L** and **I / K**.
+
+See [all items and blasters](../ITEMS.md).
 
 ### Battle vehicles
 
@@ -30,7 +38,7 @@ Anyone can take a parked vehicle in Paint battle. Its remaining HP goes with it.
 
 In either battle mode, press **R**, **Backspace** or the controller's **View / Select** button on foot or as a ground driver. The first press plants a SAM that fires guided paint pods. After eight seconds you can replace it with a shorter-range ack-ack gun firing six-bead bursts. Keep alternating as needed. You can have one launcher at a time. It lasts 16 seconds and targets enemy choppers above the ground with a clear line of sight. KOs count for the player or crew who placed it.
 
-All three arena games end after three minutes if nobody reaches the goal. Higher score wins, then more paint hits. Try the high walkways and pit in **Switchback Foundry**, the hill between the trees in **Cider Orchard**, the container lanes in **Neon Freight** or the raised islands of **Tidal Courtyard**.
+All three arena games end after three minutes if nobody reaches the goal. Higher score wins, then more paint hits. The host chooses **Saltworks Rim**, **Cherry Festival**, **Midnight Junction** or **Regatta Pier**.
 
 ## Start a race
 
@@ -47,11 +55,11 @@ Close the game before installing. The installers are unsigned. The Mac disk imag
 
 Press a key to skip the opening ride. Hold **W**, **↑** or **B / X** on the default controller layout to drive. For a rocket start, press when **2** appears and hold through **GO**. Holding the gas from **3** gives a normal start. Release to coast. Hold the brake to stop and then reverse. You can go as fast backwards as forwards, and the camera turns to show the way. Hold gas and brake together to stay put. For a slide, hop with the wheel turned and keep holding hop. Steer the other way to widen the turn or steer back across it. Your sparks keep charging until you let go of hop for a boost. Hold **Q** for rear view.
 
-Drive through a question block to roll a kart item. Tap **F** or **LT** to use it. You can hold two items at a time. Press **G** to drop the current one. The leader rolls light items. Drop back and the strong ones come up more often. Keep an eye out for the rare Storm chaser near the back of the pack.
+Drive through a question block to roll a kart item. Tap **Left Ctrl** or **LT** to use it. You can hold two items at a time. Press **X** to drop the current one. The leader rolls light items. Drop back and the strong ones come up more often. Keep an eye out for the rare Storm chaser near the back of the pack.
 
 Get hit by an item and your kart goes flying. It flips, bounces and lands back on its wheels, and nothing can hit you again for a second and a half. If it keeps happening, you're left alone for longer, up to four and a half seconds. Tap jump just as you land for a **Nice save!** and a burst of speed. Tap once. Hammering the button doesn't count. At 100cc and 200cc a heavy kart at speed can bowl over a much lighter one.
 
-Press **E** or click the right stick to get out. Glowing blaster stands and prize boxes line both sides of the road, about 32 metres apart. Prizes work on foot too. Throw one with **X**, **Delete** or **LB**. Walk up to a blaster stand to pick it up, then aim with the mouse or right stick and hold **F**, the left mouse button or **LT** to paint. The reticle shows the predicted impact, including paintball drop. Let the right stick rest near a moving kart to lead it. Moving the stick gives you direct control again. Mouse aim stays manual. Anyone you hit wears your paint until it drips off, about 12 seconds later. You can only use a blaster on foot. Run to a parked or occupied kart and press the same boarding button to take it. A displaced driver gets a spare. Your race progress stays with you.
+Press **E** or click the right stick to get out. Glowing blaster stands and prize boxes line both sides of the road, about 32 metres apart. Prizes work on foot too. Throw one with **X**, **Delete** or **LB**. Walk up to a blaster stand to pick it up, then aim with the mouse or right stick and hold **Left Ctrl**, the left mouse button or **LT** to paint. The reticle shows the predicted impact, including paintball drop. Let the right stick rest near a moving kart to lead it. Moving the stick gives you direct control again. Mouse aim stays manual. Anyone you hit wears your paint until it drips off, about 12 seconds later. You can only use a blaster on foot. Run to a parked or occupied kart and press the same boarding button to take it. A displaced driver gets a spare. Your race progress stays with you.
 
 Keep moving on foot and you'll break into a full run after half a second. There are three moves.
 
@@ -82,12 +90,12 @@ You can carry 20 coins. Each of the first ten adds 1% to your top speed and each
 
 ## Online rooms
 
-1. Use Paintball Party 0.28.0 on all computers. Windows, macOS, Linux and the [online web player](https://robspectre.github.io/sunday-service-kart/paintball/) can share a room. Choose **Online** and set the number of local drivers and their controls.
-2. Choose **Create room** and choose a game, drivers and course or arena. Give the six digits to your friends. Only share them with people you want in the room.
-3. Other players choose **Join room**, enter those digits, then pick their drivers and karts. If two players choose the same driver the newcomer gets an available one.
-4. Check the roster before choosing **Start race** or **Start match**. A room supports up to twelve drivers. If there are fewer open seats than local drivers, the game says how many are left. Go back, choose fewer drivers and join again with the same code. The host chooses the course or arena. Clubhouse layouts apply to Race. Choose **Back to room** on every device to play again.
+1. Choose **Online → Create room** to get the six-digit code. Share it with your group. The host can then choose the game, course or arena and set the race options.
+2. Other players choose **Join room**, enter the code, then pick their drivers and karts. The roster shows drivers and gunners. Up to twelve players can join. You can change your options while waiting.
+3. The host starts the race or match. Online play continues while you pause. If you disconnect, rejoin with the code on the same device. A returning player can reclaim a seat. New players can wait for the next grid.
+4. Race and Team race show shared results for seven seconds and advance automatically. Choose **Circuit** to keep points across the cup. The fastest completed lap earns one extra point. Arena players use **Back to room** after a match.
 
-The first remaining device in join order takes over if the host leaves. Even the last player can start the next race. Online races continue when someone pauses. Only the device that paused moves the menu, and Start on any other closes it. A computer driver takes over for disconnected seats. Rooms have no chat or public directory. The downloadable HTML game has a **Join desktop** button for these rooms. Its regular **Join** button stays in browser-only races. The original game also uses separate rooms.
+The next connected player takes over if the host leaves. The host sends scores and results to the relay, which checks the sender and forwards a common table. The relay does not independently simulate the race. Rooms have no public directory or chat.
 
 ## On the course
 
@@ -161,16 +169,24 @@ If a controller disconnects, the local pause menu opens. Reconnect it or press S
 
 Try the four printable challenges in `race-tickets.pdf`, included next to this guide in the desktop downloads. Each code works on every course. Match the six pictures in **Build a race** if you're playing with a controller.
 
+## Item guide
+
+Click **Item guide** or press **I** or **Y** on an Xbox controller on the title screen, in the online menu or room, or while paused. The Controls screen also links to it. Use left and right to turn pages, up and down to change sections, and Esc or A to return. An online game keeps running while you read.
+
+Open the guide while paused to jump to your revealed front prize or active weapon. A gun on foot takes priority over a carried prize. Pilots see the aircraft weapon, both Team Battle seats see the gunner’s weapon and the crown carrier sees the crown. A spinning prize stays hidden. In split screen, press **Tab** or **RB**, or click the player name, to switch seats. The guide keeps its place while an online game continues. Reopen it to refresh your equipment.
+
 ## Controls
+
+Rebind either keyboard in **Options** from the title, a waiting room or the pause menu. The table shows defaults.
 
 Use the arrow keys or the stick to move through menus. Confirm with Enter or B and go back with Esc or A. Press F1 or the controller View button in a menu to see the controls for your chosen layout.
 
 | Action | WASD | Arrows | Xbox default |
 | --- | --- | --- | --- |
 | Steer | A / D | Left / Right | Left stick or D-pad |
-| Use item or paint | F | Enter | LT or LB |
+| Use item or paint | Left Ctrl | Enter | LT or LB |
 | Aim on foot | Mouse | Mouse if assigned | Right stick |
-| Drop item | G, or X on foot | Delete | D-pad up + LB, or LB on foot |
+| Drop item | X | Delete | D-pad up + LB, or LB on foot |
 | Exit or take a kart or an aircraft | E | Right Ctrl | Click right stick |
 | Call your kart | R | Backspace | View |
 | Hold gas | W | Up | B or X |
@@ -184,7 +200,7 @@ Use the arrow keys or the stick to move through menus. Confirm with Enter or B a
 | Fly on | W | Up | B or X |
 | Climb | Space | Right Shift | Left stick up or RB |
 | Dive | S | Down | Left stick down or A |
-| Drop a paint balloon in the air | G | Delete | LB |
+| Drop a paint balloon in the air | X | Delete | LB |
 
 ## Build the desktop game
 

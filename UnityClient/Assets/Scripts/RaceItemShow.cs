@@ -408,7 +408,7 @@ namespace SundayServiceKart
             var piece=bumper[i];
             int type=k.Item;
             bool rolling=type>=0 && k.Ready>sim.Time;
-            if(rolling)type=SimRace.Deck[(sim.Tick/5+i*3)%SimRace.Deck.Length];
+            if(rolling)type=SimRace.ReelFace(sim.Tick/5+i*3,k.Lap);
             bool visible=type>=0 && k.Finished<0 && !k.Crashing && !k.Aloft && !k.Running && sim.Time>=0 && NearPlayer(pos,RaceGraphics.Fast?42:64);
             if(!visible)
             {
@@ -573,6 +573,18 @@ namespace SundayServiceKart
         internal static void Bake()
         {
             if(pictures[0])return;
+            BakePortraits(pictures, type=>SimRace.ItemNames[type].Length==0 ? null : RaceWorld.PrizeMesh(type), type=>{
+                bool flat=type==1 || type==SimRace.Puddle;
+                // Every model has its best side towards -Z.
+                return Quaternion.Euler(flat?-48:-14,type==4?208:type==7?118:type==0?33:type==10 || type==5?-16:22,
+                    type==SimRace.Mallet?-33:type==7?24:type==10?14:0);
+            });
+        }
+
+        // The guide uses the same lighting and framing as the in-race prize reel.
+        internal static void BakePortraits(Texture2D[] output, System.Func<int,Mesh> model,
+            System.Func<int,Quaternion> angle)
+        {
             const int layer=31;
             var far=new Vector3(0,-5000,0);
             var stand=new GameObject("Prize portrait");
@@ -596,15 +608,12 @@ namespace SundayServiceKart
             var target=new RenderTexture(Size,Size,24,RenderTextureFormat.ARGB32){antiAliasing=8};
             lens.targetTexture=target;
             var before=RenderTexture.active;
-            for(int type=0;type<pictures.Length;type++)
+            for(int type=0;type<output.Length;type++)
             {
-                if(SimRace.ItemNames[type].Length==0)continue;
-                var mesh=RaceWorld.PrizeMesh(type);
+                var mesh=model(type);
+                if(!mesh)continue;
                 filter.sharedMesh=mesh;
-                bool flat=type==1 || type==SimRace.Puddle;
-                // Every model has its best side towards -Z.
-                stand.transform.rotation=Quaternion.Euler(flat?-48:-14,type==4?208:type==7?118:type==0?33:type==10 || type==5?-16:22,
-                    type==SimRace.Mallet?-33:type==7?24:type==10?14:0);
+                stand.transform.rotation=angle(type);
                 stand.transform.position=Vector3.zero;
                 stand.transform.position=far-renderer.bounds.center;
                 float reach=Mathf.Max(renderer.bounds.extents.x,renderer.bounds.extents.y);
@@ -613,10 +622,10 @@ namespace SundayServiceKart
                 lens.transform.rotation=Quaternion.identity;
                 lens.Render();
                 RenderTexture.active=target;
-                var picture=new Texture2D(Size,Size,TextureFormat.RGBA32,true){name=SimRace.ItemNames[type],wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
+                var picture=new Texture2D(Size,Size,TextureFormat.RGBA32,true){name=mesh.name,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
                 picture.ReadPixels(new Rect(0,0,Size,Size),0,0,true);
                 picture.Apply(true,true);
-                pictures[type]=picture;
+                output[type]=picture;
             }
             RenderTexture.active=before;
             lens.targetTexture=null;

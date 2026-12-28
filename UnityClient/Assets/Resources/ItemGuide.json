@@ -1,0 +1,256 @@
+{
+  "sections": [
+    {
+      "title": "Race items",
+      "tip": "Roll a prize at a question block. Carry two, use the first and the next one moves up.",
+      "entries": [
+        {
+          "id": 3,
+          "name": "Hot Cider",
+          "kind": "Speed boost",
+          "description": "One long boost lasting 2.45 seconds. Use it as you come out of a turn."
+        },
+        {
+          "id": 9,
+          "name": "Fire Peppers",
+          "kind": "Three boosts",
+          "description": "Get three short boosts. Use them one at a time to punch out of corners."
+        },
+        {
+          "id": 5,
+          "name": "Lucky Shoe",
+          "kind": "Shield",
+          "description": "Clears paint, gives a quick boost and protects you from hits for 3.6 seconds."
+        },
+        {
+          "id": 10,
+          "name": "Farm Magnet",
+          "kind": "Coin boost",
+          "description": "Pulls in coins for eight seconds. Each coin gives your kart a little extra speed."
+        },
+        {
+          "id": 6,
+          "name": "Cowbell",
+          "kind": "Shock wave",
+          "description": "Clears traps and thrown items and knocks rivals away within 23 m. Rare from lap two."
+        },
+        {
+          "id": 0,
+          "name": "Puzzle Cube",
+          "kind": "Straight shot",
+          "description": "A fast, narrow shot that knocks a kart away. Line it up on a straight."
+        },
+        {
+          "id": 2,
+          "name": "Tumbleweed",
+          "kind": "Ricochet",
+          "description": "Bounces off walls and knocks a rival sideways. Bank it around a corner."
+        },
+        {
+          "id": 4,
+          "name": "Rooster",
+          "kind": "Homing shot",
+          "description": "Steers toward a rival as it flies. Send it after a kart that keeps turning."
+        },
+        {
+          "id": 7,
+          "name": "Corn Volley",
+          "kind": "Spread shot",
+          "description": "Fires three shots in a fan. Aim for a group of karts across the road."
+        },
+        {
+          "id": 8,
+          "name": "Twister",
+          "kind": "Multi-hit",
+          "description": "Sweeps through several karts in one pass and tosses them into the air."
+        },
+        {
+          "id": 16,
+          "name": "Bouncy Mallet",
+          "kind": "Close range",
+          "description": "Flattens nearby rivals within 7.6 m. Wait until the pack closes in."
+        },
+        {
+          "id": 1,
+          "name": "Mud Pail",
+          "kind": "Road trap",
+          "description": "Drops mud behind you. It can trip a chasing kart for up to 19 seconds."
+        },
+        {
+          "id": 11,
+          "name": "Prickly Pear",
+          "kind": "Rear shot",
+          "description": "Fires low and straight behind you, even when you are looking forward."
+        },
+        {
+          "id": 12,
+          "name": "Pumpkin Bounce",
+          "kind": "Rear shot",
+          "description": "Sends a bouncing pumpkin behind your kart. A hit flips a rival backward."
+        },
+        {
+          "id": 18,
+          "name": "Paint Balloon",
+          "kind": "Paint splash",
+          "description": "Lobs a balloon that bursts in a 12 m radius. Aim into a pack to paint several karts."
+        },
+        {
+          "id": 21,
+          "name": "Paint Barrel",
+          "kind": "Heavy splash",
+          "description": "Throw a heavy barrel. It bursts on impact, splashing paint in a 14 m radius."
+        },
+        {
+          "id": 22,
+          "name": "Splash Pad",
+          "kind": "Paint trap",
+          "description": "Drops a trap that arms in 0.6 seconds. A passing kart sets off a 16 m splash."
+        },
+        {
+          "id": 19,
+          "name": "Storm Chaser",
+          "kind": "Comeback",
+          "description": "Dives at the leader. Only the back 40% can roll it after 20 seconds. Two per race at most."
+        }
+      ]
+    },
+    {
+      "title": "Blasters",
+      "tip": "Pick up a blaster at a stand. In Team Battle, the driver collects it and the gunner fires.",
+      "entries": [
+        {
+          "id": 1,
+          "name": "Fizz Pop",
+          "kind": "Automatic",
+          "description": "The starting blaster in Paint Battle. Hold fire to track a moving target at close range."
+        },
+        {
+          "id": 2,
+          "name": "Triple Scoop",
+          "kind": "Spread",
+          "description": "Three paintballs fan out at once. Get close to land all three. Mounted on motorcycles."
+        },
+        {
+          "id": 3,
+          "name": "Grape Rush",
+          "kind": "Rifle",
+          "description": "Fast automatic shots with a tight grouping. Keep a rival in sight at medium range."
+        },
+        {
+          "id": 15,
+          "name": "Bubble Burst",
+          "kind": "Burst rifle",
+          "description": "Fires three shots in a quick burst. Aim again between bursts. Also mounted on the APC."
+        },
+        {
+          "id": 13,
+          "name": "Twirl Pop",
+          "kind": "Gatling",
+          "description": "Pours out a stream of light hits. Sweep across a crowd. Also on the battle chopper."
+        },
+        {
+          "id": 14,
+          "name": "Berry Punch",
+          "kind": "Cannon",
+          "description": "Heavy paint shots shove targets backward. Also mounted on the tank."
+        },
+        {
+          "id": 12,
+          "name": "Mint Comet",
+          "kind": "Precision",
+          "description": "Very fast, accurate shots at long range. Take time to aim between shots."
+        },
+        {
+          "id": 16,
+          "name": "Honey Skip",
+          "kind": "Piercing",
+          "description": "Can pass through the first target and hit a second. Look for two players in a line."
+        },
+        {
+          "id": 4,
+          "name": "Lime Splash",
+          "kind": "Rocket",
+          "description": "A slow, powerful paint rocket. Hit the ground near a rival for a 6 m splash."
+        },
+        {
+          "id": 17,
+          "name": "Aqua Swirl",
+          "kind": "Plasma",
+          "description": "Flies straight without dropping. Splashes paint in a 4 m radius on impact."
+        }
+      ]
+    },
+    {
+      "title": "Special weapons",
+      "tip": "Race aircraft carry lasers and balloons. In paint battles, deploy anti-air gear from the ground.",
+      "entries": [
+        {
+          "id": 18,
+          "name": "Twin Lasers",
+          "kind": "Biplane",
+          "description": "Two wing lasers hit instantly straight ahead. Point the nose at your target."
+        },
+        {
+          "id": 19,
+          "name": "Light Beam",
+          "kind": "Gyrocopter",
+          "description": "Aim the beam independently of the aircraft. The paint hits as soon as you fire."
+        },
+        {
+          "id": 20,
+          "name": "Aerial Balloon",
+          "kind": "Race aircraft",
+          "description": "Drop a paint balloon on the road below. Fly over a group of racers to splash them."
+        },
+        {
+          "id": 21,
+          "name": "SAM",
+          "kind": "Anti-air",
+          "description": "Deploy a launcher that sends guided paint pods after enemy choppers in clear view."
+        },
+        {
+          "id": 22,
+          "name": "Ack-Ack",
+          "kind": "Anti-air",
+          "description": "The next deployment fires six-shot bursts at nearby choppers. Deploy again after 8 seconds."
+        }
+      ]
+    },
+    {
+      "title": "Collectibles",
+      "tip": "Watch for coins on the road, paw prints in Block Party and the gold crown in Crown Chase.",
+      "entries": [
+        {
+          "id": 0,
+          "name": "Coins",
+          "kind": "Top speed",
+          "description": "The first ten add 1% each to top speed. The next ten add 0.1% each. A full purse gives 11%."
+        },
+        {
+          "id": 1,
+          "name": "High Fives",
+          "kind": "Block Party",
+          "description": "Follow the paw prints to Poppy, Biscuit and Sprig. Each high five gives a speed boost."
+        },
+        {
+          "id": 2,
+          "name": "Duck Parade",
+          "kind": "Block Party",
+          "description": "High-five all three pals to bring out the ducks. They celebrate with you and give no points."
+        },
+        {
+          "id": 3,
+          "name": "Stars",
+          "kind": "Course award",
+          "description": "Earn six stars and three high fives with one driver in a race to earn a course crown."
+        },
+        {
+          "id": 4,
+          "name": "Crown",
+          "kind": "Crown Chase",
+          "description": "Get a 2-second shield on pickup. Drive at 6 m/s or faster to bank time. Reach 30 seconds to win."
+        }
+      ]
+    }
+  ]
+}

@@ -1276,17 +1276,19 @@ export function landscapeTrack({ route, id, at, world, sign, block }) {
           }
         } else if (id === 7) {
           if (!inside && i % 2 === 1) streetlight(pole, id);
-          // One sighting per block at most. Leave long empty stretches of
-          // mall between them so a crossing ghost stands out from the crowd.
+          // Haunt the edges between the three ground-level crossings.
           if (
             s === (k % 2 ? 1 : -1) &&
-            j === Math.floor(n * (k % 2 ? 0.32 : 0.68))
+            (j === Math.floor(n * 0.18) || j === Math.floor(n * 0.5) || j === Math.floor(n * 0.82))
           ) {
             animate(
               d,
-              10.45 * s,
+              8.35 * s,
               (a) => ghost(a, i % 3 ? mint : 0xf68bff, i, s),
               (o, t, p, yaw) => {
+                const drift = 1.4 * Math.cos(i + t * 1.16);
+                o.position.x = p.x + drift * Math.cos(yaw);
+                o.position.z = p.z - drift * Math.sin(yaw);
                 o.position.y = p.y + 0.73 * Math.sin(i + t * 2.1);
                 o.rotation.y = yaw - s * 0.48 + 0.32 * Math.sin(i + t);
               },

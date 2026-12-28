@@ -149,6 +149,11 @@ export function padState(pad, race, preset = layout, onFoot = false) {
 }
 
 function dialogAction(dialog, code) {
+  if (dialog.id === "itemGuide") {
+    const key = code === "Menu" ? "Escape" : code === "Enter" ? "ArrowRight" : code;
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { code: key }));
+    return;
+  }
   if (code === "Escape") {
     dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
     return;
@@ -323,7 +328,7 @@ export function installGamepad(lostPad) {
       if (connected) disconnect();
       return;
     }
-    const dialog = document.querySelector("dialog[open]");
+    const dialog = document.querySelector("#itemGuide[open]") || document.querySelector("dialog[open]");
     const loading = document.querySelector("#loading:not([hidden])");
     const race = document.querySelector("#race:not([hidden])");
     const racing =

@@ -762,7 +762,8 @@ namespace SundayServiceKart
             if (p.Y < least)
             {
                 if (k.VerticalSpeed < -6) hit = Math.Max(hit,.3f);
-                p.Y = Math.Min(least,p.Y+14*Dt);
+                // Never let the climb-rate limit leave us inside rising ground.
+                p.Y = Math.Max(floor,Math.Min(least,p.Y+14*Dt));
                 k.VerticalSpeed = Math.Max(k.VerticalSpeed,0);
             }
             k.X = p.X; k.Y = p.Y; k.Z = p.Z;

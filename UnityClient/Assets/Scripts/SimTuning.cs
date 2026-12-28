@@ -62,9 +62,9 @@ namespace SundayServiceKart
             new Entry(Knob.Straighten,    "corner.straighten", Corner, "Straighten up",       .22f, 0f, 1f, .01f, "%", "Brings the nose back along the road when you let go of the wheel."),
             new Entry(Knob.Alike,         "corner.alike",      Corner, "Karts alike",         0f, 0f, 1f, .01f, "%", "0% turns each kart by its own rating. 100% turns them all the same."),
 
-            new Entry(Knob.SlideTurn,     "slide.turn",        Slides, "Slide turn",          1.1f, .4f, 2f, .01f, "%", "How tightly a slide goes round with the wheel centred."),
-            new Entry(Knob.SlideSteer,    "slide.steer",       Slides, "Slide steering",      .66f, .3f, 2f, .01f, "%", "How much the wheel tightens or opens a slide."),
-            new Entry(Knob.SlideGrip,     "slide.grip",        Slides, "Slide grip",          1.18f, .4f, 3f, .01f, "%", "Low drifts outwards like ice. High holds a tight line."),
+            new Entry(Knob.SlideTurn,     "slide.turn",        Slides, "Slide turn",          1.27f, .4f, 2f, .01f, "%", "How tightly a slide goes round with the wheel centred."),
+            new Entry(Knob.SlideSteer,    "slide.steer",       Slides, "Slide steering",      .79f, .3f, 2f, .01f, "%", "How much the wheel tightens or opens a slide."),
+            new Entry(Knob.SlideGrip,     "slide.grip",        Slides, "Slide grip",          .85f, .4f, 3f, .01f, "%", "Low drifts outwards like ice. High holds a tight line."),
             new Entry(Knob.SlideLoss,     "slide.loss",        Slides, "Speed lost in slides", .58f, 0f, 3f, .01f, "%", "What a slide costs compared with today."),
             new Entry(Knob.SlideCharge,   "slide.charge",      Slides, "Spark charging",      1.1f, .4f, 3f, .01f, "%", "How fast the sparks change colour."),
             new Entry(Knob.Turbo,         "slide.turbo",       Slides, "Mini-turbo power",    1.22f, 0f, 2.5f, .01f, "%", "The kick when you let go of a slide."),

@@ -1,5 +1,6 @@
 // Smoke-test the actual offline file. No dev server, room server or remote assets.
 import { chromium } from "playwright";
+import { items } from "../pickups.js";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -36,8 +37,37 @@ try {
     ["Callan", "Gavin", "Brian", "Nolan", "Ada", "Zelda"]);
   assert.equal(await page.textContent("#engineCC b"), "50cc");
   await shot("wide");
+  await page.click("#items");
+  const guide = page.locator("#itemGuide");
+  await guide.waitFor();
+  assert.equal(await guide.locator("[aria-current]").count(), 0);
+  await shot("guide");
+  const seen = new Set();
+  for (let i = 0; i < 3; i++) {
+    for (const name of await guide.locator("li h3").allTextContents()) seen.add(name);
+    await page.keyboard.press("ArrowRight");
+  }
+  assert.equal(seen.size, 18);
+  assert.ok([...seen].some(name => name.startsWith("Cowbell")));
+  assert.equal(await guide.locator(".guide-tabs [aria-pressed=true]").textContent(), "Blasters");
+  assert.ok(await guide.locator("canvas").count() > 0);
+  await shot("guide-blasters");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  assert.match(await guide.textContent(), /Ack-Ack/);
+  await page.keyboard.press("Escape");
+  await guide.waitFor({state:"detached"});
+  await page.keyboard.press("i");
+  await guide.getByRole("button", {name:"Collectibles"}).click();
+  assert.match(await guide.textContent(), /Duck Parade/);
+  await guide.getByRole("button", {name:"Close"}).click();
+  await guide.waitFor({state:"detached"});
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("mobile");
+  await page.click("#items");
+  await shot("guide-phone");
+  assert.equal(await guide.evaluate(g => g.scrollWidth <= g.clientWidth), true);
+  await page.keyboard.press("Escape");
   await page.click("#engineCC");
   assert.deepEqual(await page.locator(".engines b").allTextContents(), ["50cc","100cc","200cc"]);
   await page.click('[data-cc="200"]');
@@ -49,7 +79,7 @@ try {
   await page.keyboard.press("Escape");
   await page.click("#kartStats");
   assert.match(await page.locator(".kart-stats figcaption").textContent(), /Callan.*200cc/);
-  assert.equal(await page.locator(".kart-stats strong").first().textContent(), "221 mph");
+  assert.equal(await page.locator(".kart-stats strong").first().textContent(), "188 mph");
   await page.getByText("Next", {exact:true}).click();
   assert.match(await page.locator(".kart-stats figcaption").textContent(), /Gavin/);
   await shot("stats");
@@ -92,7 +122,25 @@ try {
   await page.waitForSelector('#item[data-state="ready"]');
   assert.ok(await page.locator("#item .reel-strip i").count());
   await shot("race");
-  await page.keyboard.press("f");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".open-guide");
+  const heldID = await page.getAttribute("#item", "data-item");
+  assert.ok(heldID);
+  await page.keyboard.press("i");
+  await guide.waitFor();
+  const heldCard = guide.locator("li[aria-current=true]");
+  const heldName = () => heldCard.locator("h3").evaluate(h => h.firstChild.textContent.toLowerCase());
+  assert.equal(await heldName(), items[heldID].toLowerCase());
+  assert.equal(await heldCard.locator("strong").textContent(), "HELD");
+  await shot("guide-held");
+  await guide.getByRole("button", {name:"Blasters"}).click();
+  assert.equal(await heldCard.count(), 0);
+  await guide.getByRole("button", {name:"Race items"}).click();
+  assert.equal(await heldName(), items[heldID].toLowerCase());
+  await page.keyboard.press("Escape");
+  await guide.waitFor({state:"detached"});
+  await page.getByText("Resume", {exact:true}).click();
+  await page.keyboard.press("ControlLeft");
   await page.waitForFunction(() => document.querySelector("#item").dataset.state !== "ready" ||
     document.querySelector("#item").textContent.includes("×2"));
   await page.keyboard.up("w");
@@ -109,7 +157,7 @@ try {
     await page.waitForFunction(() => ["ready", "walking"].includes(document.querySelector("#item").dataset.state));
     if ((await page.getAttribute("#item", "data-state")) === "walking") break;
     const held = await page.textContent("#item");
-    await page.keyboard.press("f");
+    await page.keyboard.press("ControlLeft");
     await page.waitForFunction(text => document.querySelector("#item").textContent !== text, held);
   }
   assert.match(await page.textContent("#item"), /Find a blaster/);
@@ -118,6 +166,18 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForSelector("dialog[open]");
   const pausedAt = await page.textContent("#timer");
+  await page.click(".open-guide");
+  await guide.getByRole("button", {name:"Blasters"}).click();
+  await guide.getByRole("button", {name:"Next page"}).click();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.textContent("dialog h2"), "Paused");
+  assert.equal(await page.textContent("#timer"), pausedAt);
+  await guide.waitFor({state:"detached"});
+  await page.keyboard.press("i");
+  await guide.waitFor();
+  await page.keyboard.press("i");
+  await guide.waitFor({state:"detached"});
+  assert.equal(await page.textContent("#timer"), pausedAt);
   await page.click("#pauseAssist button");
   assert.equal(await page.locator("#pauseAssist button").getAttribute("aria-pressed"), "false");
   assert.equal(await page.textContent("#timer"), pausedAt);

@@ -115,7 +115,7 @@ static partial class SimulationTests
                 shifted |= 1 << k.Gear;
                 Check(k.Revs > 0 && k.Revs <= 1, "Invalid tachometer reading");
             }
-            Check(shifted == 31 && k.Setup.Code == custom.Code && Math.Abs(k.Speed - custom.TopSpeed(vehicle)) < .01f,
+            Check(shifted == 31 && k.Setup.Code == custom.Code && Math.Abs(k.Speed - custom.TopSpeed(vehicle)*SimRace.ClassSpeed(sim.EngineCC)) < .01f,
                 "Chassis missed a shift or ran with the wrong speed cap");
         }
     }

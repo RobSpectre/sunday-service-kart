@@ -111,10 +111,10 @@ namespace SundayServiceKart
                 }
                 // Space out computer throws. A held player button repeats
                 // at a comfortable pace without requiring precise timing.
-                bool paint = Arena != null ? k.Firing : k.Gunner && k.CPU ? Time>3 && (Tick+17*k.Seat)%100<15 : k.CPU ? (Tick + 21*k.Seat)%153 == 0 || NearBalloons(k) :
+                bool paint = Arena != null ? k.Firing : k.Gunner && k.CPU ? Time>3 && (Tick+17*k.Seat)%(GentleBots?155:100)<15 : k.CPU ? (Tick + 21*k.Seat)%(GentleBots?215:153) == 0 || NearBalloons(k) :
                     (Read(controls,k.Seat) & (64 << 5)) != 0;
                 bool burst = k.Gun == Carbine && k.BurstLeft > 0;
-                bool fire = (paint || burst) && !k.Rolling && Tick - k.LastPulseTick >= (burst ? 3 : GunCooldown(k.Gun));
+                bool fire = (paint || burst) && !k.Rolling && Tick - k.LastPulseTick >= (Crown ? 21 : burst ? 3 : GunCooldown(k.Gun));
                 if (k.CPU && !fire) continue;
                 var ball = AimPaint(k,paint,Read(controls,k.Seat));
                 if (fire && (!k.CPU || burst || k.PaintLocked)) Launch(k,ball,burst);
@@ -136,6 +136,7 @@ namespace SundayServiceKart
         SimRound AimPaint(SimKart k, bool paint, int bits)
         {
             float sx = Sin(k.Heading), sz = Cos(k.Heading);
+            if(Crown && (bits&RearThrow)!=0){sx=-sx;sz=-sz;}
             var spec = Markers[k.Gun];
             var from = new SimPose { X = k.X, Y = k.Y + SightHeight, Z = k.Z };
             float speed = spec.Speed;
@@ -146,7 +147,8 @@ namespace SundayServiceKart
                 VX = sx*speed*Cos(k.AimPitch), VZ = sz*speed*Cos(k.AimPitch),
                 VY = speed*Sin(k.AimPitch)
             };
-            bool assist = !k.MouseAim && (!k.ManualAim || Tick >= k.FreeAimUntil);
+            // The crew's turret must shoot exactly where it is pointed.
+            bool assist = !Crown && !(k.Gunner && !k.CPU) && !k.MouseAim && (!k.ManualAim || Tick >= k.FreeAimUntil);
             int target = -1;
             if (assist && !AimBalloon(k,ref ball,speed))
                 target = AimKart(k,ref ball,speed,sx,sz);
@@ -188,6 +190,7 @@ namespace SundayServiceKart
                 state = Next(state);
                 float spread = spec.Spread * (.32f + .68f*((state >> 8)/16777216f));
                 if (count > 1 && i == 0) spread *= .18f;
+                if (k.CPU && GentleBots) spread += .018f;
                 float dx = ball.VX/speed + sz*Sin(angle)*spread;
                 float dz = ball.VZ/speed - sx*Sin(angle)*spread;
                 float dy = ball.VY/speed + Cos(angle)*spread;
@@ -359,7 +362,7 @@ namespace SundayServiceKart
             ball.VY -= 2*drop;
             float limit = ClearFraction(a,b,PaintRadius);
             if (Battle)
-                foreach (var slot in Karts)
+                foreach (var slot in Fleet)
                     if (ParkedInBattle(slot))
                         limit=Math.Min(limit,Entry(a,b,slot.ParkedPose,slot.ParkedPose,1.45f+PaintRadius));
             float floor = TerrainPose(b.X,b.Z,0,a.Y).Y + PaintRadius;
@@ -521,7 +524,7 @@ namespace SundayServiceKart
             ball.Hit = true;
             ball.Target = target.Seat;
             target.TaggedAt = owner.ConfirmedAt = Time;
-            owner.PaintTags++;
+            if(!FollowHost)owner.PaintTags++;
             Stain(target,owner,ball.At,(int)Math.Ceiling(spec.Marks*share));
             // Light washes off sooner than paint.
             Soak(target,spec.Marks*share*(IsLaser(ball.Gun) ? .4f : 1));

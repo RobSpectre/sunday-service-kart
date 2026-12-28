@@ -23,8 +23,19 @@ namespace SundayServiceKart
             get {for(int i=0;i<4;i++)if((missing & 1<<i)!=0)return i+1;return 0;}
         }
         public bool Offline(int seat)=>(missing & 1<<seat)!=0;
-        public void BeginRace()
+        readonly bool[] looking=new bool[4];
+        readonly Vector2[] bearing=new Vector2[4];
+        bool teamViews,arenaControls;
+        public bool DriverView(int i,out Vector2 angles)
         {
+            angles=bearing[i];
+            return looking[i];
+        }
+        public void BeginRace(bool teams=false,bool arena=false)
+        {
+            teamViews=teams;
+            arenaControls=arena;
+            Array.Clear(looking,0,looking.Length);
             missing=0;
             Array.Clear(stickAim,0,stickAim.Length);
             CaptureMouse(-1);
@@ -64,7 +75,7 @@ namespace SundayServiceKart
         int lastX, lastY;
         public bool Accept, Back, Pause;
         public int X, Y;
-        public static string Label(int device) => device == Wasd ? "WASD" : device == Arrows ? "ARROWS"
+        public static string Label(int device) => device == Wasd ? "Keyboard 1" : device == Arrows ? "Keyboard 2"
             : device == 0 ? "CONNECT PAD" : "PAD " + PadNumber(device);
         static string PadNumber(int device)
         {
@@ -75,6 +86,7 @@ namespace SundayServiceKart
         public static Gamepad Pad(int id) => InputSystem.GetDeviceById(id) as Gamepad;
         public void Reset()
         {
+            KeyBindings.Load();
             Layout=Mathf.Clamp(PlayerPrefs.GetInt("gamepad",0),0,2);
             Devices[0]=Devices[1]=Devices[2]=Devices[3]=0;
             Array.Clear(ActiveDevice,0,ActiveDevice.Length);
@@ -119,6 +131,7 @@ namespace SundayServiceKart
         // back to the race. Start closes the menu from any seat.
         const int Nobody=int.MinValue;
         int pausedBy, menuDevice;
+        public int PauseDevice=>pausedBy;
         public void OwnMenu(bool shared,bool asked=false)=>menuDevice=!shared?0:asked?pausedBy:Nobody;
         public bool MovesMenu(int device)=>menuDevice==0 || menuDevice==device;
 
@@ -211,6 +224,10 @@ namespace SundayServiceKart
             for(int i=0;i<local.Length;i++)if(local[i].Gunner && Devices[i]<0)owner=i;
             if(owner<0 && (local.Length==1 || SharedKeyboard(0)))owner=0;
             players=local;
+            if(teamViews && Application.isFocused)
+                for(int i=0;i<local.Length;i++)
+                    if(!local[i].Running && !local[i].Gunner)
+                        LookAround(i,local[i],local.Length==1,owner==i);
             mouseDriver=Application.isFocused?owner:-1;
             var mouse=Mouse.current;
             if(mouse==null || mouseDriver<0 || !local[owner].Running || local[owner].Flying ||
@@ -224,6 +241,35 @@ namespace SundayServiceKart
             if(captured!=owner)return;
             float dt=Mathf.Max(.001f,Time.unscaledDeltaTime);
             mouseRate=Vector2.Lerp(mouseRate,delta/dt,1-Mathf.Exp(-dt*60));
+        }
+
+        // A driver's camera is local and independent of the aim sent by
+        // the partner. Keep the chosen bearing until the camera key resets it.
+        void LookAround(int i,SimKart driver,bool solo,bool ownsMouse)
+        {
+            int device=solo?SoloDevice(i):Devices[i];
+            Vector2 axis=Vector2.zero;
+            if(device>0 && Pad(device) is Gamepad pad)
+            {
+                var stick=pad.rightStick.ReadValue();
+                if(stick.sqrMagnitude>.025f)axis=stick;
+            }
+            if(Keyboard.current is Keyboard kb)
+            {
+                bool shared=solo||SharedKeyboard(i);
+                float KeyAxis(DriveKey key)=>((shared||device==Wasd)&&KeyBindings.Pressed(kb,Wasd,key,false)) ||
+                    ((shared||device==Arrows)&&KeyBindings.Pressed(kb,Arrows,key,false)) ? 1 : 0;
+                axis+=new Vector2(KeyAxis(DriveKey.LookRight)-KeyAxis(DriveKey.LookLeft),
+                    KeyAxis(DriveKey.LookUp)-KeyAxis(DriveKey.LookDown));
+            }
+            var delta=Vector2.Scale(axis,new Vector2(182,96))*Mathf.Min(.1f,Time.unscaledDeltaTime);
+            if(ownsMouse && Mouse.current is Mouse pointer && pointer.middleButton.isPressed)
+                delta+=pointer.delta.ReadValue()*.16f;
+            if(delta.sqrMagnitude<.00001f)return;
+            if(!looking[i])bearing[i]=new Vector2(driver.Heading*Mathf.Rad2Deg,-14);
+            looking[i]=true;
+            bearing[i].x=Mathf.DeltaAngle(0,bearing[i].x+delta.x);
+            bearing[i].y=Mathf.Clamp(bearing[i].y+delta.y,-70,65);
         }
 
         static float MouseAxis(float speed)
@@ -339,29 +385,35 @@ namespace SundayServiceKart
             {
                 bool shared=solo||SharedKeyboard(i);
                 bool wasd=shared||device==Wasd, arrows=shared||device==Arrows;
-                bool left=wasd&&k.aKey.isPressed||arrows&&k.leftArrowKey.isPressed;
-                bool right=wasd&&k.dKey.isPressed||arrows&&k.rightArrowKey.isPressed;
+                bool Down(DriveKey a,bool edge=false)=>
+                    (wasd&&KeyBindings.Pressed(k,Wasd,a,edge)) || (arrows&&KeyBindings.Pressed(k,Arrows,a,edge));
+                bool left=Down(DriveKey.Left), right=Down(DriveKey.Right);
                 if(left!=right)steer=left?-1:1;
-                gas|=wasd&&k.wKey.isPressed||arrows&&k.upArrowKey.isPressed;
-                brake|=wasd&&k.sKey.isPressed||arrows&&k.downArrowKey.isPressed;
-                hold|=wasd&&k.spaceKey.isPressed||arrows&&k.rightShiftKey.isPressed;
-                jump|=wasd&&k.spaceKey.wasPressedThisFrame||arrows&&k.rightShiftKey.wasPressedThisFrame;
-                item|=wasd&&(k.fKey.isPressed||k.fKey.wasPressedThisFrame)||
-                    arrows&&(k.enterKey.isPressed||k.enterKey.wasPressedThisFrame);
-                // G rolls on foot, so X throws there. In the air both let go.
-                discard|=wasd&&(walk&&k.xKey.wasPressedThisFrame||!feet&&k.gKey.wasPressedThisFrame)||
-                    arrows&&k.deleteKey.wasPressedThisFrame;
+                gas|=Down(DriveKey.Gas);
+                brake|=Down(DriveKey.Brake);
+                hold|=Down(DriveKey.Jump);
+                jump|=Down(DriveKey.Jump,true);
+                item|=Down(DriveKey.Paint)||Down(DriveKey.Paint,true);
+                discard|=Down(feet?DriveKey.Throw:DriveKey.Drop,true);
+                if(arenaControls && !walk && Down(DriveKey.Slide))gas=brake=true;
+                if(feet && !players[i].Gunner)
+                {
+                    // Walking uses the same packed aim on WebGL and desktop.
+                    // A centred aim still means A/D are lateral movement.
+                    int horizontal=(Down(DriveKey.LookRight)?1:0)-(Down(DriveKey.LookLeft)?1:0);
+                    int vertical=(Down(DriveKey.LookUp)?1:0)-(Down(DriveKey.LookDown)?1:0);
+                    if(horizontal!=0 || vertical!=0 || (arenaControls && aim==0))
+                        aim=SimRace.PackAim(horizontal,vertical);
+                }
                 if(walk)
                 {
-                    slide|=wasd&&k.cKey.wasPressedThisFrame||
-                        arrows&&(k.quoteKey.wasPressedThisFrame||k.insertKey.wasPressedThisFrame);
-                    roll|=wasd&&k.gKey.wasPressedThisFrame||
-                        arrows&&(k.leftBracketKey.wasPressedThisFrame||k.commaKey.wasPressedThisFrame);
+                    slide|=Down(DriveKey.Slide,true);
+                    roll|=Down(DriveKey.Roll,true);
                 }
-                reset|=wasd&&k.rKey.wasPressedThisFrame||arrows&&k.backspaceKey.wasPressedThisFrame;
-                board|=wasd&&k.eKey.wasPressedThisFrame||arrows&&k.rightCtrlKey.wasPressedThisFrame;
-                zoom|=wasd&&k.vKey.wasPressedThisFrame||arrows&&k.periodKey.wasPressedThisFrame;
-                Rear[i]|=wasd&&k.qKey.isPressed||arrows&&k.slashKey.isPressed;
+                reset|=Down(DriveKey.Reset,true);
+                board|=Down(DriveKey.Board,true);
+                zoom|=Down(DriveKey.Zoom,true);
+                Rear[i]|=Down(DriveKey.Rear);
             }
             if(mouseDriver==i && Mouse.current is Mouse pointer)
             {
@@ -372,11 +424,12 @@ namespace SundayServiceKart
                 }
                 item|=pointer.leftButton.isPressed||pointer.leftButton.wasPressedThisFrame;
                 Rear[i]|=pointer.rightButton.isPressed;
-                zoom|=pointer.middleButton.wasPressedThisFrame;
+                if(!teamViews || walk)zoom|=pointer.middleButton.wasPressedThisFrame;
             }
             if(zoom && cameraFrame[i]!=Time.frameCount)
             {
-                Zoom[i]=(Zoom[i]+1)%3;
+                if(looking[i])looking[i]=false;
+                else Zoom[i]=(Zoom[i]+1)%3;
                 cameraFrame[i]=Time.frameCount;
             }
             int side=steer<-.018f?-1:steer>.018f?1:0;

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync, createReadStream } from "node:fs";
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import { attachRooms } from "./rooms.mjs";
@@ -10,6 +10,16 @@ const page = readFileSync(
 const compressed = gzipSync(page, { level: 4 });
 const etag =
   'W/"' + createHash("sha256").update(page).digest("base64url") + '"';
+
+// The local crossplay bundle is optional. Only serve its known player
+// files. In particular, never turn the project tree into a file server.
+const player = new Map([
+  ["/paintball/index.html","text/html; charset=utf-8"],
+  ["/paintball/kart.png","image/png"],
+  ["/paintball/credits.txt","text/plain; charset=utf-8"],
+  ["/paintball/Build/WebGL.loader.js","application/javascript"],
+  ...["data","framework.js","wasm"].map(ext=>["/paintball/Build/WebGL."+ext+".unityweb","application/octet-stream"])
+]);
 
 const http = createServer(
   { headersTimeout: 15_000, requestTimeout: 30_000 },
@@ -27,6 +37,18 @@ const http = createServer(
         "Cache-Control": "no-store",
       });
       return res.end("ok\n");
+    }
+    const file=path==="/paintball/" ? "/paintball/index.html" : path;
+    if(player.has(file)) {
+      const url=new URL("."+file,import.meta.url);
+      const info=statSync(url,{throwIfNoEntry:false});
+      if(!info?.isFile()) return res.writeHead(404).end();
+      res.writeHead(200,{"Content-Type":player.get(file),"Content-Length":info.size,"Cache-Control":"no-cache"});
+      if(req.method==="HEAD")return res.end();
+      const stream=createReadStream(url);
+      stream.on("error",()=>res.destroy());
+      res.once("close",()=>stream.destroy());
+      return stream.pipe(res);
     }
     if (path !== "/") {
       res.writeHead(404);

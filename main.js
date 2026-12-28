@@ -1,3 +1,6 @@
+import { openItemGuide } from "./item-guide.js";
+import "./item-guide.css";
+import { openKeys, keyName } from "./keyboard.js";
 import { onlineMenu } from "./party-online.js";
 import { loadPeanutVoice } from "./peanut-voice.js";
 import peanutClip from "./UnityClient/Assets/Resources/Toasty.mp3?url";
@@ -46,6 +49,7 @@ const modal = $("dialog");
 // handoff. A new dialog may already have opened by the time close fires.
 modal.addEventListener("close", () => {
   if (modal.open) return;
+  $("#itemGuide")?.close();
   modal.oncancel = null;
   $("dialog > div").replaceChildren();
   $("dialog footer").replaceChildren();
@@ -201,13 +205,13 @@ function pickClass(cc) {
   beep(430 + cc);
 }
 displayClass();
-function chooseEngine(next, back = () => {}) {
+function chooseEngine(next, back = () => {}, room="") {
   const choices = engineClasses.map(({ cc, name }) => {
     const mph = Math.round(classHandling(cc)[who][0] / MPS_PER_MPH);
     return `<button data-cc="${cc}" aria-pressed="${cc === profile.cc}">
       <b>${cc}cc</b><span>${name}</span><small>${mph} mph</small></button>`;
   });
-  show("Choose an engine", `<p>${names[who]}'s top speed · 3 laps</p>
+  show(room || "Choose an engine", `<p>${names[who]}'s top speed · 3 laps</p>
     <div class="engines">${choices.join("")}</div>`, { Back: back });
   for (const button of modal.querySelectorAll("[data-cc]")) {
     button.onclick = () => {
@@ -219,10 +223,19 @@ function chooseEngine(next, back = () => {}) {
   $(".engines [aria-pressed=true]").focus();
 }
 
-function raceSetup(go, label = "Race!", back) {
-  const engines = () => chooseEngine(courses, back);
+function raceSetup(go, label = "Race!", back, room="", circuit=false) {
+  const engines = () => chooseEngine(courses, back, room);
   function courses() {
-    show("Choose a course", `<p>${profile.cc}cc ${engineClass(profile.cc).name} · 3 laps</p>
+    if(circuit) {
+      show(room, `<p>Choose a cup · ${profile.cc}cc</p><div class="cups-online">${cups.map((cup,i)=>
+        `<button data-cup="${i}">${cup.name} <small>· ${cup.tracks.length} races</small></button>`).join("")}</div>`,{Back:engines});
+      for(const button of modal.querySelectorAll("[data-cup]"))button.onclick=()=>{
+        modal.close();
+        go(cups[Number(button.dataset.cup)].tracks[0],profile.cc);
+      };
+      return;
+    }
+    show(room || "Choose a course", `<p>${profile.cc}cc ${engineClass(profile.cc).name} · 3 laps</p>
       <div class="course">
         <button id="prev" aria-label="Previous course">‹</button>
         <div class="shot"></div>
@@ -272,6 +285,17 @@ function kartStats(id) {
     });
 }
 $("#kartStats").onclick=()=>kartStats(who);
+$("#items").onclick = () => openItemGuide();
+modal.addEventListener("keydown", event => {
+  if (event.code !== "KeyI" || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+      !modal.querySelector(".open-guide") || event.target.matches("input, textarea, select")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  openItemGuide(game?.guideContext);
+});
+modal.addEventListener("click", event => {
+  if (event.target.closest(".open-guide")) openItemGuide(game?.guideContext);
+});
 bindSteering();
 $("#club").onclick = () => {
   beep();
@@ -284,20 +308,21 @@ $("#club").onclick = () => {
 $("#controller").onclick = () => {
   show("How to play",
   `${pedalHelp()}
-  <button id="soloAssist"></button>
+  <button class="open-guide" aria-haspopup="dialog">Item guide</button><button class="bind-keys">Rebind keys</button><button id="soloAssist"></button>
   <button class="graphics"></button><button class="music-level"></button>
-  <p><b>Steer</b> with A and D, the arrows or a controller stick.</p>
+  <p><b>Steer</b> with ${keyName("KeyA")} and ${keyName("KeyD")}, the arrows or a controller stick.</p>
   <p>Choose your <b>engine</b> with C or View, then pick a course. Race three laps!</p>
   <p>Choose <b>Kart stats</b> or press K to compare rides.</p>
-  <p>Use items or paint with <b>F</b> or ${getLayout() === "classic" ? "B" : "LT"}. Switch steering assist off to explore. Press R to return to the road.</p>
-  ${paintHelp}
+  <p>Use items or paint with <b>${keyName("ControlLeft")}</b> or ${getLayout() === "classic" ? "B" : "LT"}. Switch steering assist off to explore. Press ${keyName("KeyR")} to return to the road.</p>
+  ${paintHelp()}
   ${footHelp()}
   <p>Press O for Online. Give the code to friends using the same browser edition.</p>
   <p>Use Play together to race side by side or take turns with one controller.</p>
-  <p>Tap Space to hop. Hold it through a turn and release for a turbo. Press Esc to pause.</p>
+  <p>Tap ${keyName("Space")} to hop. Hold it through a turn and release for a turbo. Press Esc to pause.</p>
   <p>Steer over the three glowing paw prints for high fives. Try for all three in one race!</p>
   <p>Press B on the keyboard or X on a controller for the Clubhouse. Build a lap, choose a buddy and collect six stars!</p>`,
   { "Got it": () => {} });
+  $(".bind-keys").onclick = () => openKeys();
   assistToggle($("#soloAssist"), 0, profile.assist[0], (i, on) => { setAssist(i, on); bindSteering(); });
   graphicsButton($("dialog .graphics"));
   musicButton();
@@ -353,7 +378,12 @@ function getRenderer(seats = 1) {
 }
 $("#partyOnline").onclick = () => {
   beep();
-  onlineMenu({show, who, where, raceSetup, cc:profile.cc, image, plan:profile.enabled ? profile.build.slice() : null,
+  onlineMenu({show, who, where, raceSetup, options(){
+    $(".bind-keys").onclick=()=>openKeys();
+    musicButton();
+    graphicsButton($("dialog .graphics"));
+    assistToggle($("#roomAssist"),0,profile.assist[0],setAssist);
+  }, cc:profile.cc, image, plan:profile.enabled ? profile.build.slice() : null,
     start(net) {
       where = net.where;
       course();
@@ -415,14 +445,13 @@ async function start(split, round, network) {
       buddies: seats.map(id => profile.buddies[id]),
       steering: profile.assist, onSteering: setAssist, firstSeat: turn,
       random, grid,
-      replayLabel: network ? "Back to room" : round ? (turn + 1 === round.drivers.length ? "See results" : "Next player") : undefined,
+      replayLabel: round ? (turn + 1 === round.drivers.length ? "See results" : "Next player") : undefined,
       start: () => {
-        if (network) network.waiting();
+        if (network) return;
         else if (round && round.seat !== turn) ready(round);
         else start(split, round);
       },
       onFinish({driverTime, scores, place}) {
-        network?.finish();
         if (round) round.finish({ ...scores[0], time: driverTime, place });
         pace?.finish(driverTime);
         return plan ? recordStars(where, scores.filter(s=>Number.isFinite(s.time))) : 0;
@@ -460,6 +489,7 @@ window.addEventListener("keydown", event => {
     beep();
   } else if (code === "KeyQ") $("#more").click();
   else if (code === "KeyC" && !event.repeat) $("#engineCC").click();
+  else if (code === "KeyI" && !event.repeat) $("#items").click();
   else if (code === "KeyK" && !event.repeat) $("#kartStats").click();
   else if (code === "KeyE") $("#splitScreen").click();
   else if (code === "KeyO" && !event.repeat) $("#partyOnline").click();

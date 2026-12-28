@@ -22,7 +22,7 @@ namespace SundayServiceKart
         // Progress belongs to each driver. No shared triggers or cooldowns.
         int starMask;
         internal int BoostedStations;
-        public int Stars { get; private set; }
+        public int Stars { get; internal set; }
         public int StarStation { get; private set; } = -1;
         public int StarSlot { get; private set; } = -1;
         public float StarAt { get; private set; } = -100;

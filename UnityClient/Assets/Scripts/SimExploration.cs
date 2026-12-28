@@ -182,7 +182,7 @@ namespace SundayServiceKart
             k.Boost = k.Draft = k.Turbo = k.Charge = k.Grind = 0;
             k.Boosts.Clear();
             k.Slide = k.Level = k.JumpLevel = k.JumpTicks = k.QueuedTrick = k.BurstLeft = 0;
-            k.Braking = false;
+            k.Braking = k.Burnout = false;
             k.Park();
             k.StopFootwork();
         }

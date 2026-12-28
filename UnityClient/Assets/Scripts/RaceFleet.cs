@@ -62,7 +62,7 @@ namespace SundayServiceKart
 
         void ShowFleet(float time)
         {
-            foreach(var k in sim.Karts)
+            foreach(var k in sim.Fleet)
             {
                 if(k.Gunner)continue;
                 var rig=rigs[k.KartId];
@@ -72,6 +72,14 @@ namespace SundayServiceKart
                     float angle=time*(k.Running?55:1120);
                     rig.Left.localRotation=Quaternion.Euler(0,angle,0);
                     rig.Right.localRotation=Quaternion.Euler(0,-angle,0);
+                }
+                if(k.Seat>=sim.Karts.Length)
+                {
+                    var body=bodies[k.KartId].transform;
+                    var spot=ParkingSpot(k.KartId);
+                    if(body.parent!=spot)body.SetParent(spot,false);
+                    ShowParked(k);
+                    continue;
                 }
                 // A launcher belongs to the person who planted it.
                 rig=rigs[k.Seat];

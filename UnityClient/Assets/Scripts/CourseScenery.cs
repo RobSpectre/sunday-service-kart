@@ -161,6 +161,7 @@ namespace SundayServiceKart
         }
         float Base(float x,float z)
         {
+            if(sim.Arena!=null)return 0;
             var p=origin+bearing*V(x,0,z);
             return sim.Track.Ground(p.x,p.z)-origin.y;
         }
@@ -192,6 +193,9 @@ namespace SundayServiceKart
         // once in a fixed order from the course seed, before the room is ready.
         void Solid(float x,float y,float z,float width,float height,float depth)
         {
+            // Arena geometry is registered by the shared simulation on all
+            // platforms, independent of which decorative pieces are drawn.
+            if(sim.Arena!=null)return;
             var p=origin+bearing*V(x,y,z);
             var axis=bearing*Vector3.forward;
             var wall=new Wall{X=p.x,Z=p.z,Wide=width*.5f,Deep=depth*.5f,Yaw=Mathf.Atan2(axis.x,axis.z),
@@ -402,6 +406,7 @@ namespace SundayServiceKart
             foliage=new Material(enamel){name="Wind in the leaves"};
             foliage.EnableKeyword("KART_FOLIAGE");
             gardenRandom=new System.Random(id*739+27);
+            if(sim.Arena!=null){BuildArenaDistrict();return;}
             if(id>=15&&course)AnimateLandmarks(course);
             foreach(var craft in sim.Aircraft)
             {
@@ -517,6 +522,7 @@ namespace SundayServiceKart
         {
             // Unity takes the world apart by itself when the game closes.
             if(!root)return;
+            if(sim.Arena!=null){Dispose();return;}
             if(kept!=null && kept!=this)kept.Dispose();
             kept=this;
             root.gameObject.SetActive(false);

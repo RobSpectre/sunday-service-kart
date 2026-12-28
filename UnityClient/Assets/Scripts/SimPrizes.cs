@@ -44,12 +44,25 @@ namespace SundayServiceKart
         };
 
         // Whole numbers only, so both games and every machine agree.
-        internal static int PrizeWeight(int item, int place, int racers)
+        internal const int Cowbell = 6;
+
+        // Skip the bell in the first-lap animation as well as both prize slots.
+        public static int ReelFace(int frame, int lap)
+        {
+            if (lap >= 2) return Deck[frame % Deck.Length];
+            int i = frame % (Deck.Length - 1);
+            return Deck[i < Cowbell ? i : i + 1];
+        }
+
+        internal static int PrizeWeight(int item, int place, int racers, int lap)
         {
             int power = Power[item], span = racers-1, at = 2*(place-1);
             if (span <= 0) span = at = 1;
-            return at <= span ? Odds[0,power]*(span-at) + Odds[1,power]*at
+            int weight = at <= span ? Odds[0,power]*(span-at) + Odds[1,power]*at
                 : Odds[1,power]*(2*span-at) + Odds[2,power]*(at-span);
+            // Double the other weights to halve the bell without rounding.
+            if (Deck[item] == Cowbell) return lap >= 2 ? weight : 0;
+            return weight * 2;
         }
 
         // Mix the seed, driver and draw number. The order in which rivals
@@ -58,12 +71,12 @@ namespace SundayServiceKart
         {
             int total = 0;
             for (int i = 0; i < Deck.Length; i++)
-                if (Array.IndexOf(k.Recent,Deck[i]) < 0) total += PrizeWeight(i,k.Place,Karts.Length);
+                if (Array.IndexOf(k.Recent,Deck[i]) < 0) total += PrizeWeight(i,k.Place,Karts.Length,k.Lap);
             int roll = (int)((ulong)PrizeKey(k,-2-k.DrawCount) * (ulong)total >> 32);
             for (int i = 0; ; i++)
             {
                 if (Array.IndexOf(k.Recent,Deck[i]) >= 0) continue;
-                roll -= PrizeWeight(i,k.Place,Karts.Length);
+                roll -= PrizeWeight(i,k.Place,Karts.Length,k.Lap);
                 if (roll < 0) return Deck[i];
             }
         }

@@ -7,6 +7,8 @@ namespace SundayServiceKart
         // Keep it close at the front. A computer kart that is getting away on
         // its own lets up a little until the others are back in sight.
         const float LetUp = .05f;
+        // The relay disables this for mixed releases before the first tick.
+        public bool GentleBots = true;
 
         internal float RivalPace(SimKart r)
         {

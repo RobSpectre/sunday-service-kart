@@ -89,7 +89,7 @@ export function paintballs(scene, route, racers, me, say) {
     if (!afoot(owner) || owner.returning || !owner.marker || time < 0 ||
         time + 1e-9 < owner.paintReady || owner.finished != null || stopped(owner) || rolling(owner)) return;
     const { marker } = owner;
-    owner.paintReady = time + (owner.cpu ? 2.4 : marker.ticks / 60);
+    owner.paintReady = time + (owner.cpu ? 3.4 : marker.ticks / 60);
     const line = paintLine(route, owner, 0, racers);
     if (marker.spread && !line.balloon) {
       const tagged = new Set();

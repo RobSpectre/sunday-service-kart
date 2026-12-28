@@ -88,7 +88,7 @@ for (const { where, paint, hz } of laps) {
   // guide the kart. Pause clears inputs, so resume the throttle as well.
   const gas = () => listeners.keydown({ type: "keydown", code: "KeyW", preventDefault() {} });
   gas();
-  if (paint) listeners.keydown({ type: "keydown", code: "KeyF", preventDefault() {} });
+  if (paint) listeners.keydown({ type: "keydown", code: "ControlLeft", preventDefault() {} });
   const tryPause = where === cloudCarnival && !paint;
   let response=0, held="";
   const seenLaps = new Set();

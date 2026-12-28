@@ -24,7 +24,7 @@ namespace SundayServiceKart
             public Quaternion facing;
             public float phase, scale, nextSway;
             public int routine, guitar;
-            public bool ghost, visible, far;
+            public bool ghost, crossing, visible, far;
         }
         readonly List<Performer> cast = new List<Performer>();
         // Exported spectators arrive in rows. Keep consecutive neighbours
@@ -39,6 +39,24 @@ namespace SundayServiceKart
         static readonly int[] Jerseys={0x993ffc,Coral,0x08a56f,Gold,0x008aff,Pink,0x0ab8c8,0xf52847};
         static readonly int[] Complexions={0xffc27d,0x99513a,0xffb89a,0x7d4130,0xe29052};
 
+        // The exported mall audience lives beside the storefronts. Add
+        // overhead sightings to the racing line, starting at the first bend.
+        IEnumerable<AudienceSpot> Sightings(AudienceMap map)
+        {
+            foreach(var actor in map.actors)yield return actor;
+            if(id!=7)yield break;
+            int n=0;
+            for(float d=48;d<sim.Length-22;d+=104+17*(n%4))
+            {
+                var p=sim.Sample(d);
+                yield return new AudienceSpot {
+                    role="crossing",style=n%3==1?0xd99aff:0x8cffdf,
+                    x=p.X,y=p.Y+4.2f,z=p.Z,yaw=p.Yaw*Mathf.Rad2Deg+180
+                };
+                n++;
+            }
+        }
+
         void BuildAudience()
         {
             var path=Path.Combine(KartFiles.Root,"KartArt","audience"+id+".json");
@@ -48,10 +66,11 @@ namespace SundayServiceKart
             bearing=Quaternion.identity;
             enamel.enableInstancing=SystemInfo.supportsInstancing;
             bool circuit=SimRace.GrandPrix(id);
-            foreach(var spot in map.actors)
+            foreach(var spot in Sightings(map))
             {
                 int guitar=spot.role=="band"?spot.style:0;
-                bool ghost=spot.role=="ghost";
+                bool crossing=spot.role=="crossing";
+                bool ghost=crossing || spot.role=="ghost";
                 int style=ghost?spot.style:guitar!=0?guitar+20:spot.style%Jerseys.Length;
                 if(!costumes.TryGetValue(style,out var outfit))
                 {
@@ -72,7 +91,7 @@ namespace SundayServiceKart
                 var actor=new Performer {
                     centre=V(home.X,home.Y,home.Z),facing=Quaternion.Euler(0,spot.yaw,0),
                     phase=cast.Count*2.43f,scale=ghost?1:guitar!=0?1.78f:.91f+.115f*Mathf.Cos(spot.style),
-                    routine=spot.style%4, guitar=guitar, ghost=ghost
+                    routine=spot.style%4, guitar=guitar, ghost=ghost, crossing=crossing
                 };
                 var feet=actor.feet=new GameObject(ghost?"Haunting":"Spectator").transform;
                 feet.SetParent(root,false);
@@ -239,7 +258,11 @@ namespace SundayServiceKart
             Oval(tint,0,.72f,0,1.36f,1.48f,1.36f,15,10);
             Ring(tint,0,-.71f,0,1.348f,1.348f,1.47f,1,15);
             for(int i=0;i<8;i++)Oval(tint,.91f*Mathf.Sin(i*Tau/8),-.654f,.91f*Mathf.Cos(i*Tau/8),.5f,.54f,.5f);
-            foreach(int s in Both)Oval(Ink,.487f*s,.961f,1.258f,.203f,.385f,.145f);
+            foreach(int s in Both)
+            {
+                Oval(Ink,.487f*s,.961f,1.258f,.242f,.396f,.154f);
+                Oval(0xffefa4,.487f*s,.97f,1.40f,.083f,.142f,.057f);
+            }
             Oval(Ink,0,.13f,1.34f,.27f,.35f,.09f);
             var form=FinishMesh("Mall apparition");
             Oval(tint,0,.394f,.124f,.371f,.513f,.42f);
@@ -332,7 +355,15 @@ namespace SundayServiceKart
                 if(actor.ghost)
                 {
                     float sway=phase+time*2.15f;
-                    actor.feet.localPosition=actor.centre+actor.facing*V(.82f*Mathf.Sin(sway*.5f),.72f*Mathf.Cos(sway),0);
+                    // Face the approaching driver. Duck toward the road at
+                    // the edges and float above the kart in the centre.
+                    float across=Mathf.Sin(sway*.44f);
+                    float x=actor.crossing?7.8f*across:.82f*Mathf.Sin(sway*.5f);
+                    float height=actor.crossing?.39f*Mathf.Cos(sway)-1.75f*across*across:.72f*Mathf.Cos(sway);
+                    actor.feet.localPosition=actor.centre+actor.facing*V(x,height,0);
+                    Vector3 gaze=delta-actor.facing*V(x,0,0);
+                    gaze.y=0;
+                    if(gaze.sqrMagnitude>1)actor.feet.localRotation=Quaternion.LookRotation(gaze);
                     actor.body.localRotation=Quaternion.Euler(0,21*Mathf.Sin(sway*.72f),13*Mathf.Sin(sway));
                     float drift=24*Mathf.Cos(sway*1.2f);
                     actor.left.localRotation=Quaternion.Euler(25,0,63+drift);

@@ -1281,7 +1281,7 @@ namespace SundayServiceKart
                 Fan2(-1.4f,1.35f,.1f);
             },(tr,t)=>
             {
-                var p=anchor+q*V(Mathf.Sin(t*.16f+phase)*13,0,0);p.y=sim.Track.Ground(p.x,p.z)+.12f*Mathf.Sin(t*1.7f+phase);
+                var p=anchor+q*V(Mathf.Sin(t*.16f+phase)*13,0,0);p.y=(sim.Arena!=null?anchor.y:sim.Track.Ground(p.x,p.z))+.12f*Mathf.Sin(t*1.7f+phase);
                 tr.localPosition=p;tr.localRotation=q*Quaternion.Euler(5*Mathf.Sin(t*1.1f+phase),Mathf.Cos(t*.16f+phase)>0?0:180,0);
             });
         }
@@ -1297,7 +1297,7 @@ namespace SundayServiceKart
                 foreach(int s in Both)Oval(White,s*13,.1f,0,3,.3f,4.4f);
             },(tr,t)=>
             {
-                var p=anchor+q*V(Mathf.Sin(t*.05f)*42,0,0);p.y=sim.Track.Ground(p.x,p.z)+.08f*Mathf.Sin(t);
+                var p=anchor+q*V(Mathf.Sin(t*.05f)*42,0,0);p.y=(sim.Arena!=null?anchor.y:sim.Track.Ground(p.x,p.z))+.08f*Mathf.Sin(t);
                 tr.localPosition=p;tr.localRotation=q*Quaternion.Euler(.7f*Mathf.Sin(t*.8f),0,0);
             });
         }

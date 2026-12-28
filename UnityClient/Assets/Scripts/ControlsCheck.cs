@@ -182,6 +182,18 @@ namespace SundayServiceKart
                 var keys = new Controls();
                 keys.Devices[0] = Controls.Wasd;
                 keys.Devices[1] = Controls.Arrows;
+                KeyBindings.Bind(0,Key.U);
+                KeyBindings.Bind(0,Key.Enter); // already in use
+                KeyBindings.Load();
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.U));
+                yield return null;
+                int reading=keys.Read(0,false);
+                if(reading!=SimRace.GasBit || KeyBindings.Get(0)!=Key.U)
+                    throw new InvalidOperationException($"Remapped gas got {reading} on {KeyBindings.Get(0)}, current {Keyboard.current==keyboard}");
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.W,Key.F,Key.G));
+                yield return null;
+                if(keys.Read(0,false)!=0)throw new InvalidOperationException("Previous kart keys still active");
+                KeyBindings.Reset();
                 InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.W,Key.Slash));
                 yield return null;
                 if(keys.Read(0,false)!=SimRace.GasBit || keys.Read(1,false)!=0 || keys.Rear[0] || !keys.Rear[1])
@@ -190,7 +202,7 @@ namespace SundayServiceKart
                 yield return null;
                 if(keys.Read(0,false)!=0 || keys.Read(1,false)!=SimRace.GasBit || !keys.Rear[0] || keys.Rear[1])
                     throw new InvalidOperationException("Up or look-back crossed keyboard seats");
-                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Q,Key.F,Key.Slash,Key.Enter));
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Q,Key.LeftCtrl,Key.Slash,Key.Enter));
                 yield return null;
                 if(keys.Read(0,false)!=(SimRace.RearThrow|(64<<5)) || keys.Read(1,false)!=(SimRace.RearThrow|(64<<5)))
                     throw new InvalidOperationException("Rear throws must follow each keyboard seat");
@@ -210,11 +222,11 @@ namespace SundayServiceKart
                     var racers=new[]{new SimKart(),new SimKart()};
                     racers[seat]=new SimKart{Running=true,Aircraft=0,AircraftKind=seat};
                     Key gas=seat==0?Key.W:Key.UpArrow,dive=seat==0?Key.S:Key.DownArrow,hop=seat==0?Key.Space:Key.RightShift,
-                        side=seat==0?Key.A:Key.LeftArrow,fire=seat==0?Key.F:Key.Enter,leave=seat==0?Key.E:Key.RightCtrl;
+                        side=seat==0?Key.A:Key.LeftArrow,fire=seat==0?Key.LeftCtrl:Key.Enter,leave=seat==0?Key.E:Key.RightCtrl;
                     foreach(var (first,second,press,held) in new[]{
                         (gas,fire,64<<5,SimRace.GasBit|(64<<5)),(hop,gas,1<<5,16|SimRace.GasBit),(hop,side,2<<5,16|4),
                         (hop,dive,17<<5,16|2),(dive,dive,0,2),(leave,leave,SimRace.BoardBit,0),
-                        (seat==0?Key.G:Key.Delete,gas,SimRace.DiscardBit,SimRace.GasBit),(seat==0?Key.X:Key.Delete,gas,SimRace.DiscardBit,SimRace.GasBit),
+                        (seat==0?Key.X:Key.Delete,gas,SimRace.DiscardBit,SimRace.GasBit),
                         (seat==0?Key.C:Key.Quote,seat==0?Key.C:Key.LeftBracket,0,0) })
                     {
                         InputSystem.QueueStateEvent(keyboard,new KeyboardState());
@@ -234,7 +246,7 @@ namespace SundayServiceKart
                 var walkers=new[]{new SimKart{Running=true},new SimKart{Running=true}};
                 foreach(var (key,seat,edge,held) in new[]{
                     (Key.C,0,SimRace.SlideInput,0),(Key.G,0,SimRace.DodgeInput,0),(Key.X,0,SimRace.DiscardBit,0),
-                    (Key.Space,0,1<<5,SimRace.FootJumpBit),(Key.F,0,64<<5,64<<5),(Key.E,0,SimRace.BoardBit,0),(Key.R,0,128<<5,0),
+                    (Key.Space,0,1<<5,SimRace.FootJumpBit),(Key.LeftCtrl,0,64<<5,64<<5),(Key.E,0,SimRace.BoardBit,0),(Key.R,0,128<<5,0),
                     (Key.Quote,1,SimRace.SlideInput,0),(Key.Insert,1,SimRace.SlideInput,0),(Key.LeftBracket,1,SimRace.DodgeInput,0),
                     (Key.Comma,1,SimRace.DodgeInput,0),(Key.Delete,1,SimRace.DiscardBit,0),(Key.RightShift,1,1<<5,SimRace.FootJumpBit) })
                 {

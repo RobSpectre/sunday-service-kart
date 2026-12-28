@@ -94,6 +94,11 @@ namespace SundayServiceKart
             }
 
             if(k.Gunner || sim.Crown)return;
+            ShowParked(k);
+        }
+
+        void ShowParked(SimKart k)
+        {
             int id=k.KartId;
             if(sim.Battle)
             {

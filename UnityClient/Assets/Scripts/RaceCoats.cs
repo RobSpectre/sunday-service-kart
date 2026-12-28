@@ -27,11 +27,11 @@ namespace SundayServiceKart
         void PrepareCoats()
         {
             int n=sim.Karts.Length;
-            shellCoats=new PaintCoat[n];suitCoats=new PaintCoat[n];
+            shellCoats=new PaintCoat[bodies.Length];suitCoats=new PaintCoat[n];
             stainsSeen=new int[n];nextDrip=new float[n];
+            for(int i=0;i<bodies.Length;i++)shellCoats[i]=new PaintCoat();
             for(int i=0;i<n;i++)
             {
-                shellCoats[i]=new PaintCoat();
                 suitCoats[i]=new PaintCoat();
                 stainsSeen[i]=sim.Karts[i].StainCount;
             }
@@ -58,7 +58,7 @@ namespace SundayServiceKart
             for(int i=0;i<bodies.Length;i++)
             {
                 if(on || shellCoats[i].Count==0)bodies[i].ShowCoat(on);
-                if(on || suitCoats[i].Count==0)riders[i].ShowDriverCoat(on);
+                if(i<riders.Length && (on || suitCoats[i].Count==0))riders[i].ShowDriverCoat(on);
             }
         }
 
@@ -89,8 +89,9 @@ namespace SundayServiceKart
                     riders[i].PaintDriver(suitCoats[i],paintColors);
                 }
                 if(suitCoats[i].Dry(time))riders[i].PaintDriver(suitCoats[i],paintColors);
-                if(shellCoats[i].Dry(time))bodies[i].PaintBody(shellCoats[i],paintColors);
             }
+            for(int i=0;i<shellCoats.Length;i++)
+                if(shellCoats[i].Dry(time))bodies[i].PaintBody(shellCoats[i],paintColors);
         }
 
         // Soap and water, or a lucky shoe.

@@ -121,5 +121,5 @@ for (const { cc, style, pace, wins } of table) {
 }
 for (const { times } of laps) assert.ok(Math.max(...times) / Math.min(...times) < 1.1);
 assert.ok(winners.size >= 4, "Only " + winners.size + " karts win anywhere");
-assert.equal(classHandling(100)[mercedes][0], 196 * MPS_PER_MPH);
+assert.equal(classHandling(100)[mercedes][0], 196 * MPS_PER_MPH * .85);
 console.log("Kart types, bars, feel, bumps and fairness passed.");

@@ -27,7 +27,7 @@ static partial class SimulationTests
         var home=a.ParkedPose;
         keys[0]=SimRace.DiscardBit;
         battle.Step(keys);
-        Check(a.Running && a.Gun==SimRace.Shotgun,"Still switch weapons beside kart");
+        Check(a.Running && a.Gun==SimRace.SMG,"Cannot cycle uncollected blasters");
         b.X=a.X+.1f; b.Y=a.Y; b.Z=a.Z;
         keys[5]=keys[0]=SimRace.BoardBit;
         battle.Step(keys);
@@ -35,7 +35,7 @@ static partial class SimulationTests
         keys[5]=0;
         keys[0]=fire;
         battle.Step(keys);
-        Check(a.Gun==SimRace.Shotgun && battle.Rounds.Any(o=>o.Seat==0 && o.Gun==a.Gun),"Fire from the kart");
+        Check(a.Gun==SimRace.SMG && battle.Rounds.Any(o=>o.Seat==0 && o.Gun==a.Gun),"Fire from the kart");
         a.KartHP=51;
         a.KartScratch=.5f;
         keys[0]=SimRace.BoardBit;
@@ -94,6 +94,28 @@ static partial class SimulationTests
         keys[0]=0;keys[1]=SimRace.BoardBit;
         race.Step(keys);
         Check(Math.Abs(Math.Abs(gun.RearYaw)-Math.PI)<.01,"Face rear");
+        var before=gun.Heading;
+        car.Heading+=.8f;
+        keys[1]=SimRace.GasBit;
+        for(int t=0;t<44;t++)race.Step(keys);
+        Check(gun.AimPitch>1.35f && Math.Abs(gun.Heading-before)<.01f,"Keyboard elevation and stabilized turret");
+        keys[1]=SimRace.PackAim(0,0)|SimRace.MouseAimBit;
+        race.Step(keys);
+        Check(gun.AimPitch>1.35f,"An idle mouse reset the barrel");
+        keys[1]=SimRace.PackAim(0,-1);
+        for(int t=0;t<80;t++)race.Step(keys);
+        Check(gun.AimPitch< -1.15f,"Cannot aim down from a chopper");
+        keys[1]=SimRace.BoardBit;
+        race.Step(keys);
+        Check(gun.AimPitch==0 && Math.Abs(Math.Abs(gun.RearYaw)-Math.PI)<.01,"Recenter turret");
+        keys[1]=SimRace.PackAim(1,1)|SimRace.FootJumpBit;
+        race.Step(keys);
+        Check(gun.AimPitch>.008f && gun.AimPitch<.012f,"Precision aim");
+        keys[1]=SimRace.PackAim(0,1)|SimRace.MouseAimBit;
+        for(int t=0;t<24;t++)race.Step(keys);
+        keys[1]=64<<5;
+        race.Step(keys);
+        Check(race.Rounds.Any(b=>b.Seat==1 && b.VY>20),"Gunner pitch must change projectile trajectory");
         var ball=new SimRound{Seat=1,Gun=SimRace.Cannon};
         Check(!race.Tag(ref ball,car,1,default) && !race.Tag(ref ball,race.Karts[5],1,default),"One opposing hitbox per crew");
         enemy.KartHP=1;
@@ -191,6 +213,15 @@ static partial class SimulationTests
     static void MatchTests()
     {
         const int fire = 64<<5;
+        foreach(var mode in new[]{MatchMode.Race,MatchMode.Teams})
+        foreach(int size in new[]{1,2,3,4,7,12})
+        {
+            var reduced=new SimRace(Runway(),Enumerable.Range(0,size).ToArray(),mode:mode,playersOnly:true);
+            var commands=Enumerable.Repeat(1,size).ToArray();
+            for(int t=0;t<600;t++)reduced.Step(commands);
+            Check(reduced.Karts.Length==size && !reduced.Karts.Any(reduced.IsBot) &&
+                reduced.AcceptResults(reduced.ResultRows()),"Players only "+mode+size);
+        }
         int[] roster = Enumerable.Range(0,SimRace.GridSize).ToArray();
         for(int i=0;i<4;i++) { BattleVehicleTests(i,roster); SpecialVehicleTests(i,roster); }
         CrewBattleTests(roster);
@@ -240,6 +271,11 @@ static partial class SimulationTests
         var driver=teams.Karts[0]; var gunner=teams.Karts[1];
         Check(driver.Speed>0 && gunner.Distance==driver.Distance && gunner.Place==driver.Place,"Shared kart");
         Check(gunner.Gunner && teams.Rounds.Any(o=>o.Seat==1 && o.VZ<0),"Gunner fire");
+        float heading=gunner.Heading;
+        driver.Heading+=.62f;
+        inputs[1]=0;
+        teams.Step(inputs);
+        Check(Math.Abs(gunner.Heading-heading)<.001f,"Driver turn changed the race gunner's aim");
         Check(teams.Karts.All(k=>k.Place>=1 && k.Place<=6),"Crew standings");
         var ball=new SimRound{Seat=1,Gun=SimRace.SMG};
         Check(!teams.Tag(ref ball,driver,1,default) && teams.Tag(ref ball,teams.Karts[2],1,default),"Friendly fire");
@@ -247,7 +283,7 @@ static partial class SimulationTests
         teams.Step(inputs);
         Check(driver.Finished==gunner.Finished && driver.Place==1 && gunner.Place==1,"Shared finish");
         var pairs=new SimRace(Track(0),Array.Empty<int>(),mode:MatchMode.Teams);
-        while (!pairs.Complete && pairs.Time<330) pairs.Step(null);
+        while (!pairs.Complete && pairs.Time<450) pairs.Step(null);
         Check(pairs.Complete && pairs.Karts.All(k=>k.Finished>=0 && k.Finished==pairs.Karts[k.Seat^1].Finished),"All crews finished");
         Array.Clear(inputs,0,inputs.Length);
         var battle=new SimRace(Runway(),roster,mode:MatchMode.Battle);
@@ -267,43 +303,115 @@ static partial class SimulationTests
             battle.ClearFraction(ray,end)<1,"Cover stops paint and players");
         inputs[0]=SimRace.BoardBit;
         battle.Step(inputs);
-        Check(target.Running && target.Gun==SimRace.Shotgun,"Cycle marker");
+        Check(target.Running && target.Gun==SimRace.SMG,"Start with basic blaster");
         inputs[0]=0;
         var crown=new SimRace(Runway(),roster,mode:MatchMode.Crown);
         var holder=crown.Karts[0];
         holder.X=holder.Y=holder.Z=0;
         for(int t=0;t<241;t++) crown.Step(inputs);
-        Check(crown.Carrier==0 && holder.Score==62,"Crown points");
+        Check(crown.Carrier==0 && holder.Score==0,"Parking earns no points");
+        inputs[0]=1;
+        for(int t=0;t<25;t++)crown.Step(inputs);
+        Check(holder.Score>0,"Drive to score");
+        int earned=holder.Score;
+        Check(!crown.Tag(ref ball,holder,1,default),"Two-second pickup protection");
+        inputs[0]=0;
+        while(crown.Time<holder.Shield)crown.Step(inputs);
+        earned=holder.Score;
         crown.Tag(ref ball,holder,1,default);
         crown.Step(inputs);
-        Check(crown.Carrier<0 && holder.Score==62,"Crown dropped");
+        Check(crown.Carrier<0 && holder.Score==earned,"Crown dropped");
         var thief=crown.Karts[1];
-        thief.X=thief.Y=thief.Z=0;
+        thief.X=crown.CrownAt.X;thief.Y=crown.CrownAt.Y;thief.Z=crown.CrownAt.Z; holder.X+=10;
         crown.Step(inputs);
-        Check(crown.Carrier==1 && thief.Score==1,"Crown stolen");
+        Check(crown.Carrier==1 && thief.Score==0,"Crown stolen");
         thief.Score=SimRace.CrownTicks-1;
-        crown.Step(inputs);
+        inputs[1]=1;
+        for(int t=0;t<16;t++)crown.Step(inputs);
         Check(crown.Complete && thief.Place==1,"Crown victory");
         for(int map=0;map<4;map++)
         foreach(var mode in new[]{MatchMode.Crown,MatchMode.Battle,MatchMode.TeamBattle})
         {
-            var race=new SimRace(Track(new[]{1,0,18,20}[map]),Array.Empty<int>(),mode:mode,arena:map);
+            var race=new SimRace(Track(new[]{1,0,18,20}[map]),new[]{0,1,2},mode:mode,arena:map);
             var arena=race.Arena;
+            int roofs=0;
             for(int cell=0;cell<SimArena.Count;cell++)
             {
                 if(arena.Wall(cell))continue;
+                if(arena.Roof(cell))
+                {
+                    roofs++;
+                    var under=new SimPose{X=arena.X(cell),Y=1,Z=arena.Z(cell)};
+                    var over=under;
+                    over.Y=10;
+                    Check(race.ClearFraction(over,under)<1,"Roof must stop aerial shots");
+                    over.Y=4;
+                    Check(race.ClearFraction(over,under)==1,"Clearance below roof");
+                }
                 Check(arena.NextCell(cell,SimArena.Center)>0,"Unreachable center");
             }
-            bool drove=false;
-            while(!race.Complete && race.Time<181)
+            Check(roofs>=4,"Sheltered routes");
+            var keys=new int[3];
+            var player=race.Karts[0];
+            Check(race.Karts.Length==3 && race.Order.Length==3,"Only the three players enter the arena");
+            for(int t=0;t<185;t++)race.Step(keys);
+            if(mode==MatchMode.Battle)
+                Check(race.Fleet.Count(race.ParkedInBattle)==8,"Full fleet in small games");
+            void Jump(bool full)
             {
-                race.Step(null);
-                if(!drove)drove=race.Karts.Any(k=>!k.Running && k.GroundSpeed>5);
+                int hold=player.Running?SimRace.FootJumpBit:16;
+                keys[0]=32|hold;
+                race.Step(keys);
+                keys[0]=hold;
+                if(full)for(int t=1;t<36;t++)race.Step(keys);
+                keys[0]=0;
+                float max=0;
+                for(int t=0;t<85;t++){race.Step(keys);max=Math.Max(max,player.Height);}
+                Check(max>(full?5:1) && max<(full?6:2) && player.Air==0,"Jump on "+arena.Name+" in "+mode+" height "+max);
             }
-            Check(drove,"CPU drives on "+arena.Name);
-            var leader=race.Karts[race.Order[0]];
-            Console.WriteLine($"{arena.Name} {mode} at {race.Time:F1}s, winner {leader.Id} scored {leader.Score} with {leader.PaintTags} hits");
-            Check(race.Complete && leader.Score>0 && race.Karts.All(k=>k.Gunner || k.Chopper || !arena.Wall(arena.Cell(k.X,k.Z))),"Arena finish");
+            Jump(false);
+            Jump(true);
+            if(mode!=MatchMode.Crown)
+            {
+                Check(race.GunPickups.Count==18 && race.GunPickups.Select(p=>p.Gun).Distinct().Count()==9,
+                    "All blaster types");
+                foreach(var stand in race.GunPickups)
+                {
+                    int cell=arena.Cell(stand.At.X,stand.At.Z);
+                    Check(!arena.Wall(cell) && arena.NextCell(cell,SimArena.Center)>0,"Reachable pickup "+cell);
+                }
+                var shooter=race.Karts[mode==MatchMode.TeamBattle?1:0];
+                var pickup=race.GunPickups[0];
+                player.X=pickup.At.X;player.Y=pickup.At.Y;player.Z=pickup.At.Z;
+                race.Step(keys);
+                Check(shooter.Gun==pickup.Gun && !race.BoxAvailable(pickup),"Pickup goes to shooter");
+                keys[shooter.Seat]=SimRace.DiscardBit;
+                race.Step(keys);
+                Check(shooter.Gun==SimRace.SMG && shooter.BackupGun==pickup.Gun,"Swap with a collected marker");
+                keys[shooter.Seat]=0;
+                player.X=arena.X(arena.Spawn(0));player.Z=arena.Z(arena.Spawn(0));player.Y=arena.Top(arena.Spawn(0));
+                if(mode==MatchMode.Battle)
+                {
+                    var heli=race.Fleet[7];
+                    player.X=heli.ParkedPose.X;player.Y=heli.ParkedPose.Y;player.Z=heli.ParkedPose.Z;
+                    keys[0]=SimRace.BoardBit;
+                    race.Step(keys);keys[0]=0;
+                    Check(player.Chopper,"Human can fly a neutral helicopter");
+                }
+                else
+                {
+                    keys[2]=fire;
+                    race.Step(keys);keys[2]=0;
+                    Check(race.Rounds.Any(r=>r.Seat==2),"Unpaired driver can fire");
+                }
+                for(int t=0;t<730;t++)race.Step(new[]{-1,-1,-1});
+                Check(race.BoxAvailable(pickup),"Blasters refill");
+            }
+            for(int t=0;t<120;t++)race.Step(null);
+            Check(race.Karts.All(k=>!k.CPU && !k.Firing && !race.LauncherActive(k)),"No bot takeover");
+            while(!race.Complete && race.Time<181)race.Step(keys);
+            Check(race.Complete && race.ResultRows().Length==18,"Only human results");
+            Console.WriteLine(arena.Name+" "+mode+" players, cover, jumps and results passed.");
         }
     }
 }

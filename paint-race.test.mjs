@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { Group, Vector3 } from "three";
 import { chaseDirection, displayPose, rememberPose } from "./motion.js";
-import { play } from "./race.js";
+import { play, previewFrames } from "./race.js";
 import { vehicle, names, classHandling, MPS_PER_MPH } from "./models.js";
 import { drive } from "./dynamics.js";
 import { speedLimit, progressSpeed, turboSpeed } from "./driving.js";
@@ -78,7 +78,7 @@ function lap(hz, split) {
   const hint = i => panels[i].children[3].textContent;
   if (split) key("ArrowDown");
   tap("KeyE");
-  run(3.1);
+  run(previewFrames / 60 + 3.1);
   assert.match(hint(0), /Exit/, "A countdown tap does not dismount");
   key("KeyE");
   key("KeyD");
@@ -114,7 +114,7 @@ function lap(hz, split) {
 
 // Check real movement and kart changes, including the costume vehicles.
 let previous = 0;
-for (const [cc, scale, launch, turn, brake] of [[50,.68,.75,1,1], [100,1,1,1,1], [200,1.2,1.14,1.18,1.16]]) {
+for (const [cc, scale, launch, turn, brake] of [[50,.578,.75,1,1], [100,.85,1,1,1], [200,1.02,1.14,1.18,1.16]]) {
   const stats = classHandling(cc);
   assert.equal(stats[2][0], karts[2].mph * MPS_PER_MPH * scale);
   const [top, accel, steer, brakes, grass] = stats[6];
@@ -153,7 +153,7 @@ assert.deepEqual(lap(20, true), lap(120, true));
     shade: new Group(), beep() {}, engine(v) { speed = v; },
   });
   const run = n => { for (let i=0;i<n;i++) frame(now += 100); };
-  run(32);
+  run(previewFrames / 6 + 32);
   assert.equal(speed, 0, "No automatic gas at GO");
   const before = facing;
   buttons[2].onpointerdown({pointerId:3});
@@ -189,7 +189,7 @@ assert.deepEqual(lap(20, true), lap(120, true));
   });
   const panes = document.querySelector("#race").children.findLast(el=>el.className==="sv-deck").children;
   key("KeyW");
-  for (let i=0;i<10;i++) frame(now+=100);
+  for (let i=0;i<previewFrames / 6 + 10;i++) frame(now+=100);
   key("ArrowUp");
   for (let i=0;i<21;i++) frame(now+=100);
   assert.equal(panes[0].querySelector(".sv-pedal").textContent,"");
@@ -203,6 +203,7 @@ assert.deepEqual(lap(20, true), lap(120, true));
 for (const [first, cancel, expectBoost] of [[59,0,false],[60,0,true],[119,0,true],
     [120,0,false],[60,130,false],[60,180,false],[181,0,false]]) {
   const queue = Array.from({length:180}, (_,i) => [i+1 >= first && i+1 !== cancel ? 1 : 0]);
+  queue.unshift(...Array.from({length: previewFrames}, () => [0]));
   let speed, rocket;
   const game = play({
     renderer, models, where: cloudCarnival, who: 6, grid: [6,7,8,9,1,2],
@@ -239,7 +240,8 @@ for (let i = 0; i < 1024; i++) {
   assert.equal(readAim(bits), i * Math.PI / 512);
 }
 {
-  const queue = Array.from({length: 192}, (_, tick) => {
+  const queue = Array.from({length: 192 + previewFrames}, (_, i) => {
+    const tick = i - previewFrames;
     const board = tick === 184 ? 32 << 5 : 0;
     return [board, board | (1 << 14) | aimBits(-Math.PI / 2) | pressureBits(64, true) | 8];
   });

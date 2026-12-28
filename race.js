@@ -1,3 +1,5 @@
+import { localVenues, localCups } from "./catalog.js";
+import { keyName, openKeys, closeKeys, physicalKey } from "./keyboard.js";
 import { createSplitInput } from "./split-input.js";
 import { splitView } from "./split-view.js";
 import { minimap } from "./minimap.js";
@@ -73,6 +75,7 @@ import { gapText } from "./lap-pace.js";
 const $ = (s) => document.querySelector(s),
   V = T.Vector3,
   clamp = T.MathUtils.clamp;
+export const previewFrames = 240;
 export function play({
   renderer,
   who,
@@ -196,6 +199,29 @@ export function play({
     speed = $("#speed");
   let ceremony,
     view = 0;
+  $("#hud").innerHTML="";
+  let previewLeft=previewFrames;
+  const flyover=$("#flyover");
+  const cup=localCups.find(group=>group.tracks.includes(where));
+  flyover.innerHTML=`<small>${cup?.name??""}${network?.circuit?" · "+network.round+" of "+network.rounds:""}</small>
+    <strong>${localVenues[where]}</strong><span>${selected.cc}cc · ${raceLaps} laps · ${(length/1000).toFixed(2)} km</span>`;
+  function panorama() {
+    const t=(previewFrames-previewLeft)/previewFrames;
+    const wide=t<.5, u=wide?2*t:2*t-1;
+    const d=wide ? 24+23*u : .32*length+48*u;
+    const {pos,f}=frame(d,wide?-6+12*u:3-5*u);
+    const target=frame(d+(wide?39:24)).pos.clone();
+    const height=where===7?(wide?8-3*u:4.8-2*u):(wide?21-9*u:7.6-4.4*u);
+    lighting(pos,f);
+    cam.position.copy(pos);
+    cam.position.y+=height;
+    cam.lookAt(target.add(new T.Vector3(0,1.5,0)));
+    cam.fov=(wide?54+6*u:62-5*u)+(cam.aspect<1?10:0);
+    cam.updateProjectionMatrix();
+    $("#race").style?.setProperty("--sweep",t);
+    $("#race").style?.setProperty("--cut",clamp(Math.max(1-Math.abs(t-.5)*22,(t-.94)/.06),0,1));
+    renderer.render(scene,cam);
+  }
   let time = -3,
     paused = false,
     last = performance.now(),
@@ -312,9 +338,11 @@ export function play({
   }, opts);
   const drivingKeys = () => split
     ? `<p id="seatHints">${split.controls()}</p>`
-    : pedalHelp() + "<p>Steer with A and D or the arrows. Tap Space to hop. Use F or " + (getLayout() === "classic" ? "B" : "LT") + " for items and paint.</p>" + trickHelp;
-  function pause() {
+    : pedalHelp() + `<p>Steer with ${keyName("KeyA")} and ${keyName("KeyD")} or the arrows. Tap ${keyName("Space")} to hop. Use ${keyName("ControlLeft")} or ` + (getLayout() === "classic" ? "B" : "LT") + " for items and paint.</p>" + trickHelp;
+  let pauseSeat = 0;
+  function pause(seat) {
     if (paused || done || $("dialog").open) return;
+    pauseSeat = Number.isInteger(seat) && players[seat] ? seat : 0;
     splitInput?.suspend(true);
     music?.pause();
     paused = true;
@@ -331,7 +359,7 @@ export function play({
     show(
       network ? "Race still running" : "Paused",
       (network ? `<p class="host-status">${network.hosting()}</p>` : "") +
-        drivingKeys() + paintHelp + footHelp() + '<div id="pauseAssist"></div><button class="graphics"></button><button class="music-level"></button><p id="displayStatus"></p>',
+        '<button class="bind-keys">Rebind keys</button>' + drivingKeys() + paintHelp() + footHelp() + '<div id="pauseAssist"></div><button class="graphics"></button><button class="music-level"></button><button class="open-guide" aria-haspopup="dialog">Item guide</button><p id="displayStatus"></p>',
       {
         Resume: () => {
           splitInput?.missing();
@@ -344,6 +372,7 @@ export function play({
         "Exit race": home,
       },
     );
+    $(".bind-keys").onclick = () => openKeys();
     players.forEach((r, seat) => {
       const button = document.createElement("button");
       $("#pauseAssist").append(button);
@@ -387,7 +416,7 @@ export function play({
         }
         if (e.code === "Enter" && e.target?.tagName !== "BUTTON") {
           if (document.activeElement?.closest?.(".again")) document.activeElement.click();
-          else start();
+          else if(!network)start();
         }
       }
       return;
@@ -407,24 +436,27 @@ export function play({
         $("dialog footer button").click();
       return;
     }
+    const action = isControllerEvent(e) ? e.code : physicalKey(e.code);
+    if (!action) return;
+    if (!isControllerEvent(e)) e.preventDefault();
     if (e.type === "keydown" && !e.repeat) {
-      if (e.code === "KeyV") view = (view + 1) % 3;
-      if (e.code === "KeyR" && time >= 0) soloActions |= 128;
+      if (action === "KeyV") view = (view + 1) % 3;
+      if (action === "KeyR" && time >= 0) soloActions |= 128;
       // On foot G and C belong to the feet. X still throws or drops an item.
-      if (afoot(me) && (e.code === "Slide" || e.code === "KeyC")) footPressed(SLIDE_PRESS);
-      else if (afoot(me) && (e.code === "Roll" || e.code === "KeyG" && !isControllerEvent(e))) footPressed(ROLL_PRESS);
-      else if ((e.code === "KeyG" || e.code === "KeyX") && time >= 0) soloActions |= 256;
+      if (afoot(me) && (action === "Slide" || action === "KeyC")) footPressed(SLIDE_PRESS);
+      else if (afoot(me) && (action === "Roll" || action === "KeyG" && !isControllerEvent(e))) footPressed(ROLL_PRESS);
+      else if ((action === "KeyG" && isControllerEvent(e) || action === "KeyX") && time >= 0) soloActions |= 256;
     }
-    if (e.code === "KeyE" || e.code === "KeyF" || e.code === "Space") {
+    if (action === "KeyE" || action === "KeyF" || action === "Space") {
       e.preventDefault();
       if (e.repeat) return;
-      if (e.code === "KeyE") {
+      if (action === "KeyE") {
         if (e.type === "keydown") requestSwap();
-      } else if (e.code === "KeyF") {
+      } else if (action === "KeyF") {
         if (e.type === "keydown") {
-          keys.add(e.code);
+          keys.add(action);
           soloActions |= 64;
-        } else keys.delete(e.code);
+        } else keys.delete(action);
       } else if (e.type === "keydown") {
         keys.add("Space");
         jumpPressed();
@@ -433,9 +465,9 @@ export function play({
       }
       return;
     }
-    if (e.code.startsWith("Arrow")) e.preventDefault();
-    const shared = e.code.startsWith("Arrow") || e.code === "KeyQ";
-    const code = shared && isControllerEvent(e) ? "Pad" + e.code : e.code;
+    if (action.startsWith("Arrow")) e.preventDefault();
+    const shared = action.startsWith("Arrow") || action === "KeyQ";
+    const code = shared && isControllerEvent(e) ? "Pad" + action : action;
     if (e.type === "keydown") keys.add(code);
     else keys.delete(code);
   }
@@ -556,6 +588,7 @@ export function play({
   const finish = finishClock();
   const quiet = () => {};
   function step(dt, inputs, edge) {
+    if(previewLeft>0){previewLeft--;return;}
     const previous = time;
     // Match the desktop grid ticks. The second light spans ticks 60–119.
     time = previous < 0 ? Math.round((previous + dt) * 60) / 60 : previous + dt;
@@ -902,6 +935,8 @@ export function play({
     animals?.tick(time);
     prizes.draw(time, racers);
     loot.draw(time);
+    $("#race").classList?.toggle?.("preview",previewLeft>0);
+    if(previewLeft>0){panorama();return;}
     if (views) {
       views.draw(dt, time);
       const lead = players.reduce((a, b) => (a.v > b.v ? a : b));
@@ -1081,24 +1116,24 @@ export function play({
       road.dataset.distance =
         cue === "fork" ? Math.ceil(wrap(fork.start - me.d)) + "m" : "";
     const pad = padActive();
-    const hintKey = pad ? padKeys()[0] : touch ? "Gas" : "W / ↑";
+    const hintKey = pad ? padKeys()[0] : touch ? "Gas" : keyName("KeyW")+" / "+keyName("ArrowUp");
     const pedal = flightHint(me, time, pad ? { gas: padKeys()[0], down: padKeys()[1], up: padKeys()[2], fire: padKeys()[3], drop: "LS" }
       : touch ? null
-        : { gas: "W / ↑", down: "S / ↓", up: "Space", fire: "F", drop: "G" }) ||
-      pedalHint(me, time, hintKey) || parkedHint(me, sky, pad ? "LB" : touch ? "" : "E");
+        : { gas: hintKey, down: keyName("KeyS"), up: keyName("Space"), fire: keyName("ControlLeft"), drop: keyName("KeyX") }) ||
+      pedalHint(me, time, hintKey) || parkedHint(me, sky, pad ? "LB" : touch ? "" : keyName("KeyE"));
     if (gasHint.textContent !== pedal) gasHint.textContent = pedal;
     const classic = getLayout() === "classic";
-    const paintKey = pad ? (classic ? "B" : "LT") : "F";
-    const throwKey = pad ? "LS" : afoot(me) ? "X" : "G";
+    const paintKey = pad ? (classic ? "B" : "LT") : keyName("ControlLeft");
+    const throwKey = pad ? "LS" : keyName("KeyX");
     drawAction(me, time, touch && !pad ? "" : paintKey, throwKey);
     drawStars(time, touch && !pad ? "Item" : paintKey, rear);
     playground?.draw(me, time, rear);
     drawItems(me, time, cam);
-    paintPanel.update(time, pad ? "LB" : touch ? "" : "E", pad || !touch ? throwKey : "");
+    paintPanel.update(time, pad ? "LB" : touch ? "" : keyName("KeyE"), pad || !touch ? throwKey : "");
     const [, slideKey, rollKey] = pad ? footKeys() : touch ? [] : seatMoves.wasd;
     moves.update(slideKey, rollKey);
     const prompt = me.flying ? "Climb · Space" : me.falling ? "Whee!" : me.onFoot ? "Jump · Space" : me.crash ? crashPrompt(me) : jumpPrompt(me, time);
-    const binding = pad ? (afoot(me) ? footKeys()[0] : classic ? "A" : "RB") : "Space";
+    const binding = pad ? (afoot(me) ? footKeys()[0] : classic ? "A" : "RB") : keyName("Space");
     hopButton.textContent = prompt.replace("Space", binding);
     if (hopButton.dataset) {
       hopButton.dataset.prompt = me.slide
@@ -1123,19 +1158,19 @@ export function play({
   if (split)
     players.forEach((r, i) => {
       const device = split.devices[i];
-      r.gasKey = device === "wasd" ? "W" : device === "arrows" ? "↑" : padKeys()[0];
-      r.hopKey = device === "wasd" ? "Space" : device === "arrows" ? "Right Shift" : getLayout() === "classic" ? "A" : "RB";
-      r.swapKey = device === "wasd" ? "E" : device === "arrows" ? "," : "LB";
-      r.brakeKey = device === "wasd" ? "S" : device === "arrows" ? "↓" : padKeys()[1];
-      r.dropKey = device === "wasd" ? "G" : device === "arrows" ? ";" : "LS";
-      r.throwKey = device === "wasd" ? "X" : r.dropKey;
+      r.gasKey = device === "wasd" ? keyName("KeyW") : device === "arrows" ? keyName("ArrowUp") : padKeys()[0];
+      r.hopKey = device === "wasd" ? keyName("Space") : device === "arrows" ? keyName("ShiftRight") : getLayout() === "classic" ? "A" : "RB";
+      r.swapKey = device === "wasd" ? keyName("KeyE") : device === "arrows" ? keyName("Comma") : "LB";
+      r.brakeKey = device === "wasd" ? keyName("KeyS") : device === "arrows" ? keyName("ArrowDown") : padKeys()[1];
+      r.dropKey = device === "wasd" ? keyName("KeyX") : device === "arrows" ? keyName("Semicolon") : "LS";
+      r.throwKey = r.dropKey;
       r.footKeys = seatMoves[device] ?? footKeys();
-      r.resetKey = device === "wasd" ? "R" : device === "arrows" ? "Backspace" : "View";
+      r.resetKey = device === "wasd" ? keyName("KeyR") : device === "arrows" ? keyName("Backspace") : "View";
       r.itemKey =
         device === "wasd"
-          ? "F"
+          ? keyName("ControlLeft")
           : device === "arrows"
-            ? "Enter"
+            ? keyName("Enter")
             : getLayout() === "classic"
               ? "B"
               : "LT";
@@ -1196,13 +1231,15 @@ export function play({
     soloActions = 0;
   }
   function onlineSteps(dt) {
+    if(network.rows){complete=true;return;}
+    if(complete)return;
     onlineControls();
     const queue = network.queue;
     if (!streaming && queue.length < 4) return;
     streaming = true;
     remainder += dt;
     // Keep all ordered commands. Absorb jitter without speeding up the physics.
-    let due = Math.min(queue.length,60,Math.max(Math.floor(remainder*60),queue.length-6));
+    let due = Math.min(queue.length,queue.length>120?300:60,Math.max(Math.floor(remainder*60),queue.length-6));
     while (due-- > 0 && !complete) {
       if (!due) for (const r of racers) rememberPose(r);
       const inputs = queue.shift();
@@ -1254,8 +1291,16 @@ export function play({
       draw(frameDt);
       if (me.secondsLeft == null && finish.end - time < .36)
         $("#race").style?.setProperty("--finish-shade", clamp(1 - (finish.end - time) / .36, 0, 1));
-      if (complete) {
+      if (network && complete && !network.rows) {
+        const laps=Array(racers.length).fill(0);
+        for(const r of racers)laps[r.id]=Math.round((r.bestLap??0)*1000);
+        network.finish([...racers].sort(ranking).flatMap(r=>[
+          r.id,r.finished==null ? -1-clamp(Math.floor(100*raceDistance(r)/(raceLaps*length)),0,99) : Math.round(r.finished*1000),
+          r.tags??0,r.stars??0,r.highFives??0,0
+        ]),laps);
+      } else if (complete) {
         done = true;
+        if(network) closeKeys();
         paradeTime = time;
         if (network && paused) $("dialog").close();
         music?.victory();
@@ -1284,6 +1329,13 @@ export function play({
         for (const emit of effects) emit.dispose();
         engine(null);
         const order = [...racers].sort(ranking);
+        if(network) {
+          for(let i=0;i<order.length;i++) {
+            const [id,ms,tags,stars,highFives]=network.rows.slice(i*6,i*6+5);
+            const r=order[i]=racers.find(r=>r.id===id);
+            Object.assign(r,{finished:ms<0?null:ms/1000,tags,stars,highFives,progress:-ms-1});
+          }
+        }
         place = order.indexOf(me) + 1;
         const newStars = onFinish?.({
           time,
@@ -1298,6 +1350,7 @@ export function play({
           coins: me.finished == null ? null : me.coins,
         });
         ceremony = parade({
+          network,
           playground,
           nextCourse,
           replayLabel,
@@ -1325,10 +1378,13 @@ export function play({
   loop(last);
   return {
     pause,
+    get guideContext() {
+      if (paused) return { player: players[pauseSeat], time };
+    },
     dispose() {
       $("#race").style?.removeProperty?.("--finish-shade");
       alert.classList?.remove("recall");
-      $("#race").classList?.remove("rear-view");
+      $("#race").classList?.remove("preview","rear-view");
       engine(null);
       ceremony?.dispose();
       if (trickPanel) trickPanel.dispose();

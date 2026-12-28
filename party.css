@@ -561,3 +561,50 @@ dialog:has(.kart-stats) footer button:last-child { background: var(--sun); color
   .kart-stats img { max-height: 26vh }
   dialog:has(.kart-stats) footer button { padding: .5em .42em }
 }
+
+/* Two seats share one physical keyboard. Keep each action on the same row. */
+#bindings {
+  width:min(92vw, 670px); max-height:94dvh; padding:clamp(12px,2.3vmin,24px);
+  background:#101e38; color:#fff; border:3px solid #60efd4; border-radius:22px;
+  text-align:center; overflow-y:auto; box-sizing:border-box;
+}
+#bindings::backdrop { background:rgba(4,9,26,.83) }
+#bindings h2 { font-size:clamp(24px,4.6vmin,36px); margin:0 0 .3em; color:#fff }
+#bindings section { display:grid; grid-template-columns:1.45fr 1fr 1fr; align-items:center; gap:clamp(3px,.65vh,6px) 1.7%;
+  font:700 clamp(13px,2.4vmin,18px) "Barlow Condensed",sans-serif }
+#bindings section span, #bindings section b:first-child { text-align:left; padding-left:.4em }
+#bindings section b { text-transform:uppercase; font-size:.88em; color:#68efd5; padding:.35em 0 }
+#bindings section button { background:#253d61; color:white; font:inherit; letter-spacing:.02em; line-height:1.1;
+  min-height:clamp(29px,4.25vh,39px); padding:.16em; margin:0; border-radius:8px; border:0; box-shadow:0 2px #070e20;
+  text-shadow:none; transform:none; -webkit-text-stroke:0; filter:none }
+#bindings section button.changed { color:#68efd5 }
+#bindings section button:is(:hover,:focus-visible,[aria-pressed=true]) { background:#ffce3a; color:#081832; outline:2px solid #ffefac }
+#bindings p { color:#68efd5; margin:.75em 0; font-size:clamp(14px,2.2vmin,18px); line-height:1.1 }
+#bindings footer { justify-content:center; margin:0; gap:1em }
+#bindings footer button { font-size:clamp(15px,2.5vmin,20px); padding:.48em 1em }
+dialog .bind-keys { font-size:clamp(15px,2.6vmin,20px); padding:.45em 1em; margin:.3em }
+#podium .again .next-count { color:#ffdc48; align-self:center; font-weight:800 }
+#flyover { display:none }
+#race.preview > :not(#flyover,canvas:not(#map)) { visibility:hidden }
+#race.preview::before { content:""; position:absolute; inset:0; z-index:8; pointer-events:none;
+  border-block:5.5vh solid #071835; background:rgba(4,12,30,var(--cut)) }
+#race.preview #flyover { display:grid; position:absolute; z-index:7; bottom:12vh; left:6vw;
+  box-sizing:border-box; padding:1.6vmin 3vmin; background:#081735e8; border-radius:1.6vmin;
+  color:#fff; border-left:.7vmin solid #ffd348; text-align:left; max-width:88vw;
+  font:800 clamp(15px,2.5vmin,30px) "Barlow Condensed",sans-serif; text-transform:uppercase; letter-spacing:.055em }
+#flyover small { color:#69f2d7; font:400 .85em "Bungee",sans-serif }
+#flyover strong { font:400 clamp(26px,6.6vmin,82px) "Racing Sans One",sans-serif; text-transform:none; letter-spacing:0 }
+#race.preview #flyover::after { content:""; position:absolute; top:calc(100% + 6.1vh); left:-6vw; width:100vw;
+  background:#ffd348; height:.5vh; transform-origin:left; transform:scaleX(var(--sweep)) }
+.cups-online { display:grid; gap:.35em }
+.cups-online button { padding:.45em; font-size:clamp(16px,3.4vmin,24px) }
+#bindings[open] { display:flex; flex-direction:column; overflow:hidden }
+#bindings section { overflow:auto; padding:5px; min-height:0; scrollbar-color:#58cebf #122b4e }
+#bindings footer, #bindings p, #bindings h2 { flex:none }
+@media (max-height:620px) {
+  #bindings { padding:8px 12px }
+  #bindings section { gap:3px 2% }
+  #bindings section button { min-height:22px }
+  #bindings p { margin:.45em 0 }
+  #bindings h2 { margin-bottom:.05em }
+}

@@ -125,7 +125,7 @@ namespace SundayServiceKart
 #endif
             props=Parent(new GameObject("Pickups"),world.transform);
             sky=new KartSky(world.transform,id,info.Sky,info.Zenith,info.Sun,info.Night);
-            if(sim.Arena==null)scenery=CourseScenery.ForRace(world.transform,sim,scene);
+            scenery=sim.Arena==null?CourseScenery.ForRace(world.transform,sim,scene):new CourseScenery(world.transform,sim);
             glow=new Material(Resources.Load<Shader>("RaceGlow"));
             // Show each player's exit markers through their own tire smoke.
             guidePaint=new Material(glow){renderQueue=3003};
@@ -143,7 +143,7 @@ namespace SundayServiceKart
             PrepareStations();
             if(sim.HasPeanuts)toasty=new Toasty(sim,props,ellipse,glow);
             vehicles=new GameObject[k];shadow=new GameObject[k];
-            bodies=new KartArtInstance[k];riders=new KartArtInstance[k];onDirt=new bool[k];
+            bodies=new KartArtInstance[sim.Fleet.Length];riders=new KartArtInstance[k];onDirt=new bool[k];
             nextRattle=new float[n];prevBump=new float[n];cameraReach=new float[n];
             sparks=new ParticleSystem[k];trails=new TrailRenderer[k][];
             for(int i=0;i<k;i++)
@@ -175,6 +175,15 @@ namespace SundayServiceKart
                 }
                 sparks[i]=Particles(kart.transform,false);
                 AssignRide(seat);
+            }
+            for(int i=k;i<sim.Fleet.Length;i++)
+            {
+                var slot=sim.Fleet[i];
+                var car=KartArt.BuildVehicle(-1,slot.Vehicle,lightModels,0);
+                Parent(car,ParkingSpot(i));
+                var body=bodies[i]=car.GetComponent<KartArtInstance>();
+                body.Fit(slot.Vehicle,slot.Setup);
+                CaptureChassis(i,body);
             }
             if(sim.Arena!=null || sim.Teams)BuildMatch();
             PrepareCoats();
@@ -327,7 +336,8 @@ namespace SundayServiceKart
         public void Render(float dt,float fraction=1)
         {
             if(RaceGraphics.Auto)resolution.Sample(dt);
-            ArrangeViews(local.Length);
+            ArrangeViews(Preview>=0?1:local.Length);
+            for(int i=1;i<cameras.Length;i++)cameras[i].enabled=Preview<0;
             ItemClock();
             between=fraction;
             float t=sim.Time;
@@ -352,7 +362,7 @@ namespace SundayServiceKart
                 {
                     var deck=vehicles[i-1].transform;
                     pos=shown[i]=deck.TransformPoint(new Vector3(0,1.35f,-1.68f));
-                    attitude=deck.rotation*Rotation(k.RearYaw);
+                    attitude=Rotation(k.Heading);
                 }
                 vehicle.transform.SetPositionAndRotation(pos,attitude);
                 pos=shown[i];
@@ -435,6 +445,7 @@ namespace SundayServiceKart
             if(crown)ShowCrown(t);
             if(sim.Battle || sim.CrewBattle)ShowFleet(t);
             breakables?.Draw();
+            if(Preview>=0){Panorama();return;}
             scenery?.Draw(local,t);
             for(int i=0;i<local.Length;i++)
             {
@@ -508,6 +519,18 @@ namespace SundayServiceKart
         void Follow(int i,SimKart k,float dt)
         {
             var camera=cameras[i];
+            if(sim.Teams && !k.Gunner && !k.Running && !controls.Rear[i] && sim.Time>=0 &&
+                controls.DriverView(i,out var angles))
+            {
+                var focus=shown[k.Seat]+Vector3.up*(sim.CrewBattle?3.55f:2.45f);
+                var orbit=Quaternion.Euler(-angles.y,angles.x,0);
+                var eye=focus-orbit*Vector3.forward*10;
+                eye.y=Mathf.Max(eye.y,shown[k.Seat].y+1.2f);
+                var from=CameraEye(i,focus,eye,dt);
+                camera.transform.SetPositionAndRotation(from,Quaternion.LookRotation(focus+orbit*Vector3.forward*45-from));
+                camera.fieldOfView=72;
+                return;
+            }
             if(sim.Arena!=null && !k.Running)
             {
                 var turn=Rotation(k.Heading+(controls.Rear[i]?Mathf.PI:0));
@@ -519,6 +542,18 @@ namespace SundayServiceKart
                 camera.transform.position=chase;
                 camera.transform.LookAt(anchorPos+turn*new Vector3(0,k.Chopper?-6:sim.CrewBattle?-2.65f:-1.65f,11));
                 camera.fieldOfView=72;
+                return;
+            }
+            if(k.Gunner)
+            {
+                // Shorten the arm against walls without changing the optical
+                // axis. The seat moves with the vehicle, the aim does not.
+                var sight=shown[k.Seat]+Vector3.up*SimRace.SightHeight;
+                var turn=Quaternion.Euler(-k.AimPitch*Rad,k.Heading*Rad+(controls.Rear[i]?180:0),0);
+                var shoulder=turn*new Vector3(1.35f,1.22f,controls.Zoom[i]==2?-3:-6);
+                var eye=CameraEye(i,sight,sight+shoulder,dt);
+                camera.transform.SetPositionAndRotation(eye,turn);
+                camera.fieldOfView=controls.Zoom[i]==2?44:67;
                 return;
             }
             if(k.Aloft){FollowFlight(i,k,dt);return;}

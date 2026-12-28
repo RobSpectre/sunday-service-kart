@@ -14,7 +14,7 @@ Object.defineProperty(performance, "now", { value: () => time });
 const listeners = {}, labels = {};
 globalThis.window = { addEventListener: (key, fn) => (listeners[key] = fn) };
 globalThis.document = {
-  querySelector: sel => (labels[sel] ??= { append() {}, setAttribute() {} }),
+  querySelector: sel => (labels[sel] ??= { append() {}, setAttribute() {}, replaceWith() {} }),
   querySelectorAll: () => [],
   createElement: () => ({ style: {}, remove() {}, append() {}, setAttribute() {},
     getContext: () => ({ clearRect() {}, stroke() {}, beginPath() {}, arc() {}, fill() {} }) }),
@@ -45,7 +45,7 @@ for (const where of tracks) {
   const game = play({
     renderer: { render() {}, setSize() {}, setPixelRatio() {} },
     random, who: 6, where, models, cc, shade: new Group(), beep() {}, show() {},
-    network: { grid: [6], cc, seed: 90 + where, queue, input() {}, hosting: () => "" },
+    network: { grid: [6], cc, seed: 90 + where, queue, input() {}, finish(rows) { this.rows=rows; }, hosting: () => "" },
     onFinish: finish => (result = finish),
   });
   for (let i = 0; i < 900 && !result; i++) {

@@ -50,7 +50,7 @@ export function speedLimit(r, time, top, grass, cpu = false, j = 0) {
   if (r.rail) return turboSpeed(r, 46);
   if ((!r.air || (r.hopping && r.hopFromGrass)) && onGrass(r)) return grass;
   const rolling = cpu
-    ? Math.min(top, r.pace + 1.3 * Math.sin(time * 0.66 + j))
+    ? 0.9 * Math.min(top, r.pace + 1.3 * Math.sin(time * 0.66 + j))
     : top;
   const charged = r.slide && !cpu ? top + 1.4 * r.level : rolling;
   return (r.boost > time ? Math.max(charged, r.boostSpeed) : charged) * (1 - cornering(r));
@@ -64,17 +64,20 @@ export function updateDrift(r, time, dt, held, dir, bend, beep, pressure = 1) {
   r.preloadDrift = !!(held && r.hopping);
   if (r.preloadDrift && dir) {
     r.driftInput = dir;
-    r.inputUntil = time + 0.14;
+    r.inputUntil = time + 0.2;
   }
   if (!held || time > r.inputUntil) r.driftInput = 0;
   const canSlide =
     !r.ramp &&
     !r.rail &&
-    r.v >= 7 &&
+    r.v >= (r.slide ? 5 : 7) &&
     !r.air &&
     !r.hopping &&
     Math.abs(r.x) <= (r.cut ? 3.95 : 7.55);
-  if (!held || !canSlide) {
+  if (canSlide) r.lastSlideContact = time;
+  const recover = held && r.slide && !r.ramp && !r.rail && r.v >= 5 &&
+    time - r.lastSlideContact <= .2 && (!r.air || r.air < .2);
+  if (!held || !(canSlide || recover)) {
     if (!held && canSlide && r.slide && r.level && !(r.level === 1 && r.turboEnd > time)) {
       const n = r.level;
       r.turboLevel = n;
@@ -89,7 +92,7 @@ export function updateDrift(r, time, dt, held, dir, bend, beep, pressure = 1) {
     r.slide = r.charge = r.level = 0;
   } else {
     if (landed) r.slide = dir || r.driftInput || 0;
-    if (r.slide) {
+    if (r.slide && canSlide) {
       const corner = Math.max(0, r.slide * bend);
       const into = dir * r.slide * pressure;
       const control = T.MathUtils.clamp(Math.max(into * 4, corner * 40), 0, 1) *
@@ -106,7 +109,7 @@ export function updateDrift(r, time, dt, held, dir, bend, beep, pressure = 1) {
     : r.preloadDrift
       ? (dir || r.driftInput) * 0.38 * (r.hopPhase || 0)
       : 0;
-  r.yaw = damp(r.yaw, angle, r.slide ? 16 : 18, dt);
+  r.yaw = damp(r.yaw, angle, r.slide ? 11 : 18, dt);
 }
 
 // Integrate heading relative to the local road tangent, then resolve actual
@@ -173,7 +176,7 @@ function steerTravel(r, dt, dir, bend, steer, braking, assisted, pressure) {
   const maxAngle = Math.atan2(steer * 1.19, Math.max(10, gripSpeed));
   const damping = opposite ? 14 : sliding ? 10 : r.catchTime ? 10 : align;
   const input = sliding
-    ? (opposite ? 1.42 : 0.66) * r.turn + 0.11 * r.slide
+    ? (opposite ? 1.42 : 0.77) * r.turn + 0.15 * r.slide
     : r.turn;
   const rate = input * turnRate - curveRate * loss;
   // Settle faster without increasing steering lock. Under assist, map
@@ -223,13 +226,9 @@ function steerTravel(r, dt, dir, bend, steer, braking, assisted, pressure) {
     const depth = Math.max(0, r.x * r.edgeSide - (limit - 0.56));
     target = r.edgeSide * Math.min(target * r.edgeSide, -Math.min(gripSpeed * 0.24, depth * 7));
   }
-  const traction = grounded ? (reverse ? 30 : tyreGrip(r.v, target - (r.lateral || 0))) : opposite
-    ? 22
-    : airborne
+  const traction = sliding ? (opposite ? 14 : 8.6) : grounded ? (reverse ? 30 : tyreGrip(r.v, target - (r.lateral || 0))) : airborne
       ? (distant ? 7 : 3.8)
-      : sliding
-        ? 12
-        : r.catchTime
+      : r.catchTime
           ? 19
           : 12;
   const previous = r.lateral || 0;

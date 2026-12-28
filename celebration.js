@@ -1,3 +1,4 @@
+import { localVenues } from "./catalog.js";
 import * as T from "three";
 import { clock as formatTime } from "./championship.js";
 import { pose } from "./motion.js";
@@ -13,6 +14,7 @@ const $ = (s) => document.querySelector(s);
 // Keep the racing scene alive. The grid reforms behind the winner after
 // a short camera cut. Positions in the parade never change the results.
 export function parade({
+  network,
   scene,
   playground,
   cam,
@@ -39,10 +41,13 @@ export function parade({
   const rows = order.map((r, j) => {
     const seat = players.indexOf(r);
     const color = colors[r.id].toString(16).padStart(6, "0");
-    const score = split && seat >= 0
+    const score = network
+      ? `<small>${r.tags} tags · ${r.stars} ★ · ${r.highFives} high fives${network.circuit?" · "+network.points[r.id]+" pts":""}</small>`
+      : split && seat >= 0
       ? r.finished == null ? `<small>P${seat + 1} · Time's up</small>`
         : `<small>P${seat + 1}${party ? " · ★ " + r.stars + "/6" : ""} · ${r.tags} tags</small>` : "";
     const mark = r.finished != null ? formatTime(r.finished)
+      : network ? r.progress+"% of race"
       : Math.max(0, Math.min(99, Math.floor(100 * raceDistance(r) / (raceLaps * route.length)))) + "% of race";
     return `<span class="${seat >= 0 ? "you" : ""}" style="--livery:#${color}"><i>${j + 1}</i> ${names[r.id]}<small>${mark}</small>${score}</span>`;
   }).join("");
@@ -63,7 +68,15 @@ export function parade({
   <div class="finishing"><div class="result">${summary}</div>
   <div class="standings">${rows}</div>
   <div class="again"><button id="rematch">${replayLabel}</button>${nextCourse ? '<button id="nextCourse">Next course</button>' : ""}<button id="select">${nextCourse ? "Menu" : "Main menu"}</button></div></div>`;
-  $("#rematch").onclick = start;
+  let countdown;
+  if(network){
+    if(network.circuit && network.lapMs>0)
+      card.querySelector(".laurels small").textContent="Fastest lap +1 · "+names[network.fastest]+" · "+formatTime(network.lapMs/1000);
+    countdown=document.createElement("span");
+    countdown.className="next-count";
+    $("#rematch").replaceWith(countdown);
+    $("#select").textContent="Leave room";
+  } else $("#rematch").onclick = start;
   if (nextCourse) $("#nextCourse").onclick = nextCourse;
   $("#select").onclick = home;
   const bits = new T.InstancedMesh(
@@ -112,6 +125,11 @@ export function parade({
   }
   let elapsed = 0;
   function draw(dt) {
+    if(countdown) {
+      const left=Math.ceil((network.nextAt-performance.now())/1000);
+      const text=(network.circuit ? "Circuit "+network.round+"/"+network.rounds+" · ":"")+localVenues[network.next]+(left>0?" in "+left+"s":"…");
+      if(countdown.textContent!==text)countdown.textContent=text;
+    }
     elapsed += dt;
     if (elapsed < .45 + dt) root.style?.setProperty("--finish-shade", Math.max(0, 1 - elapsed / .45));
     const d = 19 + elapsed * 27 * paceScale;

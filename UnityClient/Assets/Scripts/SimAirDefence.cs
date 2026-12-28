@@ -49,14 +49,23 @@ namespace SundayServiceKart
 
         // One independent, non-blocking paint launcher per driver. It keeps
         // protecting the area after the owner leaves, including during a KO.
+        public bool TargetedByLauncher(SimKart pilot)
+        {
+            if(pilot.Gunner)pilot=Karts[pilot.Seat-1];
+            if(!pilot.Chopper)return false;
+            foreach(var owner in Karts)
+                if(owner.AirTarget==pilot.Seat && LauncherActive(owner))return true;
+            return false;
+        }
+
         void AirDefence(int[] controls)
         {
             foreach (var k in Karts)
             {
                 if (k.Gunner) continue;
                 int bits=Read(controls,k.Seat);
-                bool request=bits<0 ? (Tick+19*k.Seat)%90==0 : (bits&DeployBit)!=0;
-                if (request && CanDeploy(k) && (bits>=0 || AirTarget(k,DeployPoint(k),k.PlacedAt!=0 && !k.AckAck)!=null))
+                bool request=bits>=0 && (bits&DeployBit)!=0;
+                if (request && CanDeploy(k))
                 {
                     k.AckAck=k.PlacedAt!=0 && !k.AckAck;
                     k.PlacedAt=Tick;

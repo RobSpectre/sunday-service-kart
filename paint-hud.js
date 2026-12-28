@@ -1,12 +1,13 @@
+import { keyName } from "./keyboard.js";
 import { names } from "./models.js";
 import { nearbyKart, kartOffset } from "./kart-party.js";
 import { itemReel, items } from "./pickups.js";
 import { flightHelp, flightPanel, flightStatus } from "./aircraft-hud.js";
 
-export const paintHelp = "<p>Drive through ? blocks for items. Tap to use one or hold under balloons to pop them. Press G or click the left stick to drop an item.</p>" +
-  "<p>E or LB hops out or into a nearby kart. Walk with WASD, arrows or the left stick. Roadside stands have blasters and more ? blocks for anyone on foot. Press X on the keyboard or click the left stick to throw an item. Aim with the mouse or right stick. Follow the dots to the ring, then hold the action button or click to paint.</p>" +
+export const paintHelp = () => "<p>Drive through ? blocks for items. Tap to use one or hold under balloons to pop them. Press "+keyName("KeyX")+" or click the left stick to drop an item.</p>" +
+  "<p>"+keyName("KeyE")+" or LB hops out or into a nearby kart. Walk with WASD, arrows or the left stick. Roadside stands have blasters and more ? blocks for anyone on foot. Press "+keyName("KeyX")+" on the keyboard or click the left stick to throw an item. Aim with the mouse or right stick. Follow the dots to the ring, then hold the action button or click to paint.</p>" +
   "<p>When a hit sends you flying, tap hop just as the wheels come down for a nice save.</p>" +
-  "<p>At zero driver or kart HP, run back after you land. R or View calls a spare only on a normal walk. In split play, the arrows seat uses comma for the kart, Backspace to reset and semicolon to drop or throw.</p>" + flightHelp;
+  "<p>At zero driver or kart HP, run back after you land. "+keyName("KeyR")+" or View calls a spare only on a normal walk. In split play, the arrows seat uses "+keyName("Comma")+" for the kart, "+keyName("Backspace")+" to reset and "+keyName("Semicolon")+" to drop or throw.</p>" + flightHelp;
 
 export function actionHUD(button, beep) {
   let reel;

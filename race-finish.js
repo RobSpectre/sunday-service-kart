@@ -47,6 +47,9 @@ export function crossFlag(r, old, oldX, length, time, dt, deadline = Infinity) {
   }
   const crossing = Math.max(0, time - (1 - fraction) * dt);
   if (crossing > deadline) return false;
+  const elapsed=crossing-(r.lapStartedAt??0);
+  if(elapsed>0)r.bestLap=Math.min(r.bestLap??Infinity,elapsed);
+  r.lapStartedAt=crossing;
   // Keep course geometry, contacts and shortcuts in local metres. Only
   // validated crossings add to the driver's race distance, even on foot.
   if ((r.lap ?? 1) < raceLaps) {

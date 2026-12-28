@@ -63,9 +63,9 @@ try {
   await page.evaluate(() => Object.assign(window.racers[0], { item: 9, peppers: 3 }));
   await run(20);
   assert.match(await page.textContent("#item"), /Fire peppers ×3/);
-  await page.keyboard.down("f");
+  await page.keyboard.down("ControlLeft");
   await run(450);
-  await page.keyboard.up("f");
+  await page.keyboard.up("ControlLeft");
   await page.keyboard.up("w");
   assert.match(await page.textContent("#item"), /×2/);
   const stand = await page.evaluate(async () => {

@@ -18,16 +18,20 @@ namespace SundayServiceKart
     {
         [Serializable] public sealed class Message
         {
-            public string type, code, message;
+            public string type, code, message, ticket;
             public int[] drivers, localIds, grid, inputs, vehicles, layout;
             public int where, mode, arena, cc, frame, devices, hostId;
             public uint seed;
-            public bool host;
+            public bool waiting, host, continuous, gentleBots, selecting, circuit, playersOnly;
+            public int pending, round, rounds;
+            public int[] rows, points;
+            public int next, seconds, fastest, lapMs, carrier;
         }
 
         [Serializable] sealed class Request
         {
-            public string type, code;
+            public string type, code, ticket;
+            public bool series, setup, circuit, playersOnly;
             public int[] drivers, inputs, vehicles, layout;
             public int where, mode, arena, cc;
             public uint seed;
@@ -49,7 +53,7 @@ namespace SundayServiceKart
         int[] held;
         bool stopped;
 
-        public void Connect(string url, string code, int[] drivers, int where, int cc, int[] vehicles, int[] layout, int mode=0, int arena=0)
+        public void Connect(string url, string code, int[] drivers, int where, int cc, int[] vehicles, int[] layout, int mode=0, int arena=0, bool setup=false, string ticket="")
         {
             if (stopped || held != null) throw new InvalidOperationException("Create a new room connection.");
             if (drivers == null || drivers.Length < 1 || drivers.Length > 4)
@@ -82,7 +86,8 @@ namespace SundayServiceKart
             Send(new Request
             {
                 type = code.Length == 0 ? "create" : "join",
-                code = code, drivers = drivers, where = where, cc = code.Length == 0 ? cc : 0,
+                ticket = ticket,
+                setup = setup, series = true, code = code, drivers = drivers, where = where, cc = code.Length == 0 ? cc : 0,
                 vehicles = vehicles, layout = layout, mode = mode, arena = arena
             });
 #if !UNITY_WEBGL || UNITY_EDITOR
@@ -110,11 +115,20 @@ namespace SundayServiceKart
             return true;
         }
 
-        public void Course(int where, int cc, int arena=0) => Send(new Request {type="course", where=where, cc=cc, arena=arena});
+        public void Course(int where, int cc, int arena, bool playersOnly) => Send(new Request {type="course", where=where, cc=cc, arena=arena, playersOnly=playersOnly});
         public void StartRace() => Send(new Request {type="start"});
         // The seed tells which race is ready. Somebody may leave while others
         // still load, and the host may start again before they are done.
         public void Loaded(uint seed) => Send(new Request {type="loaded", seed=seed});
+        public void Ready(int[] drivers, int[] vehicles, int[] layout, int where, int cc, int mode, int arena, bool circuit, bool playersOnly) =>
+            Send(new Request {type="ready",drivers=drivers,vehicles=vehicles,layout=layout,where=where,cc=cc,mode=mode,arena=arena,circuit=circuit,playersOnly=playersOnly});
+
+        [Serializable] sealed class Board { public string type="board"; public uint seed; public int frame,carrier; public int[] rows; }
+        public void Scores(uint seed,SimRace sim) =>
+            Send(new Board {seed=seed,frame=sim.Tick,carrier=sim.Carrier,rows=sim.LiveScores()});
+
+        [Serializable] sealed class Report { public string type="finished"; public uint seed; public int[] rows, laps; }
+        public void Finished(uint seed,int[] rows,int[] laps) => Send(new Report {seed=seed,rows=rows,laps=laps});
         public void Back() => Send(new Request {type="back"});
         public void Dispose() => Stop(null);
 
@@ -136,7 +150,7 @@ namespace SundayServiceKart
             if (changed) Send(new Request { type = "input", inputs = packedLocalInputs });
         }
 
-        void Send(Request request)
+        void Send(object request)
         {
             lock (gate)
             {
@@ -252,6 +266,15 @@ namespace SundayServiceKart
                 racers = packet.grid.Length;
                 nextFrame = 0;
             }
+            else if (packet.type == "history")
+            {
+                if (racers==0 || packet.frame!=nextFrame || packet.inputs==null || packet.inputs.Length%racers!=0)
+                {
+                    Stop("Could not recover your race. Please rejoin.");
+                    return;
+                }
+                nextFrame+=packet.inputs.Length/racers;
+            }
             else if (packet.type == "tick")
             {
                 if (racers == 0 || packet.frame != nextFrame++ || packet.inputs.Length != racers)
@@ -260,7 +283,7 @@ namespace SundayServiceKart
                     return;
                 }
             }
-            else if (packet.type != "host") return;
+            else if (packet.type != "host" && packet.type != "results") return;
 
             // Bound the queue if the device sleeps during a race.
             if (incoming.Count >= 3600)
