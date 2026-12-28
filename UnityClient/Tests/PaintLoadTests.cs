@@ -104,6 +104,8 @@ static partial class SimulationTests
         {
             var race = Trial(Runway());
             var tune = new SimTuning(); change(tune); race.Retune(tune);
+            // At a fixed time a faster kart reaches more coins. Isolate the speed slider.
+            foreach (var coin in race.Coins) coin.Lane = -100;
             Step(race,1,900);
             return race.Karts[0].TopSpeed;
         }
